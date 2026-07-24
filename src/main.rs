@@ -21,7 +21,7 @@ usage:
 the language:
   program := expr+ EOF
   expr := prompt | symbol | '(' form ')'
-  form := '~' symbol '(' symbol* ')' expr | '#' module | '[' expr ']' expr+ | '$' expr+ | op expr expr+ | symbol expr* | expr+
+  form := '~' symbol '(' symbol* ')' expr | '#' module | '[' expr ']' expr+ | '$' expr+ | '&' symbol expr+ | '^' expr | op expr expr+ | symbol expr* | expr+
   op   := '->' | '<-'
 
   expr expr  top-level forms share one program scope; no outer group required
@@ -29,6 +29,8 @@ the language:
   (~ f (x) body)  define function f with lexical parameter x (its variables)
   (# module) import a host-resolved definition-only module
   ($ a b)    compose one string from the inert text of a and b, then fire it
+  (& p body) receive external input as p, then run body; a host may block until it arrives
+  (^ expr)   invert syntax orientation: recursively exchange -> and <-
   (-> a b)   flow a into b: the part of b that a explains
   (<- a b)   refine a by b: the part of a that b explains
   (a b)      compose

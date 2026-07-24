@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use crate::record::{content_tokens, Concept, Record};
-use crate::syntax::{parse, Error, Expr};
+use crate::syntax::{invert_syntax, parse, Error, Expr};
 
 /// Scores are approximate ratios and record collections are memory-bounded in
 /// every host; converting their lengths to the public `f32` score is intentional.
@@ -93,6 +93,16 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         // Syntax values are inert in the record calculus. Unquote only has
         // meaning while expanding a quoted macro body.
         Expr::Quote(inner) | Expr::Unquote(inner) => eval(inner, record),
+        Expr::Invert(inner) => {
+            // Macro expansion belongs to orchestration. With no lexical macro
+            // environment, an unresolved call is a fixed point; every other
+            // form can be dualized immediately and evaluated normally.
+            if matches!(inner.as_ref(), Expr::Call { .. }) {
+                eval(inner, record)
+            } else {
+                eval(&invert_syntax(inner), record)
+            }
+        }
         // A composition's meaning is the union of its operands' — the same
         // shape as a group in the record calculus, since scoring cares about
         // the terms present, not how the text is assembled at runtime.
@@ -127,6 +137,10 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         // refines a by b — the law (-> a b) ≡ (<- b a) holds by construction
         Expr::Forward(a, b) => refine(&eval(b, record), &eval(a, record), record),
         Expr::Backflow(a, b) => refine(&eval(a, record), &eval(b, record), record),
+        // An input port is inert in the pure calculus: its value is supplied by
+        // the host at run time, not present in the static record, so the port's
+        // meaning is simply its body's.
+        Expr::Input { body, .. } => eval(body, record),
         Expr::Function { body, .. } => eval(body, record),
         Expr::Call { args, .. } => eval(&Expr::Compose(args.clone()), record),
         Expr::Import { .. } => Concept {
@@ -169,6 +183,22 @@ pub trait Oracle {
     fn try_fire(&self, prompt: &str) -> Result<Option<String>, String> {
         Ok(self.fire(prompt))
     }
+}
+
+/// The input seam used by `(& port body)`.
+///
+/// The language core never reads a file, a socket, or another process. A host
+/// maps the symbolic port name to a value under its own policy — a prior run's
+/// answer, a concurrently running agent's output, a line typed at a terminal.
+///
+/// `receive` returns `Some(text)` to bind the port and let the body proceed, or
+/// `None` when no value is available and the port stays unbound. The call is
+/// synchronous by contract: a host that wants "stop until it receives input"
+/// simply blocks inside `receive` until a value arrives (parking the run), so
+/// from the program's view the receive just takes as long as it takes.
+pub trait Inlet {
+    /// Resolve one named input port to its value, or `None` when unavailable.
+    fn receive(&self, port: &str) -> Option<String>;
 }
 
 // ── the gate application: round-trip fidelity, expressed in the language ──

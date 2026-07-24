@@ -21,6 +21,8 @@ expr := prompt | symbol | '\'' expr | ',' expr | '(' form ')'
 form := '~' symbol '(' symbol* ')' expr
       | '#' module | '<' expr '>' expr+
       | '$' expr+
+      | '&' symbol expr+
+      | '^' expr
       | '->' expr expr+ | '<-' expr expr+
       | symbol expr* | expr+
 ```
@@ -94,6 +96,40 @@ its text without firing it, so no quoting is needed:
 
 To carry a model-*computed* value into a prompt, use `->` (it flows the answer
 in as `INPUT:`); `$` builds text, `->` carries results.
+
+## Input ports
+
+`(& port body)` receives an external input under the name `port`, then runs
+`body` with that name bound to whatever the host supplies:
+
+```rebis
+(& input (-> input "Summarize this"))
+; `input` yields the host value and flows into the prompt as its INPUT:
+```
+
+The host decides what fills the port — a prior run's answer, another running
+agent's output, a line typed at a terminal. Using the port name where a value
+flows (an arrow producer, a `$` operand) yields that value; no model fires for
+the port itself. The core stays pure: the value is fixed for the run. A host may
+**block** inside its input seam until the value arrives, so `&` is the
+language's *"stop until it receives input"* — the building block for one agent
+feeding another and for long-lived, supervised agents.
+
+## Syntax inversion
+
+`(^ E)` takes the orientation dual of Rebis syntax without calling a model. It
+recursively exchanges `->` and `<-`, preserves written operand order, and
+leaves prompts, symbols, imports, and the complete contents of `$` fixed:
+
+```rebis
+(^ (-> "gather evidence" (<- "write report" "challenge evidence")))
+; becomes (<- "gather evidence" (-> "write report" "challenge evidence"))
+```
+
+It is an involution: `(^ (^ E))` is exactly `E`. Groups, squares, and quotes
+retain their shape while their children are dualized. Macro definitions stay
+fixed; a call expands first and its resulting graph is inverted, so a local
+definition and its call are dualized exactly once.
 
 Macros are higher-order: a named macro symbol can be passed as an
 argument and substituted in call-head position.

@@ -17,14 +17,16 @@ fn glyph(expr: &Expr) -> (&'static str, String) {
         Expr::Symbol(w) => ("◇", w.clone()),
         Expr::Quote(_) => ("'", "quoted syntax".to_string()),
         Expr::Unquote(_) => (",", "unquote".to_string()),
+        Expr::Invert(_) => ("^", "syntax inverter".to_string()),
         Expr::Compose(_) => ("◌", "group".to_string()),
         Expr::Concat(_) => ("$", "composition".to_string()),
         Expr::Square { .. } => ("□", "mediator square".to_string()),
         Expr::Forward(..) => ("→", "forward".to_string()),
         Expr::Backflow(..) => ("←", "backflow".to_string()),
-        Expr::Function { name, .. } => ("λ", format!("function {name}")),
+        Expr::Function { name, .. } => ("λ", format!("macro {name}")),
         Expr::Call { name, .. } => ("@", format!("call {name}")),
         Expr::Import { module } => ("⇲", format!("import {module}")),
+        Expr::Input { name, .. } => ("&", format!("input {name}")),
     }
 }
 
@@ -46,7 +48,7 @@ fn children(expr: &Expr) -> Vec<&Expr> {
     }
     match expr {
         Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } => Vec::new(),
-        Expr::Quote(inner) | Expr::Unquote(inner) => vec![inner],
+        Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => vec![inner],
         Expr::Program(items) | Expr::Compose(items) | Expr::Concat(items) => items.iter().collect(),
         Expr::Square { mediator, branches } => {
             let mut out = Vec::with_capacity(branches.len() + 1);
@@ -59,7 +61,7 @@ fn children(expr: &Expr) -> Vec<&Expr> {
             spine(expr, expr, &mut out);
             out
         }
-        Expr::Function { body, .. } => vec![body],
+        Expr::Function { body, .. } | Expr::Input { body, .. } => vec![body],
         Expr::Call { args, .. } => args.iter().collect(),
     }
 }
@@ -130,8 +132,10 @@ pub fn mandala(expr: &Expr) -> String {
             Expr::Symbol(word) => format!("◇ {word}"),
             Expr::Quote(_) => "' quoted syntax".to_string(),
             Expr::Unquote(_) => ", unquote".to_string(),
+            Expr::Invert(_) => "^ syntax inverter".to_string(),
             Expr::Function { name, params, .. } => format!("~[{name}({})]", params.join(", ")),
             Expr::Call { name, .. } => format!("[{name}]─o"),
+            Expr::Input { name, .. } => format!("&[{name}]"),
             Expr::Import { module } => format!("⇲[{module}]"),
             Expr::Square { .. } => "[M]─o".to_string(),
             Expr::Forward(..) => "→ flow".to_string(),
@@ -150,7 +154,7 @@ pub fn mandala(expr: &Expr) -> String {
     fn block(expr: &Expr) -> Vec<String> {
         match expr {
             Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } => vec![inline(expr)],
-            Expr::Quote(inner) | Expr::Unquote(inner) => {
+            Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => {
                 let mut out = vec![inline(expr)];
                 out.extend(indented(block(inner), "└─ ", "   "));
                 out
@@ -200,6 +204,11 @@ pub fn mandala(expr: &Expr) -> String {
             }
             Expr::Function { name, params, body } => {
                 let mut out = vec![format!("~[{name}({})] template", params.join(", "))];
+                out.extend(indented(block(body), "└─ ", "   "));
+                out
+            }
+            Expr::Input { name, body } => {
+                let mut out = vec![format!("&[{name}] awaits input")];
                 out.extend(indented(block(body), "└─ ", "   "));
                 out
             }

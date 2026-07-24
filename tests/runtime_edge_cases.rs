@@ -116,6 +116,30 @@ fn zero_macro_budget_prevents_body_side_effects() {
 }
 
 #[test]
+fn inversion_uses_the_ordinary_macro_expansion_budget() {
+    let oracle = ScriptedOracle::answers(&[Some("must not fire")]);
+    let mut record = empty_record();
+    let result = orchestrate_with_limits(
+        &parse(r#"((~ work () '(-> "one" "two")) (^ (work)))"#).unwrap(),
+        &mut record,
+        &oracle,
+        &MemoryModules::default(),
+        RuntimeLimits::standard().with_macro_expansions(0),
+        &mut |_| {},
+    );
+
+    assert!(oracle.prompts().is_empty());
+    assert_eq!(
+        result.diagnostics,
+        [RuntimeDiagnostic::ExpansionLimit {
+            name: "work".to_string(),
+            limit: 0,
+        }]
+    );
+    assert!(result.events.contains(&ExecutionEvent::SyntaxInverted));
+}
+
+#[test]
 fn every_provider_failure_has_start_diagnostic_finish_order() {
     let oracle = ScriptedOracle::results(vec![
         Err("timeout".to_string()),

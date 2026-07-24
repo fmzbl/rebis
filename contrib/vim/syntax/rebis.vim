@@ -2,7 +2,7 @@ if exists("b:current_syntax")
   finish
 endif
 
-syntax match rebisOperator /\[\]\|->\|<-/
+syntax match rebisOperator /\[\]\|->\|<-\|\^/
 syntax match rebisAtom /[^][()[:space:]]\+/
 syntax match rebisParen /[()]/
 

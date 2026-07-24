@@ -11,9 +11,9 @@
 //! Cost bound: at most one model call per atom plus one per square — the
 //! node count of the program is a hard ceiling on model calls.
 
-use crate::eval::{eval, Oracle};
+use crate::eval::{eval, Inlet, Oracle};
 use crate::record::{Concept, Record};
-use crate::syntax::{parse, Expr, ModuleName};
+use crate::syntax::{invert_syntax, parse, Expr, ModuleName};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -114,6 +114,21 @@ impl ModuleResolver for NoModules {
     }
 }
 
+/// The default input seam: every port is unavailable. Hosts that never receive
+/// external input keep this, and `(& port body)` runs its body with the port
+/// unbound.
+struct NoInlet;
+
+impl Inlet for NoInlet {
+    fn receive(&self, _port: &str) -> Option<String> {
+        None
+    }
+}
+
+/// A `'static` no-op inlet for concurrent square branches, which cannot borrow
+/// the orchestrating engine's inlet across thread boundaries.
+static NO_INLET: NoInlet = NoInlet;
+
 fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
     match expr {
         Expr::Program(forms) => Expr::Program(
@@ -127,6 +142,7 @@ fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
         // may see the macro's bindings.
         Expr::Prompt(_) | Expr::Quote(_) | Expr::Import { .. } => expr.clone(),
         Expr::Unquote(inner) => substitute(inner, bindings),
+        Expr::Invert(inner) => Expr::Invert(Box::new(substitute(inner, bindings))),
         Expr::Compose(items) => {
             Expr::Compose(items.iter().map(|e| substitute(e, bindings)).collect())
         }
@@ -167,6 +183,19 @@ fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
                 body: Box::new(substitute(body, &inner)),
             }
         }
+        // The port name binds inside its body, so it shadows any macro binding
+        // of the same name — exactly as a function parameter does.
+        Expr::Input { name, body } => {
+            let inner = bindings
+                .iter()
+                .filter(|(key, _)| *key != name)
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            Expr::Input {
+                name: name.clone(),
+                body: Box::new(substitute(body, &inner)),
+            }
+        }
     }
 }
 
@@ -184,6 +213,7 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
         Expr::Unquote(inner) if depth == 0 => substitute(inner, bindings),
         Expr::Unquote(inner) => Expr::Unquote(Box::new(expand_quoted(inner, bindings, depth - 1))),
         Expr::Quote(inner) => Expr::Quote(Box::new(expand_quoted(inner, bindings, depth + 1))),
+        Expr::Invert(inner) => Expr::Invert(Box::new(expand_quoted(inner, bindings, depth))),
         Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } => expr.clone(),
         Expr::Compose(items) => Expr::Compose(
             items
@@ -215,6 +245,10 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
         Expr::Function { name, params, body } => Expr::Function {
             name: name.clone(),
             params: params.clone(),
+            body: Box::new(expand_quoted(body, bindings, depth)),
+        },
+        Expr::Input { name, body } => Expr::Input {
+            name: name.clone(),
             body: Box::new(expand_quoted(body, bindings, depth)),
         },
         Expr::Call { name, args } => Expr::Call {
@@ -261,6 +295,11 @@ fn expand_macro(body: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
             },
             Expr::Quote(inner) => Expr::Quote(Box::new(normalize(*inner))),
             Expr::Unquote(inner) => Expr::Unquote(Box::new(normalize(*inner))),
+            Expr::Invert(inner) => Expr::Invert(Box::new(normalize(*inner))),
+            Expr::Input { name, body } => Expr::Input {
+                name,
+                body: Box::new(normalize(*body)),
+            },
             Expr::Import { .. } => expr,
             leaf => leaf,
         }
@@ -363,6 +402,12 @@ pub enum RuntimeDiagnostic {
         /// Configured call limit.
         limit: usize,
     },
+    /// A `(& port …)` input had no value available from the host inlet, so its
+    /// body ran with the port unbound.
+    InputUnavailable {
+        /// The port that could not be received.
+        port: String,
+    },
 }
 
 impl fmt::Display for RuntimeDiagnostic {
@@ -409,6 +454,9 @@ impl fmt::Display for RuntimeDiagnostic {
             }
             Self::ModelCallLimit { limit } => {
                 write!(formatter, "model call limit ({limit}) reached")
+            }
+            Self::InputUnavailable { port } => {
+                write!(formatter, "no input available for port `{port}`")
             }
         }
     }
@@ -461,6 +509,15 @@ pub enum ExecutionEvent {
         name: String,
         /// Remaining expansion budget.
         remaining: usize,
+    },
+    /// A `^` form applied the pure orientation dual to its operand.
+    SyntaxInverted,
+    /// A `(& port …)` input received a value from the host inlet and bound it.
+    InputReceived {
+        /// The port that was received.
+        port: String,
+        /// The value the host supplied.
+        value: String,
     },
     /// A definition-only module was resolved and added to lexical scope.
     ModuleLoaded {
@@ -775,6 +832,91 @@ mod current_tests {
         let result = orchestrate(&expr, &mut record, &oracle);
         assert_eq!(result.output.as_deref(), Some("synthesis"));
     }
+
+    struct MapInlet(std::collections::BTreeMap<String, String>);
+    impl Inlet for MapInlet {
+        fn receive(&self, port: &str) -> Option<String> {
+            self.0.get(port).cloned()
+        }
+    }
+
+    fn run_with_inlet(src: &str, oracle: &Scripted, ports: &[(&str, &str)]) -> Orchestration {
+        let inlet = MapInlet(
+            ports
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect(),
+        );
+        let expr = parse(src).unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        orchestrate_with_inlet(
+            &expr,
+            &mut record,
+            oracle,
+            &NoModules,
+            &inlet,
+            RuntimeLimits::standard(),
+            &mut |_| {},
+        )
+    }
+
+    #[test]
+    fn input_port_round_trips_through_the_formatter() {
+        let expr = parse("(& input (-> input \"lorem\"))").unwrap();
+        assert_eq!(crate::syntax::format(&expr), "(& input (-> input \"lorem\"))");
+    }
+
+    #[test]
+    fn a_received_input_flows_into_a_prompt_as_its_input() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["written".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        // `input` is bound to the host value and routed into "lorem"; the port
+        // itself fires no model, so only "lorem" reaches the oracle, with the
+        // received value appended as its INPUT section.
+        let _ = run_with_inlet(
+            "(& input (-> input \"lorem\"))",
+            &oracle,
+            &[("input", "from another agent")],
+        );
+        // The port value flows exactly like any other arrow result — labelled
+        // `RESULT 1:` in the consumer's INPUT section — because `&` reuses the
+        // arrow transport rather than inventing its own.
+        assert_eq!(
+            oracle.prompts.borrow().as_slice(),
+            ["lorem\n\nINPUT:\nRESULT 1:\nfrom another agent"]
+        );
+    }
+
+    #[test]
+    fn an_unwired_port_diagnoses_but_still_runs_the_body() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["written".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        // No inlet value for `input`: the run reports the port unavailable and
+        // the body still executes, with an empty routed value.
+        let out = run_with_inlet("(& input (-> input \"lorem\"))", &oracle, &[]);
+        assert!(out.diagnostics.iter().any(|d| matches!(
+            d,
+            RuntimeDiagnostic::InputUnavailable { port } if port == "input"
+        )));
+        // The body still runs; the unbound port simply contributes no value, so
+        // the arrow routes an empty INPUT.
+        assert_eq!(oracle.prompts.borrow().as_slice(), ["lorem\n\nINPUT:\n"]);
+    }
+
+    #[test]
+    fn a_bare_received_port_is_the_programs_output() {
+        let oracle = Scripted {
+            answers: RefCell::new(Vec::new()),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let out = run_with_inlet("(& input input)", &oracle, &[("input", "the value")]);
+        assert_eq!(out.output.as_deref(), Some("the value"));
+        assert!(oracle.prompts.borrow().is_empty(), "no model should fire");
+    }
 }
 
 /// The result of running a program through the agent system: the final
@@ -882,6 +1024,7 @@ fn pure_symbols(expr: &Expr) -> bool {
             Expr::Program(items) | Expr::Compose(items) => {
                 items.iter().all(|item| walk(item, symbols))
             }
+            Expr::Invert(inner) => walk(inner, symbols),
             _ => false,
         }
     }
@@ -900,12 +1043,23 @@ fn symbol_text(expr: &Expr) -> String {
                     collect(item, out);
                 }
             }
+            Expr::Invert(inner) => collect(inner, out),
             _ => {}
         }
     }
     let mut words = Vec::new();
     collect(expr, &mut words);
     words.join(" ")
+}
+
+/// A lazy conditional remains a conditional when its mediator call is under
+/// `^`; the call still decides the branch after its expansion is dualized.
+fn conditional_call(expr: &Expr) -> bool {
+    let mut current = expr;
+    while let Expr::Invert(inner) = current {
+        current = inner;
+    }
+    matches!(current, Expr::Call { .. })
 }
 
 /// Everything one branch thread produced, merged back in source order.
@@ -920,6 +1074,9 @@ struct Engine<'a> {
     record: &'a mut Record,
     oracle: OracleRef<'a>,
     modules: ResolverRef<'a>,
+    inlet: &'a dyn Inlet,
+    /// Port names bound by an enclosing `(& port …)` to their received values.
+    ports: BTreeMap<String, String>,
     observer: &'a mut dyn FnMut(&ExecutionEvent),
     trace: Vec<Firing>,
     events: Vec<ExecutionEvent>,
@@ -1258,6 +1415,7 @@ impl Engine<'_> {
                     .map(|branch| {
                         let mut branch_record = self.record.clone();
                         let mut branch_functions = functions.clone();
+                        let branch_ports = self.ports.clone();
                         let branch_cache = self.module_cache.clone();
                         let branch_stack = self.module_stack.clone();
                         let budgets = self.budgets;
@@ -1271,6 +1429,12 @@ impl Engine<'_> {
                                 record: &mut branch_record,
                                 oracle: OracleRef::Shareable(oracle),
                                 modules: ResolverRef::Shareable(modules),
+                                // Branch threads cannot borrow the sequential
+                                // inlet; ports bound by an enclosing `&` are
+                                // inherited by value, but a fresh `&` inside a
+                                // concurrent branch receives nothing.
+                                inlet: &NO_INLET,
+                                ports: branch_ports,
                                 observer: &mut silent_observer,
                                 trace: Vec::new(),
                                 events: Vec::new(),
@@ -1341,6 +1505,50 @@ impl Engine<'_> {
         self.run_node(consumer, abstraction, Some(&routed), functions)
     }
 
+    /// Receive an input port, then run its body with the port bound.
+    ///
+    /// The host inlet supplies the value. A blocking host parks the run inside
+    /// `receive` until a value arrives, so "stop until it receives input" needs
+    /// no runtime state machine here — the call simply takes as long as it
+    /// takes. When no value is available the body still runs, with the port
+    /// unbound, after a diagnostic; that keeps a program's structure intact
+    /// under a host that never wires the port.
+    fn run_input(
+        &mut self,
+        name: &str,
+        body: &Expr,
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &mut Functions,
+    ) -> NodeResult {
+        let received = self.inlet.receive(name);
+        let Some(value) = received else {
+            self.diagnose(RuntimeDiagnostic::InputUnavailable {
+                port: name.to_string(),
+            });
+            return self.run_node(body, abstraction, input, functions);
+        };
+        self.emit(ExecutionEvent::InputReceived {
+            port: name.to_string(),
+            value: value.clone(),
+        });
+        if !value.trim().eq_ignore_ascii_case("nothing") {
+            self.record.append_text(&value);
+        }
+        // Bind the port for the body, restoring any shadowed binding after.
+        let previous = self.ports.insert(name.to_string(), value);
+        let result = self.run_node(body, abstraction, input, functions);
+        match previous {
+            Some(prior) => {
+                self.ports.insert(name.to_string(), prior);
+            }
+            None => {
+                self.ports.remove(name);
+            }
+        }
+        result
+    }
+
     /// Expand one macro call structurally: look it up, check arity, claim the
     /// expansion budget, and substitute its arguments. Returns the expanded body
     /// (no model call — expansion is pure), or `None` after diagnosing an
@@ -1391,6 +1599,32 @@ impl Engine<'_> {
         }
     }
 
+    fn run_invert(
+        &mut self,
+        inner: &Expr,
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &mut Functions,
+    ) -> NodeResult {
+        self.emit(ExecutionEvent::SyntaxInverted);
+        match inner {
+            // Cancellation is structural and does not need macro expansion.
+            Expr::Invert(original) => self.run_node(original, abstraction, input, functions),
+            // A call must reveal its body before arrows can be exchanged.
+            Expr::Call { name, args } => match self.expand_call(name, args, functions) {
+                Some(expanded) => {
+                    let inverted = invert_syntax(&expanded);
+                    self.run_node(&inverted, abstraction, input, functions)
+                }
+                None => silent(eval(inner, self.record)),
+            },
+            _ => {
+                let inverted = invert_syntax(inner);
+                self.run_node(&inverted, abstraction, input, functions)
+            }
+        }
+    }
+
     /// Interpolate a `$` operand to its text. This is pure string construction:
     /// it never fires a model and never runs a subprogram.
     ///
@@ -1431,7 +1665,28 @@ impl Engine<'_> {
                     output,
                 }
             }
+            // A symbol bound to an input port produces that value as its answer,
+            // so it flows through arrows exactly like a fired prompt's answer —
+            // no model runs.
+            Expr::Symbol(name) if self.ports.contains_key(name) => {
+                let value = self.ports[name].clone();
+                let firing = Firing {
+                    agent: format!("& input {name} · abstraction {abstraction}"),
+                    prompt: String::new(),
+                    answer: Some(value.clone()),
+                    abstraction,
+                };
+                self.trace.push(firing);
+                NodeResult {
+                    concept: eval(expr, self.record),
+                    output: Some(value),
+                }
+            }
             Expr::Symbol(_) | Expr::Quote(_) | Expr::Unquote(_) => silent(eval(expr, self.record)),
+            Expr::Invert(inner) => self.run_invert(inner, abstraction, input, functions),
+            Expr::Input { name, body } => {
+                self.run_input(name, body, abstraction, input, functions)
+            }
             Expr::Program(items) | Expr::Compose(items) => {
                 self.run_compose(expr, items, abstraction, input, functions)
             }
@@ -1451,7 +1706,7 @@ impl Engine<'_> {
                 }
             }
             Expr::Square { mediator, branches }
-                if branches.len() == 2 && matches!(mediator.as_ref(), Expr::Call { .. }) =>
+                if branches.len() == 2 && conditional_call(mediator) =>
             {
                 self.run_conditional(expr, mediator, branches, abstraction, input, functions)
             }
@@ -1548,7 +1803,43 @@ where
         record,
         OracleRef::Sequential(oracle),
         ResolverRef::Sequential(&modules),
+        &NoInlet,
         // Sequential seams cannot cross threads; concurrency stays off.
+        1,
+        &budgets,
+        limits,
+        observer,
+    )
+}
+
+/// Run with a host **input seam** so `(& port body)` can receive external
+/// values. The inlet resolves each port; a blocking inlet parks the run until
+/// its value arrives, which is how a host implements "stop until it receives
+/// input." Otherwise identical to [`orchestrate_with_limits`].
+#[must_use]
+pub fn orchestrate_with_inlet<O, R, I, F>(
+    expr: &Expr,
+    record: &mut Record,
+    oracle: &O,
+    modules: &R,
+    inlet: &I,
+    limits: RuntimeLimits,
+    observer: &mut F,
+) -> Orchestration
+where
+    O: Oracle,
+    R: ModuleResolver,
+    I: Inlet,
+    F: FnMut(&ExecutionEvent),
+{
+    let budgets = Budgets::new(limits);
+    let modules = crate::stdlib::WithStd(modules);
+    run_orchestration(
+        expr,
+        record,
+        OracleRef::Sequential(oracle),
+        ResolverRef::Sequential(&modules),
+        inlet,
         1,
         &budgets,
         limits,
@@ -1590,6 +1881,7 @@ where
         record,
         OracleRef::Shareable(oracle),
         ResolverRef::Shareable(&modules),
+        &NoInlet,
         limits.max_concurrency.max(1),
         &budgets,
         limits,
@@ -1603,6 +1895,7 @@ fn run_orchestration(
     record: &mut Record,
     oracle: OracleRef<'_>,
     modules: ResolverRef<'_>,
+    inlet: &dyn Inlet,
     max_concurrency: usize,
     budgets: &Budgets,
     limits: RuntimeLimits,
@@ -1612,6 +1905,8 @@ fn run_orchestration(
         record,
         oracle,
         modules,
+        inlet,
+        ports: BTreeMap::new(),
         observer,
         trace: Vec::new(),
         events: Vec::new(),

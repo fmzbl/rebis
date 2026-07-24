@@ -5,6 +5,12 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+- **Syntax inversion `(^ E)`.** A pure, involutive orientation dual that
+  recursively exchanges `->` and `<-` while preserving operand order. Atoms,
+  imports, macro definitions, and `$` are fixed; groups, squares, and quoted
+  syntax are traversed. Macro calls expand before their result is inverted. The AST,
+  parser/token API, formatters, deterministic calculus, orchestrator events,
+  tree/mandala renderers, CLI help, Vim syntax, and Kaos host all expose it.
 - **String composition `($ A B …)`.** The one operator over the language's
   fundamental value. It *interpolates* its operands into one string and yields
   that string — pure text construction, nothing inside `$` fires or runs. An

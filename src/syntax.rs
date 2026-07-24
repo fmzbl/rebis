@@ -5,6 +5,8 @@
 //! seq    := '~' symbol '(' symbol* ')' expr
 //!         | '#' module | square expr+
 //!         | '$' expr+
+//!         | '&' symbol expr+
+//!         | '^' expr
 //!         | '->' expr expr+ | '<-' expr expr+ | symbol expr* | expr+
 //! square := '[' expr ']'
 //! ```
@@ -91,6 +93,12 @@ pub enum Expr {
     Quote(Box<Expr>),
     /// `,expr`: syntax inserted into the surrounding quote.
     Unquote(Box<Expr>),
+    /// `(^ expr)`: the pure, involutive orientation dual of `expr`.
+    ///
+    /// Forward and backflow arrows exchange roles recursively. Atoms and `$`
+    /// text composition are fixed points; a runtime defers macro calls until
+    /// their structural expansion is available.
+    Invert(Box<Expr>),
     /// An abstraction boundary containing a local prompt and/or subprograms.
     Compose(Vec<Expr>),
     /// `($ A B ...)`: string composition. Each operand is interpolated to text
@@ -130,6 +138,66 @@ pub enum Expr {
         /// Host-defined module name.
         module: ModuleName,
     },
+    /// `(& port body)`: receive an external input under the name `port`, then
+    /// evaluate `body` with that name bound to the host-supplied value.
+    ///
+    /// The port names a value the host wires in — a prior run's answer, another
+    /// running agent's output, a typed line. Within `body`, the port name used
+    /// where a value flows (an arrow's producer, a `$` operand) yields that
+    /// value; no model fires for it. A host may block the run until the value
+    /// arrives, so `&` is the language's "stop until it receives input."
+    Input {
+        /// The bound port name.
+        name: String,
+        /// The scope in which the port is available.
+        body: Box<Expr>,
+    },
+}
+
+/// Return the orientation dual of one expression without executing it.
+///
+/// This transformation is involutive: applying it twice returns the original
+/// expression. Arrow direction is exchanged recursively, while prompts,
+/// symbols, imports, macro definitions, and `$` text composition remain fixed.
+/// Calls are wrapped in [`Expr::Invert`] so orchestration can expand their macro body first;
+/// deterministic record evaluation treats an unresolved call as a fixed point.
+#[must_use]
+pub fn invert_syntax(expr: &Expr) -> Expr {
+    match expr {
+        Expr::Program(forms) => Expr::Program(forms.iter().map(invert_syntax).collect()),
+        // Definitions stay fixed. Their calls are the expansion boundary, so
+        // inverting both a definition body and its call would apply the dual
+        // twice when they share a scope.
+        Expr::Prompt(_)
+        | Expr::Symbol(_)
+        | Expr::Concat(_)
+        | Expr::Function { .. }
+        | Expr::Import { .. } => expr.clone(),
+        // The port binding is fixed, but arrows inside its body still dualize.
+        Expr::Input { name, body } => Expr::Input {
+            name: name.clone(),
+            body: Box::new(invert_syntax(body)),
+        },
+        Expr::Quote(inner) => Expr::Quote(Box::new(invert_syntax(inner))),
+        Expr::Unquote(inner) => Expr::Unquote(Box::new(invert_syntax(inner))),
+        Expr::Invert(inner) => inner.as_ref().clone(),
+        Expr::Compose(items) => Expr::Compose(items.iter().map(invert_syntax).collect()),
+        Expr::Square { mediator, branches } => Expr::Square {
+            mediator: Box::new(invert_syntax(mediator)),
+            branches: branches.iter().map(invert_syntax).collect(),
+        },
+        Expr::Forward(left, right) => Expr::Backflow(
+            Box::new(invert_syntax(left)),
+            Box::new(invert_syntax(right)),
+        ),
+        Expr::Backflow(left, right) => Expr::Forward(
+            Box::new(invert_syntax(left)),
+            Box::new(invert_syntax(right)),
+        ),
+        // A call's syntax does not reveal its arrows. Preserve a deferred
+        // inverter so the runtime can expand the macro before taking its dual.
+        Expr::Call { .. } => Expr::Invert(Box::new(expr.clone())),
+    }
 }
 
 /// A syntax error and its source location.
@@ -168,6 +236,8 @@ enum Tok {
     Quote,
     Unquote,
     Dollar,
+    Amp,
+    Invert,
     Prompt(String),
     Word(String),
 }
@@ -195,6 +265,10 @@ pub enum TokenKind {
     Unquote,
     /// `$`.
     Dollar,
+    /// `&`.
+    Amp,
+    /// `^`.
+    Invert,
     /// `->`.
     Forward,
     /// `<-`.
@@ -262,7 +336,7 @@ fn breaks_word(ch: char) -> bool {
     ch.is_whitespace()
         || matches!(
             ch,
-            '(' | ')' | '[' | ']' | '~' | '\'' | ',' | '$' | '"' | ';'
+            '(' | ')' | '[' | ']' | '~' | '\'' | ',' | '$' | '&' | '^' | '"' | ';'
         )
 }
 
@@ -275,6 +349,8 @@ fn single_kind(c: char) -> Option<TokenKind> {
         '\'' => Some(TokenKind::Quote),
         ',' => Some(TokenKind::Unquote),
         '$' => Some(TokenKind::Dollar),
+        '&' => Some(TokenKind::Amp),
+        '^' => Some(TokenKind::Invert),
         _ => None,
     }
 }
@@ -387,6 +463,8 @@ fn lex(src: &str) -> Result<Vec<Spanned>, Error> {
             TokenKind::Quote => Tok::Quote,
             TokenKind::Unquote => Tok::Unquote,
             TokenKind::Dollar => Tok::Dollar,
+            TokenKind::Amp => Tok::Amp,
+            TokenKind::Invert => Tok::Invert,
             TokenKind::Forward => Tok::Forward,
             TokenKind::Backflow => Tok::Backflow,
             TokenKind::Prompt => Tok::Prompt(decode_prompt(text, start)?),
@@ -613,6 +691,50 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
         *pos += 1;
         return Ok(Expr::Concat(operands));
     }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Amp)) {
+        *pos += 1;
+        let name = match toks.get(*pos) {
+            Some(Spanned {
+                tok: Tok::Word(name),
+                ..
+            }) => {
+                *pos += 1;
+                name.clone()
+            }
+            _ => return Err(Error::at("a `&` input needs a bare port name", at)),
+        };
+        if name == "#" {
+            return Err(Error::at("`#` is reserved for module imports", at));
+        }
+        let body_items = items_until(toks, pos, end, false)?;
+        if body_items.is_empty() {
+            return Err(Error::at("a `&` input needs a body", at));
+        }
+        *pos += 1;
+        let body = if body_items.len() == 1 {
+            body_items.into_iter().next().expect("length checked")
+        } else {
+            Expr::Compose(body_items)
+        };
+        return Ok(Expr::Input {
+            name,
+            body: Box::new(body),
+        });
+    }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Invert)) {
+        *pos += 1;
+        let operands = items_until(toks, pos, end, false)?;
+        if operands.len() != 1 {
+            return Err(Error::at(
+                "a `^` syntax inverter needs exactly one operand",
+                at,
+            ));
+        }
+        *pos += 1;
+        return Ok(Expr::Invert(Box::new(
+            operands.into_iter().next().expect("length checked"),
+        )));
+    }
     let arrow = match toks.get(*pos).map(|token| &token.tok) {
         Some(Tok::Forward) => {
             *pos += 1;
@@ -742,6 +864,11 @@ pub fn format(expr: &Expr) -> String {
                 out.push(',');
                 write(inner, out);
             }
+            Expr::Invert(inner) => {
+                out.push_str("(^ ");
+                write(inner, out);
+                out.push(')');
+            }
             Expr::Compose(items) => {
                 out.push('(');
                 for (i, item) in items.iter().enumerate() {
@@ -807,6 +934,13 @@ pub fn format(expr: &Expr) -> String {
                 out.push_str(module.as_str());
                 out.push(')');
             }
+            Expr::Input { name, body } => {
+                out.push_str("(& ");
+                out.push_str(name);
+                out.push(' ');
+                write(body, out);
+                out.push(')');
+            }
         }
     }
     let mut out = String::new();
@@ -849,6 +983,11 @@ pub fn pretty_format(expr: &Expr) -> String {
             Expr::Unquote(inner) => {
                 out.push(',');
                 write(inner, out, depth);
+            }
+            Expr::Invert(inner) => {
+                out.push_str("(^");
+                child(inner, out, depth + 1);
+                out.push(')');
             }
             Expr::Compose(items) => {
                 out.push('(');
@@ -910,6 +1049,12 @@ pub fn pretty_format(expr: &Expr) -> String {
                 out.push_str(module.as_str());
                 out.push(')');
             }
+            Expr::Input { name, body } => {
+                out.push_str("(& ");
+                out.push_str(name);
+                child(body, out, depth + 1);
+                out.push(')');
+            }
         }
     }
 
@@ -948,8 +1093,11 @@ mod tests {
     #[test]
     fn tokens_classify_every_operator_and_trivia() {
         assert_eq!(
-            token_view("($ a -> b) ; c"),
+            token_view("(^ ($ a -> b)) ; c"),
             vec![
+                (TokenKind::Paren, "("),
+                (TokenKind::Invert, "^"),
+                (TokenKind::Whitespace, " "),
                 (TokenKind::Paren, "("),
                 (TokenKind::Dollar, "$"),
                 (TokenKind::Whitespace, " "),
@@ -959,10 +1107,48 @@ mod tests {
                 (TokenKind::Whitespace, " "),
                 (TokenKind::Symbol, "b"),
                 (TokenKind::Paren, ")"),
+                (TokenKind::Paren, ")"),
                 (TokenKind::Whitespace, " "),
                 (TokenKind::Comment, "; c"),
             ]
         );
+    }
+
+    #[test]
+    fn syntax_inverter_parses_formats_and_is_involutive() {
+        let source = "(^ (-> a (<- b c)))";
+        let expression = parse(source).unwrap();
+        assert_eq!(format(&expression), source);
+        assert_eq!(parse(&pretty_format(&expression)).unwrap(), expression);
+
+        let Expr::Invert(inner) = expression else {
+            panic!("expected inverter form")
+        };
+        let dual = invert_syntax(&inner);
+        assert_eq!(format(&dual), "(<- a (-> b c))");
+        assert_eq!(invert_syntax(&dual), *inner);
+    }
+
+    #[test]
+    fn syntax_inverter_has_exactly_one_operand_and_caret_is_reserved() {
+        for source in ["(^)", "(^ a b)", "^"] {
+            assert!(parse(source).is_err(), "accepted {source}");
+        }
+        assert_eq!(
+            parse("(^)").unwrap_err().message,
+            "a `^` syntax inverter needs exactly one operand"
+        );
+    }
+
+    #[test]
+    fn syntax_inverter_leaves_atoms_and_text_composition_fixed() {
+        for source in ["atom", "\"prompt\"", "($ (-> a b) \"text\")", "(# tools)"] {
+            let expression = parse(source).unwrap();
+            assert_eq!(invert_syntax(&expression), expression, "changed {source}");
+        }
+
+        let call = parse("(work a)").unwrap();
+        assert_eq!(invert_syntax(&invert_syntax(&call)), call);
     }
 
     #[test]

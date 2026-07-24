@@ -27,6 +27,20 @@ the user has authorized. Then call `orchestrate(expr, record, oracle)` and keep
 the returned output, `Firing` trace, typed events, and diagnostics. Interactive
 hosts should use `orchestrate_with_observer` to render events as they occur.
 
+## Syntax and editor compatibility
+
+Hosts that exhaustively match the public language surface must handle
+`Expr::Invert`, `TokenKind::Invert`, and `ExecutionEvent::SyntaxInverted`.
+`invert_syntax(&Expr)` exposes the same pure dualizer used by orchestration.
+Editors should preserve `(^ E)` as a unary structural node (rather than lowering
+it to arrows at format time), highlight `^` as an operator, and attach exactly
+one child in graph schemas. Existing serialized trees need no migration unless
+they contain the new variant; unknown-variant handling should remain explicit.
+
+The operator adds no provider capability and crosses no model boundary by
+itself. Macro expansion beneath it uses the normal expansion budget, and only
+the prompts in the resulting graph can reach `Oracle`.
+
 ## Modules
 
 `(# name)` is resolved through the separate `ModuleResolver` capability. The
@@ -50,6 +64,35 @@ impl ModuleResolver for Modules {
 The core accepts only definition/import module bodies, caches compiled exports,
 detects cycles, and limits a run to 64 distinct loads. A resolver must still
 confine names to its intended storage root and treat module source as untrusted.
+
+## Input ports
+
+`(& port body)` receives external input through the `Inlet` capability — the
+input counterpart of `Oracle`. Use `orchestrate_with_inlet` to supply one:
+
+```rust
+use rebis_lang::Inlet;
+
+struct HostInlet;
+
+impl Inlet for HostInlet {
+    fn receive(&self, port: &str) -> Option<String> {
+        // Return the value for `port`, or None when none is available. This is
+        // synchronous: to implement "stop until it receives input", block here
+        // until a value arrives (e.g. park the run, wait for a delivery).
+        todo!("resolve input port {port}")
+    }
+}
+```
+
+The core never fetches input itself; the host maps the port name to a value
+under its own policy — a prior run's answer, another running agent's output, a
+line typed at a terminal. Returning `None` leaves the port unbound and yields an
+`InputUnavailable` diagnostic while the body still runs. Kaos implements a
+blocking inlet: a run that reaches an unfilled port suspends in an `awaiting
+input` state and resumes from exactly where it stopped once a value is
+delivered. Hosts that exhaustively match the language surface must handle
+`Expr::Input`, `TokenKind::Amp`, and `ExecutionEvent::InputReceived`.
 
 The host should impose time, token, response-size, and concurrency limits;
 redact secrets from evidence; make retries explicit; and treat model answers as

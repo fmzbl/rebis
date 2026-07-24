@@ -9,6 +9,7 @@
 //! form := '~' symbol '(' symbol* ')' expr
 //!       | '#' module | '[' expr ']' expr+
 //!       | '$' expr+
+//!       | '^' expr
 //!       | op expr expr+ | symbol expr* | expr+
 //! op   := '->' | '<-'
 //! ```
@@ -50,6 +51,9 @@
 //!   inside `$` fires or runs, and the assembled string fires only where it
 //!   sits, like any literal. It is the one operator over the language's
 //!   fundamental value; variables are macro parameters.
+//! - the **syntax inverter** `(^ expr)` recursively exchanges `->` and `<-`
+//!   without calling a model. It is involutive, leaves atoms and `$` text
+//!   fixed, and expands a macro call before inverting its resulting syntax.
 //!
 //! Rebis owns composition and judgment. A host supplies the record and, for
 //! agent programs, an [`Oracle`]. Nothing here chooses a vendor or performs
@@ -63,17 +67,19 @@ mod syntax;
 mod tree;
 
 pub use agents::{
-    orchestrate, orchestrate_parallel, orchestrate_with_limits, orchestrate_with_observer,
-    orchestrate_with_runtime, ExecutionEvent, Firing, FlowDirection, ModuleResolver, Orchestration,
-    RuntimeDiagnostic, RuntimeLimits, MAX_CONCURRENCY, MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS,
-    MAX_MODULE_IMPORTS,
+    orchestrate, orchestrate_parallel, orchestrate_with_inlet, orchestrate_with_limits,
+    orchestrate_with_observer, orchestrate_with_runtime, ExecutionEvent, Firing, FlowDirection,
+    ModuleResolver, Orchestration, RuntimeDiagnostic, RuntimeLimits, MAX_CONCURRENCY,
+    MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS, MAX_MODULE_IMPORTS,
 };
-pub use eval::{eval, holonomy, holonomy_reflected, parse_embedded, reflect, run, Oracle};
+pub use eval::{
+    eval, holonomy, holonomy_reflected, parse_embedded, reflect, run, Inlet, Oracle,
+};
 pub use record::{content_tokens, Concept, Record};
 pub use stdlib::std_modules;
 pub use syntax::{
-    format, parse, pretty_format, tokens, Error, Expr, InvalidModuleName, ModuleName, Token,
-    TokenKind, MAX_SOURCE_BYTES, MAX_SYNTAX_DEPTH,
+    format, invert_syntax, parse, pretty_format, tokens, Error, Expr, InvalidModuleName,
+    ModuleName, Token, TokenKind, MAX_SOURCE_BYTES, MAX_SYNTAX_DEPTH,
 };
 pub use tree::{mandala, tree, tree_scored};
 

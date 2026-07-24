@@ -8,6 +8,8 @@ form    := '~' symbol '(' symbol* ')' expr
          | '#' module
          | '<' expr '>' expr+
          | '$' expr+
+         | '&' symbol expr+
+         | '^' expr
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
 comment := ';' characters-to-end-of-line     (whitespace; literal in prompts)
@@ -100,6 +102,52 @@ extra model call per use. A **text constant** is a macro whose body is a prompt;
 because `$` interpolates a macro's text without firing it, `(~ topic () "the
 fall of Rome")` is usable directly inside `$` with no quoting.
 
+## Input ports
+
+`(& port body)` binds the name `port` to a host-supplied value for the extent of
+`body`. The value is resolved through the `Inlet` seam — `receive(port) ->
+Option<String>` — the input counterpart of the `Oracle` boundary: the core never
+reads a file, socket, or process; the host maps the port name to a value under
+its own policy. `receive` is synchronous by contract, so a host that wants to
+block until a value arrives simply blocks inside it, parking the run.
+
+Within `body`, the bound port used where a value flows — an arrow producer, a
+`$` operand — yields the received text as its result; no model fires for the
+port itself, and the value travels through the ordinary arrow transport
+(`INPUT:` / `RESULT n:`). If the inlet returns `None`, the port is unbound: the
+runtime records an `InputUnavailable` diagnostic and runs `body` anyway, so a
+program's structure is intact under a host that never wires the port. The port
+name shadows any macro binding of the same name for the body, exactly as a
+function parameter does. Deterministic record evaluation treats the port as its
+body: the value is external input, not present in the static record.
+
+## Syntax inversion
+
+`(^ E)` computes the orientation dual `I(E)` as a pure syntax transformation:
+
+```text
+I((-> A B)) = (<- I(A) I(B))
+I((<- A B)) = (-> I(A) I(B))
+I((^ E))    = E
+```
+
+`I` maps recursively over programs, groups, mediator squares (mediator and
+branches), quotes, and unquotes without reordering their children. Prompts,
+symbols, imports, macro definitions, and an entire `$` composition are fixed
+points; in particular, arrow-looking syntax inside `$` remains inert text
+structure and is not transformed. Calls are the macro inversion boundary, so a
+definition and its use in one inverted scope are not dualized twice. The
+definition is involutive for every syntax tree: `I(I(E)) = E`.
+
+A macro call beneath `^` is deferred until its structural expansion is
+available, then the expanded result is dualized. This applies recursively to
+calls revealed by another expansion and consumes the ordinary macro-expansion
+budget. A two-branch conditional whose mediator is an inverted macro call stays
+lazy and selects only one branch. In deterministic evaluation, where no macro scope exists, an
+unresolved call is a fixed point. Syntax inversion authors no prompt, performs
+no model call, preserves branch/source order, and is an orientation dual rather
+than a semantic inverse of arbitrary work described by prompts.
+
 ## Quote
 
 Quote (`'`) marks a macro body as an output **template**: the quoted syntax is
@@ -124,8 +172,8 @@ macro-expansion exhaustion, invalid conditional results, and host oracle
 failures. These are never silently converted into successful `nothing` values.
 
 Execution also emits typed events for prompt start/completion, routed arrow
-values, mediator starts, conditional branch selection, macro expansion, and
-diagnostics. `orchestrate_with_observer` delivers each event synchronously so a
+values, mediator starts, conditional branch selection, macro expansion, syntax
+inversion, and diagnostics. `orchestrate_with_observer` delivers each event synchronously so a
 host can render live progress. The returned `Orchestration` retains the same
 events and diagnostics for reproducibility.
 
@@ -162,9 +210,10 @@ to express runtime loops without a recursion operator:
 ## Deterministic mediation
 
 A square whose bracketed mediator is **pure symbols** — a symbol, or a compose
-of symbols, containing at least one symbol and no other node — does not run
-its mediator as a program and fires no model for mediation. The calculus
-judges instead:
+of symbols, containing at least one symbol and no other effective node — does
+not run its mediator as a program and fires no model for mediation. `^` wrappers
+around that symbol tree do not change the classification because symbols are
+fixed points. The calculus judges instead:
 
 1. Branches run as usual and their accepted answers are collected in source
    order (absent answers and `nothing` are dropped).

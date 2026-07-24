@@ -31,8 +31,9 @@
       language-model agents. Quoted strings are raw prompts, bare atoms are
       Lisp-like symbols, <code>~</code> defines structural macros, and
       <code>#</code> imports definition-only modules through a host resolver. Its
-      compound forms are executable square mediation <code>[M]</code>, forward
-      answer flow <code>-&gt;</code>, and backward answer flow <code>&lt;-</code>.
+      compound forms are executable square mediation <code>[M]</code>, text
+      composition <code>$</code>, forward/backward answer flow
+      <code>-&gt;</code>/<code>&lt;-</code>, and pure syntax inversion <code>^</code>.
       In <code>([M] A B)</code>, branches run first and their ordered actual answers
       become input to mediator program <code>M</code>. Arrows route answers without
       invoking a model themselves.</p>
@@ -60,7 +61,7 @@
   <section id="origin">
     <h2>1. Whiteboard thesis</h2>
     <p>The source design begins with a compact alphabet: two directed arrows, one
-      executable mediator square, and structural parentheses. A second drawing turns the same
+      syntax inverter, one executable mediator square, and structural parentheses. A second drawing turns the same
       program into circles joined through boxes. A third nests these graphs inside
       regions. Rebis keeps the durable insight and removes accidental machinery:
       source, agent hierarchy, and visualization are projections of one expression.</p>
@@ -79,6 +80,7 @@
 expr    := prompt | symbol | '\'' expr | ',' expr | '(' form ')'
 form    := '~' symbol '(' symbol* ')' expr
          | '#' module | '[' expr ']' expr+
+         | '$' expr+ | '^' expr
          | op expr expr+ | symbol expr* | expr+
 op      := '-&gt;' | '&lt;-'</code></pre>
     <p>Operators occur first and chains associate left. Thus
@@ -93,6 +95,8 @@ op      := '-&gt;' | '&lt;-'</code></pre>
         <tr><td><code>(~ f (x) body)</code></td><td>macro definition</td><td>structural expansion on <code>(f argument)</code></td></tr>
         <tr><td><code>(# module)</code></td><td>lexical module import</td><td>load definition-only host-resolved hypersigil exports</td></tr>
         <tr><td><code>'tree</code> / <code>,x</code></td><td>syntax template / splice</td><td>construct Rebis code without firing a model</td></tr>
+        <tr><td><code>($ a b)</code></td><td>pure text composition</td><td>assemble one prompt without running operands</td></tr>
+        <tr><td><code>(^ E)</code></td><td>involutive orientation dual</td><td>exchange <code>-&gt;</code>/<code>&lt;-</code>; expand calls before dualizing</td></tr>
         <tr><td><code>([M] A B)</code></td><td>explicit convergence</td><td>run branches, then execute mediator program M over their answers</td></tr>
         <tr><td><code>(&lt;- a b)</code></td><td>reverse value flow</td><td>run b, supply its answers to a</td></tr>
         <tr><td><code>(-&gt; a b)</code></td><td>forward value flow</td><td>run a, supply its answers to b</td></tr>
@@ -140,7 +144,13 @@ op      := '-&gt;' | '&lt;-'</code></pre>
       a recursion keyword. Prompt mediators and squares
       of other arities retain branch-first mediation. The reference orchestrator
       permits at most 256 macro expansions in one run.</p>
-    <h3>2.4 Canonical form</h3>
+    <h3>2.4 Syntax inversion</h3>
+    <p><code>(^ E)</code> recursively exchanges forward and backflow syntax while
+      preserving operand order. Prompts, symbols, imports, macro definitions,
+      and <code>$</code> are fixed points. Calls expand before their resulting
+      graph is dualized. The operation is model-silent and involutive:
+      <code>(^ (^ E))</code> is exactly <code>E</code>.</p>
+    <h3>2.5 Canonical form</h3>
     <p>The formatter preserves singleton grouping, flattens like-operator
       chains, preserves operand order, and breaks forms wider than sixty columns.
       Parsing errors carry a UTF-8 byte offset for editor diagnostics.</p>
@@ -208,7 +218,8 @@ op      := '-&gt;' | '&lt;-'</code></pre>
     <h2>5. Tree, editor, and mandala</h2>
     <p>The Unicode tree is the organization chart: <code>○</code> marks a prompt,
       <code>◇</code> a symbol, <code>λ</code> a definition, <code>@</code> a call,
-      <code>□</code> a mediator, and <code>→</code>/<code>←</code> arrows. With a record loaded, every node is annotated with
+      <code>□</code> a mediator, <code>^</code> a syntax inverter, and
+      <code>→</code>/<code>←</code> arrows. With a record loaded, every node is annotated with
       its score and evidence count.</p>
     <p>The mandala is the circuit projection. It repeats the whiteboard identity
       <code>o-[]-o-[]-o</code>. Prompts and values are <code>o</code> terminals,
@@ -296,7 +307,7 @@ evidence 0 line(s)</code></pre>
     <table>
       <thead><tr><th>Property</th><th>Status</th><th>Evidence</th></tr></thead>
       <tbody>
-        <tr><td>Three-operator grammar and multiline parsing</td><td>implemented</td><td>parser tests</td></tr>
+        <tr><td>Core grammar, including <code>$</code> and <code>^</code></td><td>implemented</td><td>parser and round-trip tests</td></tr>
         <tr><td><code>-&gt;</code>/<code>&lt;-</code> law</td><td>implemented</td><td>equality tests across records</td></tr>
         <tr><td>arrows never generate</td><td>implemented</td><td>oracle call-count tests</td></tr>
         <tr><td>call count bounded by nodes</td><td>implemented</td><td>orchestration tests</td></tr>

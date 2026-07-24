@@ -4,7 +4,7 @@ Rebis is a compact S-expression language for constructing systems of
 language-model agents. Its source is simultaneously an execution plan, an agent
 hierarchy, and a graph that Kaos can visualize.
 
-Its six central ideas are:
+Its seven central ideas are:
 
 1. Quoted strings are raw model prompts.
 2. Bare atoms are Lisp-like symbols.
@@ -12,6 +12,7 @@ Its six central ideas are:
 4. `->` and `<-` route actual answers between programs.
 5. `[M]` runs branches and executes mediator program `M` over their results.
 6. `(# module)` imports reusable abstractions without giving the core I/O.
+7. `^` takes a pure, involutive orientation dual of syntax.
 
 ## 1. Grammar
 
@@ -23,6 +24,8 @@ form    := '~' symbol '(' symbol* ')' expr
          | '#' module
          | '<' expr '>' expr+
          | '$' expr+
+         | '&' symbol expr+
+         | '^' expr
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
 ```
@@ -34,8 +37,8 @@ order. Programs may span as many lines as needed. A `;` outside a quoted prompt 
 to the end of the line and is treated as whitespace; inside a prompt, `;` is
 prompt text. Comments are not part of the syntax tree, so the formatter's
 canonical output omits them. Rebis has no infix operators. Its structural
-tokens include `(`, `)`, `[`, `]`, `~`, `#`, `'`, `,`, `$`, `->`, `<-`, `;`,
-and the double quote.
+tokens include `(`, `)`, `[`, `]`, `~`, `#`, `'`, `,`, `$`, `&`, `^`, `->`, `<-`,
+`;`, and the double quote.
 
 ## 2. Prompts and symbols
 
@@ -130,6 +133,49 @@ Nested arrows execute normally:
       "Compare tests with implementation"))
   "Design the smallest safe fix")
 ```
+
+### Syntax inversion
+
+`(^ E)` recursively exchanges the two arrow orientations while preserving
+written operand order:
+
+```rebis
+(^ (-> a (<- b c)))
+; becomes (<- a (-> b c))
+```
+
+The transform is pure and involutive: `(^ (^ E))` is exactly `E`. It maps
+through groups, squares, and quotes, but leaves atoms, imports, macro
+definitions, and all of `$` fixed. If it reaches a macro call, Rebis expands
+that call before inverting the graph it returns. This changes syntax
+orientation; it does not reverse the meaning of arbitrary natural-language
+instructions in prompts.
+
+### Input ports
+
+`(& port body)` receives an external input under the name `port`, then runs
+`body` with that name bound to the value the host supplies:
+
+```rebis
+(& input
+  (-> input "Summarize this"))
+```
+
+The port names a value the *host* wires in — a prior run's answer, another
+running agent's output, a line typed at a terminal. Inside `body`, using the
+port name where a value flows (an arrow's producer, a `$` operand) yields that
+value; no model fires for the port itself. It reuses the arrow transport, so
+the received value reaches a prompt as its `INPUT:` section exactly like any
+routed answer.
+
+`&` is the language's *"stop until it receives input."* The core stays pure —
+the value is fixed for the run, so evaluation against the record is unchanged —
+but a host may **block** inside its input seam until the value arrives, parking
+the run. In Kaos a run that reaches a port with no value yet suspends in an
+`awaiting input` state; delivering a value resumes it from exactly where it
+stopped. This is what lets one agent feed another, and what lets a program wait
+for a supervisor's direction before continuing — the building block for
+long-lived, self-revising agents.
 
 ## 5. Mediator squares
 
@@ -692,6 +738,7 @@ contract.
 "prompt"               one model prompt
 (-> A B)               run A and route its answers into B
 (<- B A)               the same flow, consumer written first
+(^ E)                  recursively exchange -> and <-; applying twice is E
 ([M] A B ...)          run branches, then M over ordered answers
 (~ f (x ...) 'body)    define a macro with quoted output syntax
 ,x                     splice syntax x into a quoted macro body

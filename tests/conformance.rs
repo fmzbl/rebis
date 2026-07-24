@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use rebis_lang::{
-    content_tokens, format, mandala, orchestrate, orchestrate_with_limits,
+    content_tokens, format, invert_syntax, mandala, orchestrate, orchestrate_with_limits,
     orchestrate_with_observer, orchestrate_with_runtime, parse, pretty_format, run, tree,
     tree_scored, ExecutionEvent, Expr, ModuleName, ModuleResolver, Oracle, Record,
     RuntimeDiagnostic, RuntimeLimits, MAX_SOURCE_BYTES, MAX_SYNTAX_DEPTH,
@@ -128,6 +128,67 @@ fn arrow_chains_are_left_associative() {
         Box::new(Expr::Symbol("d".into())),
     );
     assert_eq!(parsed, expected);
+}
+
+#[test]
+fn syntax_inversion_dualizes_every_structural_orientation() {
+    let expression = parse("([judge] (-> a b) (<- c (-> d e)))").unwrap();
+    let dual = invert_syntax(&expression);
+    assert_eq!(format(&dual), "([judge] (<- a b) (-> c (<- d e)))");
+    assert_eq!(invert_syntax(&dual), expression);
+}
+
+#[test]
+fn orchestration_expands_a_macro_before_inverting_its_syntax() {
+    let source = r#"
+      (~ pipeline () '(-> "producer" "consumer"))
+      (^ (pipeline))
+    "#;
+    let oracle = ScriptedOracle::new(&[Some("from consumer"), Some("done")]);
+    let mut record = empty_record();
+    let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
+
+    let prompts = oracle.prompts();
+    assert_eq!(prompts[0], "consumer");
+    assert!(prompts[1].starts_with("producer\n\nINPUT:\nRESULT 1:\nfrom consumer"));
+    assert!(result.events.contains(&ExecutionEvent::SyntaxInverted));
+    assert!(result.events.iter().any(|event| matches!(
+        event,
+        ExecutionEvent::MacroExpanded { name, .. } if name == "pipeline"
+    )));
+}
+
+#[test]
+fn inversion_of_a_scope_dualizes_local_macro_calls_exactly_once() {
+    let source = r#"
+      (^ (
+        (~ pipeline () '(-> "producer" "consumer"))
+        (pipeline)))
+    "#;
+    let oracle = ScriptedOracle::new(&[Some("from consumer"), Some("done")]);
+    let mut record = empty_record();
+    let _ = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
+
+    let prompts = oracle.prompts();
+    assert_eq!(prompts[0], "consumer");
+    assert!(prompts[1].starts_with("producer\n\nINPUT:\nRESULT 1:\nfrom consumer"));
+}
+
+#[test]
+fn inversion_preserves_lazy_macro_call_conditionals() {
+    let source = r#"
+      (~ choose () "yes")
+      (^ ([(choose)] "selected" "must not run"))
+    "#;
+    let oracle = ScriptedOracle::new(&[Some("yes"), Some("ok")]);
+    let mut record = empty_record();
+    let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
+
+    assert_eq!(oracle.prompts(), ["yes", "selected"]);
+    assert_eq!(result.output.as_deref(), Some("ok"));
+    assert!(result
+        .events
+        .contains(&ExecutionEvent::BranchSelected { decision: true }));
 }
 
 #[test]
@@ -434,6 +495,26 @@ fn pure_symbol_mediator_judges_without_firing_a_model_for_mediation() {
         .events
         .iter()
         .any(|event| matches!(event, ExecutionEvent::MediatorResolved { result: 1, .. })));
+}
+
+#[test]
+fn an_inverted_symbol_stays_a_deterministic_mediator() {
+    let oracle = ScriptedOracle::new(&[
+        Some("the parser benchmark improved"),
+        Some("bananas are yellow"),
+    ]);
+    let mut record = empty_record();
+    let result = orchestrate(
+        &parse(r#"([(^ parser-benchmark)] "measure the parser" "off topic")"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
+
+    assert_eq!(oracle.prompts().len(), 2);
+    assert_eq!(
+        result.output.as_deref(),
+        Some("the parser benchmark improved")
+    );
 }
 
 #[test]
@@ -822,7 +903,7 @@ fn observer_receives_live_events_before_the_final_result_exists() {
 #[test]
 fn every_renderer_handles_all_structural_forms() {
     let expr = parse(
-        r#"((# tools) (~ route (x) '(-> ,x "done")) (["merge"] (route "left") (<- "a" "b")))"#,
+        r#"((# tools) (~ route (x) '(-> ,x "done")) (["merge"] (route "left") (^ (<- "a" "b"))))"#,
     )
     .unwrap();
     let record = Record::from_texts(&["left merge", "done merge", "a b"]);
@@ -830,9 +911,10 @@ fn every_renderer_handles_all_structural_forms() {
     let scored = tree_scored(&expr, &record);
     let circuit = mandala(&expr);
 
-    assert!(syntax_tree.contains("λ function route"));
+    assert!(syntax_tree.contains("λ macro route"));
     assert!(syntax_tree.contains("⇲ import tools"));
     assert!(syntax_tree.contains("□ mediator square"));
+    assert!(syntax_tree.contains("^ syntax inverter"));
     assert!(syntax_tree.contains("→ forward"));
     assert!(syntax_tree.contains("← backflow"));
     assert!(scored.lines().all(|line| line.contains("line(s)")));

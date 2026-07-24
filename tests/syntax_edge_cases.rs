@@ -55,10 +55,10 @@ fn all_rust_whitespace_is_ignored_between_forms() {
 
 #[test]
 fn prompts_preserve_recognized_escapes_unicode_and_structural_text() {
-    let expression = parse(r#""line\n\t\r\"quote\"\\ λ 🜍 ()[]~,'# -> <-""#).unwrap();
+    let expression = parse(r#""line\n\t\r\"quote\"\\ λ 🜍 ()[]~,'#$^ -> <-""#).unwrap();
     assert_eq!(
         expression,
-        Expr::Prompt("line\n\t\r\"quote\"\\ λ 🜍 ()[]~,'# -> <-".to_string())
+        Expr::Prompt("line\n\t\r\"quote\"\\ λ 🜍 ()[]~,'#$^ -> <-".to_string())
     );
     assert_round_trip(&format(&expression));
 }
@@ -203,6 +203,7 @@ fn canonical_formatting_round_trips_a_structural_corpus() {
         "symbol",
         "'symbol",
         ",symbol",
+        "(^ (-> a (<- b c)))",
         "('(''symbol ,symbol))",
         r#"("one")"#,
         r#"(-> "a" "b" "c" "d")"#,
@@ -246,8 +247,8 @@ fn repeated_format_parse_cycles_are_stable() {
 #[test]
 fn deterministic_hostile_input_corpus_never_panics_or_loses_valid_syntax() {
     let alphabet = [
-        '(', ')', '[', ']', '~', '#', '-', '>', '<', '\'', ',', '"', '\\', ' ', '\n', '\t', '\r',
-        '\0', 'a', 'Z', '0', '_', '/', '.', 'λ', '界', '🜍', '\u{0301}',
+        '(', ')', '[', ']', '~', '#', '$', '^', '-', '>', '<', '\'', ',', '"', '\\', ' ', '\n',
+        '\t', '\r', '\0', 'a', 'Z', '0', '_', '/', '.', 'λ', '界', '🜍', '\u{0301}',
     ];
     let mut state = 0x9e37_79b9usize;
     for case in 0..4_096 {

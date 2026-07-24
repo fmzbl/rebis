@@ -16,8 +16,8 @@ kaos rebis run <file-or-program>   # live, with the bound model
 Complete programs below run as-is; snippets that reference undefined names
 (`draft`, `branch-a`, …) illustrate shape and want surrounding definitions.
 
-The full token set: `(` `)` `[` `]` `~` `#` `'` `,` `->` `<-` `;` and the
-double quote. `;` starts a line comment (whitespace to the language; literal
+The full token set: `(` `)` `[` `]` `~` `#` `'` `,` `$` `&` `^` `->` `<-` `;` and
+the double quote. `;` starts a line comment (whitespace to the language; literal
 inside quoted prompts). There are no infix operators.
 
 ---
@@ -110,6 +110,24 @@ goal you wrote, not whatever a pipeline's tail happened to say.
 ```
 
 Renders as `←`.
+
+### `^` — syntax inverter
+
+`(^ E)` is the recursive orientation dual of `E`. It exchanges every forward
+arrow with backflow and every backflow arrow with forward, keeping written
+operand order:
+
+```rebis
+(^ (-> a (<- b c)))
+; dual: (<- a (-> b c))
+```
+
+Atoms, imports, macro definitions, and the complete contents of `$` are fixed.
+Groups, squares, and quotes keep their structure while their children are
+dualized. A macro call expands before its resulting graph is inverted, which
+also prevents a definition and its call in one scope from being dualized twice.
+The operation is pure and involutive—`(^ (^ E))` is `E`—and does not claim to
+undo the semantic work named by a prompt. Renders as `^ syntax inverter`.
 
 ### `([M] A B …)` — mediator square
 
@@ -284,6 +302,23 @@ without firing it:
 
 Renders as `$ composition`.
 
+### `(& port body)` — input port
+
+Receives an external input under the name `port`, then runs `body` with that
+name bound to the host-supplied value:
+
+```rebis
+(& input (-> input "Summarize this"))   ; `input` flows into the prompt as INPUT:
+```
+
+The host wires the port — a prior run's answer, another running agent's output,
+a typed line. Used where a value flows (an arrow producer, a `$` operand) the
+port yields the received text; no model fires for the port itself. The core
+stays pure (the value is fixed for the run), but a host may **block** inside its
+input seam until the value arrives — the language's *"stop until it receives
+input."* An unwired port is left unbound with an `InputUnavailable` diagnostic,
+and `body` still runs. Renders as `&[port]`.
+
 ### `(f arg …)` — macro call, including higher-order
 
 Calling a macro substitutes and executes its expansion. A named macro symbol
@@ -350,6 +385,7 @@ enclosing arrow or square consumes:
 |---|---|
 | `"prompt"` | its accepted answer |
 | `($ A B …)` | the accepted answer to the composed prompt |
+| `(& port body)` | `body`'s value, with `port` bound to the received input |
 | `(-> A B)` | `B`, the right consumer |
 | `(<- B A)` | `B`, the left consumer |
 | `([M] A B …)` | the mediator `M`'s result |
@@ -544,6 +580,7 @@ silent return.
 | `@` | `[f]` | macro call (expanded) |
 | `'` | `'` | quoted syntax |
 | `,` | `,` | unquote |
+| `^` | `^` | syntax inverter |
 
 `/tree` shows the structural AST; `/mandala` the whiteboard projection; the
 firing trace shows prompts, routed values, expansions, branch selections, and

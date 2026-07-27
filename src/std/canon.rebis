@@ -1,26 +1,102 @@
 ; std/canon — judgment protocol (PHRASAL module).
 ;
-; One of exactly two std modules containing prompt text. Phrasings are
-; protocol-like and individually changelogged: they alter what models see.
+; One of exactly two std modules containing prompt text; the other is std/shape.
+; Everywhere else in the library, prompt text is a caller parameter, and the
+; prompt-free rule is enforced by test. These two are the deliberate exceptions,
+; because a protocol that every module depends on should have one wording rather
+; than twenty.
+;
+; The phrasings are protocol-like and individually changelogged: editing one
+; changes what every dependent module sends to a model, which is a semver-minor
+; event even though no signature moved. Treat them as an interface.
+;
+; Nothing here trusts the wording. std-binary asks for an exact token, and the
+; runtime still validates the returned answer — a model that ignores the
+; instruction produces InvalidCondition, not a silently wrong branch.
 (
-  ; (yes-no question) — the conditional square demands this exact shape.
-  (~ yes-no (question) '(-> ,question "Answer exactly yes or no."))
+  ; (std-binary question) — normalize a decision into the exact protocol the
+  ; core `%` gate accepts.
+  ;
+  ;   question   any working whose answer should become a 0/1 verdict. Runs
+  ;              first; the protocol instruction receives its answer as INPUT.
+  ;
+  ; `$` assembles the instruction as prompt text at expansion time, so the
+  ; wording costs nothing to build. This is the canonical condition wrapper for
+  ; std/control, std/loops, std/evolve, std/search, and std/sieve.
+  ;
+  ; Cost: two firings — the question, then the protocol prompt that reads it.
+  ;
+  ; Example:
+  ;   (std-binary (ready the-patch))
+  (~ std-binary (question)
+    '(-> ,question
+         ($ "Return exactly one token: 0 or 1. "
+            "Use 1 for true or accepted and 0 for false or rejected; "
+            "do not add an explanation.")))
 
-  ; (agreed left right) — the canonical comparator for std/loops' stabilize
-  ; and std/committee's quorum.
-  (~ agreed (left right)
-    '(["Do the two results agree in substance? Answer exactly yes or no."]
+  ; (std-agreed left right) — the canonical two-argument comparator.
+  ;
+  ;   left    the first result.
+  ;   right   the second result.
+  ;
+  ; Both run as branches of a square whose mediator asks for a 0/1 verdict on
+  ; whether they agree in substance. This is the comparator std/loops'
+  ; std-stabilize and std/committee's std-quorum are written against.
+  ;
+  ; Cost: two firings plus one mediation.
+  ;
+  ; Example:
+  ;   (std-agreed sum-from-ledger sum-from-invoices)
+  (~ std-agreed (left right)
+    '(["Do the two results agree in substance? Answer exactly 0 or 1. Return only 1 for agreement or 0 for disagreement."]
       ,left ,right))
 
-  ; (reconciled left right) — merge two accounts into one.
-  (~ reconciled (left right)
+  ; (std-reconciled left right) — merge two accounts into one.
+  ;
+  ;   left    the first account.
+  ;   right   the second account.
+  ;
+  ; The canonical MERGING mediator, as opposed to a selecting one: pass it
+  ; wherever a macro takes a `reconcile` or `merge` parameter and the goal is to
+  ; keep what both accounts contribute rather than pick a winner.
+  ;
+  ; Cost: two firings plus one mediation.
+  ;
+  ; Example:
+  ;   (std-reconciled read-the-logs read-the-diff)
+  (~ std-reconciled (left right)
     '(["Do the results agree? Reconcile them into one account."] ,left ,right))
 
-  ; (invert claim) — the canonical inverter for std/dialectic's reversible.
-  (~ invert (claim)
+  ; (std-invert claim) — the canonical inverter.
+  ;
+  ;   claim   the claim to negate. Runs first; the inversion prompt receives it
+  ;           as INPUT.
+  ;
+  ; Produces the opposite claim AND what it would predict, which is what makes
+  ; it usable as evidence rather than as contradiction. Written for
+  ; std/dialectic's std-reversible.
+  ;
+  ; Cost: two firings — the claim, then the inversion.
+  ;
+  ; Example:
+  ;   (std-invert the-rollback-was-safe)
+  (~ std-invert (claim)
     '(-> ,claim "State the opposite claim and what it would predict."))
 
-  ; (steelman claim) — strongest opposite, for honest debate setups.
-  (~ steelman (claim)
+  ; (std-steelman claim) — the strongest opposite.
+  ;
+  ;   claim   the claim to argue against. Runs first; the steelman prompt
+  ;           receives it as INPUT.
+  ;
+  ; Stronger than std-invert and used for a different purpose: std-invert wants
+  ; a testable negation, this wants the best case an opponent could make. It is
+  ; the honest setup for std/debate, where a weak critic makes the whole shape
+  ; decorative.
+  ;
+  ; Cost: two firings — the claim, then the steelman.
+  ;
+  ; Example:
+  ;   (std-debate strongest-case argue-for std-steelman ship-on-friday)
+  (~ std-steelman (claim)
     '(-> ,claim "Argue the strongest possible version of the opposite position."))
 )

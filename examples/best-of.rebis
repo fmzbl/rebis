@@ -9,5 +9,5 @@
 (
   (# std/spread)
   (# std/shape)
-  (best-of-three staged-rollback-plan
-    (final-only "Write a staged rollback plan for the billing migration.")))
+  (std-best-of-three staged-rollback-plan
+    (std-final-only "Write a staged rollback plan for the billing migration.")))

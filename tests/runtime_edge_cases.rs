@@ -257,15 +257,15 @@ fn ordinary_square_isolates_branch_reports_from_incoming_context() {
 }
 
 #[test]
-fn two_branch_call_mediator_is_lazy_but_other_squares_are_eager() {
+fn percent_conditionals_are_lazy_but_squares_are_eager() {
     let lazy_source = r#"
       ((~ choose () "decision")
-       ([(choose)] "yes branch" "no branch"))
+       (% (choose) "one branch" "zero branch"))
     "#;
-    let lazy_oracle = ScriptedOracle::answers(&[Some("yes"), Some("selected")]);
+    let lazy_oracle = ScriptedOracle::answers(&[Some("1"), Some("selected")]);
     let mut lazy_record = empty_record();
     let lazy = orchestrate(&parse(lazy_source).unwrap(), &mut lazy_record, &lazy_oracle);
-    assert_eq!(lazy_oracle.prompts(), ["decision", "yes branch"]);
+    assert_eq!(lazy_oracle.prompts(), ["decision", "one branch"]);
     assert!(lazy
         .events
         .contains(&ExecutionEvent::BranchSelected { decision: true }));
@@ -294,7 +294,7 @@ fn missing_conditional_value_reports_both_underlying_and_condition_errors() {
     let oracle = ScriptedOracle::default();
     let mut record = empty_record();
     let result = orchestrate(
-        &parse(r#"([(undefined)] "yes" "no")"#).unwrap(),
+        &parse(r#"(% (undefined) "yes" "no")"#).unwrap(),
         &mut record,
         &oracle,
     );

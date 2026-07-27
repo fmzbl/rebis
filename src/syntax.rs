@@ -6,14 +6,15 @@
 //!         | '#' module | square expr+
 //!         | '$' expr+
 //!         | '&' symbol expr+
-//!         | '^' expr
+//!         | '^' expr | '%' expr expr expr
 //!         | '->' expr expr+ | '<-' expr expr+ | symbol expr* | expr+
 //! square := '[' expr ']'
 //! ```
 //!
 //! In `([M] A B)`, `A` and `B` are branches and `M` is the Rebis program that
-//! mediates their ordered results. Only quoted strings are model prompts;
-//! bare atoms are Lisp-like symbols used for definitions and calls.
+//! mediates their ordered results. `(% C A B)` evaluates `C` first and lazily
+//! chooses `A` for `1` or `B` for `0`. Only quoted strings are model
+//! prompts; bare atoms are Lisp-like symbols used for definitions and calls.
 //!
 //! `($ A B ...)` interpolates its operands to one string — a prompt's
 //! characters, a symbol's name, a macro's expanded text — and yields that
@@ -113,6 +114,15 @@ pub enum Expr {
         /// Independent worker expressions.
         branches: Vec<Expr>,
     },
+    /// `(% condition when-one when-zero)`: a lazy binary gate.
+    Conditional {
+        /// Expression whose final answer must be exactly `0` or `1`.
+        condition: Box<Expr>,
+        /// Expression evaluated when the condition answers `1`.
+        when_yes: Box<Expr>,
+        /// Expression evaluated when the condition answers `0`.
+        when_no: Box<Expr>,
+    },
     /// Left-to-right value flow.
     Forward(Box<Expr>, Box<Expr>),
     /// Right-to-left value flow.
@@ -186,6 +196,15 @@ pub fn invert_syntax(expr: &Expr) -> Expr {
             mediator: Box::new(invert_syntax(mediator)),
             branches: branches.iter().map(invert_syntax).collect(),
         },
+        Expr::Conditional {
+            condition,
+            when_yes,
+            when_no,
+        } => Expr::Conditional {
+            condition: Box::new(invert_syntax(condition)),
+            when_yes: Box::new(invert_syntax(when_yes)),
+            when_no: Box::new(invert_syntax(when_no)),
+        },
         Expr::Forward(left, right) => Expr::Backflow(
             Box::new(invert_syntax(left)),
             Box::new(invert_syntax(right)),
@@ -238,6 +257,7 @@ enum Tok {
     Dollar,
     Amp,
     Invert,
+    Percent,
     Prompt(String),
     Word(String),
 }
@@ -269,6 +289,8 @@ pub enum TokenKind {
     Amp,
     /// `^`.
     Invert,
+    /// `%`.
+    Percent,
     /// `->`.
     Forward,
     /// `<-`.
@@ -336,7 +358,7 @@ fn breaks_word(ch: char) -> bool {
     ch.is_whitespace()
         || matches!(
             ch,
-            '(' | ')' | '[' | ']' | '~' | '\'' | ',' | '$' | '&' | '^' | '"' | ';'
+            '(' | ')' | '[' | ']' | '~' | '\'' | ',' | '$' | '&' | '^' | '%' | '"' | ';'
         )
 }
 
@@ -351,6 +373,7 @@ fn single_kind(c: char) -> Option<TokenKind> {
         '$' => Some(TokenKind::Dollar),
         '&' => Some(TokenKind::Amp),
         '^' => Some(TokenKind::Invert),
+        '%' => Some(TokenKind::Percent),
         _ => None,
     }
 }
@@ -465,6 +488,7 @@ fn lex(src: &str) -> Result<Vec<Spanned>, Error> {
             TokenKind::Dollar => Tok::Dollar,
             TokenKind::Amp => Tok::Amp,
             TokenKind::Invert => Tok::Invert,
+            TokenKind::Percent => Tok::Percent,
             TokenKind::Forward => Tok::Forward,
             TokenKind::Backflow => Tok::Backflow,
             TokenKind::Prompt => Tok::Prompt(decode_prompt(text, start)?),
@@ -735,6 +759,23 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
             operands.into_iter().next().expect("length checked"),
         )));
     }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Percent)) {
+        *pos += 1;
+        let operands = items_until(toks, pos, end, false)?;
+        if operands.len() != 3 {
+            return Err(Error::at(
+                "a `%` binary gate needs exactly three operands",
+                at,
+            ));
+        }
+        *pos += 1;
+        let mut operands = operands.into_iter();
+        return Ok(Expr::Conditional {
+            condition: Box::new(operands.next().expect("length checked")),
+            when_yes: Box::new(operands.next().expect("length checked")),
+            when_no: Box::new(operands.next().expect("length checked")),
+        });
+    }
     let arrow = match toks.get(*pos).map(|token| &token.tok) {
         Some(Tok::Forward) => {
             *pos += 1;
@@ -897,6 +938,19 @@ pub fn format(expr: &Expr) -> String {
                 }
                 out.push(')');
             }
+            Expr::Conditional {
+                condition,
+                when_yes,
+                when_no,
+            } => {
+                out.push_str("(% ");
+                write(condition, out);
+                out.push(' ');
+                write(when_yes, out);
+                out.push(' ');
+                write(when_no, out);
+                out.push(')');
+            }
             Expr::Forward(a, b) => {
                 out.push_str("(-> ");
                 write(a, out);
@@ -1015,6 +1069,17 @@ pub fn pretty_format(expr: &Expr) -> String {
                 }
                 out.push(')');
             }
+            Expr::Conditional {
+                condition,
+                when_yes,
+                when_no,
+            } => {
+                out.push_str("(%");
+                child(condition, out, depth + 1);
+                child(when_yes, out, depth + 1);
+                child(when_no, out, depth + 1);
+                out.push(')');
+            }
             Expr::Forward(a, b) => {
                 out.push_str("(->");
                 child(a, out, depth + 1);
@@ -1093,20 +1158,20 @@ mod tests {
     #[test]
     fn tokens_classify_every_operator_and_trivia() {
         assert_eq!(
-            token_view("(^ ($ a -> b)) ; c"),
+            token_view("(% (^ a) b c) ; c"),
             vec![
+                (TokenKind::Paren, "("),
+                (TokenKind::Percent, "%"),
+                (TokenKind::Whitespace, " "),
                 (TokenKind::Paren, "("),
                 (TokenKind::Invert, "^"),
                 (TokenKind::Whitespace, " "),
-                (TokenKind::Paren, "("),
-                (TokenKind::Dollar, "$"),
-                (TokenKind::Whitespace, " "),
                 (TokenKind::Symbol, "a"),
-                (TokenKind::Whitespace, " "),
-                (TokenKind::Forward, "->"),
+                (TokenKind::Paren, ")"),
                 (TokenKind::Whitespace, " "),
                 (TokenKind::Symbol, "b"),
-                (TokenKind::Paren, ")"),
+                (TokenKind::Whitespace, " "),
+                (TokenKind::Symbol, "c"),
                 (TokenKind::Paren, ")"),
                 (TokenKind::Whitespace, " "),
                 (TokenKind::Comment, "; c"),
@@ -1149,6 +1214,27 @@ mod tests {
 
         let call = parse("(work a)").unwrap();
         assert_eq!(invert_syntax(&invert_syntax(&call)), call);
+    }
+
+    #[test]
+    fn percent_conditionals_parse_format_and_invert_recursively() {
+        let expression = parse("(% a (-> b c) d)").unwrap();
+        assert_eq!(format(&expression), "(% a (-> b c) d)");
+        assert_eq!(parse(&pretty_format(&expression)).unwrap(), expression);
+        let dual = invert_syntax(&expression);
+        assert_eq!(format(&dual), "(% a (<- b c) d)");
+        assert_eq!(invert_syntax(&dual), expression);
+    }
+
+    #[test]
+    fn percent_conditionals_require_exactly_three_operands() {
+        for source in ["(%)", "(% condition 1)", "(% condition 1 0 extra)", "%"] {
+            assert!(parse(source).is_err(), "accepted {source}");
+        }
+        assert_eq!(
+            parse("(% condition yes)").unwrap_err().message,
+            "a `%` binary gate needs exactly three operands"
+        );
     }
 
     #[test]

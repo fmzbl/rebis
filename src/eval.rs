@@ -133,6 +133,11 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
             }
             collide(&eval(mediator, record), &branch, record)
         }
+        // `%` is a lazy runtime gate. The pure record calculus has no oracle
+        // answer with which to choose a branch, so its static meaning is the
+        // condition that controls the gate; orchestration evaluates exactly
+        // one continuation after the condition answers `0` or `1`.
+        Expr::Conditional { condition, .. } => eval(condition, record),
         // one arrow, two readings: `(-> a b)` refines b by a, `(<- a b)`
         // refines a by b — the law (-> a b) ≡ (<- b a) holds by construction
         Expr::Forward(a, b) => refine(&eval(b, record), &eval(a, record), record),

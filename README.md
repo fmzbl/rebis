@@ -23,6 +23,7 @@ form := '~' symbol '(' symbol* ')' expr
       | '$' expr+
       | '&' symbol expr+
       | '^' expr
+      | '%' expr expr expr
       | '->' expr expr+ | '<-' expr expr+
       | symbol expr* | expr+
 ```
@@ -35,6 +36,12 @@ program node.
 The central form is `([M] A B ...)`. Branches run first in source order. Their
 actual answers become `RESULT 1`, `RESULT 2`, and so on, then enter mediator
 program `M`.
+
+Lazy control is explicit: `(% condition when-one when-zero)` evaluates the
+condition first, requires exactly `1` or `0`, and evaluates only the chosen
+continuation. A square is never conditional; `[]` always mediates all of its
+branches. The embedded `std-binary` protocol uses `$` to ask for one exact
+decision token before the gate validates it.
 
 ```rebis
 ([(->
@@ -151,16 +158,16 @@ and comma splices caller syntax:
 (~ twice (work) '(-> ,work ,work))
 ```
 
-Macros may call themselves. A two-branch square whose bracketed expression is
-a macro call evaluates that call as an exact `yes`/`no` condition and runs only
-the selected branch. This provides loops without a separate recursion operator;
+Macros may call themselves. The `%` binary gate evaluates its condition as an
+exact `1`/`0` decision and runs only the selected branch. This provides loops
+without a separate recursion operator;
 the reference runtime caps expansion at 256 macro calls.
 
 ## Modules, abstraction, and expansion
 
 `(# module)` imports the top-level macro definitions of a host-resolved Rebis
 module. Kaos resolves modules from saved hypersigils in `~/.kaos/sigils`; names
-may be qualified, such as `std/loops`. The crate embeds fourteen modules under
+may be qualified, such as `std/loops`. The crate embeds sixteen modules under
 that reserved namespace: import one leaf with `(# std/loops)`, or the complete
 folder with `(# std)`. Hosts may apply the same definition-only expansion to
 their own folders; Kaos recursively imports a saved folder such as `(# team)`.

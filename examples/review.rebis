@@ -11,12 +11,12 @@
   (# std/shape)
 
   (~ build (task)
-    (with-evidence (-> task "Propose the design.")))
+    (std-with-evidence (-> task "Propose the design.")))
   (~ attack (task)
     (-> task "Find the strongest failure mode of the proposed design."))
   (~ repair (task)
     (-> task "Revise the design so it survives the attack."))
 
-  (red-team surviving-verified-design
+  (std-red-team surviving-verified-design
     build attack repair
     "Design the retry queue for the payment service."))

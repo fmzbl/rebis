@@ -1,22 +1,62 @@
 ; std/loops — iteration and convergence.
 ;
-; No recursion operator exists: a macro may call itself, and the lazy
-; conditional square decides whether the recursive call expands. Budgets
-; (expansions, model calls) are the hard backstop.
+; There is no recursion operator. A macro may call itself, and the lazy `%` gate
+; decides whether the recursive call expands at all — that is the entire
+; mechanism, and it is why these terminate: the continuation that would recurse
+; is never expanded once the stop rule answers 1.
+;
+; There is also no base case beyond the stop rule. The runtime's expansion and
+; model-call budgets are the hard backstop, and a stop rule that never answers 1
+; will reach them. Keep stop rules cheap, explicit, and decisive.
+;
+; The cost trap to know: a spliced parameter re-executes wherever it appears. In
+; both macros below the step is written into the condition AND into the
+; continuation, so each round pays for it more than once. That is inherent to
+; structural substitution, not an oversight — the loop cannot hold a value
+; between the test and the branch, because the language has no variables.
+;
+; Structural module: no prompt text — the value, the step, and the stop rule are
+; caller parameters.
 (
-  ; (loop value step stop) — iterate step until stop answers yes.
-  ; step and stop are caller macros; stop must yield exactly yes or no
-  ; (see std/canon's yes-no protocol). Cost: a spliced value re-executes
-  ; where used — step fires in the stop check and again in the selected
-  ; continuation, up to twice per round.
-  (~ loop (value step stop)
-    ([(stop value)] value (loop (step value) step stop)))
+  ; (std-loop value step stop) — iterate `step` until `stop` answers 1.
+  ;
+  ;   value   the current subject. On the first call the seed; thereafter the
+  ;           previous round's stepped result.
+  ;   step    a one-argument caller macro producing the next value.
+  ;   stop    a one-argument 0/1 judge (see std/canon's std-binary for the
+  ;           protocol, or std/seam's std-gated-by for a mechanical verdict from
+  ;           the host). Any answer other than exactly 0 or 1 raises
+  ;           InvalidCondition and runs neither branch.
+  ;
+  ; Cost: per round, one stop call plus `step` spliced twice — once inside the
+  ; stop check, once in the selected continuation. Budget two firings of the
+  ; step per round, not one.
+  ;
+  ; Example:
+  ;   (std-loop rough-draft tighten short-enough)
+  (~ std-loop (value step stop)
+    (% (stop value) value (std-loop (step value) step stop)))
 
-  ; (stabilize value step same) — iterate until refinement stops changing
-  ; the answer; same is a yes/no comparator of two values (std/canon's
-  ; agreed). Cost: step fires up to three times per round.
-  (~ stabilize (value step same)
-    ([(same value (step value))]
+  ; (std-stabilize value step same) — iterate until refinement stops changing
+  ; the answer.
+  ;
+  ;   value   the current subject.
+  ;   step    a one-argument caller macro producing the next value.
+  ;   same    a TWO-argument 0/1 comparator over the value and its stepped
+  ;           result; see std/canon's std-agreed. Answering 1 means the step
+  ;           made no material difference, and the stepped value is returned.
+  ;
+  ; Convergence rather than a target. std-loop stops when the answer is good
+  ; enough by some external rule; std-stabilize stops when further work stops
+  ; paying. Use it when there is no test for done, only a test for unchanged.
+  ;
+  ; Cost: per round, one comparator call plus `step` spliced three times — in
+  ; the comparison, in the accepted branch, and in the continuation.
+  ;
+  ; Example:
+  ;   (std-stabilize rough-draft tighten std-agreed)
+  (~ std-stabilize (value step same)
+    (% (same value (step value))
       (step value)
-      (stabilize (step value) step same)))
+      (std-stabilize (step value) step same)))
 )

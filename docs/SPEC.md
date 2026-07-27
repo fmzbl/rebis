@@ -10,6 +10,7 @@ form    := '~' symbol '(' symbol* ')' expr
          | '$' expr+
          | '&' symbol expr+
          | '^' expr
+         | '%' expr expr expr
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
 comment := ';' characters-to-end-of-line     (whitespace; literal in prompts)
@@ -142,8 +143,8 @@ definition is involutive for every syntax tree: `I(I(E)) = E`.
 A macro call beneath `^` is deferred until its structural expansion is
 available, then the expanded result is dualized. This applies recursively to
 calls revealed by another expansion and consumes the ordinary macro-expansion
-budget. A two-branch conditional whose mediator is an inverted macro call stays
-lazy and selects only one branch. In deterministic evaluation, where no macro scope exists, an
+budget. `%` itself is dualized recursively without swapping its 1/0
+continuations. In deterministic evaluation, where no macro scope exists, an
 unresolved call is a fixed point. Syntax inversion authors no prompt, performs
 no model call, preserves branch/source order, and is an orientation dual rather
 than a semantic inverse of arbitrary work described by prompts.
@@ -182,30 +183,40 @@ budgets. The reference defaults are 256 expansions, 64 distinct module loads,
 and 1,024 model calls. A call is rejected before crossing the `Oracle` boundary
 when its budget is exhausted.
 
-## Lazy conditional mediation and loops
+## Percent control and loops
 
-A two-branch square whose mediator is a macro call is a lazy conditional:
+`%` is the only core lazy control form:
 
 ```rebis
-([(condition value)] when-yes when-no)
+(% condition when-one when-zero)
 ```
 
-The mediator call runs first. Its final model answer must be exactly `yes` or
-`no` (ignoring case and surrounding whitespace). Only the selected branch is
+The condition runs first. Its final model answer must be exactly `1` or `0`
+(ignoring surrounding whitespace). `1` selects `when-one`; `0` selects
+`when-zero`. Only the selected branch is
 executed. A non-boolean or missing answer selects neither branch and emits an
-`InvalidCondition` diagnostic. All other squares retain
-the ordinary behavior: branches run first and their ordered answers are passed
-to the mediator.
+`InvalidCondition` diagnostic. The form always has exactly three operands, so
+the branches are explicit continuations rather than an overloaded square
+shape.
 
-Because a `~` body may call its own name, lazy conditional mediation is enough
-to express runtime loops without a recursion operator:
+`[]` is only the eager mediator square. Its branches run first, then the
+mediator receives their ordered results, even when the mediator is a macro
+call. This keeps mediation and control flow independent.
+
+Because a `~` body may call its own name, a `%` gate is enough to express
+runtime loops without a recursion operator:
 
 ```rebis
 (~ loop (value step stop)
-  ([(stop value)]
+  (% (stop value)
     value
     (loop (step value) step stop)))
 ```
+
+The embedded `std/control` module builds `std-if`, `std-when`,
+`std-unless`, and `std-guard` on this primitive. Those wrappers route their
+condition through `std-binary`; the canonical protocol uses `$` to assemble a
+single instruction prompt and the runtime still validates the exact `0`/`1` answer.
 
 ## Deterministic mediation
 
@@ -220,8 +231,8 @@ fixed points. The calculus judges instead:
 2. The mediator's symbols, tokenized by the calculus, are the judged task.
    The idiomatic spelling is a single hyphenated symbol
    (`[verified-root-cause]`), since the tokenizer splits on non-alphanumeric
-   characters; a multi-word head such as `[(check value)]` parses as a call
-   and is therefore conditional or ordinary mediation, never deterministic.
+   characters; a multi-word head such as `[(check value)]` parses as an
+   ordinary call mediator, never as a conditional.
 3. Each accepted answer is reflected to its content tokens and transported
    back onto the task through a record built from the accepted answers'
    own lines. The result is the answer's holonomy in `0..=1`.
@@ -252,5 +263,5 @@ sequential evaluation. Model-call, expansion, and module budgets are shared
 across concurrent branches.
 
 Sequential forms stay sequential: arrow stages (each consumes the previous
-answer), group children (source order), and the lazy conditional (condition
-first, then only the selected branch).
+answer), group children (source order), and `%` (condition first, then only the
+selected branch).

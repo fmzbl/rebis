@@ -1,42 +1,140 @@
 ; std/search — lazy alternatives, routing, and recursive descent.
 ;
-; Everything here derives from the language's only lazy form, the
-; two-branch conditional square: the unselected branch never expands.
+; Everything here derives from the language's only lazy control form, `%`: the
+; unselected branch never expands, so a router runs one specialist and a
+; backtrack pays for the fallback only on rejection.
+;
+; Read the cost notes before assuming lazy means cheap. `%` evaluates its
+; condition, and structural substitution means a parameter written into both the
+; condition and a branch runs in both places. Laziness saves the branch you did
+; not take; it does not save the branch you tested with. std-try-else is the
+; clearest case, and its note spells the arithmetic out.
+;
+; Structural module: no prompt text — classifiers, specialists, split
+; strategies, and judges are caller parameters.
+;
+; Judge convention, as everywhere in std: a SYMBOL mediator mediates
+; deterministically and fires no model; a prompt or program mediator mediates
+; conventionally and costs one call.
 (
-  ; (try-else accept primary fallback) — LAZY fallback: primary runs;
-  ; fallback expands only if accept rejects it. Compare std/gate's
-  ; or-else, which fires both branches.
-  (~ try-else (accept primary fallback)
-    ([(accept primary)] primary fallback))
+  ; (std-try-else accept primary fallback) — first choice, with a backstop that
+  ; expands only on rejection.
+  ;
+  ;   accept     a one-argument 0/1 judge over the primary's result (see
+  ;              std/canon's std-binary). Anything but exactly 0 or 1 raises
+  ;              InvalidCondition and runs neither branch.
+  ;   primary    the preferred working. Written into the condition AND into the
+  ;              accepted branch.
+  ;   fallback   the backstop; expands only when `accept` answers 0.
+  ;
+  ; Cost: stated precisely, because the obvious reading is wrong. On ACCEPTANCE
+  ; the primary fires TWICE — once to be judged, once as the selected branch —
+  ; plus one judge call. On rejection it fires once, plus the judge, plus the
+  ; fallback. So against std/gate's std-or-else (two firings, no judge call with
+  ; a symbol topic) this is not automatically cheaper; what it buys is that the
+  ; fallback never runs unless it is needed, which matters when the fallback is
+  ; the expensive one or has effects.
+  ;
+  ; Example:
+  ;   (std-try-else on-topic derive-from-schema derive-from-changelog)
+  (~ std-try-else (accept primary fallback)
+    (% (accept primary) primary fallback))
 
-  ; (route-two first-kind specialist-a specialist-b task) — lazy routing:
-  ; classify once, then only the chosen specialist runs.
-  (~ route-two (first-kind specialist-a specialist-b task)
-    ([(first-kind task)] (specialist-a task) (specialist-b task)))
+  ; (std-route-two first-kind specialist-a specialist-b task) — classify once,
+  ; then run only the chosen specialist.
+  ;
+  ;   first-kind     a one-argument 0/1 classifier over the task. Answering 1
+  ;                  selects specialist-a, 0 selects specialist-b.
+  ;   specialist-a   a one-argument caller macro; the 1 route.
+  ;   specialist-b   a one-argument caller macro; the 0 route.
+  ;   task           the subject. Read by the classifier and by whichever
+  ;                  specialist runs.
+  ;
+  ; The unselected specialist provably never fires — that is verified by test,
+  ; because it is the property the whole tier rests on.
+  ;
+  ; Cost: one classifier call plus one specialist. The task is read twice: once
+  ; to classify, once by the chosen route.
+  ;
+  ; Example:
+  ;   (std-route-two is-a-crash debug-the-crash explain-the-behaviour the-report)
+  (~ std-route-two (first-kind specialist-a specialist-b task)
+    (% (first-kind task) (specialist-a task) (specialist-b task)))
 
-  ; (route-three first-kind second-kind a b c task) — nested lazy routing.
-  (~ route-three (first-kind second-kind a b c task)
-    ([(first-kind task)]
+  ; (std-route-three first-kind second-kind a b c task) — nested lazy routing.
+  ;
+  ;   first-kind    a one-argument 0/1 classifier; answering 1 selects `a`.
+  ;   second-kind   a one-argument 0/1 classifier consulted only when the first
+  ;                 answers 0; answering 1 selects `b`, 0 selects `c`.
+  ;   a             the first route.
+  ;   b             the second route.
+  ;   c             the third route.
+  ;   task          the subject, read by each classifier that runs and by the
+  ;                 chosen route.
+  ;
+  ; Order the classifiers so the cheapest and most decisive one runs first: the
+  ; second is never consulted when the first accepts.
+  ;
+  ; Cost: one or two classifier calls plus exactly one specialist.
+  ;
+  ; Example:
+  ;   (std-route-three is-a-crash is-a-regression
+  ;     debug-the-crash bisect-the-regression explain-the-behaviour the-report)
+  (~ std-route-three (first-kind second-kind a b c task)
+    (% (first-kind task)
       (a task)
-      (route-two second-kind b c task)))
+      (std-route-two second-kind b c task)))
 
-  ; (dnc task simple direct left right merger) — divide and conquer:
-  ; if the task is judged simple, solve directly; else split with the two
-  ; caller strategies, recurse on each half, and merge. Cost: exponential
-  ; in depth — the simple judge and the budgets are the bound.
-  (~ dnc (task simple direct left right merger)
-    ([(simple task)]
+  ; (std-dnc task simple direct left right merger) — divide and conquer.
+  ;
+  ;   task      the current subject. Read by the judge, and again by whichever
+  ;             continuation is selected.
+  ;   simple    a one-argument 0/1 judge; answering 1 means solve it directly.
+  ;   direct    a one-argument caller macro solving a simple task outright.
+  ;   left      a one-argument caller macro producing the first sub-task.
+  ;   right     a one-argument caller macro producing the second sub-task.
+  ;   merger    mediator over the two recursive results.
+  ;
+  ; The split is caller STRATEGY, not model output: `left` and `right` are two
+  ; readings of the same task, because the language cannot destructure an answer
+  ; into halves. std/map states the same limit for static decomposition.
+  ;
+  ; Cost: exponential in depth — each non-simple level doubles. The `simple`
+  ; judge is the real bound and the runtime's expansion and model-call budgets
+  ; are the hard backstop. Reach for std/divine-geometry's std-golden when only
+  ; one part of the work needs recursing into; it is linear in rounds.
+  ;
+  ; Example:
+  ;   (std-dnc the-migration small-enough migrate-it
+  ;            schema-half data-half std-reconciled)
+  (~ std-dnc (task simple direct left right merger)
+    (% (simple task)
       (direct task)
       ([merger]
-        (dnc (left task) simple direct left right merger)
-        (dnc (right task) simple direct left right merger))))
+        (std-dnc (left task) simple direct left right merger)
+        (std-dnc (right task) simple direct left right merger))))
 
-  ; (tot value expand judge stop) — tree-of-thoughts descent: branch three
-  ; ways from the current value, judge picks a survivor, recurse until
-  ; stopped. Cost: three expands per round.
-  (~ tot (value expand judge stop)
-    ([(stop value)]
+  ; (std-tot value expand judge stop) — tree-of-thoughts descent.
+  ;
+  ;   value    the current node. Read by the stop rule and by each expansion.
+  ;   expand   a one-argument caller macro proposing a next step. Spliced three
+  ;            times, so each round explores three ways from the same node.
+  ;   judge    mediator picking the survivor among the three expansions.
+  ;   stop     a one-argument 0/1 judge ending the descent.
+  ;
+  ; Breadth three, depth unbounded: every round widens and then immediately
+  ; narrows back to one survivor, so the frontier never grows. That is what
+  ; keeps it affordable where std-dnc is not.
+  ;
+  ; Cost: per round, one stop call plus three expansions, plus the mediation if
+  ; the judge is a prompt. The value is read by the stop rule and by each of the
+  ; three expansions. No base case beyond `stop`.
+  ;
+  ; Example:
+  ;   (std-tot the-opening next-move best-position checkmate-or-drawn)
+  (~ std-tot (value expand judge stop)
+    (% (stop value)
       value
-      (tot ([judge] (expand value) (expand value) (expand value))
+      (std-tot ([judge] (expand value) (expand value) (expand value))
            expand judge stop)))
 )

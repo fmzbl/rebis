@@ -5,6 +5,77 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### std
+
+- **`std/geometry` — figures: vertices, edges, and closure.** A mediator square
+  is already a star whose points cannot see each other, and an arrow chain is
+  already a path that never converges; this module names the figures that need
+  both. `std-circuit` closes a path back onto its origin so the origin is read a
+  second time by its own round trip, and `std-holonomy` converges the two
+  readings — with a symbol judge that is a promptless test of whether transport
+  around the loop preserved the claim. `std-triangle` reads one ring from each of
+  its three vertices, which asks what the figure says independently of where
+  reading began. `std-radial` is the hub-and-spoke wheel a bare square cannot
+  draw, since square branches are isolated and a shared brief has to travel down
+  each spoke by arrow.
+- **`std/divine-geometry` — proportion, and figures that generate themselves.**
+  Where `std/geometry` lays out a fixed number of vertices, these are rules about
+  ratio applied to their own output. `std-vesica` is the seed — two workings,
+  each read through the other, converged together with both wholes, so a claim
+  true only inside the overlap is visible as such rather than credited to both;
+  `std-triquetra` is the flower's generating cell, every pair overlapped before
+  any of them are allowed to agree. `std-inscribe` pins a construction between an
+  outer frame and an inner seed, written with backflow so the deliverable is the
+  frame. `std-section` is one proportional cut and `std-golden` is that cut
+  applied to its own remainder — finishing the greater part each round and
+  carrying only the lesser forward, which is linear in rounds where `std-dnc` is
+  exponential and `std-anneal` re-fires the whole structure.
+- **`std-next` moved from `std/spiral` to `std/divine-geometry`.** The
+  Fibonacci recurrence now sits beside the proportion its ratios converge on:
+  the growing ladder and `std-golden`'s shrinking cut are one construction read
+  in two directions. `std/spiral` re-exports it by nested import — the same
+  mechanism `std/tournament` uses for `std/spread` — so `(# std/spiral)` still
+  brings `std-next` into scope and no caller changes. Pinned by test:
+  `spiral_reexports_the_fibonacci_recurrence_from_divine_geometry`.
+- **Every macro now documents every parameter, and both rules are enforced.**
+  The library carried cost notes unevenly and, in `std/assurance`, a C-style
+  signature convention that appeared nowhere else. Every macro in all
+  twenty-two modules now states a contract for each parameter (what shape it
+  must have, how often it fires), a `; Cost:` note in terms of those parameters,
+  and an example. Two new build-gate tests keep it that way:
+  `every_macro_documents_its_cost` and
+  `every_macro_documents_each_of_its_parameters`.
+- **`std-try-else`'s cost is corrected.** Its note implied it was cheaper than
+  `std/gate`'s `std-or-else`. It is not: the primary is spliced into both the
+  condition and the accepted branch, so acceptance fires it twice plus a judge
+  call. What laziness buys is that the fallback never runs unless needed — worth
+  having when the fallback is the expensive one, not a saving on the happy path.
+
+- **`std/spiral` — Fibonacci restart scheduling.** Attempt budgets are lengths
+  of text rather than numerals, so the recurrence is `($ a b)` and the whole
+  ladder is assembled during expansion with no model call. `std-solar` and
+  `std-lunar` are mutually recursive twins: the lunar draw wraps the working in
+  `^`, making a retry a genuinely different reading rather than the same prompt
+  fired again. Banishment is structural — only the distilled crossing reaches
+  the next rung, and it travels by arrow because `$` carries text, not values.
+  `std-restart` is the same ladder without polarity, for the ablation.
+- **`std/sieve` — short-circuit gating over several judges.** The language
+  cannot synthesize a bare 0 or 1, so these combinators compose control rather
+  than conditions: nested `%` means a later judge expands only when an earlier
+  one left the decision open, and a rejected sieve pays for one judge.
+- **`std/mirror` — orientation duality as a combinator.** `^` was used inside
+  `std/dialectic` but never offered as a strategy; `std-both-ways` runs a
+  working in both orientations and converges them, promptless with a symbol
+  judge.
+- **`std/seam` — the `&` input port.** No std module used the input seam
+  before, which left the library unable to express a gate that is not a
+  judgement. `std-gated-by` runs a working and lets the host decide: a port
+  symbol yields the host's value with no model call, so mechanical fitness
+  reaches a program here or nowhere. Port names are not values — the evaluator
+  never substitutes them — so the module fixes the canonical name `seam`.
+- Inventory: 16 modules / 58 macros → **20 modules / 77 macros**; the pinned
+  counts in `tests/std_library.rs` move with it.
+
 - **Syntax inversion `(^ E)`.** A pure, involutive orientation dual that
   recursively exchanges `->` and `<-` while preserving operand order. Atoms,
   imports, macro definitions, and `$` are fixed; groups, squares, and quoted

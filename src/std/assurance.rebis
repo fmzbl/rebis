@@ -1,0 +1,106 @@
+; std/assurance — evidence-preserving review protocols.
+;
+; The common shape of every macro here: the original attempt is KEPT as a branch
+; beside the reviewed one. That is the whole discipline. A review chain that
+; replaces its input can only improve things in one direction, and a critic that
+; is wrong takes the answer with it; keeping the untouched attempt as a sibling
+; gives the judge the chance to say the cure was worse.
+;
+; These hide deliberately long topologies behind small interfaces without
+; inventing any new runtime abstraction — every one expands to ordinary arrows
+; and squares.
+;
+; A note on the chains: in `(-> (worker task) (critic task))` the critic is
+; called on the TASK and receives the worker's answer as INPUT. That is the
+; language's arrow idiom, not a mistake — each stage keeps its own directive and
+; gains the previous stage's answer as context.
+;
+; Structural module: no prompt text — workers, critics, verifiers, repairers,
+; judges, and stop rules are caller parameters.
+;
+; Judge convention, as everywhere in std: a SYMBOL judge mediates
+; deterministically and fires no model; a prompt or program judge mediates
+; conventionally and costs one call.
+(
+  ; (std-verified judge worker verifier task) — compare an independent worker
+  ; result against the same result passed through a verifier.
+  ;
+  ;   judge      mediator over the raw and the verified result.
+  ;   worker     a one-argument caller macro producing the attempt. Spliced
+  ;              twice — once as the preserved branch, once as the head of the
+  ;              verification chain.
+  ;   verifier   a one-argument caller macro; called on the task, receives the
+  ;              worker's answer as INPUT.
+  ;   task       the subject, read by both the worker and the verifier.
+  ;
+  ; Cost: four firings — the worker twice, the verifier once, the task read by
+  ; each — plus the mediation if the judge is a prompt.
+  ;
+  ; Example:
+  ;   (std-verified verified-deployment design check migration-task)
+  (~ std-verified (judge worker verifier task)
+    '([,judge]
+      (,worker ,task)
+      (-> (,worker ,task)
+          (,verifier ,task))))
+
+  ; (std-review judge worker critic repairer task) — preserve an original
+  ; attempt beside a critic-driven repair.
+  ;
+  ;   judge      mediator over the untouched attempt and the repaired one.
+  ;   worker     a one-argument caller macro producing the attempt; spliced
+  ;              twice, as in std-verified.
+  ;   critic     a one-argument caller macro finding what is wrong; receives the
+  ;              attempt as INPUT.
+  ;   repairer   a one-argument caller macro producing the fix; receives the
+  ;              critique as INPUT.
+  ;   task       the subject, read by every stage.
+  ;
+  ; The repair branch is sequential — worker, then critic, then repairer — so
+  ; each stage sees the previous answer. Compare std/debate's std-red-team,
+  ; which is the same skeleton with an adversarial reading of the critic's role.
+  ;
+  ; Cost: five firings — the worker twice, the critic once, the repairer once —
+  ; plus the mediation if the judge is a prompt.
+  ;
+  ; Example:
+  ;   (std-review strongest-safe-plan design attack repair retry-queue-task)
+  (~ std-review (judge worker critic repairer task)
+    '([,judge]
+      (,worker ,task)
+      (-> (,worker ,task)
+          (,critic ,task)
+          (,repairer ,task))))
+
+  ; (std-repair-until worker critic repairer stop value) — run a
+  ; worker-critic-repairer pass repeatedly until `stop` answers 1.
+  ;
+  ;   worker     a one-argument caller macro producing this round's attempt.
+  ;   critic     a one-argument caller macro; receives the attempt as INPUT.
+  ;   repairer   a one-argument caller macro; receives the critique as INPUT.
+  ;              Its answer becomes the next round's value.
+  ;   stop       a one-argument 0/1 judge (see std/canon's std-binary, or
+  ;              std/seam's std-gated-by when the verdict is mechanical).
+  ;              Anything but exactly 0 or 1 raises InvalidCondition.
+  ;   value      the current subject. Fired in the stop check and again in every
+  ;              stage of the pass.
+  ;
+  ; Unlike the two macros above, this one does NOT preserve the original: it is
+  ; the iterative form, and the value it returns is whatever survived the last
+  ; accepted round. Wrap it in std-review if the untouched attempt still matters.
+  ;
+  ; Cost: per non-terminal round, one stop call plus one worker, critic, and
+  ; repairer firing — and the value is spliced into all four. There is no base
+  ; case beyond `stop`; the runtime's expansion and model-call budgets are the
+  ; hard bound. Keep the stop rule cheap and explicit.
+  ;
+  ; Example:
+  ;   (std-repair-until improve attack repair settled draft-with-rollback-risk)
+  (~ std-repair-until (worker critic repairer stop value)
+    '(% (,stop ,value)
+      ,value
+      (std-repair-until ,worker ,critic ,repairer ,stop
+        (-> (,worker ,value)
+            (,critic ,value)
+            (,repairer ,value)))))
+)

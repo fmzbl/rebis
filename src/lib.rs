@@ -10,6 +10,7 @@
 //!       | '#' module | '[' expr ']' expr+
 //!       | '$' expr+
 //!       | '^' expr
+//!       | '%' expr expr expr
 //!       | op expr expr+ | symbol expr* | expr+
 //! op   := '->' | '<-'
 //! ```
@@ -17,9 +18,11 @@
 //! A program may contain multiple top-level forms, like a Lisp source file;
 //! they share one lexical definition scope without requiring an outer group.
 //! The program *is* the symbol: `([m] a b)` is the mediator square, with
-//! executable mediator program `m` between its branches and result. `->` and
-//! `<-` route actual agent answers in their written direction. A bare group
-//! composes. There is no other syntax: no keywords or numbers.
+//! executable mediator program `m` between its branches and result. `(% c a b)`
+//! is the separate lazy control gate: it evaluates `c`, accepts only `yes` or
+//! `no`, and evaluates exactly one continuation. `->` and `<-` route actual
+//! agent answers in their written direction. A bare group composes. There are
+//! no keywords or numbers.
 //!
 //! Two languages merged, dividing the work as algebra and calculus do. The
 //! **algebra** is the three forms themselves. The **calculus** is the
@@ -30,7 +33,7 @@
 //!   matching evidence in the optional deterministic record calculus);
 //! - a **macro abstraction** `(~ name (parameter ...) body)` receives raw
 //!   Rebis syntax; `'` quotes an output template and `,` splices syntax into
-//!   it. A macro may call itself, so lazy conditional squares can express
+//!   it. A macro may call itself, so `%` gates can express
 //!   loops without a dedicated recursion form;
 //! - a **module import** `(# name)` asks a host [`ModuleResolver`] for a
 //!   definition-only compilation unit; the core remains I/O-free;
@@ -42,6 +45,9 @@
 //!   record's co-occurrence graph and returns their *common ground*: shared
 //!   evidence, scored by overlap. In agent evaluation this is the generative
 //!   site — the model speaks into the square, never into a score;
+//! - the **binary gate** `(% condition when-one when-zero)` evaluates the
+//!   condition first, requires an exact `0` or `1` answer, and evaluates
+//!   only the selected continuation. A square is never conditional by shape;
 //! - the **arrows** `(-> a b)` / `(<- a b)` route actual model results from
 //!   `a` to `b`, or from `b` back to `a`. The optional record evaluator keeps
 //!   the corresponding deterministic refinement interpretation.
@@ -72,9 +78,7 @@ pub use agents::{
     ModuleResolver, Orchestration, RuntimeDiagnostic, RuntimeLimits, MAX_CONCURRENCY,
     MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS, MAX_MODULE_IMPORTS,
 };
-pub use eval::{
-    eval, holonomy, holonomy_reflected, parse_embedded, reflect, run, Inlet, Oracle,
-};
+pub use eval::{eval, holonomy, holonomy_reflected, parse_embedded, reflect, run, Inlet, Oracle};
 pub use record::{content_tokens, Concept, Record};
 pub use stdlib::std_modules;
 pub use syntax::{

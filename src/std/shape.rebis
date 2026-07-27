@@ -1,20 +1,76 @@
 ; std/shape — answer contracts (PHRASAL module).
 ;
-; Output-shape wrappers. Contracted answers also round-trip more cleanly
-; through deterministic gates than prose does.
+; One of exactly two std modules containing prompt text; the other is std/canon.
+; See that module's header for why the exception exists and what changing these
+; phrasings costs.
+;
+; Every macro here is the same shape — the working, then a contract prompt that
+; receives its answer as INPUT and restates it under a constraint. Two reasons
+; to reach for them:
+;
+;   1. The obvious one: the caller needs a particular output shape.
+;   2. The less obvious one: contracted answers round-trip more cleanly through
+;      deterministic gates than prose does. A deterministic mediator reflects an
+;      answer to its content tokens, and an answer wrapped in preamble carries
+;      tokens that belong to the preamble. Shaping an answer before it reaches a
+;      symbol judge measurably improves what that judge is deciding on.
+;
 (
-  ; (final-only work) — strip preamble; deliver only the result.
-  (~ final-only (work)
+  ; (std-final-only work) — strip preamble; deliver only the result.
+  ;
+  ;   work   the working whose answer should be reduced to its conclusion.
+  ;
+  ; The default choice before a symbol judge, and before any stage that will
+  ; consume the answer as INPUT rather than show it to a person.
+  ;
+  ; Cost: two firings — the working, then the contract prompt that reshapes it.
+  ;
+  ; Example:
+  ;   (std-gate verified-root-cause (std-final-only explain-the-outage))
+  (~ std-final-only (work)
     '(-> ,work "Reply with only the final result, nothing else."))
 
-  ; (one-word work) — classification shape.
-  (~ one-word (work) '(-> ,work "Answer with exactly one word."))
+  ; (std-one-word work) — classification shape.
+  ;
+  ;   work   the working whose answer should collapse to a single token.
+  ;
+  ; The tightest contract here. Use it for routing and labelling, where the
+  ; answer is going to be compared rather than read.
+  ;
+  ; Cost: two firings — the working, then the contract prompt that reshapes it.
+  ;
+  ; Example:
+  ;   (std-one-word (classify the-report))
+  (~ std-one-word (work) '(-> ,work "Answer with exactly one word."))
 
-  ; (stepwise work) — audited-reasoning shape.
-  (~ stepwise (work)
+  ; (std-stepwise work) — audited-reasoning shape.
+  ;
+  ;   work   the working whose answer should show its derivation.
+  ;
+  ; The opposite trade to std-final-only: more tokens, and a worse fit for a
+  ; deterministic gate, in exchange for an answer a reviewer can check. Reach
+  ; for it when a person is the consumer.
+  ;
+  ; Cost: two firings — the working, then the contract prompt that reshapes it.
+  ;
+  ; Example:
+  ;   (std-stepwise derive-the-migration-order)
+  (~ std-stepwise (work)
     '(-> ,work "Show each step of the reasoning, then the result."))
 
-  ; (with-evidence work) — every claim carries its evidence.
-  (~ with-evidence (work)
+  ; (std-with-evidence work) — every claim carries its evidence.
+  ;
+  ;   work   the working whose answer should be pinned to sources.
+  ;
+  ; The contract that makes an answer auditable rather than merely legible: a
+  ; claim with a quotation attached can be checked against the record, and one
+  ; without cannot. Pairs naturally with std/assurance, whose whole discipline
+  ; is keeping evidence beside conclusions.
+  ;
+  ; Cost: two firings — the working, then the contract prompt that reshapes it.
+  ;
+  ; Example:
+  ;   (std-with-evidence summarize-the-incident)
+  (~ std-with-evidence (work)
     '(-> ,work "For every claim, quote the evidence it rests on."))
 )

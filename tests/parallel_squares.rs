@@ -4,7 +4,7 @@
 //! `orchestrate_parallel` may evaluate them concurrently. These tests pin the
 //! contract: source-order structure regardless of completion order,
 //! byte-identical traces at `max_concurrency: 1`, branch-scoped definitions,
-//! an untouched lazy conditional, and one shared model-call budget.
+//! an untouched lazy `%` conditional, and one shared model-call budget.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -202,17 +202,16 @@ fn definitions_are_scoped_to_their_branch() {
 }
 
 #[test]
-fn conditional_squares_stay_lazy_and_sequential() {
-    // The two-branch square with a macro-call mediator must still evaluate
-    // the condition first and only the selected branch — no concurrent
-    // expansion of the untaken branch.
+fn percent_conditionals_stay_lazy_and_sequential() {
+    // The explicit `%` gate evaluates the condition first and only the
+    // selected branch — no concurrent expansion of the untaken branch.
     let source = r#"(
       (~ check (v) (-> v "condition"))
-      ([(check "seed")] "kept" "dropped"))"#;
+      (% (check "seed") "kept" "dropped"))"#;
     let expr = parse(source).expect("parse");
     let oracle = KeyedOracle::new(&[
         ("seed", "seed-out"),
-        ("condition", "no"),
+        ("condition", "0"),
         ("kept", "kept-out"),
         ("dropped", "dropped-out"),
     ]);

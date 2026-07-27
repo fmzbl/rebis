@@ -21,6 +21,7 @@ fn glyph(expr: &Expr) -> (&'static str, String) {
         Expr::Compose(_) => ("◌", "group".to_string()),
         Expr::Concat(_) => ("$", "composition".to_string()),
         Expr::Square { .. } => ("□", "mediator square".to_string()),
+        Expr::Conditional { .. } => ("%", "binary gate".to_string()),
         Expr::Forward(..) => ("→", "forward".to_string()),
         Expr::Backflow(..) => ("←", "backflow".to_string()),
         Expr::Function { name, .. } => ("λ", format!("macro {name}")),
@@ -56,6 +57,11 @@ fn children(expr: &Expr) -> Vec<&Expr> {
             out.extend(branches.iter());
             out
         }
+        Expr::Conditional {
+            condition,
+            when_yes,
+            when_no,
+        } => vec![condition, when_yes, when_no],
         Expr::Forward(..) | Expr::Backflow(..) => {
             let mut out = Vec::new();
             spine(expr, expr, &mut out);
@@ -138,6 +144,7 @@ pub fn mandala(expr: &Expr) -> String {
             Expr::Input { name, .. } => format!("&[{name}]"),
             Expr::Import { module } => format!("⇲[{module}]"),
             Expr::Square { .. } => "[M]─o".to_string(),
+            Expr::Conditional { .. } => "%[binary?]─o".to_string(),
             Expr::Forward(..) => "→ flow".to_string(),
             Expr::Backflow(..) => "← flow".to_string(),
             Expr::Compose(_) => "◌ group".to_string(),
@@ -200,6 +207,18 @@ pub fn mandala(expr: &Expr) -> String {
                 ]);
                 out.extend(indented(block(mediator), "└─ ", "   "));
                 out.push("   └─o result".to_string());
+                out
+            }
+            Expr::Conditional {
+                condition,
+                when_yes,
+                when_no,
+            } => {
+                let mut out = vec!["% binary decision?".to_string()];
+                out.extend(indented(block(condition), "├─ ", "│  "));
+                out.extend(indented(block(when_yes), "├─ 1: ", "│     "));
+                out.extend(indented(block(when_no), "└─ 0: ", "      "));
+                out.push("   └─o selected result".to_string());
                 out
             }
             Expr::Function { name, params, body } => {

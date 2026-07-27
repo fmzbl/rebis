@@ -1,20 +1,27 @@
 # The Rebis standard library
 
-The sources are the authority: fourteen
+The sources are the authority: twenty-two
 definition-only modules at [`src/std/`](../src/std), embedded in the crate via
-`include_str!`, each documented inline with `;` comments — purpose, parameter
-contract, and cost notes per macro. This document covers the design rules,
+`include_str!`, each documented inline with `;` comments — purpose, a contract
+for every parameter, a cost note, and an example per macro. The last two are
+enforced by test (`every_macro_documents_its_cost`,
+`every_macro_documents_each_of_its_parameters`), because a documentation rule
+that lives only in prose is a rule that rots. This document covers the design rules,
 the resolution architecture, and what each module is for.
 
 ```rebis
 (
   ; promptless best-of-three, straight from the library
   (# std/spread)
-  (best-of-three tested-plan "Write the migration plan."))
+  (std-best-of-three tested-plan "Write the migration plan."))
 ```
 
 ## 1. What std is
 
+- **Names are explicit.** Module paths remain `std/flow`, `std/canon`, and so
+  on, but every public macro is prefixed `std-` (`std-apply`,
+  `std-reconciled`, `std-loop`). This keeps embedded vocabulary collision-free
+  when std, collection, and user modules share one lexical scope.
 - **Vocabulary, not power.** Everything in std is expressible by any user;
   std exists so the orchestration shapes everyone rebuilds have canonical,
   tested, documented names — complex agent systems read as a sentence of
@@ -27,9 +34,9 @@ the resolution architecture, and what each module is for.
 - **The language stays closed.** No new syntax, no evaluator hooks. Each
   module is an ordinary definition-only module; `std/tournament` importing
   `std/spread` uses the same nested-import re-export as any hypersigil.
-- **Folder import.** `(# std)` imports all fourteen modules in stable inventory
-  order. It is ordinary nested-import expansion, so the usual cache, cycle,
-  event, definition-shadowing, and module-budget rules still apply.
+- **Folder import.** `(# std)` imports all twenty-two modules in stable inventory
+ order. It is ordinary nested-import expansion, so the usual cache, cycle,
+ event, definition-shadowing, and module-budget rules still apply.
 
 ## 2. Design rules
 
@@ -48,37 +55,52 @@ the resolution architecture, and what each module is for.
    policy stay host/program concerns.
 4. **Costs are documented at the definition.** Structural substitution
    re-executes a spliced argument wherever it appears, so compact source
-   multiplies model calls; every macro whose expansion fires a parameter
-   more than once carries a `; Cost:` note in its source.
+   multiplies model calls and a signature cannot tell you what a call spends.
+   Every macro therefore carries a `; Cost:` note in its source, stated in
+   terms of its parameters. Enforced by test: `every_macro_documents_its_cost`.
+5. **Every parameter has a written contract.** Each macro's comment block names
+   every parameter and says what shape it must have — a one-argument caller
+   macro, a 0/1 judge, a complete continuation expression, a symbol — and how
+   often it fires. Enforced by test:
+   `every_macro_documents_each_of_its_parameters`.
 
-## 3. The inventory — 14 modules, 51 macros, three tiers
+## 3. The inventory — 22 modules, 87 macros, five tiers
 
 | Tier | Module | Macros | For |
 |---|---|---|---|
-| kernel | `std/flow` | `apply` `compose` `flip` `twice` `fan` `fan-three` | application, composition, heterogeneous fan-out |
-| kernel | `std/spread` | `best-of-two` `-three` `-five` | verified best-of-k; promptless with a symbol judge |
-| kernel | `std/map` | `map-two` `map-three` `zip` | static decomposition: one worker over many inputs, many workers over one |
-| kernel | `std/gate` | `gate` `or-else` `audit` | the holonomy triangle as control flow: on-topic guard, tie-break fallback, independent re-derivation |
-| kernel | `std/loops` | `loop` `stabilize` | judged iteration; convergence when refinement stops changing the answer |
-| strategy | `std/evolve` | `evolve` `ascend` | judged hill-climbing — the self-improvement kernel, pure |
-| strategy | `std/debate` | `debate` `panel-three` `cross-examine` `red-team` | adversarial structures |
-| strategy | `std/dialectic` | `diamond` `reversible` `synthesis` `face` `anneal` | the reconciliation geometry; self-similar growth |
-| strategy | `std/canon` | `yes-no` `agreed` `reconciled` `invert` `steelman` | **phrasal** — judgment protocol |
-| strategy | `std/shape` | `final-only` `one-word` `stepwise` `with-evidence` | **phrasal** — answer contracts |
-| search | `std/search` | `try-else` `route-two` `route-three` `dnc` `tot` | lazy fallback, lazy specialist routing, divide-and-conquer, tree-of-thoughts descent |
-| search | `std/tournament` | `tournament-four` `playoff` `consensus-three` (+ re-exports `std/spread`) | bracket reduction; consensus-as-merge |
-| search | `std/reflexion` | `reflexion` `exchange` `duel` | critique-and-retry; symmetric multi-round debate |
-| search | `std/committee` | `chaired-panel` `quorum` `campaign` | criteria-fed panels, lazy agreement gates, plan–execute–review |
+| kernel | `std/flow` | `std-apply` `std-compose` `std-flip` `std-twice` `std-fan` `std-fan-three` | application, composition, heterogeneous fan-out |
+| kernel | `std/spread` | `std-best-of-two` `std-best-of-three` `std-best-of-five` | verified best-of-k; promptless with a symbol judge |
+| kernel | `std/map` | `std-map-two` `std-map-three` `std-zip` | static decomposition: one worker over many inputs, many workers over one |
+| kernel | `std/gate` | `std-gate` `std-or-else` `std-audit` | the holonomy triangle as control flow: on-topic guard, tie-break fallback, independent re-derivation |
+| kernel | `std/loops` | `std-loop` `std-stabilize` | judged iteration; convergence when refinement stops changing the answer |
+| kernel | `std/control` | `std-if` `std-when` `std-unless` `std-guard` | lazy flow-control vocabulary built on `%`; exact 0/1 protocol via `std/canon` |
+| strategy | `std/evolve` | `std-evolve` `std-ascend` | judged hill-climbing — the self-improvement kernel, pure |
+| strategy | `std/debate` | `std-debate` `std-panel-three` `std-cross-examine` `std-red-team` | adversarial structures |
+| strategy | `std/dialectic` | `std-diamond` `std-reversible` `std-synthesis` `std-face` `std-anneal` | the reconciliation geometry; self-similar growth |
+| strategy | `std/canon` | `std-binary` `std-agreed` `std-reconciled` `std-invert` `std-steelman` | **phrasal** — judgment protocol |
+| strategy | `std/shape` | `std-final-only` `std-one-word` `std-stepwise` `std-with-evidence` | **phrasal** — answer contracts |
+| figure | `std/geometry` | `std-edge` `std-circuit` `std-holonomy` `std-triangle` `std-radial` | closed circuits, holonomy, order-invariance, the hub-and-spoke wheel |
+| figure | `std/divine-geometry` | `std-next` `std-vesica` `std-triquetra` `std-inscribe` `std-section` `std-golden` | proportion and self-generating figures: the Fibonacci recurrence, overlap, lattice, bounded construction, the proportional cut |
+| search | `std/search` | `std-try-else` `std-route-two` `std-route-three` `std-dnc` `std-tot` | lazy fallback, lazy specialist routing, divide-and-conquer, tree-of-thoughts descent |
+| search | `std/tournament` | `std-tournament-four` `std-playoff` `std-consensus-three` (+ re-exports `std/spread`) | bracket reduction; consensus-as-merge |
+| search | `std/reflexion` | `std-reflexion` `std-exchange` `std-duel` | critique-and-retry; symmetric multi-round std-debate |
+| search | `std/committee` | `std-chaired-panel` `std-quorum` `std-campaign` | criteria-fed panels, lazy agreement gates, plan–execute–std-review |
+| restart | `std/spiral` | `std-draw` `std-solar` `std-lunar` `std-spiral` `std-restart` (+ re-exports `std/divine-geometry`) | Fibonacci restart scheduling; banishment, the reverse twin, and a ladder assembled by `$` with no model call |
+| restart | `std/sieve` | `std-when-both` `std-when-either` `std-guard-both` `std-guard-either` `std-sieve-three` | short-circuit conjunction and disjunction over judges |
+| restart | `std/mirror` | `std-mirror` `std-both-ways` `std-obverse` `std-alternate` | orientation duality (`^`) as a combinator |
+| restart | `std/seam` | `std-await` `std-received` `std-gated-by` `std-supervised` | the `&` input port: host-in-the-loop, and the one gate that is not a judgement |
 
 Mechanics the search tier leans on, all ordinary language semantics:
 
-- **Laziness is the conditional.** `try-else`, `route-*`, `dnc`, `quorum`
+- **Laziness is `%`.** `std-if`, `std-when`, `std-unless`, `std-guard`,
+  `std-try-else`, `std-route-two`,
+  `std-route-three`, `std-dnc`, `std-quorum`
   derive from the language's only lazy form — the unselected branch never
   expands, so routing runs one specialist and backtracking pays for the
   fallback only on rejection.
-- **INPUT flows through arrows into squares.** `chaired-panel`'s chair
+- **INPUT flows through arrows into squares.** `std-chaired-panel`'s chair
   answer reaches every panelist branch as input — verified by test.
-- **Recursion is bounded by judgment plus budgets.** `dnc` and `tot` are
+- **Recursion is bounded by judgment plus budgets.** `std-dnc` and `std-tot` are
   exponential-shaped by design; the simple/stop judges terminate them and
   the expansion/model-call budgets are the hard backstop.
 
@@ -88,8 +110,8 @@ Composition example (validated):
 (
   (# std/evolve) (# std/canon)
   (~ improve (v) (-> v "Rewrite this plan to be more testable."))
-  (~ done (v) (yes-no (-> v "Is every step independently verifiable?")))
-  (ascend "Draft: migrate the billing tables." improve testable-plan done))
+  (~ done (v) (std-binary (-> v "Is every step independently verifiable?")))
+  (std-ascend "Draft: migrate the billing tables." improve testable-plan done))
 ```
 
 ## 4. Resolution architecture (as implemented)
@@ -117,7 +139,7 @@ for every inventory entry. Exact leaf names still resolve directly.
 ## 5. Scope and collision semantics
 
 Registration is **source-order, last wins** (`Functions::extend`): a user `~`
-after `(# std/flow)` shadows std's `twice`; an import after a user definition
+after `(# std/flow)` shadows std's `std-twice`; an import after a user definition
 overwrites it. Simple and lexical; kept. Future work: a
 `DefinitionShadowed { name, module }` event so silent shadowing is visible in
 the trace.
@@ -134,17 +156,23 @@ individually — they alter what models receive.
 Build gate (every module parses + imports cleanly, inventory counts pinned,
 prompt-free rule enforced); namespace (std beats a hijacking host resolver;
 unknown std names never fall through); execution under scripted oracles for
-every tier — promptless best-of-k call counts, gate refusal and or-else
-tie-break, loop termination and re-execution costs, deterministic `evolve`,
-`debate`+`canon` composition, shape contracts, routing laziness (the
+every tier — promptless best-of-k call counts, std-gate refusal and std-or-else
+tie-break, std-loop termination and re-execution costs, deterministic `std-evolve`,
+`std-debate`+`std/canon` composition, shape contracts, routing laziness (the
 unselected specialist provably never fires), the tournament bracket (four
-attempts, three deterministic mediations, zero judge calls), reflexion's
-critique-as-input retry, and chaired-panel criteria delivery to every branch.
+attempts, three deterministic mediations, zero judge calls), std-reflexion's
+critique-as-input retry, and std-chaired-panel criteria delivery to every branch;
+the figure tier (circuit closure onto its origin, holonomy's three readings of
+that origin, the triangle's nine firings across three rotations, the wheel's hub
+reaching every spoke as INPUT, the vesica keeping both wholes beside both
+overlaps, inscribe pinning the frame as the deliverable, and std-golden
+recursing into the remainder alone); and the documentation discipline of rules
+4 and 5 above.
 
 ## 8. Known limits
 
 - **No dynamic decomposition.** The language cannot destructure a model
-  answer into branches; `std/map` parts are static syntax, and `dnc` splits
+  answer into branches; `std/map` parts are static syntax, and `std-dnc` splits
   by caller *strategy*, not by model output.
 - **No meta-prompting.** Answers route as INPUT; they can never become
   prompt text. A self-rewriting-prompt loop is not expressible, by design.
@@ -152,5 +180,17 @@ critique-as-input retry, and chaired-panel criteria delivery to every branch.
   combinator pretending otherwise would lie.
 - **Deterministic judges are topical gates,** not correctness oracles;
   mechanical fitness (tests, compilers) remains host territory.
-- **Arity families instead of numerals** (`best-of-five`, `map-three`);
+- **Arity families instead of numerals** (`std-best-of-five`, `std-map-three`);
   larger tiers only on demonstrated need.
+- **Port names are not values.** The evaluator never substitutes a `&` port
+  name and shadows a same-named parameter inside the body, so no macro can
+  parameterize one. `std/seam` fixes the canonical name `seam`; a program
+  needing two distinct inputs writes `&` directly.
+- **Budgets are text, not numbers.** `std/spiral` composes rungs with `$`
+  because the language has no arithmetic. A host that enforces a step budget
+  reads the rung's length; the schedule's seeds stay caller policy. The
+  recurrence itself (`std-next`) is defined in `std/divine-geometry`, beside the
+  proportion its ratios converge on, and re-exported by `std/spiral`.
+- **`$` carries text, `->` carries values.** A computed value contributes
+  nothing to a `$`, so anything a worker must actually receive travels by
+  arrow. `std-draw` splits the two deliberately.

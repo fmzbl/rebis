@@ -16,7 +16,7 @@ kaos rebis run <file-or-program>   # live, with the bound model
 Complete programs below run as-is; snippets that reference undefined names
 (`draft`, `branch-a`, …) illustrate shape and want surrounding definitions.
 
-The full token set: `(` `)` `[` `]` `~` `#` `'` `,` `$` `&` `^` `->` `<-` `;` and
+The full token set: `(` `)` `[` `]` `~` `#` `'` `,` `$` `&` `^` `%` `->` `<-` `;` and
 the double quote. `;` starts a line comment (whitespace to the language; literal
 inside quoted prompts). There are no infix operators.
 
@@ -181,28 +181,28 @@ an answer that cannot round-trip is refused; all refused → no output).
 
 Spell the mediator as a **single hyphenated symbol** — the tokenizer splits
 `verified-root-cause` into three tokens, whereas `[(check value)]` parses as
-a call (the conditional form). The trace reports the choice as a
+an ordinary call mediator. The trace reports the choice as a
 `MediatorResolved` event with the winner's index and holonomy percentage.
 
-### `([(cond …)] yes no)` — the conditional square
+### `(% condition when-one when-zero)` — the binary gate
 
-A deliberately narrow special case: a square with **exactly two branches**
-whose bracketed mediator is a **macro call** becomes a lazy conditional. The
-bracketed call expands and executes first; its final answer must be exactly
-`yes` or `no` (case and surrounding whitespace ignored); only the selected
-branch then expands and executes. Anything else — a prompt mediator, one
-branch, three branches — keeps normal branch-first mediation.
+`%` is an explicit core form with exactly three operands. It evaluates the
+condition first; its final answer must be exactly `1` or `0` (surrounding
+whitespace ignored); only the selected branch then expands and executes. `1`
+selects the second operand and `0` selects the third. Any other or missing
+answer emits `InvalidCondition` and runs neither branch.
 
 ```rebis
-([(settled draft)]
+(% (settled draft)
   draft
   (revise draft))
 ```
 
 The laziness is the point: the unselected branch never expands, which is what
-makes recursive macros terminate (see Patterns → the loop). A wrong-shaped
-answer produces the diagnostic `conditional mediator must return 'yes' or
-'no'`.
+makes recursive macros terminate (see Patterns → the loop). `[]` is never
+conditional; it always runs all branches before its mediator. The embedded
+`std/control` module builds `std-if`, `std-when`, `std-unless`, and `std-guard`
+on `%`, while `std-binary` uses `$` to compose its exact-answer instruction.
 
 ### `~` — macro definition
 
@@ -352,7 +352,7 @@ the symbolic name — Kaos maps `name` to the saved hypersigil
 `~/.kaos/sigils/name.rebis` (`/sigil save name`); qualified paths like
 `std/loops` are valid. A resolver may also treat a name as a folder by returning
 a definition-only module of child imports. Kaos does this recursively for
-saved-sigil folders, while the core resolves `(# std)` to all fourteen embedded
+saved-sigil folders, while the core resolves `(# std)` to all sixteen embedded
 standard-library modules. An exact module takes precedence over a same-named
 folder. Cycles, missing modules, executable module bodies, and the 64-module
 bound produce typed diagnostics.
@@ -390,7 +390,7 @@ enclosing arrow or square consumes:
 | `(<- B A)` | `B`, the left consumer |
 | `([M] A B …)` | the mediator `M`'s result |
 | `([symbol] A B …)` deterministic | the best round-tripping branch answer |
-| conditional square | the selected branch only |
+| `(% C A B)` | only the selected branch |
 | `(f …)` | its expansion's value |
 | `( … )` group | its final executable form |
 
@@ -465,7 +465,7 @@ A claim asserted only after its own inversion backflows into it:
          "Derive what the inversion would predict")))
 ```
 
-### The loop — recursion + lazy conditional
+### The loop — recursion + `%`
 
 There is no loop form and no recursion operator; there are recursive macros
 whose unselected branch never expands:
@@ -475,9 +475,9 @@ whose unselected branch never expands:
   (~ improve (current)
     (-> current "Improve this implementation once."))
   (~ finished (current)
-    (-> current "Is it finished? Answer exactly yes or no."))
+    (-> current "Is it finished? Answer exactly 0 or 1."))
   (~ loop (current step stop)
-    ([(stop current)]
+    (% (stop current)
       current
       (loop (step current) step stop)))
   (loop "The original implementation" improve finished))
@@ -495,7 +495,7 @@ topology:
 
 ```rebis
 (~ anneal (structure)
-  ([(settled structure)]
+  (% (settled structure)
     structure
     (anneal (deepen structure))))
 ```
@@ -597,12 +597,13 @@ diagnostics as they happen.
   comment.
 - **A group is not a pipeline.** Sibling prompts in a group run independently;
   routing requires an arrow.
-- **The conditional is narrow.** Exactly two branches and a *macro-call*
-  mediator; a prompt mediator or any other branch count mediates normally.
-  The condition's answer must be exactly `yes` or `no`.
+- **`%` is the binary gate.** It always has one condition and two explicit
+  continuations. The condition's answer must be exactly `1` or `0`.
+- **`[]` is always eager mediation.** Even a call-shaped mediator does not
+  turn a square into control flow; all branches run before mediation.
 - **Multi-word bracket heads are calls, not symbol lists.** `[(parser
-  benchmark)]` parses as the call `(parser benchmark)` — the conditional
-  form — not as two symbols. For deterministic mediation write one
+  benchmark)]` parses as the ordinary call `(parser benchmark)`, not as two
+  symbols or a conditional. For deterministic mediation write one
   hyphenated symbol: `[parser-benchmark]` (the tokenizer splits it).
 - **Prompts are opaque.** Parameters substitute expressions around prompts,
   never text inside them.

@@ -137,7 +137,7 @@ op      := '-&gt;' | '&lt;-'</code></pre>
       first, requires an exact <code>yes</code> or <code>no</code> answer, and runs
       only the selected branch.</p>
     <pre><code>(~ loop (value step stop)
-  ([(stop value)]
+  (% (stop value)
     value
     (loop (step value) step stop)))</code></pre>
     <p>This derives loops from macros and the existing square rather than adding

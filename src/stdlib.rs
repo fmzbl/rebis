@@ -15,18 +15,29 @@ use crate::syntax::ModuleName;
 
 /// Name → source for every embedded module, in stable alphabetical order.
 const STD_MODULES: &[(&str, &str)] = &[
+    ("std/assurance", include_str!("std/assurance.rebis")),
     ("std/canon", include_str!("std/canon.rebis")),
     ("std/committee", include_str!("std/committee.rebis")),
+    ("std/control", include_str!("std/control.rebis")),
     ("std/debate", include_str!("std/debate.rebis")),
     ("std/dialectic", include_str!("std/dialectic.rebis")),
+    (
+        "std/divine-geometry",
+        include_str!("std/divine-geometry.rebis"),
+    ),
     ("std/evolve", include_str!("std/evolve.rebis")),
     ("std/flow", include_str!("std/flow.rebis")),
     ("std/gate", include_str!("std/gate.rebis")),
+    ("std/geometry", include_str!("std/geometry.rebis")),
     ("std/loops", include_str!("std/loops.rebis")),
     ("std/map", include_str!("std/map.rebis")),
+    ("std/mirror", include_str!("std/mirror.rebis")),
     ("std/reflexion", include_str!("std/reflexion.rebis")),
+    ("std/seam", include_str!("std/seam.rebis")),
     ("std/search", include_str!("std/search.rebis")),
     ("std/shape", include_str!("std/shape.rebis")),
+    ("std/sieve", include_str!("std/sieve.rebis")),
+    ("std/spiral", include_str!("std/spiral.rebis")),
     ("std/spread", include_str!("std/spread.rebis")),
     ("std/tournament", include_str!("std/tournament.rebis")),
 ];

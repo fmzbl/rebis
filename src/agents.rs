@@ -153,6 +153,15 @@ fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
             mediator: Box::new(substitute(mediator, bindings)),
             branches: branches.iter().map(|e| substitute(e, bindings)).collect(),
         },
+        Expr::Conditional {
+            condition,
+            when_yes,
+            when_no,
+        } => Expr::Conditional {
+            condition: Box::new(substitute(condition, bindings)),
+            when_yes: Box::new(substitute(when_yes, bindings)),
+            when_no: Box::new(substitute(when_no, bindings)),
+        },
         Expr::Forward(a, b) => Expr::Forward(
             Box::new(substitute(a, bindings)),
             Box::new(substitute(b, bindings)),
@@ -234,6 +243,15 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
                 .map(|branch| expand_quoted(branch, bindings, depth))
                 .collect(),
         },
+        Expr::Conditional {
+            condition,
+            when_yes,
+            when_no,
+        } => Expr::Conditional {
+            condition: Box::new(expand_quoted(condition, bindings, depth)),
+            when_yes: Box::new(expand_quoted(when_yes, bindings, depth)),
+            when_no: Box::new(expand_quoted(when_no, bindings, depth)),
+        },
         Expr::Forward(a, b) => Expr::Forward(
             Box::new(expand_quoted(a, bindings, depth)),
             Box::new(expand_quoted(b, bindings, depth)),
@@ -279,6 +297,15 @@ fn expand_macro(body: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
             Expr::Square { mediator, branches } => Expr::Square {
                 mediator: Box::new(normalize(*mediator)),
                 branches: branches.into_iter().map(normalize).collect(),
+            },
+            Expr::Conditional {
+                condition,
+                when_yes,
+                when_no,
+            } => Expr::Conditional {
+                condition: Box::new(normalize(*condition)),
+                when_yes: Box::new(normalize(*when_yes)),
+                when_no: Box::new(normalize(*when_no)),
             },
             Expr::Forward(a, b) => Expr::Forward(Box::new(normalize(*a)), Box::new(normalize(*b))),
             Expr::Backflow(a, b) => {
@@ -358,7 +385,7 @@ pub enum RuntimeDiagnostic {
         /// Configured maximum number of expansions.
         limit: usize,
     },
-    /// A conditional mediator returned neither `yes` nor `no`.
+    /// A `%` binary gate returned neither `0` nor `1`.
     InvalidCondition {
         /// Returned text, or `None` when the condition declined to answer.
         value: Option<String>,
@@ -428,10 +455,11 @@ impl fmt::Display for RuntimeDiagnostic {
             ),
             Self::InvalidCondition { value: Some(value) } => write!(
                 formatter,
-                "conditional mediator must return `yes` or `no`, received {value:?}"
+                "binary gate must return `0` or `1`, received {value:?}"
             ),
-            Self::InvalidCondition { value: None } => formatter
-                .write_str("conditional mediator must return `yes` or `no`, but returned no value"),
+            Self::InvalidCondition { value: None } => {
+                formatter.write_str("binary gate must return `0` or `1`, but returned no value")
+            }
             Self::OracleFailure { message } => write!(formatter, "oracle failure: {message}"),
             Self::ModuleNotFound { module } => write!(formatter, "module `{module}` was not found"),
             Self::ModuleLoadFailure { module, message } => {
@@ -668,21 +696,21 @@ mod current_tests {
     }
 
     #[test]
-    fn call_mediated_two_way_square_is_lazy() {
+    fn percent_conditional_is_lazy() {
         let oracle = Scripted {
-            answers: RefCell::new(vec!["yes".into(), "selected".into()]),
+            answers: RefCell::new(vec!["1".into(), "selected".into()]),
             prompts: RefCell::new(Vec::new()),
         };
         let expr = parse(
-            "((~ choose () \"Answer exactly yes or no\") \
-              ([(choose)] \"yes branch\" \"no branch\"))",
+            "((~ choose () \"Return exactly 0 or 1\") \
+              (% (choose) \"one branch\" \"zero branch\"))",
         )
         .unwrap();
         let mut record = Record::from_texts::<&str>(&[]);
         let _ = orchestrate(&expr, &mut record, &oracle);
         assert_eq!(
             oracle.prompts.borrow().as_slice(),
-            ["Answer exactly yes or no", "yes branch"]
+            ["Return exactly 0 or 1", "one branch"]
         );
     }
 
@@ -691,10 +719,10 @@ mod current_tests {
         let oracle = Scripted {
             answers: RefCell::new(vec![
                 "original".into(),
-                "no".into(),
+                "0".into(),
                 "original".into(),
                 "improved".into(),
-                "yes".into(),
+                "1".into(),
                 "original".into(),
                 "improved".into(),
             ]),
@@ -702,9 +730,9 @@ mod current_tests {
         };
         let expr = parse(
             "((~ step (value) (-> value \"Improve once\")) \
-              (~ done (value) (-> value \"Answer exactly yes or no\")) \
+              (~ done (value) (-> value \"Return exactly 0 or 1\")) \
               (~ loop (value work stop) \
-                ([(stop value)] value (loop (work value) work stop))) \
+                (% (stop value) value (loop (work value) work stop))) \
               (loop \"original program\" step done))",
         )
         .unwrap();
@@ -714,7 +742,7 @@ mod current_tests {
         assert_eq!(
             prompts
                 .iter()
-                .filter(|prompt| prompt.starts_with("Answer exactly yes or no"))
+                .filter(|prompt| prompt.starts_with("Return exactly 0 or 1"))
                 .count(),
             2
         );
@@ -863,7 +891,10 @@ mod current_tests {
     #[test]
     fn input_port_round_trips_through_the_formatter() {
         let expr = parse("(& input (-> input \"lorem\"))").unwrap();
-        assert_eq!(crate::syntax::format(&expr), "(& input (-> input \"lorem\"))");
+        assert_eq!(
+            crate::syntax::format(&expr),
+            "(& input (-> input \"lorem\"))"
+        );
     }
 
     #[test]
@@ -1050,16 +1081,6 @@ fn symbol_text(expr: &Expr) -> String {
     let mut words = Vec::new();
     collect(expr, &mut words);
     words.join(" ")
-}
-
-/// A lazy conditional remains a conditional when its mediator call is under
-/// `^`; the call still decides the branch after its expansion is dualized.
-fn conditional_call(expr: &Expr) -> bool {
-    let mut current = expr;
-    while let Expr::Invert(inner) = current {
-        current = inner;
-    }
-    matches!(current, Expr::Call { .. })
 }
 
 /// Everything one branch thread produced, merged back in source order.
@@ -1275,30 +1296,31 @@ impl Engine<'_> {
     fn run_conditional(
         &mut self,
         expr: &Expr,
-        mediator: &Expr,
-        branches: &[Expr],
+        condition: &Expr,
+        when_yes: &Expr,
+        when_no: &Expr,
         abstraction: usize,
         input: Option<&str>,
         functions: &mut Functions,
     ) -> NodeResult {
-        let condition = self.run_node(mediator, abstraction + 1, input, functions);
-        let decision = condition.output.as_deref().map(str::trim);
+        let condition_result = self.run_node(condition, abstraction + 1, input, functions);
+        let decision = condition_result.output.as_deref().map(str::trim);
         let selected = match decision {
-            Some(value) if value.eq_ignore_ascii_case("yes") => Some(true),
-            Some(value) if value.eq_ignore_ascii_case("no") => Some(false),
+            Some("1") => Some(true),
+            Some("0") => Some(false),
             _ => None,
         };
         if let Some(decision) = selected {
             self.emit(ExecutionEvent::BranchSelected { decision });
             return self.run_node(
-                &branches[usize::from(!decision)],
+                if decision { when_yes } else { when_no },
                 abstraction + 1,
                 input,
                 functions,
             );
         }
         self.diagnose(RuntimeDiagnostic::InvalidCondition {
-            value: condition.output,
+            value: condition_result.output,
         });
         silent(eval(expr, self.record))
     }
@@ -1646,6 +1668,7 @@ impl Engine<'_> {
                 Some(expanded) => self.interpolate(&expanded, functions),
                 None => String::new(),
             },
+            Expr::Conditional { .. } => String::new(),
             _ => String::new(),
         }
     }
@@ -1684,9 +1707,7 @@ impl Engine<'_> {
             }
             Expr::Symbol(_) | Expr::Quote(_) | Expr::Unquote(_) => silent(eval(expr, self.record)),
             Expr::Invert(inner) => self.run_invert(inner, abstraction, input, functions),
-            Expr::Input { name, body } => {
-                self.run_input(name, body, abstraction, input, functions)
-            }
+            Expr::Input { name, body } => self.run_input(name, body, abstraction, input, functions),
             Expr::Program(items) | Expr::Compose(items) => {
                 self.run_compose(expr, items, abstraction, input, functions)
             }
@@ -1705,11 +1726,19 @@ impl Engine<'_> {
                     output,
                 }
             }
-            Expr::Square { mediator, branches }
-                if branches.len() == 2 && conditional_call(mediator) =>
-            {
-                self.run_conditional(expr, mediator, branches, abstraction, input, functions)
-            }
+            Expr::Conditional {
+                condition,
+                when_yes,
+                when_no,
+            } => self.run_conditional(
+                expr,
+                condition,
+                when_yes,
+                when_no,
+                abstraction,
+                input,
+                functions,
+            ),
             Expr::Square { mediator, branches } => {
                 self.run_square(mediator, branches, abstraction, input, functions)
             }
@@ -1852,7 +1881,7 @@ where
 /// Square branches are semantically unordered and mutually isolated, so under
 /// a thread-shareable oracle and module resolver they may evaluate in
 /// parallel, bounded by [`RuntimeLimits::with_max_concurrency`]. Arrows, the
-/// lazy conditional square, and group children remain sequential — ordering in
+/// `%` conditionals, and group children remain sequential — ordering in
 /// Rebis is expressed by arrows, and only arrows. Answers, events, firings,
 /// and diagnostics are merged in source order, so the orchestration's
 /// structure is deterministic regardless of completion order; a

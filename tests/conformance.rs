@@ -175,16 +175,16 @@ fn inversion_of_a_scope_dualizes_local_macro_calls_exactly_once() {
 }
 
 #[test]
-fn inversion_preserves_lazy_macro_call_conditionals() {
+fn inversion_preserves_percent_conditionals() {
     let source = r#"
-      (~ choose () "yes")
-      (^ ([(choose)] "selected" "must not run"))
+      (~ choose () "1")
+      (^ (% (choose) "selected" "must not run"))
     "#;
-    let oracle = ScriptedOracle::new(&[Some("yes"), Some("ok")]);
+    let oracle = ScriptedOracle::new(&[Some("1"), Some("ok")]);
     let mut record = empty_record();
     let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
 
-    assert_eq!(oracle.prompts(), ["yes", "selected"]);
+    assert_eq!(oracle.prompts(), ["1", "selected"]);
     assert_eq!(result.output.as_deref(), Some("ok"));
     assert!(result
         .events
@@ -841,16 +841,16 @@ fn runaway_self_recursive_macro_stops_at_the_expansion_budget() {
 }
 
 #[test]
-fn conditional_square_is_lazy_case_insensitive_and_returns_selected_branch() {
+fn percent_binary_gate_is_lazy_and_accepts_surrounding_whitespace() {
     for (decision, selected, rejected) in [
-        (" YES ", "yes branch", "no branch"),
-        ("no", "no branch", "yes branch"),
+        (" 1 ", "one branch", "zero branch"),
+        ("0", "zero branch", "one branch"),
     ] {
         let oracle = ScriptedOracle::new(&[Some(decision), Some("selected output")]);
         let mut record = empty_record();
         let source = r#"
           ((~ decide () "choose")
-           ([(decide)] "yes branch" "no branch"))
+           (% (decide) "one branch" "zero branch"))
         "#;
         let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
         assert_eq!(oracle.prompts(), ["choose", selected]);
@@ -860,12 +860,12 @@ fn conditional_square_is_lazy_case_insensitive_and_returns_selected_branch() {
 }
 
 #[test]
-fn invalid_conditional_decision_runs_neither_branch() {
-    let oracle = ScriptedOracle::new(&[Some("maybe"), Some("must not be used")]);
+fn invalid_percent_decision_runs_neither_branch() {
+    let oracle = ScriptedOracle::new(&[Some("yes"), Some("must not be used")]);
     let mut record = empty_record();
     let source = r#"
       ((~ decide () "choose")
-       ([(decide)] "yes branch" "no branch"))
+       (% (decide) "one branch" "zero branch"))
     "#;
     let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
     assert_eq!(oracle.prompts(), ["choose"]);
@@ -873,7 +873,7 @@ fn invalid_conditional_decision_runs_neither_branch() {
     assert_eq!(
         result.diagnostics,
         [RuntimeDiagnostic::InvalidCondition {
-            value: Some("maybe".into()),
+            value: Some("yes".into()),
         }]
     );
 }

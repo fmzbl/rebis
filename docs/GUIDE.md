@@ -10,7 +10,8 @@ Its seven central ideas are:
 2. Bare atoms are Lisp-like symbols.
 3. `~` defines named macro abstractions by structural substitution.
 4. `->` and `<-` route actual answers between programs.
-5. `[M]` runs branches and executes mediator program `M` over their results.
+5. `[M]` runs branches and executes mediator program `M` over their results;
+   `%` is the separate lazy control gate.
 6. `(# module)` imports reusable abstractions without giving the core I/O.
 7. `^` takes a pure, involutive orientation dual of syntax.
 
@@ -26,6 +27,7 @@ form    := '~' symbol '(' symbol* ')' expr
          | '$' expr+
          | '&' symbol expr+
          | '^' expr
+         | '%' expr expr expr
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
 ```
@@ -246,7 +248,26 @@ tokens, while a multi-word head like `(check value)` would parse as a call.
 The full contract, including the `MediatorResolved` event, is in the
 specification.
 
-## 6. Named macro abstractions
+## 6. Percent control
+
+`(% condition when-one when-zero)` is the core lazy flow-control form. It runs
+the condition first, accepts only `0` or `1` (with outer whitespace ignored),
+and runs exactly one continuation. A malformed decision
+emits `InvalidCondition` and runs neither continuation.
+
+```rebis
+(% (ready task)
+   (ship task)
+   (hold task))
+```
+
+The square never takes this meaning: `([M] A B)` always evaluates all of its
+branches and then mediates them. The embedded `std/control` module provides
+`std-if`, `std-when`, `std-unless`, and `std-guard` on top of `%`. They pass
+their condition through `std-binary`, whose `$`-composed instruction asks for
+one exact `0`/`1` token before the core gate validates the answer.
+
+## 7. Named macro abstractions
 
 Define a macro abstraction with `(~ name (parameter ...) body)`:
 
@@ -451,7 +472,7 @@ mutable variables, or pattern matching.
 ```
 
 The host resolves the symbolic name — with one exception: the `std/`
-namespace is reserved for the **embedded standard library** (fourteen
+namespace is reserved for the **embedded standard library** (sixteen
 documented modules of orchestration macros compiled into the crate; see
 `docs/STD.md`). `(# std/spread)` resolves identically under every host and
 never consults host storage. `(# std)` imports the complete embedded library in
@@ -481,8 +502,8 @@ standard-library, and package resolvers remain host policy.
 
 ### Loops from macros
 
-There is no recursion operator. A macro may call itself, and a lazy conditional
-square decides whether that call executes:
+There is no recursion operator. A macro may call itself, and a lazy `%` gate
+decides whether that call executes:
 
 ```rebis
 (
@@ -491,24 +512,20 @@ square decides whether that call executes:
 
   (~ finished (current)
     (-> current
-        "Is the result at least 25% faster with no regressions?\nAnswer exactly yes or no."))
+        "Is the result at least 25% faster with no regressions?\nAnswer exactly 0 or 1."))
 
   (~ loop (current step stop)
-    ([(stop current)]
+    (% (stop current)
       current
       (loop (step current) step stop)))
 
   (loop "The original implementation" improve finished))
 ```
 
-`([(stop current)] yes-branch no-branch)` first expands and executes the
-bracketed call. Its final answer must be exactly `yes` or `no`, ignoring case
-and surrounding whitespace. Only the corresponding branch executes. This is
-what prevents the recursive call from expanding before it is needed.
-
-The conditional interpretation is deliberately narrow: it applies only to a
-two-branch square whose bracketed mediator is a macro call. A prompt mediator,
-or a square with any other branch count, retains normal branch-first mediation.
+`(% (stop current) one-branch zero-branch)` first expands and executes the
+condition. Its final answer must be exactly `1` or `0`, ignoring surrounding
+whitespace. Only the corresponding branch executes. This is what
+prevents the recursive call from expanding before it is needed.
 The reference runtime caps each run at 256 macro expansions. Exhausting that
 budget produces an `ExpansionLimit` diagnostic instead of silently returning.
 
@@ -535,7 +552,7 @@ second answer
 
 The orchestration result also exposes `output: Option<String>`. This follows
 the program's value path: `->` returns its right consumer, `<-` returns its left
-consumer, a normal square returns its mediator, a lazy conditional returns only
+consumer, a normal square returns its mediator, `%` returns only
 the selected branch, a macro call returns its expansion, and a group returns
 its final executable form. Hosts should display this separately from the full
 firing trace.
@@ -728,8 +745,8 @@ Square branches are semantically unordered, so under `orchestrate_parallel`
 they evaluate concurrently — up to `with_max_concurrency` at once (default 4),
 each against a snapshot of the record with branch-scoped definitions, with
 answers and events merged back in source order. A bound of 1 reproduces
-sequential evaluation exactly; arrows, group children, and the lazy
-conditional are always sequential. See the specification for the full
+sequential evaluation exactly; arrows, group children, and `%` conditionals
+are always sequential. See the specification for the full
 contract.
 
 ## 14. Language equations
@@ -740,6 +757,7 @@ contract.
 (<- B A)               the same flow, consumer written first
 (^ E)                  recursively exchange -> and <-; applying twice is E
 ([M] A B ...)          run branches, then M over ordered answers
+(% C A B)               run C, then only A for 1 or B for 0
 (~ f (x ...) 'body)    define a macro with quoted output syntax
 ,x                     splice syntax x into a quoted macro body
 (f argument ...)       expand the macro and execute its result

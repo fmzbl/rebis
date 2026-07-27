@@ -1293,16 +1293,24 @@ impl Engine<'_> {
         last
     }
 
+    /// Run a `%` gate. `expr` is the whole `Expr::Conditional`; its three parts
+    /// are read from it rather than passed alongside, so there is one source of
+    /// truth for what is being evaluated.
     fn run_conditional(
         &mut self,
         expr: &Expr,
-        condition: &Expr,
-        when_yes: &Expr,
-        when_no: &Expr,
         abstraction: usize,
         input: Option<&str>,
         functions: &mut Functions,
     ) -> NodeResult {
+        let Expr::Conditional {
+            condition,
+            when_yes,
+            when_no,
+        } = expr
+        else {
+            return silent(eval(expr, self.record));
+        };
         let condition_result = self.run_node(condition, abstraction + 1, input, functions);
         let decision = condition_result.output.as_deref().map(str::trim);
         let selected = match decision {
@@ -1668,7 +1676,7 @@ impl Engine<'_> {
                 Some(expanded) => self.interpolate(&expanded, functions),
                 None => String::new(),
             },
-            Expr::Conditional { .. } => String::new(),
+            // Everything else contributes no text to an interpolation.
             _ => String::new(),
         }
     }
@@ -1726,19 +1734,7 @@ impl Engine<'_> {
                     output,
                 }
             }
-            Expr::Conditional {
-                condition,
-                when_yes,
-                when_no,
-            } => self.run_conditional(
-                expr,
-                condition,
-                when_yes,
-                when_no,
-                abstraction,
-                input,
-                functions,
-            ),
+            Expr::Conditional { .. } => self.run_conditional(expr, abstraction, input, functions),
             Expr::Square { mediator, branches } => {
                 self.run_square(mediator, branches, abstraction, input, functions)
             }

@@ -604,7 +604,7 @@ fn geometry_radial_delivers_the_hub_to_every_spoke() {
         .prompts
         .borrow()
         .iter()
-        .any(|prompt| prompt.starts_with("a") && prompt.contains("INPUT")));
+        .any(|prompt| prompt.starts_with('a') && prompt.contains("INPUT")));
 }
 
 #[test]
@@ -691,7 +691,7 @@ fn spiral_reexports_the_fibonacci_recurrence_from_divine_geometry() {
     // `std-next` is defined in std/divine-geometry, beside the proportion its
     // ratios converge on. std/spiral re-exports it, so a caller that imports
     // only the ladder still gets the recurrence — and gets it from one place.
-    let ladder = r#"((# std/spiral) (std-next eight thirteen))"#;
+    let ladder = r"((# std/spiral) (std-next eight thirteen))";
     let (result, oracle) = run(ladder, &["twenty-one"]);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
     assert_eq!(
@@ -703,7 +703,7 @@ fn spiral_reexports_the_fibonacci_recurrence_from_divine_geometry() {
     assert_eq!(oracle.prompts.borrow()[0], "eightthirteen");
 
     // Importing the defining module directly gets the same macro.
-    let direct = r#"((# std/divine-geometry) (std-next eight thirteen))"#;
+    let direct = r"((# std/divine-geometry) (std-next eight thirteen))";
     let (result, oracle) = run(direct, &["twenty-one"]);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
     assert_eq!(oracle.prompts.borrow()[0], "eightthirteen");

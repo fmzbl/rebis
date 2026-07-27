@@ -142,11 +142,11 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         // refines a by b — the law (-> a b) ≡ (<- b a) holds by construction
         Expr::Forward(a, b) => refine(&eval(b, record), &eval(a, record), record),
         Expr::Backflow(a, b) => refine(&eval(a, record), &eval(b, record), record),
-        // An input port is inert in the pure calculus: its value is supplied by
-        // the host at run time, not present in the static record, so the port's
-        // meaning is simply its body's.
-        Expr::Input { body, .. } => eval(body, record),
-        Expr::Function { body, .. } => eval(body, record),
+        // Both are transparent to the calculus, for the same reason: neither
+        // contributes meaning of its own. An input port's value is supplied by
+        // the host at run time and is not in the static record; a function is a
+        // name for its body. Either way the meaning is the body's.
+        Expr::Input { body, .. } | Expr::Function { body, .. } => eval(body, record),
         Expr::Call { args, .. } => eval(&Expr::Compose(args.clone()), record),
         Expr::Import { .. } => Concept {
             terms: BTreeSet::new(),

@@ -675,6 +675,10 @@ fn parse_function(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> R
     })
 }
 
+// One recursive-descent arm per prefix form. Splitting it would scatter a
+// single dispatch over helpers that only ever have one caller, and hide which
+// forms are handled here.
+#[allow(clippy::too_many_lines)]
 fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Result<Expr, Error> {
     if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Tilde)) {
         *pos += 1;
@@ -883,7 +887,11 @@ fn write_escaped_prompt(text: &str, out: &mut String) {
 }
 
 /// Render a parsed expression as canonical Rebis source.
+///
+/// One exhaustive match over the AST: every variant must appear, so the length
+/// tracks the language rather than any complexity worth extracting.
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn format(expr: &Expr) -> String {
     fn write(expr: &Expr, out: &mut String) {
         match expr {
@@ -1007,6 +1015,7 @@ pub fn format(expr: &Expr) -> String {
 /// Unlike [`format()`], this is intended for an interactive editor: structural
 /// forms are spread over rows while atoms and prompt contents remain intact.
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn pretty_format(expr: &Expr) -> String {
     fn indent(out: &mut String, depth: usize) {
         out.extend(std::iter::repeat(' ').take(depth * 2));

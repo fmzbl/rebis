@@ -130,6 +130,7 @@ pub fn tree_scored(expr: &Expr, record: &Record) -> String {
 /// original whiteboard. `o` is a prompt/value terminal, `[M: ...]` is a
 /// mediator, `~[f(...)]` is a function template, and `[f]` is a call box.
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn mandala(expr: &Expr) -> String {
     fn inline(expr: &Expr) -> String {
         match expr {

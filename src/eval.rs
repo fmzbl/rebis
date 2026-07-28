@@ -167,6 +167,56 @@ pub fn run(src: &str, record: &Record) -> Result<Concept, Error> {
 
 // ── the model seam ──
 
+/// The stable structural location of one concurrently evaluated square branch.
+///
+/// A scope is empty at the orchestration root. Each nested element records the
+/// square occurrence within its parent scope and the branch's source-order
+/// position within that square. Hosts can use the value as a map key for
+/// branch-local resources such as sessions, sandboxes, or Git worktrees.
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ExecutionScope(Vec<(usize, usize)>);
+
+impl ExecutionScope {
+    /// The orchestration root, before any parallel square branch is entered.
+    #[must_use]
+    pub const fn root() -> Self {
+        Self(Vec::new())
+    }
+
+    /// Whether this scope is the orchestration root.
+    #[must_use]
+    pub fn is_root(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Derive a branch scope for a square occurrence and zero-based branch.
+    ///
+    /// Hosts normally receive already-derived scopes through
+    /// [`Oracle::begin_parallel`]; this is public for wrappers that need to
+    /// mirror the runtime's structural naming.
+    #[must_use]
+    pub fn branch(&self, square: usize, branch: usize) -> Self {
+        let mut path = self.0.clone();
+        path.push((square, branch));
+        Self(path)
+    }
+}
+
+impl std::fmt::Display for ExecutionScope {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.is_root() {
+            return formatter.write_str("root");
+        }
+        for (index, (square, branch)) in self.0.iter().enumerate() {
+            if index > 0 {
+                formatter.write_str("/")?;
+            }
+            write!(formatter, "s{square}:b{branch}")?;
+        }
+        Ok(())
+    }
+}
+
 /// The model seam used by orchestration. One method: fire a prompt, get
 /// text. Hosts adapt their model client to this; tests script it. The
 /// calculus in this module never fires it — every prompt a model receives
@@ -187,6 +237,64 @@ pub trait Oracle {
     /// Returns a host-defined message when the provider cannot complete the call.
     fn try_fire(&self, prompt: &str) -> Result<Option<String>, String> {
         Ok(self.fire(prompt))
+    }
+
+    /// Answer a prompt within a stable structural branch scope.
+    ///
+    /// The default preserves the one-method Oracle contract by forwarding to
+    /// [`Oracle::try_fire`]. A host that gives parallel branches isolated
+    /// resources can override this method and select them by `scope`. `call`
+    /// is the zero-based prompt position within that scope and is stable
+    /// regardless of branch completion order.
+    ///
+    /// # Errors
+    ///
+    /// Returns a host-defined message when the provider cannot complete the
+    /// call.
+    fn try_fire_scoped(
+        &self,
+        prompt: &str,
+        _scope: &ExecutionScope,
+        _call: usize,
+    ) -> Result<Option<String>, String> {
+        self.try_fire(prompt)
+    }
+
+    /// Prepare resources for the children of one parallel square.
+    ///
+    /// Returning `Ok(true)` permits concurrent evaluation. `Ok(false)` asks
+    /// the runtime to execute this square sequentially in `parent` instead,
+    /// which lets optional isolation hosts fall back safely. The default
+    /// needs no resources and permits ordinary in-memory parallelism.
+    ///
+    /// # Errors
+    ///
+    /// Returns a host-defined setup failure. Rebis reports it as an oracle
+    /// diagnostic and evaluates the square sequentially.
+    fn begin_parallel(
+        &self,
+        _parent: &ExecutionScope,
+        _children: &[ExecutionScope],
+    ) -> Result<bool, String> {
+        Ok(true)
+    }
+
+    /// Reconcile and release resources after parallel square children finish.
+    ///
+    /// Rebis calls this after every child has completed and before the
+    /// mediator runs. The default has nothing to reconcile.
+    ///
+    /// # Errors
+    ///
+    /// Returns a host-defined reconciliation failure, reported as an oracle
+    /// diagnostic. The mediator still runs so it can report or repair the
+    /// host-visible state when appropriate.
+    fn finish_parallel(
+        &self,
+        _parent: &ExecutionScope,
+        _children: &[ExecutionScope],
+    ) -> Result<(), String> {
+        Ok(())
     }
 }
 

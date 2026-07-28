@@ -11,7 +11,7 @@
 //! Cost bound: at most one model call per atom plus one per square — the
 //! node count of the program is a hard ceiling on model calls.
 
-use crate::eval::{eval, Inlet, Oracle};
+use crate::eval::{eval, ExecutionScope, Inlet, Oracle};
 use crate::record::{Concept, Record};
 use crate::syntax::{invert_syntax, parse, Expr, ModuleName};
 use std::collections::BTreeMap;
@@ -1041,6 +1041,29 @@ impl<'a> ResolverRef<'a> {
     }
 }
 
+/// The input seam, split by thread-shareability like [`OracleRef`].
+#[derive(Clone, Copy)]
+enum InletRef<'a> {
+    Sequential(&'a dyn Inlet),
+    Shareable(&'a (dyn Inlet + Sync)),
+}
+
+impl<'a> InletRef<'a> {
+    fn as_dyn(self) -> &'a dyn Inlet {
+        match self {
+            Self::Sequential(inlet) => inlet,
+            Self::Shareable(inlet) => inlet,
+        }
+    }
+
+    fn shareable(self) -> Option<&'a (dyn Inlet + Sync)> {
+        match self {
+            Self::Sequential(_) => None,
+            Self::Shareable(inlet) => Some(inlet),
+        }
+    }
+}
+
 /// Whether a mediator is **pure symbols** — `Symbol` and `Compose` nodes
 /// only, with at least one symbol. Quoted prompts describe work; symbols
 /// describe structure — so a mediator of pure symbols asks for no work and
@@ -1095,7 +1118,12 @@ struct Engine<'a> {
     record: &'a mut Record,
     oracle: OracleRef<'a>,
     modules: ResolverRef<'a>,
-    inlet: &'a dyn Inlet,
+    inlet: InletRef<'a>,
+    scope: ExecutionScope,
+    /// Prompt position local to `scope`, stable across branch scheduling.
+    next_prompt: usize,
+    /// Square occurrence local to `scope`, used to derive child scopes.
+    next_square: usize,
     /// Port names bound by an enclosing `(& port …)` to their received values.
     ports: BTreeMap<String, String>,
     observer: &'a mut dyn FnMut(&ExecutionEvent),
@@ -1154,7 +1182,13 @@ impl Engine<'_> {
             prompt: prompt.clone(),
             abstraction,
         });
-        let answer = match self.oracle.as_dyn().try_fire(&prompt) {
+        let call = self.next_prompt;
+        self.next_prompt += 1;
+        let answer = match self
+            .oracle
+            .as_dyn()
+            .try_fire_scoped(&prompt, &self.scope, call)
+        {
             Ok(answer) => answer,
             Err(message) => {
                 self.diagnose(RuntimeDiagnostic::OracleFailure { message });
@@ -1380,6 +1414,12 @@ impl Engine<'_> {
         functions: &mut Functions,
     ) -> NodeResult {
         let start = self.trace.len();
+        let square = self.next_square;
+        self.next_square += 1;
+        let child_scopes = (0..branches.len())
+            .map(|branch| self.scope.branch(square, branch))
+            .collect::<Vec<_>>();
+        let mut ran_parallel = false;
         // Square branches are semantically unordered and mutually isolated:
         // each evaluates against a branch-scoped definition table, and — under
         // a shareable oracle — concurrently against a snapshot of the record.
@@ -1388,20 +1428,48 @@ impl Engine<'_> {
             (OracleRef::Shareable(oracle), ResolverRef::Shareable(modules))
                 if self.max_concurrency > 1 && branches.len() > 1 =>
             {
-                self.run_branches_concurrently(
-                    oracle,
-                    modules,
-                    branches,
-                    abstraction,
-                    input,
-                    functions,
-                );
+                match oracle.begin_parallel(&self.scope, &child_scopes) {
+                    Ok(true) => {
+                        self.run_branches_concurrently(
+                            oracle,
+                            modules,
+                            branches,
+                            &child_scopes,
+                            abstraction,
+                            input,
+                            functions,
+                        );
+                        ran_parallel = true;
+                    }
+                    Ok(false) => {
+                        for branch in branches {
+                            let mut scoped = functions.clone();
+                            self.run_node(branch, abstraction + 1, input, &mut scoped);
+                        }
+                    }
+                    Err(message) => {
+                        self.diagnose(RuntimeDiagnostic::OracleFailure { message });
+                        for branch in branches {
+                            let mut scoped = functions.clone();
+                            self.run_node(branch, abstraction + 1, input, &mut scoped);
+                        }
+                    }
+                }
             }
             _ => {
                 for branch in branches {
                     let mut scoped = functions.clone();
                     self.run_node(branch, abstraction + 1, input, &mut scoped);
                 }
+            }
+        }
+        if ran_parallel {
+            if let Err(message) = self
+                .oracle
+                .as_dyn()
+                .finish_parallel(&self.scope, &child_scopes)
+            {
+                self.diagnose(RuntimeDiagnostic::OracleFailure { message });
             }
         }
         self.emit(ExecutionEvent::MediatorStarted {
@@ -1428,21 +1496,27 @@ impl Engine<'_> {
     /// definition table, and buffered trace/events; everything merges back in
     /// source order, so the orchestration is deterministic in structure
     /// regardless of completion order.
+    #[allow(clippy::too_many_arguments)]
     fn run_branches_concurrently(
         &mut self,
         oracle: &(dyn Oracle + Sync),
         modules: &(dyn ModuleResolver + Sync),
         branches: &[Expr],
+        child_scopes: &[ExecutionScope],
         abstraction: usize,
         input: Option<&str>,
         functions: &Functions,
     ) {
         let mut outcomes: Vec<BranchOutcome> = Vec::with_capacity(branches.len());
-        for wave in branches.chunks(self.max_concurrency) {
+        for (wave, scope_wave) in branches
+            .chunks(self.max_concurrency)
+            .zip(child_scopes.chunks(self.max_concurrency))
+        {
             let wave_outcomes = std::thread::scope(|scope| {
                 let handles: Vec<_> = wave
                     .iter()
-                    .map(|branch| {
+                    .zip(scope_wave)
+                    .map(|(branch, branch_scope)| {
                         let mut branch_record = self.record.clone();
                         let mut branch_functions = functions.clone();
                         let branch_ports = self.ports.clone();
@@ -1453,17 +1527,22 @@ impl Engine<'_> {
                         let module_limit = self.module_limit;
                         let model_call_limit = self.model_call_limit;
                         let max_concurrency = self.max_concurrency;
+                        let branch_scope = branch_scope.clone();
+                        let inlet = self.inlet.shareable();
                         scope.spawn(move || {
                             let mut silent_observer = |_: &ExecutionEvent| {};
                             let mut engine = Engine {
                                 record: &mut branch_record,
                                 oracle: OracleRef::Shareable(oracle),
                                 modules: ResolverRef::Shareable(modules),
-                                // Branch threads cannot borrow the sequential
-                                // inlet; ports bound by an enclosing `&` are
-                                // inherited by value, but a fresh `&` inside a
-                                // concurrent branch receives nothing.
-                                inlet: &NO_INLET,
+                                // A shareable host inlet remains available in
+                                // branches. Sequential entry points retain the
+                                // historical no-inlet branch behavior.
+                                inlet: inlet
+                                    .map_or(InletRef::Shareable(&NO_INLET), InletRef::Shareable),
+                                scope: branch_scope,
+                                next_prompt: 0,
+                                next_square: 0,
                                 ports: branch_ports,
                                 observer: &mut silent_observer,
                                 trace: Vec::new(),
@@ -1551,7 +1630,7 @@ impl Engine<'_> {
         input: Option<&str>,
         functions: &mut Functions,
     ) -> NodeResult {
-        let received = self.inlet.receive(name);
+        let received = self.inlet.as_dyn().receive(name);
         let Some(value) = received else {
             self.diagnose(RuntimeDiagnostic::InputUnavailable {
                 port: name.to_string(),
@@ -1828,7 +1907,7 @@ where
         record,
         OracleRef::Sequential(oracle),
         ResolverRef::Sequential(&modules),
-        &NoInlet,
+        InletRef::Sequential(&NoInlet),
         // Sequential seams cannot cross threads; concurrency stays off.
         1,
         &budgets,
@@ -1864,7 +1943,7 @@ where
         record,
         OracleRef::Sequential(oracle),
         ResolverRef::Sequential(&modules),
-        inlet,
+        InletRef::Sequential(inlet),
         1,
         &budgets,
         limits,
@@ -1906,7 +1985,43 @@ where
         record,
         OracleRef::Shareable(oracle),
         ResolverRef::Shareable(&modules),
-        &NoInlet,
+        InletRef::Shareable(&NoInlet),
+        limits.max_concurrency.max(1),
+        &budgets,
+        limits,
+        observer,
+    )
+}
+
+/// Run with concurrent square branches and a thread-shareable host input seam.
+///
+/// This combines [`orchestrate_parallel`] with [`orchestrate_with_inlet`].
+/// A port bound outside a square is copied into every branch; a fresh `&`
+/// inside a branch calls the shared inlet synchronously.
+#[must_use]
+pub fn orchestrate_parallel_with_inlet<O, R, I, F>(
+    expr: &Expr,
+    record: &mut Record,
+    oracle: &O,
+    modules: &R,
+    inlet: &I,
+    limits: RuntimeLimits,
+    observer: &mut F,
+) -> Orchestration
+where
+    O: Oracle + Sync,
+    R: ModuleResolver + Sync,
+    I: Inlet + Sync,
+    F: FnMut(&ExecutionEvent),
+{
+    let budgets = Budgets::new(limits);
+    let modules = crate::stdlib::WithStdSync(modules);
+    run_orchestration(
+        expr,
+        record,
+        OracleRef::Shareable(oracle),
+        ResolverRef::Shareable(&modules),
+        InletRef::Shareable(inlet),
         limits.max_concurrency.max(1),
         &budgets,
         limits,
@@ -1920,7 +2035,7 @@ fn run_orchestration(
     record: &mut Record,
     oracle: OracleRef<'_>,
     modules: ResolverRef<'_>,
-    inlet: &dyn Inlet,
+    inlet: InletRef<'_>,
     max_concurrency: usize,
     budgets: &Budgets,
     limits: RuntimeLimits,
@@ -1931,6 +2046,9 @@ fn run_orchestration(
         oracle,
         modules,
         inlet,
+        scope: ExecutionScope::root(),
+        next_prompt: 0,
+        next_square: 0,
         ports: BTreeMap::new(),
         observer,
         trace: Vec::new(),

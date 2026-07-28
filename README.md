@@ -33,9 +33,25 @@ an extra pair of parentheses. They share one lexical definition scope and
 execute in source order; the parser retains that boundary as an implicit
 program node.
 
-The central form is `([M] A B ...)`. Branches run first in source order. Their
-actual answers become `RESULT 1`, `RESULT 2`, and so on, then enter mediator
-program `M`.
+The central form is `([M] A B ...)`. Branches run first; their actual answers
+become `RESULT 1`, `RESULT 2`, and so on in source order, then enter mediator
+program `M`. A host may evaluate mutually isolated branches concurrently while
+preserving that source-ordered join.
+
+## Parallel square hosts
+
+`orchestrate_parallel` evaluates every eligible `[]` child concurrently, bounded
+by `RuntimeLimits::with_max_concurrency`. `orchestrate_parallel_with_inlet` adds
+a thread-shareable input seam. Groups, arrows, gates, and the mediator remain
+sequential; branch answers, events, and diagnostics rejoin in source order.
+
+An `Oracle` may override `begin_parallel`, `try_fire_scoped`, and
+`finish_parallel`. Those lifecycle callbacks give hosts a stable
+`ExecutionScope` for branch-local resources and put reconciliation immediately
+before the mediator. Returning `Ok(false)` from `begin_parallel` safely falls
+that square back to ordinary sequential execution. Rebis itself remains
+zero-dependency and filesystem-free; a host can supply containers, copies, Git
+worktrees, or no external isolation at all.
 
 Lazy control is explicit: `(% condition when-one when-zero)` evaluates the
 condition first, requires exactly `1` or `0`, and evaluates only the chosen

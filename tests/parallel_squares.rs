@@ -12,8 +12,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use rebis_lang::{
-    orchestrate_parallel, orchestrate_with_limits, parse, ExecutionEvent, ModuleName,
-    ModuleResolver, Oracle, Orchestration, Record, RuntimeLimits,
+    orchestrate_parallel, orchestrate_with_limits, parse, ExecutionEvent, ExecutionScope,
+    ModuleName, ModuleResolver, Oracle, Orchestration, Record, RuntimeLimits,
 };
 
 /// Thread-safe scripted oracle: answers keyed by prompt head, with an
@@ -278,4 +278,134 @@ fn observer_receives_branch_events_in_source_order() {
         .filter(|p| ["alpha", "beta", "gamma"].contains(p))
         .collect();
     assert_eq!(interesting, vec!["alpha", "beta", "gamma"]);
+}
+
+struct ScopedOracle {
+    lifecycle: Mutex<Vec<String>>,
+}
+
+impl ScopedOracle {
+    fn answer(prompt: &str) -> Option<String> {
+        match prompt.lines().next().unwrap_or_default() {
+            "alpha" => Some("a".to_string()),
+            "beta" => Some("b".to_string()),
+            "judge" => Some("joined".to_string()),
+            _ => None,
+        }
+    }
+}
+
+impl Oracle for ScopedOracle {
+    fn fire(&self, prompt: &str) -> Option<String> {
+        Self::answer(prompt)
+    }
+
+    fn try_fire_scoped(
+        &self,
+        prompt: &str,
+        scope: &ExecutionScope,
+        call: usize,
+    ) -> Result<Option<String>, String> {
+        self.lifecycle
+            .lock()
+            .unwrap()
+            .push(format!("fire {scope} {call}"));
+        Ok(Self::answer(prompt))
+    }
+
+    fn begin_parallel(
+        &self,
+        parent: &ExecutionScope,
+        children: &[ExecutionScope],
+    ) -> Result<bool, String> {
+        self.lifecycle.lock().unwrap().push(format!(
+            "begin {parent} {}",
+            children
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        ));
+        Ok(true)
+    }
+
+    fn finish_parallel(
+        &self,
+        parent: &ExecutionScope,
+        children: &[ExecutionScope],
+    ) -> Result<(), String> {
+        self.lifecycle
+            .lock()
+            .unwrap()
+            .push(format!("finish {parent} {}", children.len()));
+        Ok(())
+    }
+}
+
+#[test]
+fn host_lifecycle_wraps_scoped_branches_before_the_mediator() {
+    let expr = parse(r#"(["judge"] "alpha" "beta")"#).unwrap();
+    let oracle = ScopedOracle {
+        lifecycle: Mutex::new(Vec::new()),
+    };
+    let mut record = Record::from_texts::<&str>(&[]);
+    let run = orchestrate_parallel(
+        &expr,
+        &mut record,
+        &oracle,
+        &NoModules,
+        RuntimeLimits::standard(),
+        &mut |_| {},
+    );
+    assert_eq!(run.output.as_deref(), Some("joined"));
+    let lifecycle = oracle.lifecycle.lock().unwrap();
+    assert_eq!(lifecycle[0], "begin root s0:b0,s0:b1");
+    assert!(lifecycle.contains(&"fire s0:b0 0".to_string()));
+    assert!(lifecycle.contains(&"fire s0:b1 0".to_string()));
+    let finish = lifecycle
+        .iter()
+        .position(|event| event == "finish root 2")
+        .unwrap();
+    let mediator = lifecycle
+        .iter()
+        .position(|event| event == "fire root 0")
+        .unwrap();
+    assert!(
+        finish < mediator,
+        "host join must precede mediator: {lifecycle:?}"
+    );
+}
+
+struct DecliningOracle(KeyedOracle);
+
+impl Oracle for DecliningOracle {
+    fn fire(&self, prompt: &str) -> Option<String> {
+        self.0.fire(prompt)
+    }
+
+    fn begin_parallel(
+        &self,
+        _parent: &ExecutionScope,
+        _children: &[ExecutionScope],
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
+}
+
+#[test]
+fn host_can_decline_parallel_resources_and_fall_back_cleanly() {
+    let expr = parse(SQUARE).unwrap();
+    let oracle = DecliningOracle(square_oracle());
+    let mut record = Record::from_texts::<&str>(&[]);
+    let run = orchestrate_parallel(
+        &expr,
+        &mut record,
+        &oracle,
+        &NoModules,
+        RuntimeLimits::standard(),
+        &mut |_| {},
+    );
+    assert_eq!(run.diagnostics, vec![]);
+    assert_eq!(oracle.0.peak.load(Ordering::SeqCst), 1);
+    assert_eq!(run.output.as_deref(), Some("verdict"));
 }

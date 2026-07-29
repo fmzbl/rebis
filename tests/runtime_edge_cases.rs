@@ -2,11 +2,139 @@
 
 mod support;
 
+use std::sync::Mutex;
+
 use rebis_lang::{
-    orchestrate, orchestrate_with_limits, orchestrate_with_observer, parse, ExecutionEvent,
-    FlowDirection, RuntimeDiagnostic, RuntimeLimits,
+    orchestrate, orchestrate_parallel, orchestrate_with_limits, orchestrate_with_observer, parse,
+    ExecutionEvent, ExecutionScope, FlowDirection, ModuleName, ModuleResolver, Oracle,
+    RuntimeDiagnostic, RuntimeLimits,
 };
 use support::{empty_record, MemoryModules, ScriptedOracle};
+
+#[derive(Default)]
+struct RoutingOracle {
+    calls: Mutex<Vec<(String, Option<String>)>>,
+}
+
+struct NoModules;
+
+impl ModuleResolver for NoModules {
+    fn resolve(&self, _module: &ModuleName) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+}
+
+impl Oracle for RoutingOracle {
+    fn fire(&self, _prompt: &str) -> Option<String> {
+        None
+    }
+
+    fn try_fire_routed(
+        &self,
+        prompt: &str,
+        model: Option<&str>,
+        _scope: &ExecutionScope,
+        _call: usize,
+    ) -> Result<Option<String>, String> {
+        let head = prompt.lines().next().unwrap_or_default().to_string();
+        self.calls
+            .lock()
+            .expect("routing call lock")
+            .push((head.clone(), model.map(str::to_string)));
+        Ok(Some(format!("answer-{head}")))
+    }
+}
+
+#[test]
+fn model_bindings_inherit_override_and_restore_at_any_depth() {
+    let source = r#"
+      ("default"
+       (-> "outer" "inner"/ollama:qwen4:4b)/claude:opus5
+       (["judge"] "left" "right")/openrouter:anthropic/claude-opus-4
+       "after")
+    "#;
+    let oracle = RoutingOracle::default();
+    let mut record = empty_record();
+    let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
+
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(
+        *oracle.calls.lock().unwrap(),
+        [
+            ("default".to_string(), None),
+            ("outer".to_string(), Some("claude:opus5".to_string())),
+            ("inner".to_string(), Some("ollama:qwen4:4b".to_string())),
+            (
+                "left".to_string(),
+                Some("openrouter:anthropic/claude-opus-4".to_string())
+            ),
+            (
+                "right".to_string(),
+                Some("openrouter:anthropic/claude-opus-4".to_string())
+            ),
+            (
+                "judge".to_string(),
+                Some("openrouter:anthropic/claude-opus-4".to_string())
+            ),
+            ("after".to_string(), None),
+        ]
+    );
+}
+
+#[test]
+fn model_bindings_cross_parallel_square_scopes() {
+    let source = r#"(["judge"] "left" "right"/ollama:qwen4:4b)/claude:opus5"#;
+    let oracle = RoutingOracle::default();
+    let mut record = empty_record();
+    let result = orchestrate_parallel(
+        &parse(source).unwrap(),
+        &mut record,
+        &oracle,
+        &NoModules,
+        RuntimeLimits::standard(),
+        &mut |_| {},
+    );
+
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    let mut calls = oracle.calls.into_inner().unwrap();
+    calls.sort();
+    assert_eq!(
+        calls,
+        [
+            ("judge".to_string(), Some("claude:opus5".to_string())),
+            ("left".to_string(), Some("claude:opus5".to_string())),
+            ("right".to_string(), Some("ollama:qwen4:4b".to_string())),
+        ]
+    );
+}
+
+#[test]
+fn model_bound_definitions_capture_their_route() {
+    let source = r#"
+      (~ pinned () "definition route")/claude:opus5
+      (~ inherited () "call route")
+      (pinned)
+      (inherited)/ollama:qwen4:4b
+    "#;
+    let oracle = RoutingOracle::default();
+    let mut record = empty_record();
+    let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
+
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(
+        *oracle.calls.lock().unwrap(),
+        [
+            (
+                "definition route".to_string(),
+                Some("claude:opus5".to_string())
+            ),
+            (
+                "call route".to_string(),
+                Some("ollama:qwen4:4b".to_string())
+            ),
+        ]
+    );
+}
 
 #[test]
 fn zero_model_budget_is_completely_model_silent() {

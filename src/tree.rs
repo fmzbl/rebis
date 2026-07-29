@@ -15,6 +15,7 @@ fn glyph(expr: &Expr) -> (&'static str, String) {
         Expr::Program(_) => ("◆", "program".to_string()),
         Expr::Prompt(w) => ("○", format!("{w:?}")),
         Expr::Symbol(w) => ("◇", w.clone()),
+        Expr::Model { selector, .. } => ("/", format!("model {selector}")),
         Expr::Quote(_) => ("'", "quoted syntax".to_string()),
         Expr::Unquote(_) => (",", "unquote".to_string()),
         Expr::Invert(_) => ("^", "syntax inverter".to_string()),
@@ -67,7 +68,9 @@ fn children(expr: &Expr) -> Vec<&Expr> {
             spine(expr, expr, &mut out);
             out
         }
-        Expr::Function { body, .. } | Expr::Input { body, .. } => vec![body],
+        Expr::Model { body, .. } | Expr::Function { body, .. } | Expr::Input { body, .. } => {
+            vec![body]
+        }
         Expr::Call { args, .. } => args.iter().collect(),
     }
 }
@@ -137,6 +140,7 @@ pub fn mandala(expr: &Expr) -> String {
             Expr::Program(_) => "◆ program".to_string(),
             Expr::Prompt(word) => format!("o {word:?}"),
             Expr::Symbol(word) => format!("◇ {word}"),
+            Expr::Model { selector, .. } => format!("/{selector}"),
             Expr::Quote(_) => "' quoted syntax".to_string(),
             Expr::Unquote(_) => ", unquote".to_string(),
             Expr::Invert(_) => "^ syntax inverter".to_string(),
@@ -165,6 +169,11 @@ pub fn mandala(expr: &Expr) -> String {
             Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => {
                 let mut out = vec![inline(expr)];
                 out.extend(indented(block(inner), "└─ ", "   "));
+                out
+            }
+            Expr::Model { body, .. } => {
+                let mut out = vec![inline(expr)];
+                out.extend(indented(block(body), "└─ ", "   "));
                 out
             }
             Expr::Program(items) | Expr::Compose(items) | Expr::Concat(items) => {

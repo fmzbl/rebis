@@ -13,7 +13,7 @@
 
 use crate::eval::{eval, ExecutionScope, Inlet, Oracle};
 use crate::record::{Concept, Record};
-use crate::syntax::{invert_syntax, parse, Expr, ModuleName};
+use crate::syntax::{invert_syntax, parse, Expr, ModelSelector, ModuleName};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -141,6 +141,10 @@ fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
         // A quote is an expansion boundary. Only explicit unquotes inside it
         // may see the macro's bindings.
         Expr::Prompt(_) | Expr::Quote(_) | Expr::Import { .. } => expr.clone(),
+        Expr::Model { selector, body } => Expr::Model {
+            selector: selector.clone(),
+            body: Box::new(substitute(body, bindings)),
+        },
         Expr::Unquote(inner) => substitute(inner, bindings),
         Expr::Invert(inner) => Expr::Invert(Box::new(substitute(inner, bindings))),
         Expr::Compose(items) => {
@@ -224,6 +228,10 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
         Expr::Quote(inner) => Expr::Quote(Box::new(expand_quoted(inner, bindings, depth + 1))),
         Expr::Invert(inner) => Expr::Invert(Box::new(expand_quoted(inner, bindings, depth))),
         Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } => expr.clone(),
+        Expr::Model { selector, body } => Expr::Model {
+            selector: selector.clone(),
+            body: Box::new(expand_quoted(body, bindings, depth)),
+        },
         Expr::Compose(items) => Expr::Compose(
             items
                 .iter()
@@ -325,6 +333,10 @@ fn expand_macro(body: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
             Expr::Invert(inner) => Expr::Invert(Box::new(normalize(*inner))),
             Expr::Input { name, body } => Expr::Input {
                 name,
+                body: Box::new(normalize(*body)),
+            },
+            Expr::Model { selector, body } => Expr::Model {
+                selector,
                 body: Box::new(normalize(*body)),
             },
             Expr::Import { .. } => expr,
@@ -1078,7 +1090,7 @@ fn pure_symbols(expr: &Expr) -> bool {
             Expr::Program(items) | Expr::Compose(items) => {
                 items.iter().all(|item| walk(item, symbols))
             }
-            Expr::Invert(inner) => walk(inner, symbols),
+            Expr::Invert(inner) | Expr::Model { body: inner, .. } => walk(inner, symbols),
             _ => false,
         }
     }
@@ -1097,7 +1109,7 @@ fn symbol_text(expr: &Expr) -> String {
                     collect(item, out);
                 }
             }
-            Expr::Invert(inner) => collect(inner, out),
+            Expr::Invert(inner) | Expr::Model { body: inner, .. } => collect(inner, out),
             _ => {}
         }
     }
@@ -1120,6 +1132,9 @@ struct Engine<'a> {
     modules: ResolverRef<'a>,
     inlet: InletRef<'a>,
     scope: ExecutionScope,
+    /// Postfix model selector inherited by the current subtree. `None` asks
+    /// the host to use its default model.
+    model: Option<ModelSelector>,
     /// Prompt position local to `scope`, stable across branch scheduling.
     next_prompt: usize,
     /// Square occurrence local to `scope`, used to derive child scopes.
@@ -1184,11 +1199,12 @@ impl Engine<'_> {
         });
         let call = self.next_prompt;
         self.next_prompt += 1;
-        let answer = match self
-            .oracle
-            .as_dyn()
-            .try_fire_scoped(&prompt, &self.scope, call)
-        {
+        let answer = match self.oracle.as_dyn().try_fire_routed(
+            &prompt,
+            self.model.as_ref().map(ModelSelector::as_str),
+            &self.scope,
+            call,
+        ) {
             Ok(answer) => answer,
             Err(message) => {
                 self.diagnose(RuntimeDiagnostic::OracleFailure { message });
@@ -1257,6 +1273,11 @@ impl Engine<'_> {
         let items: &[Expr] = match &expr {
             Expr::Program(items) | Expr::Compose(items) => items,
             Expr::Function { .. } | Expr::Import { .. } => std::slice::from_ref(&expr),
+            Expr::Model { body, .. }
+                if matches!(body.as_ref(), Expr::Function { .. } | Expr::Import { .. }) =>
+            {
+                std::slice::from_ref(&expr)
+            }
             _ => {
                 return Err(RuntimeDiagnostic::InvalidModule {
                     module: module.clone(),
@@ -1274,6 +1295,24 @@ impl Engine<'_> {
                 Expr::Import { module } => {
                     exports.extend(self.resolve_module(module)?);
                 }
+                Expr::Model { selector, body } => match body.as_ref() {
+                    Expr::Function { name, params, body } => {
+                        exports.insert(
+                            name.clone(),
+                            (
+                                params.clone(),
+                                Expr::Model {
+                                    selector: selector.clone(),
+                                    body: body.clone(),
+                                },
+                            ),
+                        );
+                    }
+                    Expr::Import { module } => {
+                        exports.extend(self.resolve_module(module)?);
+                    }
+                    _ => unreachable!("module item shape checked above"),
+                },
                 _ => {
                     return Err(RuntimeDiagnostic::InvalidModule {
                         module: module.clone(),
@@ -1312,15 +1351,43 @@ impl Engine<'_> {
         for item in items {
             match item {
                 Expr::Function { name, params, body } => {
-                    local.insert(name.clone(), (params.clone(), body.as_ref().clone()));
+                    let body = match &self.model {
+                        Some(selector) => Expr::Model {
+                            selector: selector.clone(),
+                            body: body.clone(),
+                        },
+                        None => body.as_ref().clone(),
+                    };
+                    local.insert(name.clone(), (params.clone(), body));
                 }
+                Expr::Model { selector, body } => match body.as_ref() {
+                    Expr::Function { name, params, body } => {
+                        local.insert(
+                            name.clone(),
+                            (
+                                params.clone(),
+                                Expr::Model {
+                                    selector: selector.clone(),
+                                    body: body.clone(),
+                                },
+                            ),
+                        );
+                    }
+                    Expr::Import { module } => self.import_into_scope(module, &mut local),
+                    _ => {}
+                },
                 Expr::Import { module } => self.import_into_scope(module, &mut local),
                 _ => {}
             }
         }
         let mut last = silent(eval(expr, self.record));
         for item in items {
-            if !matches!(item, Expr::Function { .. } | Expr::Import { .. }) {
+            let bound_static = matches!(
+                item,
+                Expr::Model { body, .. }
+                    if matches!(body.as_ref(), Expr::Function { .. } | Expr::Import { .. })
+            );
+            if !matches!(item, Expr::Function { .. } | Expr::Import { .. }) && !bound_static {
                 last = self.run_node(item, abstraction + 1, input, &mut local);
             }
         }
@@ -1528,6 +1595,7 @@ impl Engine<'_> {
                         let model_call_limit = self.model_call_limit;
                         let max_concurrency = self.max_concurrency;
                         let branch_scope = branch_scope.clone();
+                        let branch_model = self.model.clone();
                         let inlet = self.inlet.shareable();
                         scope.spawn(move || {
                             let mut silent_observer = |_: &ExecutionEvent| {};
@@ -1541,6 +1609,7 @@ impl Engine<'_> {
                                 inlet: inlet
                                     .map_or(InletRef::Shareable(&NO_INLET), InletRef::Shareable),
                                 scope: branch_scope,
+                                model: branch_model,
                                 next_prompt: 0,
                                 next_square: 0,
                                 ports: branch_ports,
@@ -1755,6 +1824,7 @@ impl Engine<'_> {
                 Some(expanded) => self.interpolate(&expanded, functions),
                 None => String::new(),
             },
+            Expr::Model { body, .. } => self.interpolate(body, functions),
             // Everything else contributes no text to an interpolation.
             _ => String::new(),
         }
@@ -1768,6 +1838,12 @@ impl Engine<'_> {
         functions: &mut Functions,
     ) -> NodeResult {
         match expr {
+            Expr::Model { selector, body } => {
+                let previous = self.model.replace(selector.clone());
+                let result = self.run_node(body, abstraction, input, functions);
+                self.model = previous;
+                result
+            }
             Expr::Prompt(word) => {
                 let output = self.scout(word, abstraction, input);
                 NodeResult {
@@ -1824,7 +1900,14 @@ impl Engine<'_> {
                 self.run_flow(b, a, FlowDirection::Backflow, abstraction, input, functions)
             }
             Expr::Function { name, params, body } => {
-                functions.insert(name.clone(), (params.clone(), body.as_ref().clone()));
+                let body = match &self.model {
+                    Some(selector) => Expr::Model {
+                        selector: selector.clone(),
+                        body: body.clone(),
+                    },
+                    None => body.as_ref().clone(),
+                };
+                functions.insert(name.clone(), (params.clone(), body));
                 silent(eval(expr, self.record))
             }
             Expr::Call { name, args } => {
@@ -2047,6 +2130,7 @@ fn run_orchestration(
         modules,
         inlet,
         scope: ExecutionScope::root(),
+        model: None,
         next_prompt: 0,
         next_square: 0,
         ports: BTreeMap::new(),

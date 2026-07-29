@@ -4,7 +4,7 @@ Rebis is a compact S-expression language for constructing systems of
 language-model agents. Its source is simultaneously an execution plan, an agent
 hierarchy, and a graph that Kaos can visualize.
 
-Its seven central ideas are:
+Its eight central ideas are:
 
 1. Quoted strings are raw model prompts.
 2. Bare atoms are Lisp-like symbols.
@@ -14,12 +14,15 @@ Its seven central ideas are:
    `%` is the separate lazy control gate.
 6. `(# module)` imports reusable abstractions without giving the core I/O.
 7. `^` takes a pure, involutive orientation dual of syntax.
+8. `/provider:model` optionally routes one expression subtree through a model
+   other than the host default.
 
 ## 1. Grammar
 
 ```text
 program := expr+ EOF
-expr    := prompt | symbol | '\'' expr | ',' expr | '(' form ')'
+expr    := primary ('/' model)?
+primary := prompt | symbol | '\'' primary | ',' primary | '(' form ')'
 prompt  := quoted string
 form    := '~' symbol '(' symbol* ')' expr
          | '#' module
@@ -30,6 +33,7 @@ form    := '~' symbol '(' symbol* ')' expr
          | '%' expr expr expr
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
+model   := host-defined provider/model selector
 ```
 
 Whitespace separates forms but otherwise has no meaning. Like a Lisp source
@@ -38,9 +42,10 @@ group. Those forms share one lexical definition scope and execute in source
 order. Programs may span as many lines as needed. A `;` outside a quoted prompt starts a comment that runs
 to the end of the line and is treated as whitespace; inside a prompt, `;` is
 prompt text. Comments are not part of the syntax tree, so the formatter's
-canonical output omits them. Rebis has no infix operators. Its structural
+canonical output omits them. Rebis has no infix operators; `/model` is a
+postfix annotation on a complete expression. Its structural
 tokens include `(`, `)`, `[`, `]`, `~`, `#`, `'`, `,`, `$`, `&`, `^`, `->`, `<-`,
-`;`, and the double quote.
+`/`, `;`, and the double quote.
 
 ## 2. Prompts and symbols
 
@@ -71,6 +76,32 @@ inspect
 
 Symbols name macros and lexical parameters. Thus `problem` is a symbol,
 whereas `"problem"` is a model prompt.
+
+### Per-subtree models
+
+A postfix selector optionally overrides the host's default model for one whole
+expression:
+
+```rebis
+"Summarize locally"/ollama:qwen4:4b
+
+(-> "Research the issue" "Write the decision")/claude:opus5
+
+(["Choose the strongest result"]
+  "Try one approach"
+  "Try another approach")/openrouter:anthropic/claude-opus-4
+```
+
+The binding is inherited by model calls anywhere below that expression,
+including square branches and their mediator. A nested suffix temporarily
+overrides its parent; execution restores the parent after that nested subtree.
+An unbound expression uses the host default. The suffix only chooses the route:
+it does not add a call, change the returned value, or add a node to the graph.
+
+Write the suffix immediately after the closing quote or `)`, with no space.
+This deliberate adjacency leaves `/` inside symbols such as `std/loops`
+untouched. Rebis treats the selector as an opaque safe string; the host decides
+whether names such as `ollama:qwen4:4b` or `claude:opus5` are available.
 
 ## 3. Groups and abstraction
 
@@ -753,6 +784,7 @@ contract.
 
 ```text
 "prompt"               one model prompt
+E/provider:model        run E with that host model route
 (-> A B)               run A and route its answers into B
 (<- B A)               the same flow, consumer written first
 (^ E)                  recursively exchange -> and <-; applying twice is E

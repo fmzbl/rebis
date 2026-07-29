@@ -19,6 +19,19 @@ impl Oracle for HostOracle {
         // authentication, and timeout failures as Err messages.
         todo!("provider call for {prompt}")
     }
+
+    fn try_fire_routed(
+        &self,
+        prompt: &str,
+        model: Option<&str>,
+        scope: &rebis_lang::ExecutionScope,
+        call: usize,
+    ) -> Result<Option<String>, String> {
+        // `None` means the host default. Parse `Some` with the host's own
+        // provider/model registry, while `scope` and `call` identify this
+        // firing stably inside parallel squares.
+        todo!("provider call for {model:?}, {scope:?}, call {call}: {prompt}")
+    }
 }
 ```
 
@@ -30,7 +43,8 @@ hosts should use `orchestrate_with_observer` to render events as they occur.
 ## Syntax and editor compatibility
 
 Hosts that exhaustively match the public language surface must handle
-`Expr::Invert`, `TokenKind::Invert`, and `ExecutionEvent::SyntaxInverted`.
+`Expr::Invert`, `Expr::Model`, `TokenKind::Invert`, `TokenKind::Model`, and
+`ExecutionEvent::SyntaxInverted`.
 `invert_syntax(&Expr)` exposes the same pure dualizer used by orchestration.
 Editors should preserve `(^ E)` as a unary structural node (rather than lowering
 it to arrows at format time), highlight `^` as an operator, and attach exactly
@@ -40,6 +54,16 @@ they contain the new variant; unknown-variant handling should remain explicit.
 The operator adds no provider capability and crosses no model boundary by
 itself. Macro expansion beneath it uses the normal expansion budget, and only
 the prompts in the resulting graph can reach `Oracle`.
+
+`expr/provider:model` is the complementary provider boundary. Orchestration
+passes the active selector to `Oracle::try_fire_routed`; `None` means the host
+default. The trait's default implementation ignores the selector and forwards
+to `try_fire_scoped`, preserving existing hosts. A routing-aware host should
+validate the opaque selector against its own configured providers and return a
+normal oracle error for an unavailable model. Nested bindings have already
+been resolved before the call, so the method receives exactly one effective
+selector. Editors should store the binding as metadata on the annotated form,
+not as an extra graph node.
 
 ## Modules
 

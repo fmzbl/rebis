@@ -5,7 +5,8 @@
 //!
 //! ```text
 //! program := expr+ EOF
-//! expr := prompt | symbol | '\'' expr | ',' expr | '(' form ')'
+//! expr := primary ('/' model)?
+//! primary := prompt | symbol | '\'' primary | ',' primary | '(' form ')'
 //! form := '~' symbol '(' symbol* ')' expr
 //!       | '#' module | '[' expr ']' expr+
 //!       | '$' expr+
@@ -13,6 +14,7 @@
 //!       | '%' expr expr expr
 //!       | op expr expr+ | symbol expr* | expr+
 //! op   := '->' | '<-'
+//! model := host-defined provider/model selector
 //! ```
 //!
 //! A program may contain multiple top-level forms, like a Lisp source file;
@@ -31,6 +33,9 @@
 //!
 //! - a **quoted prompt** is sent to the model exactly (and resolves to
 //!   matching evidence in the optional deterministic record calculus);
+//! - a **postfix model binding** `expr/provider:model` routes every model call
+//!   in that subtree through the host-defined selector. Nested bindings
+//!   override their parent; unbound expressions inherit the host default;
 //! - a **macro abstraction** `(~ name (parameter ...) body)` receives raw
 //!   Rebis syntax; `'` quotes an output template and `,` splices syntax into
 //!   it. A macro may call itself, so `%` gates can express
@@ -84,8 +89,9 @@ pub use eval::{
 pub use record::{content_tokens, Concept, Record};
 pub use stdlib::std_modules;
 pub use syntax::{
-    format, invert_syntax, parse, pretty_format, tokens, Error, Expr, InvalidModuleName,
-    ModuleName, Token, TokenKind, MAX_SOURCE_BYTES, MAX_SYNTAX_DEPTH,
+    format, invert_syntax, parse, pretty_format, tokens, Error, Expr, InvalidModelSelector,
+    InvalidModuleName, ModelSelector, ModuleName, Token, TokenKind, MAX_SOURCE_BYTES,
+    MAX_SYNTAX_DEPTH,
 };
 pub use tree::{mandala, tree, tree_scored};
 

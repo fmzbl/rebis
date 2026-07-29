@@ -1,7 +1,8 @@
 //! Pure S-expression syntax with executable mediator squares.
 //!
 //! ```text
-//! expr   := prompt | symbol | '\'' expr | ',' expr | '(' seq ')'
+//! expr   := primary ('/' model)?
+//! primary := prompt | symbol | '\'' primary | ',' primary | '(' seq ')'
 //! seq    := '~' symbol '(' symbol* ')' expr
 //!         | '#' module | square expr+
 //!         | '$' expr+
@@ -9,6 +10,7 @@
 //!         | '^' expr | '%' expr expr expr
 //!         | '->' expr expr+ | '<-' expr expr+ | symbol expr* | expr+
 //! square := '[' expr ']'
+//! model  := host-defined selector, e.g. `ollama:qwen3:4b` or `claude:opus5`
 //! ```
 //!
 //! In `([M] A B)`, `A` and `B` are branches and `M` is the Rebis program that
@@ -80,6 +82,54 @@ impl TryFrom<&str> for ModuleName {
     }
 }
 
+/// An opaque, host-defined model selector attached to an expression.
+///
+/// Rebis preserves this value and passes it to the host's [`crate::Oracle`];
+/// it never interprets provider or model names itself.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct ModelSelector(String);
+
+impl ModelSelector {
+    /// Borrow the selector exactly as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ModelSelector {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// Reason a postfix model selector is invalid.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InvalidModelSelector;
+
+impl fmt::Display for InvalidModelSelector {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .write_str("model selectors contain ASCII letters, numbers, `.`, `-`, `_`, `:`, or `/`")
+    }
+}
+
+impl std::error::Error for InvalidModelSelector {}
+
+impl TryFrom<&str> for ModelSelector {
+    type Error = InvalidModelSelector;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        let valid = !value.is_empty()
+            && value
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || ".-_:/".contains(character));
+        valid
+            .then(|| Self(value.to_string()))
+            .ok_or(InvalidModelSelector)
+    }
+}
+
 /// One executable Rebis expression.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Expr {
@@ -90,6 +140,16 @@ pub enum Expr {
     Prompt(String),
     /// A Lisp-like name or lexical parameter.
     Symbol(String),
+    /// `expr/model`: run every model call in `expr` through this host selector.
+    ///
+    /// Bindings inherit through the whole subtree. A nested binding overrides
+    /// its parent, while an unbound subtree uses the host's default model.
+    Model {
+        /// Opaque provider/model selector understood by the host.
+        selector: ModelSelector,
+        /// The expression evaluated under this binding.
+        body: Box<Expr>,
+    },
     /// `'expr`: inert Rebis syntax returned by a macro.
     Quote(Box<Expr>),
     /// `,expr`: syntax inserted into the surrounding quote.
@@ -183,6 +243,10 @@ pub fn invert_syntax(expr: &Expr) -> Expr {
         | Expr::Concat(_)
         | Expr::Function { .. }
         | Expr::Import { .. } => expr.clone(),
+        Expr::Model { selector, body } => Expr::Model {
+            selector: selector.clone(),
+            body: Box::new(invert_syntax(body)),
+        },
         // The port binding is fixed, but arrows inside its body still dualize.
         Expr::Input { name, body } => Expr::Input {
             name: name.clone(),
@@ -258,6 +322,7 @@ enum Tok {
     Amp,
     Invert,
     Percent,
+    Model(ModelSelector),
     Prompt(String),
     Word(String),
 }
@@ -291,6 +356,8 @@ pub enum TokenKind {
     Invert,
     /// `%`.
     Percent,
+    /// A postfix `/provider:model` selector; the span includes the `/`.
+    Model,
     /// `->`.
     Forward,
     /// `<-`.
@@ -452,6 +519,12 @@ pub fn tokens(src: &str) -> Vec<Token> {
             (TokenKind::Comment, j)
         } else if c == '"' {
             (TokenKind::Prompt, scan_prompt(&chars, i))
+        } else if c == '/' && i > 0 && matches!(chars[i - 1].1, ')' | '"') {
+            // A slash immediately after a self-delimiting expression is the
+            // postfix model operator. Requiring adjacency keeps `/` available
+            // inside symbols and lets invalid module paths such as `/root`
+            // reach the module-name validator unchanged.
+            (TokenKind::Model, scan_word(&chars, i))
         } else if arrow_at(i, '-', '>') {
             (TokenKind::Forward, i + 2)
         } else if arrow_at(i, '<', '-') {
@@ -489,6 +562,10 @@ fn lex(src: &str) -> Result<Vec<Spanned>, Error> {
             TokenKind::Amp => Tok::Amp,
             TokenKind::Invert => Tok::Invert,
             TokenKind::Percent => Tok::Percent,
+            TokenKind::Model => Tok::Model(
+                ModelSelector::try_from(text.strip_prefix('/').unwrap_or_default())
+                    .map_err(|error| Error::at(error.to_string(), start))?,
+            ),
             TokenKind::Forward => Tok::Forward,
             TokenKind::Backflow => Tok::Backflow,
             TokenKind::Prompt => Tok::Prompt(decode_prompt(text, start)?),
@@ -817,7 +894,7 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
     }
 }
 
-fn parse_expr(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, Error> {
+fn parse_primary(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, Error> {
     match toks.get(*pos) {
         Some(Spanned {
             tok: Tok::Quote,
@@ -828,7 +905,7 @@ fn parse_expr(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, Err
             if *pos == toks.len() {
                 return Err(Error::at("quote needs an expression", at));
             }
-            Ok(Expr::Quote(Box::new(parse_expr(toks, pos, end)?)))
+            Ok(Expr::Quote(Box::new(parse_primary(toks, pos, end)?)))
         }
         Some(Spanned {
             tok: Tok::Unquote,
@@ -839,7 +916,7 @@ fn parse_expr(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, Err
             if *pos == toks.len() {
                 return Err(Error::at("unquote needs an expression", at));
             }
-            Ok(Expr::Unquote(Box::new(parse_expr(toks, pos, end)?)))
+            Ok(Expr::Unquote(Box::new(parse_primary(toks, pos, end)?)))
         }
         Some(Spanned {
             tok: Tok::Word(word),
@@ -869,6 +946,23 @@ fn parse_expr(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, Err
             offset: Some(end),
         }),
     }
+}
+
+fn parse_expr(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, Error> {
+    let body = parse_primary(toks, pos, end)?;
+    let Some(Spanned {
+        tok: Tok::Model(selector),
+        ..
+    }) = toks.get(*pos)
+    else {
+        return Ok(body);
+    };
+    let selector = selector.clone();
+    *pos += 1;
+    Ok(Expr::Model {
+        selector,
+        body: Box::new(body),
+    })
 }
 
 /// Write a quoted prompt, escaping the characters the lexer treats specially.
@@ -905,6 +999,11 @@ pub fn format(expr: &Expr) -> String {
             }
             Expr::Prompt(text) => write_escaped_prompt(text, out),
             Expr::Symbol(name) => out.push_str(name),
+            Expr::Model { selector, body } => {
+                write(body, out);
+                out.push('/');
+                out.push_str(selector.as_str());
+            }
             Expr::Quote(inner) => {
                 out.push('\'');
                 write(inner, out);
@@ -1039,6 +1138,11 @@ pub fn pretty_format(expr: &Expr) -> String {
             }
             Expr::Prompt(text) => write_escaped_prompt(text, out),
             Expr::Symbol(name) => out.push_str(name),
+            Expr::Model { selector, body } => {
+                write(body, out, depth);
+                out.push('/');
+                out.push_str(selector.as_str());
+            }
             Expr::Quote(inner) => {
                 out.push('\'');
                 write(inner, out, depth);

@@ -1,7 +1,8 @@
 //! Lexer, parser, formatter, and public syntax-type edge cases.
 
 use rebis_lang::{
-    format, parse, pretty_format, Expr, ModuleName, MAX_SOURCE_BYTES, MAX_SYNTAX_DEPTH,
+    format, parse, pretty_format, tokens, Expr, ModelSelector, ModuleName, TokenKind,
+    MAX_SOURCE_BYTES, MAX_SYNTAX_DEPTH,
 };
 
 fn assert_round_trip(source: &str) {
@@ -36,6 +37,64 @@ fn module_names_reject_traversal_empty_segments_and_non_ascii_text() {
         "模块", "#",
     ] {
         assert!(ModuleName::try_from(name).is_err(), "accepted {name:?}");
+    }
+}
+
+#[test]
+fn postfix_model_bindings_round_trip_on_every_block_shape() {
+    for source in [
+        r#""prompt"/ollama:qwen4:4b"#,
+        r#"("prompt")/ollama:qwen4:4b"#,
+        r#"(-> "first" "second")/claude:opus5"#,
+        r#"(["judge"] "one" "two")/openrouter:anthropic/claude-opus-4"#,
+        r#"((-> "outer" "inner"/ollama:qwen4:4b))/claude:opus5"#,
+    ] {
+        assert_round_trip(source);
+    }
+
+    let expression = parse(r#"(-> "a" "b")/claude:opus5"#).unwrap();
+    let Expr::Model { selector, body } = expression else {
+        panic!("postfix did not produce a model binding");
+    };
+    assert_eq!(selector.as_str(), "claude:opus5");
+    assert!(matches!(*body, Expr::Forward(..)));
+}
+
+#[test]
+fn model_selectors_are_opaque_but_lexically_safe() {
+    for selector in [
+        "claude:opus5",
+        "ollama:qwen4:4b",
+        "openrouter:anthropic/claude-opus-4",
+        "hf.co/team/model:Q4_K_M",
+    ] {
+        assert_eq!(
+            ModelSelector::try_from(selector).unwrap().as_str(),
+            selector
+        );
+    }
+    for selector in ["", "has space", "model)", "módulo", "model@latest"] {
+        assert!(
+            ModelSelector::try_from(selector).is_err(),
+            "accepted {selector:?}"
+        );
+    }
+
+    let source = r#"(# std/loops) ("work")/ollama:qwen4:4b"#;
+    let views = tokens(source)
+        .into_iter()
+        .map(|token| (token.kind, &source[token.start..token.end]))
+        .collect::<Vec<_>>();
+    assert!(views.contains(&(TokenKind::Symbol, "std/loops")));
+    assert!(views.contains(&(TokenKind::Model, "/ollama:qwen4:4b")));
+}
+
+#[test]
+fn empty_or_malformed_model_bindings_are_rejected_at_the_suffix() {
+    for source in [r#"("work")/"#, r#"("work")/model@latest"#] {
+        let error = parse(source).expect_err(source);
+        assert!(error.message.contains("model selectors"), "{error}");
+        assert_eq!(error.offset, source.find('/'));
     }
 }
 

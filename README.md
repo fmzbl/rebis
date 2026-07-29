@@ -17,7 +17,8 @@ executable mediator code.
 
 ```text
 program := expr+ EOF
-expr := prompt | symbol | '\'' expr | ',' expr | '(' form ')'
+expr := primary ('/' model)?
+primary := prompt | symbol | '\'' primary | ',' primary | '(' form ')'
 form := '~' symbol '(' symbol* ')' expr
       | '#' module | '<' expr '>' expr+
       | '$' expr+
@@ -26,6 +27,7 @@ form := '~' symbol '(' symbol* ')' expr
       | '%' expr expr expr
       | '->' expr expr+ | '<-' expr expr+
       | symbol expr* | expr+
+model := host-defined selector, e.g. ollama:qwen4:4b
 ```
 
 As in Lisp source files, a program may contain multiple top-level forms without
@@ -38,6 +40,29 @@ become `RESULT 1`, `RESULT 2`, and so on in source order, then enter mediator
 program `M`. A host may evaluate mutually isolated branches concurrently while
 preserving that source-ordered join.
 
+## Per-subtree model routing
+
+Append a host-defined selector to a self-delimiting expression to route every
+model call in that subtree through a model other than the host default:
+
+```rebis
+(["Judge both answers"]
+  "Draft locally"/ollama:qwen4:4b
+  (-> "Investigate" "Write the report")/claude:opus5)/openrouter:anthropic/claude-opus-4
+```
+
+The outer binding applies to the mediator and every otherwise-unbound branch.
+The two inner bindings override it only for their own expressions; after either
+subtree finishes, the outer model is restored. A binding changes routing, not
+the expression's value or geometry, and does not itself make a model call.
+Without a binding, execution uses the host's configured default.
+
+The `/selector` must immediately follow a closing quote or `)`—there is no
+intervening whitespace. This keeps `/` unambiguous inside ordinary symbols and
+module paths such as `std/loops`. Selectors are opaque to Rebis and may contain
+ASCII letters, digits, `.`, `-`, `_`, `:`, and `/`; the host decides which
+providers and model names they mean.
+
 ## Parallel square hosts
 
 `orchestrate_parallel` evaluates every eligible `[]` child concurrently, bounded
@@ -45,9 +70,11 @@ by `RuntimeLimits::with_max_concurrency`. `orchestrate_parallel_with_inlet` adds
 a thread-shareable input seam. Groups, arrows, gates, and the mediator remain
 sequential; branch answers, events, and diagnostics rejoin in source order.
 
-An `Oracle` may override `begin_parallel`, `try_fire_scoped`, and
-`finish_parallel`. Those lifecycle callbacks give hosts a stable
-`ExecutionScope` for branch-local resources and put reconciliation immediately
+An `Oracle` may override `begin_parallel`, `try_fire_routed`, and
+`finish_parallel`. The routed call includes both the stable
+`ExecutionScope` and the optional postfix model selector. Those lifecycle
+callbacks give hosts a stable `ExecutionScope` for branch-local resources and
+put reconciliation immediately
 before the mediator. Returning `Ok(false)` from `begin_parallel` safely falls
 that square back to ordinary sequential execution. Rebis itself remains
 zero-dependency and filesystem-free; a host can supply containers, copies, Git

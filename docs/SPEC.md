@@ -2,7 +2,8 @@
 
 ```text
 program := expr+ EOF
-expr    := prompt | symbol | '\'' expr | ',' expr | '(' form ')'
+expr    := primary ('/' model)?
+primary := prompt | symbol | '\'' primary | ',' primary | '(' form ')'
 prompt  := '"' characters '"'
 form    := '~' symbol '(' symbol* ')' expr
          | '#' module
@@ -13,6 +14,7 @@ form    := '~' symbol '(' symbol* ')' expr
          | '%' expr expr expr
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
+model   := nonempty host selector using ASCII alphanumeric, '.', '-', '_', ':', '/'
 comment := ';' characters-to-end-of-line     (whitespace; literal in prompts)
 ```
 
@@ -28,6 +30,28 @@ A `;` outside a quoted prompt begins a comment extending to the end of the
 line; the lexer treats it exactly as whitespace (it also terminates a word).
 Comments are not represented in the syntax tree: formatting emits canonical
 source without them, and inside a quoted prompt `;` is ordinary prompt text.
+
+## Model bindings
+
+`E/model` evaluates `E` with `model` as the host route for every model call in
+that subtree. The suffix is lexical: an inner binding overrides the current
+one, and completing that inner expression restores its parent binding. An
+expression with no active binding sends `None` to the host and therefore uses
+the host default. A binding changes neither deterministic record evaluation nor
+the value returned by `E`, and the binding itself never fires a model.
+
+The suffix must be adjacent to a self-delimiting primary—a closing prompt quote
+or `)`—so `"work"/ollama:qwen4:4b` and `(-> A B)/claude:opus5` are bindings.
+Whitespace ends the postfix relationship. A slash within a scanned bare word
+remains part of that symbol, so `std/loops` is never split into a model suffix.
+Provider and model interpretation is deliberately outside the language; Rebis
+only validates the selector's safe character set and passes it to `Oracle`.
+
+Bindings apply uniformly to groups, flows, squares, their mediator or branches,
+composed prompts, calls, and definitions. A macro body defined beneath an
+active binding retains that lexical route; an unbound definition invoked from
+a bound subtree inherits the caller's active route. Formatting preserves the
+suffix, and syntax inversion recursively preserves it around the inverted body.
 
 `(~ name (parameter ...) body)` installs a macro abstraction in its containing
 group. `(name argument ...)` expands it. Arguments remain unevaluated Rebis

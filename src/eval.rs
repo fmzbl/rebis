@@ -142,11 +142,12 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         // refines a by b — the law (-> a b) ≡ (<- b a) holds by construction
         Expr::Forward(a, b) => refine(&eval(b, record), &eval(a, record), record),
         Expr::Backflow(a, b) => refine(&eval(a, record), &eval(b, record), record),
-        // Both are transparent to the calculus, for the same reason: neither
-        // contributes meaning of its own. An input port's value is supplied by
-        // the host at run time and is not in the static record; a function is a
-        // name for its body. Either way the meaning is the body's.
-        Expr::Input { body, .. } | Expr::Function { body, .. } => eval(body, record),
+        // All three are transparent to the calculus: a model binding changes
+        // only the host route, an input value is absent from the static record,
+        // and a function is a name for its body.
+        Expr::Model { body, .. } | Expr::Input { body, .. } | Expr::Function { body, .. } => {
+            eval(body, record)
+        }
         Expr::Call { args, .. } => eval(&Expr::Compose(args.clone()), record),
         Expr::Import { .. } => Concept {
             terms: BTreeSet::new(),
@@ -258,6 +259,28 @@ pub trait Oracle {
         _call: usize,
     ) -> Result<Option<String>, String> {
         self.try_fire(prompt)
+    }
+
+    /// Answer a prompt with an optional host-defined model selector.
+    ///
+    /// `model` is `Some` inside an `expr/provider:model` subtree and `None`
+    /// when the program inherits the host's default. The default deliberately
+    /// ignores the selector and forwards to [`Oracle::try_fire_scoped`], so
+    /// existing hosts remain source-compatible; routing-aware hosts override
+    /// only this method.
+    ///
+    /// # Errors
+    ///
+    /// Returns a host-defined message when the selected provider cannot
+    /// complete the call.
+    fn try_fire_routed(
+        &self,
+        prompt: &str,
+        _model: Option<&str>,
+        scope: &ExecutionScope,
+        call: usize,
+    ) -> Result<Option<String>, String> {
+        self.try_fire_scoped(prompt, scope, call)
     }
 
     /// Prepare resources for the children of one parallel square.

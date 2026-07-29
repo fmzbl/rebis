@@ -16,9 +16,10 @@ kaos rebis run <file-or-program>   # live, with the bound model
 Complete programs below run as-is; snippets that reference undefined names
 (`draft`, `branch-a`, …) illustrate shape and want surrounding definitions.
 
-The full token set: `(` `)` `[` `]` `~` `#` `'` `,` `$` `&` `^` `%` `->` `<-` `;` and
+The full token set: `(` `)` `[` `]` `~` `#` `'` `,` `$` `&` `^` `%` `/` `->` `<-` `;` and
 the double quote. `;` starts a line comment (whitespace to the language; literal
-inside quoted prompts). There are no infix operators.
+inside quoted prompts). There are no infix operators; `/model` is a postfix
+annotation on a complete expression.
 
 ---
 
@@ -54,6 +55,29 @@ std/loops
 ```
 
 Renders as `◇`.
+
+### `/provider:model` — model binding
+
+Routes every model call in the annotated expression through a host-selected
+model instead of the host default:
+
+```rebis
+"Review this quickly"/ollama:qwen4:4b
+(-> "Inspect the evidence" "Write the verdict")/claude:opus5
+```
+
+Bindings inherit through groups, flows, square branches and mediators, macro
+calls, and composed prompts. A nested binding overrides its parent only for
+that subtree; leaving it restores the parent. The annotation makes no call and
+does not alter the expression's value. With no active binding, the host's
+default model is used.
+
+The suffix is adjacent: it must immediately follow a closing quote or `)`.
+This distinguishes it from `/` inside a symbol or module path such as
+`std/loops`. Rebis validates only a safe ASCII selector and leaves provider
+meaning to the host. Renders as `/ selector` around the annotated expression,
+not as another executable call; visual hosts can keep it as metadata on that
+form rather than inventing geometry.
 
 ### `( )` — group
 
@@ -573,6 +597,7 @@ silent return.
 |---|---|---|
 | `○` | `o "prompt"` | prompt / value terminal |
 | `◇` | `◇ symbol` | symbol |
+| `/` | `/provider:model` | postfix model route |
 | `◌` | — | group |
 | `→` / `←` | `─→─` / `─←─` | forward / backflow answer routing |
 | `□` | `[M: code]` | mediator square |

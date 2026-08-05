@@ -33,7 +33,7 @@
 //!
 //! - a **quoted prompt** is sent to the model exactly (and resolves to
 //!   matching evidence in the optional deterministic record calculus);
-//! - a **postfix model binding** `expr/provider:model` routes every model call
+//! - a **routing form** `(/ provider:model expr)` routes every model call
 //!   in that subtree through the host-defined selector. Nested bindings
 //!   override their parent; unbound expressions inherit the host default;
 //! - a **macro abstraction** `(~ name (parameter ...) body)` receives raw
@@ -72,10 +72,12 @@
 
 mod agents;
 mod eval;
+mod number;
 mod record;
 mod stdlib;
 mod syntax;
 mod tree;
+mod value;
 
 pub use agents::{
     orchestrate, orchestrate_parallel, orchestrate_parallel_with_inlet, orchestrate_with_inlet,
@@ -84,9 +86,14 @@ pub use agents::{
     MAX_CONCURRENCY, MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS, MAX_MODULE_IMPORTS,
 };
 pub use eval::{
-    eval, holonomy, holonomy_reflected, parse_embedded, reflect, run, ExecutionScope, Inlet, Oracle,
+    eval, holonomy, holonomy_reflected, parse_embedded, reflect, run, Attachment, ExecutionScope,
+    Inlet, Oracle, Received, FLASHBACK_CHARS, FLASHBACK_LINES,
 };
-pub use record::{content_tokens, Concept, Record};
+pub use number::{Number, NumberError};
+pub use value::Value;
+pub use record::{
+    content_tokens, content_tokens_with, Concept, Record, DEFAULT_STOPWORDS, MIN_TOKEN_CHARS,
+};
 pub use stdlib::std_modules;
 pub use syntax::{
     format, invert_syntax, parse, pretty_format, tokens, Error, Expr, InvalidModelSelector,

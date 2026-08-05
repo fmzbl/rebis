@@ -1,0 +1,4117 @@
+//! Orchestration: a Rebis program run as a system of agents and subagents.
+//!
+//! The o-[]-o tree *is* the org chart. Every node is an agent; its operands
+//! are its subagents; execution is depth-first with the record as the shared
+//! blackboard:
+//!
+//! - an **atom** is a raw model prompt;
+//! - a **square** runs its branch programs and then its bracketed mediator;
+//! - an **arrow** routes actual answers between programs without firing itself.
+//!
+//! Cost bound: at most one model call per atom plus one per square — the
+//! node count of the program is a hard ceiling on model calls.
+
+use crate::eval::{eval, Attachment, ExecutionScope, Inlet, Oracle, Received};
+use crate::number::Number;
+use crate::record::{Concept, Record};
+use crate::value::Value;
+use crate::syntax::{invert_syntax, parse, Expr, ModelSelector, ModuleName};
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+type Functions = BTreeMap<String, (Vec<String>, Expr)>;
+
+/// Structural calls are macros and may expand recursively. This budget bounds a
+/// non-terminating expansion.
+///
+/// It used to be described as protecting the host stack, and it was: every
+/// round of a loop cost several Rust frames, so this number was the language's
+/// real iteration limit and it was set by how much stack a frame took. Tail
+/// positions are trampolined now (see `Engine::run_node`), so a terminating
+/// loop of any length costs constant stack, and this is what it says it is —
+/// a guard against a macro that expands forever.
+///
+/// Raising it is therefore a reasonable thing for a host to do. The limit that
+/// should stop a long loop is [`MAX_MODEL_CALLS`], because that is the one
+/// counting the work.
+pub const MAX_MACRO_EXPANSIONS: usize = 256;
+
+/// How deep the interpreter may nest before it stops itself.
+///
+/// A different question from [`MAX_MACRO_EXPANSIONS`], which counts how MUCH
+/// re-entry a run does. This bounds how much of it is on the Rust stack at one
+/// moment, and the two are independent: tail positions are trampolined, so a
+/// terminating loop of any length costs constant stack, but an operand
+/// position is genuine recursion and costs a frame.
+///
+/// **This is not a statement about how deep a Rebis program may recurse.** It is
+/// how deep it may recurse *on the stack the host provided*, and the default is
+/// sized for the smallest stack a caller is likely to have: the 2 MiB a spawned
+/// thread gets.
+///
+/// Measured, in a debug build, on the widest-framed path — `run_node` re-entering
+/// its own root — where 2 MiB survives 128 and dies at 192. Debug frames are
+/// larger than release ones, so the measurement is the conservative direction.
+///
+/// **A host that controls its own threads should give the interpreter a real
+/// stack and raise this** with [`RuntimeLimits::with_nesting`]. Kaos runs it on
+/// 256 MiB and sets 32768. Stack is virtual address space, committed as it is
+/// touched, so depth costs nothing until it is used.
+///
+/// The honest consequence of the default: on a 2 MiB stack, a program that
+/// nests deeply cannot spend the whole of [`MAX_MACRO_EXPANSIONS`], because it
+/// runs out of frames first. The two limits answer different questions — how
+/// MUCH re-entry, and how much of it at once — and only the second depends on
+/// the host. Tail positions are trampolined and cost no frames at all, so this
+/// binds only genuine operand-position recursion, which is true of every Lisp
+/// and the reason every Lisp runs on a big stack.
+pub const MAX_NESTING: usize = 128;
+/// Maximum number of distinct uncached modules loaded by one orchestration.
+pub const MAX_MODULE_IMPORTS: usize = 64;
+/// Maximum model calls made by one default orchestration.
+pub const MAX_MODEL_CALLS: usize = 1_024;
+/// Default bound on concurrent branch evaluation inside one square. Square
+/// branches are semantically unordered; this caps how many evaluate at once
+/// under [`orchestrate_parallel`]. `1` reproduces sequential evaluation.
+pub const MAX_CONCURRENCY: usize = 4;
+
+/// Host-configurable, deterministic orchestration resource limits.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RuntimeLimits {
+    macro_expansions: usize,
+    module_imports: usize,
+    model_calls: usize,
+    max_concurrency: usize,
+    nesting: usize,
+}
+
+impl RuntimeLimits {
+    /// Reference production limits used by the convenience entry points.
+    #[must_use]
+    pub const fn standard() -> Self {
+        Self {
+            macro_expansions: MAX_MACRO_EXPANSIONS,
+            module_imports: MAX_MODULE_IMPORTS,
+            model_calls: MAX_MODEL_CALLS,
+            max_concurrency: MAX_CONCURRENCY,
+            nesting: MAX_NESTING,
+        }
+    }
+
+    /// Set how deep the interpreter may nest.
+    ///
+    /// Raise this only alongside a bigger stack. The default is sized for the
+    /// smallest stack a caller is likely to have; a host that controls its own
+    /// threads can afford far more, and should say so rather than discovering
+    /// the ceiling as a crash.
+    #[must_use]
+    pub const fn with_nesting(mut self, limit: usize) -> Self {
+        self.nesting = limit;
+        self
+    }
+
+    /// Set the maximum number of macro expansions. Zero disables expansion.
+    #[must_use]
+    pub const fn with_macro_expansions(mut self, limit: usize) -> Self {
+        self.macro_expansions = limit;
+        self
+    }
+
+    /// Set the maximum number of distinct module loads. Zero disables imports.
+    #[must_use]
+    pub const fn with_module_imports(mut self, limit: usize) -> Self {
+        self.module_imports = limit;
+        self
+    }
+
+    /// Set the maximum number of model calls. Zero makes execution model-silent.
+    #[must_use]
+    pub const fn with_model_calls(mut self, limit: usize) -> Self {
+        self.model_calls = limit;
+        self
+    }
+
+    /// Bound concurrent branch evaluation within one square under
+    /// [`orchestrate_parallel`]. `1` (or `0`) evaluates branches sequentially,
+    /// byte-identical to the sequential entry points. The bound applies per
+    /// square: nested squares each fan out up to this bound.
+    #[must_use]
+    pub const fn with_max_concurrency(mut self, limit: usize) -> Self {
+        self.max_concurrency = if limit == 0 { 1 } else { limit };
+        self
+    }
+}
+
+impl Default for RuntimeLimits {
+    fn default() -> Self {
+        Self::standard()
+    }
+}
+
+/// Host boundary used by `(# module)`.
+///
+/// The language core never accesses a filesystem or network. A host maps the
+/// symbolic module name to Rebis source under its own policy. A host may make a
+/// folder importable by resolving it to a definition-only program containing
+/// imports of its children, for example `((# tools/a) (# tools/b))`.
+pub trait ModuleResolver {
+    /// Return module source, `None` when it does not exist, or a host failure.
+    ///
+    /// # Errors
+    ///
+    /// Returns a host-defined message when module storage cannot be accessed.
+    fn resolve(&self, module: &ModuleName) -> Result<Option<String>, String>;
+}
+
+struct NoModules;
+
+impl ModuleResolver for NoModules {
+    fn resolve(&self, _module: &ModuleName) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+}
+
+/// The default input seam: every port is unavailable. Hosts that never receive
+/// external input keep this, and `(& port body)` runs its body with the port
+/// unbound.
+struct NoInlet;
+
+impl Inlet for NoInlet {
+    fn ask(&self, _label: Option<&str>) -> Option<Received> {
+        None
+    }
+}
+
+/// The numeric reading of text: letters to numbers, summed.
+///
+/// The oldest crossing there is, and mechanically an ordinary hash — which is
+/// the point. It is deterministic, free, and reproducible, so the same text
+/// always gives the same quantity. What it is NOT is a claim that the number
+/// means anything about the text; it is a selector, and the library treats it
+/// the way it treats every other free deterministic judge.
+///
+/// `a`–`z` are 1–26, digits are themselves, and everything else is skipped, so
+/// case and punctuation cannot change a reading.
+fn gematria(text: &str) -> i128 {
+    text.chars()
+        .filter_map(|c| {
+            let lower = c.to_ascii_lowercase();
+            if lower.is_ascii_alphabetic() {
+                Some(i128::from(lower as u8 - b'a') + 1)
+            } else {
+                lower.to_digit(10).map(i128::from)
+            }
+        })
+        .sum()
+}
+
+/// A `'static` no-op inlet for concurrent square branches, which cannot borrow
+/// the orchestrating engine's inlet across thread boundaries.
+static NO_INLET: NoInlet = NoInlet;
+
+/// Counts expansions, so a name renamed in a recursive call stays distinct
+/// from the same name renamed in its parent.
+static EXPANSIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Alpha-rename every binding a macro body writes for itself.
+///
+/// Without this, a macro's own `=` swallows a caller's name. Not hypothetical:
+/// `std/measure`'s `std-cheaper-than` binds `before`, then substitutes the
+/// caller's expressions inside that scope, so
+///
+/// ```text
+/// (= before "NINETY-NINE"
+///    (std-cheaper-than 5 ("w") ($ "sees: " before) ("no")))
+/// ```
+///
+/// asked the model `sees: 1`. The caller's binding was replaced by one they
+/// never wrote and could not see. Every macro binding with `=` carried the same
+/// trap, which made a macro's private names part of its public contract — the
+/// opposite of what a library is for.
+///
+/// The rule is Scheme's and needs no operator: a name the BODY writes is
+/// renamed; a name arriving as an ARGUMENT keeps the caller's spelling. Two
+/// exemptions, both deliberate:
+///
+/// - **`it`.** The anaphoric macro is the one case where capture is the POINT:
+///   a caller writes an argument mentioning `it` knowing the body will bind it,
+///   and renaming would break the only form whose contract is that a name
+///   crosses the boundary. (`->` also binds `it`, but as a runtime port and
+///   only in the numeric plane, so this pass never sees that one.)
+/// - **Parameter names.** In an unquoted body a bare symbol matching a
+///   parameter is a substitution site, so renaming it would break the call. In
+///   a quoted body it cannot be reached except through `,`, so skipping costs
+///   nothing. One rule, safe under both spellings.
+///
+/// Only depth-0 bindings are renamed. A `=` inside a nested quote is a template
+/// being *produced*, not a binding being executed, and belongs to whoever
+/// eventually runs it.
+// Exhaustive over the AST, like `substitute` and for the same reason: every
+// variant must appear, so the length tracks the language rather than any
+// complexity worth extracting. A wildcard arm here would silently skip a form
+// added later, and a form that escapes renaming is a capture bug that only
+// shows up in someone else's program.
+#[allow(clippy::too_many_lines)]
+fn freshen(body: &Expr, params: &[String], tag: u64) -> Expr {
+    #[allow(clippy::too_many_lines)]
+    fn walk(
+        expr: &Expr,
+        renames: &BTreeMap<String, String>,
+        params: &[String],
+        tag: u64,
+        depth: usize,
+    ) -> Expr {
+        let go = |e: &Expr| walk(e, renames, params, tag, depth);
+        let boxed = |e: &Expr| Box::new(walk(e, renames, params, tag, depth));
+        let list = |items: &[Expr]| items.iter().map(&go).collect::<Vec<_>>();
+        match expr {
+            // A parameter hole: the argument is the caller's, in the caller's
+            // names, and nothing here may touch it. This one line is what makes
+            // hygiene correct and substitution keep working at the same time.
+            Expr::Unquote(inner) if depth == 0 => Expr::Unquote(inner.clone()),
+            Expr::Unquote(inner) => Expr::Unquote(Box::new(walk(
+                inner,
+                renames,
+                params,
+                tag,
+                depth - 1,
+            ))),
+            Expr::Quote(inner) => Expr::Quote(Box::new(walk(
+                inner,
+                renames,
+                params,
+                tag,
+                depth + 1,
+            ))),
+            Expr::Symbol(name) => match renames.get(name) {
+                Some(fresh) => Expr::Symbol(fresh.clone()),
+                None => expr.clone(),
+            },
+            Expr::Bind { name, value, body } => {
+                // The value is computed before the name exists, so it sees the
+                // renames in force OUTSIDE this binding — the same reading
+                // `substitute` already takes of `(= x (f x) …)`.
+                let value = boxed(value);
+                let exempt = depth > 0 || name == "it" || params.contains(name);
+                if exempt {
+                    return Expr::Bind {
+                        name: name.clone(),
+                        value,
+                        body: boxed(body),
+                    };
+                }
+                let fresh = format!("{name}\u{1}{tag}");
+                let mut inner = renames.clone();
+                inner.insert(name.clone(), fresh.clone());
+                Expr::Bind {
+                    name: fresh,
+                    value,
+                    body: Box::new(walk(body, &inner, params, tag, depth)),
+                }
+            }
+            // A macro defined inside a macro gets its own scope; its parameters
+            // shadow, so any rename of the same name stops at the boundary.
+            Expr::Function {
+                name,
+                params: inner_params,
+                body,
+            } => {
+                let kept: BTreeMap<String, String> = renames
+                    .iter()
+                    .filter(|(key, _)| !inner_params.contains(key))
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
+                Expr::Function {
+                    name: name.clone(),
+                    params: inner_params.clone(),
+                    body: Box::new(walk(body, &kept, params, tag, depth)),
+                }
+            }
+            Expr::Source | Expr::Ask | Expr::Prompt(_) | Expr::Import { .. } => expr.clone(),
+            Expr::Numeric(items) => Expr::Numeric(list(items)),
+            Expr::Meta(items) => Expr::Meta(list(items)),
+            Expr::Program(items) => Expr::Program(list(items)),
+            Expr::Compose(items) => Expr::Compose(list(items)),
+            Expr::Imaginary(items) => Expr::Imaginary(list(items)),
+            Expr::Concat(items) => Expr::Concat(list(items)),
+            Expr::Flashback(items) => Expr::Flashback(list(items)),
+            Expr::Supersede { topic, body } => Expr::Supersede {
+                topic: boxed(topic),
+                body: boxed(body),
+            },
+            Expr::Invariant { check, body } => Expr::Invariant {
+                check: boxed(check),
+                body: boxed(body),
+            },
+            Expr::Invert(inner) => Expr::Invert(boxed(inner)),
+            Expr::Dream(inner) => Expr::Dream(boxed(inner)),
+            Expr::Load(path) => Expr::Load(boxed(path)),
+            Expr::Model { selector, body } => Expr::Model {
+                selector: selector.clone(),
+                body: boxed(body),
+            },
+            Expr::Square { mediator, branches } => Expr::Square {
+                mediator: boxed(mediator),
+                branches: list(branches),
+            },
+            Expr::Conditional {
+                condition,
+                when_yes,
+                when_no,
+            } => Expr::Conditional {
+                condition: boxed(condition),
+                when_yes: boxed(when_yes),
+                when_no: boxed(when_no),
+            },
+            Expr::Forward(a, b) => Expr::Forward(boxed(a), boxed(b)),
+            Expr::Backflow(a, b) => Expr::Backflow(boxed(a), boxed(b)),
+            Expr::Context { context, body } => Expr::Context {
+                context: boxed(context),
+                body: boxed(body),
+            },
+            // A call name can now refer to a BINDING as well as a macro, since
+            // a name bound to syntax runs when called. So it follows the
+            // renames — a macro name is never in the map, because macros are
+            // defined rather than bound, and a body calling a name it bound
+            // itself has to reach its own.
+            Expr::Call { name, args } => Expr::Call {
+                name: renames.get(name).unwrap_or(name).clone(),
+                args: list(args),
+            },
+        }
+    }
+    walk(body, &BTreeMap::new(), params, tag, 0)
+}
+
+mod numeric;
+
+/// Resolve a `,name` selector against a macro's arguments, if it names one.
+///
+/// A `,name` selector has two readings and they layer rather than compete: at
+/// EXPANSION it is a macro parameter, and whatever survives expansion is a name
+/// the RUN looks up. So `(~ ask-on (m) '(/ ,m …))` works, and so does
+/// `(= m (choose-a-model) (/ ,m …))`, and neither had to be spelled differently.
+///
+/// Only a bare symbol substitutes. Anything else is not a model selector, and
+/// leaving it for the run means the refusal names what it actually got.
+fn routed_selector(selector: &ModelSelector, bindings: &BTreeMap<String, Expr>) -> ModelSelector {
+    let Some(name) = selector.as_str().strip_prefix(',') else {
+        return selector.clone();
+    };
+    match bindings.get(name) {
+        Some(Expr::Symbol(word)) => {
+            ModelSelector::try_from(word.as_str()).unwrap_or_else(|_| selector.clone())
+        }
+        _ => selector.clone(),
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
+    match expr {
+        // Resolved against the ROOT at run time, so expansion leaves it alone.
+        Expr::Source => Expr::Source,
+        Expr::Numeric(items) => {
+            Expr::Numeric(items.iter().map(|e| substitute(e, bindings)).collect())
+        }
+        Expr::Meta(items) => {
+            Expr::Meta(items.iter().map(|e| substitute(e, bindings)).collect())
+        }
+        Expr::Supersede { topic, body } => Expr::Supersede {
+            topic: Box::new(substitute(topic, bindings)),
+            body: Box::new(substitute(body, bindings)),
+        },
+        Expr::Invariant { check, body } => Expr::Invariant {
+            check: Box::new(substitute(check, bindings)),
+            body: Box::new(substitute(body, bindings)),
+        },
+        Expr::Program(forms) => Expr::Program(
+            forms
+                .iter()
+                .map(|form| substitute(form, bindings))
+                .collect(),
+        ),
+        Expr::Symbol(name) => bindings.get(name).cloned().unwrap_or_else(|| expr.clone()),
+        // A quote is an expansion boundary. Only explicit unquotes inside it
+        // may see the macro's bindings.
+        Expr::Prompt(_) | Expr::Quote(_) | Expr::Import { .. } | Expr::Ask => expr.clone(),
+        Expr::Model { selector, body } => Expr::Model {
+            selector: routed_selector(selector, bindings),
+            body: Box::new(substitute(body, bindings)),
+        },
+        Expr::Unquote(inner) => substitute(inner, bindings),
+        Expr::Invert(inner) => Expr::Invert(Box::new(substitute(inner, bindings))),
+        Expr::Dream(inner) => Expr::Dream(Box::new(substitute(inner, bindings))),
+        Expr::Compose(items) => {
+            Expr::Compose(items.iter().map(|e| substitute(e, bindings)).collect())
+        }
+        Expr::Imaginary(items) => {
+            Expr::Imaginary(items.iter().map(|e| substitute(e, bindings)).collect())
+        }
+        Expr::Concat(items) => {
+            Expr::Concat(items.iter().map(|e| substitute(e, bindings)).collect())
+        }
+        Expr::Flashback(items) => {
+            Expr::Flashback(items.iter().map(|e| substitute(e, bindings)).collect())
+        }
+        Expr::Square { mediator, branches } => Expr::Square {
+            mediator: Box::new(substitute(mediator, bindings)),
+            branches: branches.iter().map(|e| substitute(e, bindings)).collect(),
+        },
+        Expr::Conditional {
+            condition,
+            when_yes,
+            when_no,
+        } => Expr::Conditional {
+            condition: Box::new(substitute(condition, bindings)),
+            when_yes: Box::new(substitute(when_yes, bindings)),
+            when_no: Box::new(substitute(when_no, bindings)),
+        },
+        Expr::Forward(a, b) => Expr::Forward(
+            Box::new(substitute(a, bindings)),
+            Box::new(substitute(b, bindings)),
+        ),
+        Expr::Backflow(a, b) => Expr::Backflow(
+            Box::new(substitute(a, bindings)),
+            Box::new(substitute(b, bindings)),
+        ),
+        Expr::Call { name, args } => {
+            let callee = match bindings.get(name) {
+                Some(Expr::Symbol(bound)) => bound.clone(),
+                _ => name.clone(),
+            };
+            Expr::Call {
+                name: callee,
+                args: args.iter().map(|e| substitute(e, bindings)).collect(),
+            }
+        }
+        Expr::Function { name, params, body } => {
+            let inner = bindings
+                .iter()
+                .filter(|(key, _)| !params.contains(key))
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            Expr::Function {
+                name: name.clone(),
+                params: params.clone(),
+                body: Box::new(substitute(body, &inner)),
+            }
+        }
+        // The bound name shadows a macro binding of the same name inside the
+        // BODY only. The value is evaluated before the name exists, so it is
+        // outside its own scope — `(= x (f x) …)` computes with the caller's
+        // `x`, which is the only reading under which the form is a binding
+        // rather than a definition.
+        Expr::Bind { name, value, body } => {
+            let inner = bindings
+                .iter()
+                .filter(|(key, _)| *key != name)
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            Expr::Bind {
+                name: name.clone(),
+                value: Box::new(substitute(value, bindings)),
+                body: Box::new(substitute(body, &inner)),
+            }
+        }
+        Expr::Load(path) => Expr::Load(Box::new(substitute(path, bindings))),
+        Expr::Context { context, body } => Expr::Context {
+            context: Box::new(substitute(context, bindings)),
+            body: Box::new(substitute(body, bindings)),
+        },
+    }
+}
+
+/// Expand one implicitly quasiquoted macro template. At depth zero an
+/// unquote is replaced by its structurally substituted expression. Nested
+/// quotes remain syntax and require a corresponding nested unquote.
+#[allow(clippy::too_many_lines)]
+fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -> Expr {
+    match expr {
+        Expr::Source => Expr::Source,
+        Expr::Numeric(items) => Expr::Numeric(
+            items
+                .iter()
+                .map(|item| expand_quoted(item, bindings, depth))
+                .collect(),
+        ),
+        Expr::Meta(items) => Expr::Meta(
+            items
+                .iter()
+                .map(|item| expand_quoted(item, bindings, depth))
+                .collect(),
+        ),
+        Expr::Supersede { topic, body } => Expr::Supersede {
+            topic: Box::new(expand_quoted(topic, bindings, depth)),
+            body: Box::new(expand_quoted(body, bindings, depth)),
+        },
+        Expr::Invariant { check, body } => Expr::Invariant {
+            check: Box::new(expand_quoted(check, bindings, depth)),
+            body: Box::new(expand_quoted(body, bindings, depth)),
+        },
+        Expr::Program(forms) => Expr::Program(
+            forms
+                .iter()
+                .map(|form| expand_quoted(form, bindings, depth))
+                .collect(),
+        ),
+        Expr::Unquote(inner) if depth == 0 => substitute(inner, bindings),
+        Expr::Unquote(inner) => Expr::Unquote(Box::new(expand_quoted(inner, bindings, depth - 1))),
+        Expr::Quote(inner) => Expr::Quote(Box::new(expand_quoted(inner, bindings, depth + 1))),
+        Expr::Invert(inner) => Expr::Invert(Box::new(expand_quoted(inner, bindings, depth))),
+        Expr::Dream(inner) => Expr::Dream(Box::new(expand_quoted(inner, bindings, depth))),
+        Expr::Bind { name, value, body } => Expr::Bind {
+            name: name.clone(),
+            value: Box::new(expand_quoted(value, bindings, depth)),
+            body: Box::new(expand_quoted(body, bindings, depth)),
+        },
+        Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } | Expr::Ask => expr.clone(),
+        Expr::Model { selector, body } => Expr::Model {
+            // Only at depth zero: a selector inside a nested quote belongs to
+            // the template being produced, not to this expansion.
+            selector: if depth == 0 {
+                routed_selector(selector, bindings)
+            } else {
+                selector.clone()
+            },
+            body: Box::new(expand_quoted(body, bindings, depth)),
+        },
+        Expr::Compose(items) => Expr::Compose(
+            items
+                .iter()
+                .map(|item| expand_quoted(item, bindings, depth))
+                .collect(),
+        ),
+        Expr::Imaginary(items) => Expr::Imaginary(
+            items
+                .iter()
+                .map(|item| expand_quoted(item, bindings, depth))
+                .collect(),
+        ),
+        Expr::Concat(items) => Expr::Concat(
+            items
+                .iter()
+                .map(|item| expand_quoted(item, bindings, depth))
+                .collect(),
+        ),
+        Expr::Flashback(items) => Expr::Flashback(
+            items
+                .iter()
+                .map(|item| expand_quoted(item, bindings, depth))
+                .collect(),
+        ),
+        Expr::Square { mediator, branches } => Expr::Square {
+            mediator: Box::new(expand_quoted(mediator, bindings, depth)),
+            branches: branches
+                .iter()
+                .map(|branch| expand_quoted(branch, bindings, depth))
+                .collect(),
+        },
+        Expr::Conditional {
+            condition,
+            when_yes,
+            when_no,
+        } => Expr::Conditional {
+            condition: Box::new(expand_quoted(condition, bindings, depth)),
+            when_yes: Box::new(expand_quoted(when_yes, bindings, depth)),
+            when_no: Box::new(expand_quoted(when_no, bindings, depth)),
+        },
+        Expr::Forward(a, b) => Expr::Forward(
+            Box::new(expand_quoted(a, bindings, depth)),
+            Box::new(expand_quoted(b, bindings, depth)),
+        ),
+        Expr::Backflow(a, b) => Expr::Backflow(
+            Box::new(expand_quoted(a, bindings, depth)),
+            Box::new(expand_quoted(b, bindings, depth)),
+        ),
+        Expr::Function { name, params, body } => Expr::Function {
+            name: name.clone(),
+            params: params.clone(),
+            body: Box::new(expand_quoted(body, bindings, depth)),
+        },
+        Expr::Load(path) => Expr::Load(Box::new(expand_quoted(path, bindings, depth))),
+        Expr::Context { context, body } => Expr::Context {
+            context: Box::new(expand_quoted(context, bindings, depth)),
+            body: Box::new(expand_quoted(body, bindings, depth)),
+        },
+        Expr::Call { name, args } => Expr::Call {
+            name: name.clone(),
+            args: args
+                .iter()
+                .map(|arg| expand_quoted(arg, bindings, depth))
+                .collect(),
+        },
+    }
+}
+
+fn expand_macro(body: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
+    fn normalize(expr: Expr) -> Expr {
+        match expr {
+            Expr::Compose(items) => {
+                let mut items: Vec<_> = items.into_iter().map(normalize).collect();
+                if matches!(items.first(), Some(Expr::Symbol(_))) {
+                    let Expr::Symbol(name) = items.remove(0) else {
+                        unreachable!()
+                    };
+                    Expr::Call { name, args: items }
+                } else {
+                    Expr::Compose(items)
+                }
+            }
+            Expr::Concat(items) => Expr::Concat(items.into_iter().map(normalize).collect()),
+            Expr::Flashback(items) => Expr::Flashback(items.into_iter().map(normalize).collect()),
+            Expr::Square { mediator, branches } => Expr::Square {
+                mediator: Box::new(normalize(*mediator)),
+                branches: branches.into_iter().map(normalize).collect(),
+            },
+            Expr::Conditional {
+                condition,
+                when_yes,
+                when_no,
+            } => Expr::Conditional {
+                condition: Box::new(normalize(*condition)),
+                when_yes: Box::new(normalize(*when_yes)),
+                when_no: Box::new(normalize(*when_no)),
+            },
+            Expr::Forward(a, b) => Expr::Forward(Box::new(normalize(*a)), Box::new(normalize(*b))),
+            Expr::Backflow(a, b) => {
+                Expr::Backflow(Box::new(normalize(*a)), Box::new(normalize(*b)))
+            }
+            Expr::Function { name, params, body } => Expr::Function {
+                name,
+                params,
+                body: Box::new(normalize(*body)),
+            },
+            Expr::Call { name, args } => Expr::Call {
+                name,
+                args: args.into_iter().map(normalize).collect(),
+            },
+            // A nested quote is DATA, not a template being built, so the
+            // application reading stays undone inside it. `expand_macro` has
+            // already stripped the body's own quote before normalizing, so what
+            // is left here is a list a program will hold — and normalizing it
+            // would turn `'(1 2 3)` back into a call to `1`.
+            quoted @ Expr::Quote(_) => quoted,
+            Expr::Unquote(inner) => Expr::Unquote(Box::new(normalize(*inner))),
+            Expr::Invert(inner) => Expr::Invert(Box::new(normalize(*inner))),
+            Expr::Dream(inner) => Expr::Dream(Box::new(normalize(*inner))),
+            Expr::Bind { name, value, body } => Expr::Bind {
+                name,
+                value: Box::new(normalize(*value)),
+                body: Box::new(normalize(*body)),
+            },
+            Expr::Ask => Expr::Ask,
+            Expr::Load(path) => Expr::Load(Box::new(normalize(*path))),
+            Expr::Context { context, body } => Expr::Context {
+                context: Box::new(normalize(*context)),
+                body: Box::new(normalize(*body)),
+            },
+            Expr::Model { selector, body } => Expr::Model {
+                selector,
+                body: Box::new(normalize(*body)),
+            },
+            Expr::Import { .. } => expr,
+            // Every boundary that holds sub-programs, or this stops at it. A
+            // higher-order call written `(,op ,x)` is a Compose until it is
+            // normalized, so a form that does not recurse silently leaves one
+            // unresolved — and the failure surfaces far away, as a symbol that
+            // is not bound to anything.
+            Expr::Numeric(items) => Expr::Numeric(items.into_iter().map(normalize).collect()),
+            Expr::Imaginary(items) => Expr::Imaginary(items.into_iter().map(normalize).collect()),
+            Expr::Meta(items) => Expr::Meta(items.into_iter().map(normalize).collect()),
+            Expr::Supersede { topic, body } => Expr::Supersede {
+                topic: Box::new(normalize(*topic)),
+                body: Box::new(normalize(*body)),
+            },
+            Expr::Invariant { check, body } => Expr::Invariant {
+                check: Box::new(normalize(*check)),
+                body: Box::new(normalize(*body)),
+            },
+            leaf => leaf,
+        }
+    }
+
+    let expanded = match body {
+        Expr::Quote(template) => expand_quoted(template, bindings, 0),
+        _ => substitute(body, bindings),
+    };
+    normalize(expanded)
+}
+
+/// One agent firing in the orchestration trace.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Firing {
+    /// Which quoted prompt fired.
+    pub agent: String,
+    /// The architected prompt it received.
+    pub prompt: String,
+    /// The answer, or None when the oracle declined.
+    pub answer: Option<String>,
+    /// Parenthesis depth at which this agent executes.
+    pub abstraction: usize,
+}
+
+/// Direction in which an arrow routes a produced value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlowDirection {
+    /// `(-> producer consumer)`.
+    Forward,
+    /// `(<- consumer producer)`.
+    Backflow,
+}
+
+/// A typed runtime problem discovered while orchestrating valid Rebis syntax.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RuntimeDiagnostic {
+    /// A numeric plane could not be read as a quantity.
+    ///
+    /// Reported rather than answered with zero: a program that divided by
+    /// nothing, or asked for the gematria of a name it never bound, asked a
+    /// question with no answer, and inventing one is how a wrong number reaches
+    /// a report.
+    Quantity {
+        /// What the reading objected to.
+        message: String,
+    },
+    /// A `><` produced text that is not a Rebis program.
+    ///
+    /// Reported rather than skipped, and carrying what was written: a
+    /// generator that produced nonsense and one that legitimately declined
+    /// are different runs, and nothing downstream could tell them apart.
+    GeneratedSyntax {
+        /// What the parser objected to.
+        message: String,
+        /// The text the model wrote, so the failure can be read.
+        source: String,
+    },
+    /// A call names no macro visible in its lexical group.
+    UndefinedMacro {
+        /// The unresolved name.
+        name: String,
+    },
+    /// A macro received a different number of arguments than it declares.
+    ArityMismatch {
+        /// Macro name.
+        name: String,
+        /// Declared parameter count.
+        expected: usize,
+        /// Supplied argument count.
+        actual: usize,
+    },
+    /// Recursive structural expansion exhausted the deterministic safety budget.
+    ExpansionLimit {
+        /// Macro being expanded when the limit was reached.
+        name: String,
+        /// Configured maximum number of expansions.
+        limit: usize,
+    },
+    /// The host declined a model a run chose for itself.
+    ///
+    /// Only ever a computed selector. A written one is not asked about.
+    ModelRefused {
+        /// The name that was looked up, as written.
+        name: String,
+        /// The model it stood for, which the host will not run.
+        selector: String,
+    },
+    /// The interpreter nested deeper than it can safely go.
+    ///
+    /// Distinct from [`RuntimeDiagnostic::ExpansionLimit`], which counts how
+    /// much re-entry a run has done. This counts how deep it currently is, and
+    /// it is the one that stops a self-applying program from ending the process
+    /// instead of the run.
+    NestingLimit {
+        /// Configured maximum interpreter depth.
+        limit: usize,
+    },
+    /// A `%` binary gate returned neither `0` nor `1`.
+    InvalidCondition {
+        /// Returned text, or `None` when the condition declined to answer.
+        value: Option<String>,
+    },
+    /// The host model adapter failed before producing a response.
+    OracleFailure {
+        /// Host-provided failure description.
+        message: String,
+    },
+    /// No module source exists for an imported name.
+    ModuleNotFound {
+        /// Missing module.
+        module: ModuleName,
+    },
+    /// The host failed while resolving module storage.
+    ModuleLoadFailure {
+        /// Requested module.
+        module: ModuleName,
+        /// Host-provided failure description.
+        message: String,
+    },
+    /// A module did not parse or contained executable top-level forms.
+    InvalidModule {
+        /// Invalid module.
+        module: ModuleName,
+        /// Parse or structure diagnostic.
+        message: String,
+    },
+    /// Nested imports formed a cycle.
+    ImportCycle {
+        /// Ordered cycle ending with the repeated module.
+        modules: Vec<ModuleName>,
+    },
+    /// A program exceeded the bounded number of distinct module loads.
+    ModuleLimit {
+        /// Configured module limit.
+        limit: usize,
+    },
+    /// A program attempted more model calls than its host budget permits.
+    ModelCallLimit {
+        /// Configured call limit.
+        limit: usize,
+    },
+    /// A `(= name A …)` binding's value declined, so its name stands for
+    /// nothing in the body.
+    UnboundValue {
+        /// The name bound to nothing.
+        name: String,
+    },
+    /// A `(& port …)` input had no value available from the host inlet, so its
+    /// body ran with the port unbound.
+    InputUnavailable {
+        /// The port that could not be received.
+        port: String,
+    },
+}
+
+impl fmt::Display for RuntimeDiagnostic {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Quantity { message } => write!(formatter, "not a quantity: {message}"),
+            Self::GeneratedSyntax { message, source } => {
+                // The written text is quoted, and cut: a generator that ran
+                // away should not fill a terminal with what it wrote.
+                let head: String = source.chars().take(200).collect();
+                let tail = if source.chars().count() > 200 { "…" } else { "" };
+                write!(
+                    formatter,
+                    "`><` wrote something that is not a program: {message} — wrote {head:?}{tail}"
+                )
+            }
+            Self::UndefinedMacro { name } => write!(formatter, "undefined macro `{name}`"),
+            Self::ArityMismatch {
+                name,
+                expected,
+                actual,
+            } => write!(
+                formatter,
+                "macro `{name}` expected {expected} argument(s), received {actual}"
+            ),
+            Self::ExpansionLimit { name, limit } => write!(
+                formatter,
+                "macro expansion limit ({limit}) reached while expanding `{name}`"
+            ),
+            Self::ModelRefused { name, selector } => write!(
+                formatter,
+                "the host will not route to `{selector}`, which is what `{name}` stands for"
+            ),
+            Self::NestingLimit { limit } => write!(
+                formatter,
+                "nesting limit ({limit}) reached: a form re-entered itself deeper than the runtime can follow"
+            ),
+            Self::InvalidCondition { value: Some(value) } => write!(
+                formatter,
+                "binary gate must return `0` or `1`, received {value:?}"
+            ),
+            Self::InvalidCondition { value: None } => {
+                formatter.write_str("binary gate must return `0` or `1`, but returned no value")
+            }
+            Self::OracleFailure { message } => write!(formatter, "oracle failure: {message}"),
+            Self::ModuleNotFound { module } => write!(formatter, "module `{module}` was not found"),
+            Self::ModuleLoadFailure { module, message } => {
+                write!(formatter, "could not load module `{module}`: {message}")
+            }
+            Self::InvalidModule { module, message } => {
+                write!(formatter, "invalid module `{module}`: {message}")
+            }
+            Self::ImportCycle { modules } => write!(
+                formatter,
+                "module import cycle: {}",
+                modules
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" -> ")
+            ),
+            Self::ModuleLimit { limit } => {
+                write!(formatter, "module import limit ({limit}) reached")
+            }
+            Self::ModelCallLimit { limit } => {
+                write!(formatter, "model call limit ({limit}) reached")
+            }
+            Self::InputUnavailable { port } => {
+                write!(formatter, "no input available for port `{port}`")
+            }
+            Self::UnboundValue { name } => {
+                write!(formatter, "`{name}` stands for nothing: its value declined")
+            }
+        }
+    }
+}
+
+impl std::error::Error for RuntimeDiagnostic {}
+
+/// An observable event emitted synchronously while a Rebis program executes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExecutionEvent {
+    /// A `,name` route resolved to a model.
+    ///
+    /// Emitted because the source no longer says which model ran a subtree —
+    /// that is the whole point of a computed selector — so the trace has to.
+    ModelRouted {
+        /// The name that was looked up, as written.
+        name: String,
+        /// What it stood for.
+        selector: String,
+    },
+    /// A `(* …)` buried evidence the record had held.
+    ///
+    /// Carries what it buried, because this is the one operation that makes
+    /// evidence unreachable and one that did it quietly would be worse than
+    /// not having it at all.
+    Superseded {
+        /// The subject the correction was about.
+        topic: String,
+        /// The raw text of every line buried, in record order.
+        buried: Vec<String>,
+    },
+    /// An invariant refused an arrow, and the chain stopped there.
+    InvariantBroken {
+        /// The value flowing into the stage.
+        before: String,
+        /// What the stage answered.
+        after: String,
+    },
+    /// A prompt is about to be handed to the host model.
+    PromptStarted {
+        /// Fully routed prompt, including any input value.
+        prompt: String,
+        /// Parenthesis abstraction depth.
+        abstraction: usize,
+    },
+    /// A model call completed and was added to the firing trace.
+    PromptFinished(Firing),
+    /// An arrow routed the collected non-`nothing` results of one side.
+    FlowRouted {
+        /// Arrow direction.
+        direction: FlowDirection,
+        /// Exact value supplied to the consumer.
+        value: String,
+    },
+    /// All ordinary square branches completed and mediation is starting.
+    MediatorStarted {
+        /// Number of branch programs mediated.
+        branches: usize,
+    },
+    /// A lazy two-way square selected exactly one branch.
+    BranchSelected {
+        /// `true` selects the first branch; `false` selects the second.
+        decision: bool,
+    },
+    /// A pure-symbol mediator judged its branches deterministically — no
+    /// model call. The branch whose answer best round-trips onto the
+    /// mediator's tokens becomes the square's result.
+    MediatorResolved {
+        /// 1-based index of the winning accepted answer, in source order.
+        result: usize,
+        /// The winner's holonomy as a percentage `0..=100`: `0` is a
+        /// perfect round-trip, `100` cannot round-trip at all.
+        holonomy: u8,
+    },
+    /// A macro expanded successfully.
+    MacroExpanded {
+        /// Expanded macro name.
+        name: String,
+        /// Remaining expansion budget.
+        remaining: usize,
+    },
+    /// A `^` form applied the pure orientation dual to its operand.
+    SyntaxInverted,
+    /// A `(= name A …)` binding ran its value and bound the answer.
+    ValueBound {
+        /// The name the answer was bound to.
+        name: String,
+        /// The answer, which the body may now mention as often as it likes.
+        value: String,
+    },
+    /// A `(& port …)` input received a value from the host inlet and bound it.
+    InputReceived {
+        /// The port that was received.
+        port: String,
+        /// The value the host supplied.
+        value: String,
+        /// How many files came with it, in scope for the body.
+        attachments: usize,
+    },
+    /// A definition-only module was resolved and added to lexical scope.
+    ModuleLoaded {
+        /// Imported module name.
+        module: ModuleName,
+        /// Number of macros made available, including re-exported imports.
+        definitions: usize,
+    },
+    /// A typed runtime problem occurred.
+    Diagnostic(RuntimeDiagnostic),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::syntax::parse;
+    use std::cell::RefCell;
+
+    struct Scripted {
+        answers: RefCell<Vec<String>>,
+        prompts: RefCell<Vec<String>>,
+    }
+    impl Oracle for Scripted {
+        fn fire(&self, prompt: &str) -> Option<String> {
+            self.prompts.borrow_mut().push(prompt.to_string());
+            let mut answers = self.answers.borrow_mut();
+            (!answers.is_empty()).then(|| answers.remove(0))
+        }
+    }
+
+    /// An oracle that counts every call, so a test can prove a form is free.
+    struct Counting {
+        answers: RefCell<Vec<String>>,
+        prompts: RefCell<Vec<String>>,
+        calls: std::cell::Cell<usize>,
+    }
+    impl Counting {
+        fn new(answers: &[&str]) -> Counting {
+            Counting {
+                answers: RefCell::new(answers.iter().map(|a| (*a).to_string()).collect()),
+                prompts: RefCell::new(Vec::new()),
+                calls: std::cell::Cell::new(0),
+            }
+        }
+    }
+    impl Oracle for Counting {
+        fn fire(&self, prompt: &str) -> Option<String> {
+            self.calls.set(self.calls.get() + 1);
+            self.prompts.borrow_mut().push(prompt.to_string());
+            let mut answers = self.answers.borrow_mut();
+            (!answers.is_empty()).then(|| answers.remove(0))
+        }
+    }
+
+    #[test]
+    fn a_flashback_recalls_a_prior_answer_and_fires_nothing() {
+        // One prompt runs; the flashback that follows asks the record, not the
+        // model. This is the property that makes `?` sound: it adds no calls, so
+        // every other form keeps "one occurrence is one execution".
+        let oracle = Counting::new(&["The retry queue dropped messages after the third redelivery."]);
+        let expr = parse(r#"("Why did the retry queue fail?" (? "retry queue"))"#).unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let out = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(oracle.calls.get(), 1, "the flashback fired a model");
+        let recalled = out
+            .firings
+            .iter()
+            .find(|firing| firing.agent.starts_with("? flashback"))
+            .expect("the flashback appears in the trace");
+        assert!(
+            recalled
+                .answer
+                .as_deref()
+                .is_some_and(|text| text.contains("redelivery")),
+            "recalled {:?}",
+            recalled.answer
+        );
+        assert!(recalled.prompt.is_empty(), "recall has no prompt");
+    }
+
+    #[test]
+    fn a_flashback_never_grows_the_record() {
+        // Recall that appended its own answer would feed on itself: each reading
+        // would raise the topic's own co-occurrence weights and the next recall
+        // would find its own echo ranked above the evidence.
+        let oracle = Counting::new(&["the gate rejected the patch"]);
+        let expr = parse(r#"("What did the gate say?" (? gate) (? gate) (? gate))"#).unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(record.len(), 1, "only the fired answer is evidence");
+    }
+
+    #[test]
+    fn a_topic_the_record_never_saw_recalls_nothing() {
+        let oracle = Counting::new(&[]);
+        let expr = parse(r#"(? "a topic nobody mentioned")"#).unwrap();
+        let mut record = Record::from_texts(&["unrelated evidence about deployment"]);
+        let out = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(oracle.calls.get(), 0);
+        assert_eq!(out.output, None, "an empty recall answers with nothing");
+    }
+
+    #[test]
+    fn a_flashback_interpolates_its_memory_into_a_surrounding_prompt() {
+        // `$` is pure text construction and so is recall, so a prompt can be
+        // written around what the run already learned.
+        let oracle = Counting::new(&[
+            "The parser mishandles nested quotes.",
+            "second answer",
+        ]);
+        let expr = parse(
+            r#"("What is the bug?" ($ "Given what we found: " (? "parser quotes") " — propose a fix."))"#,
+        )
+        .unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        assert_eq!(prompts.len(), 2);
+        assert!(
+            prompts[1].contains("nested quotes") && prompts[1].contains("propose a fix"),
+            "the second prompt carried no memory: {:?}",
+            prompts[1]
+        );
+    }
+
+    #[test]
+    fn a_flashback_reaches_what_the_record_associates_with_its_topic() {
+        // The topic is broadened one hop, so recall is associative and not a
+        // substring search: `deadlock` was never written next to `queue`, but
+        // both co-occur with `retry`, so asking about one reaches the other.
+        let mut record = Record::from_texts(&[
+            "the retry queue stalled",
+            "retry caused a deadlock in the worker",
+        ]);
+        let oracle = Counting::new(&[]);
+        let expr = parse("(? queue)").unwrap();
+        let out = orchestrate(&expr, &mut record, &oracle);
+        let text = out.output.expect("the record holds the topic");
+        assert!(text.contains("stalled"), "direct evidence missing: {text:?}");
+        assert!(
+            text.contains("deadlock"),
+            "association not reached: {text:?}"
+        );
+        // The direct hit outranks the associated one.
+        assert!(
+            text.find("stalled") < text.find("deadlock"),
+            "ranking is wrong: {text:?}"
+        );
+    }
+
+    #[test]
+    fn arrows_add_no_model_calls_of_their_own() {
+        // An arrow is transport, not a judgement: it hands one stage's answer to the
+        // next and fires nothing to decide anything about it. So a chain of three
+        // prompts costs three calls, and inverting it costs the same three — the
+        // property that lets every cost note in the standard library count only the
+        // workings.
+        //
+        // Recovered from a test module that had been disabled behind `cfg(any())`
+        // and so never compiled; the rest of that module tested bare atoms as
+        // prompts, which the language stopped doing.
+        for source in [
+            r#"(-> "one" "two" "three")"#,
+            r#"(<- "three" "two" "one")"#,
+            r#"(^ (-> "one" "two" "three"))"#,
+        ] {
+            let oracle = Counting::new(&["first", "second", "third"]);
+            let expr = parse(source).expect("the fixture parses");
+            let mut record = Record::from_texts::<&str>(&[]);
+            let out = orchestrate(&expr, &mut record, &oracle);
+            assert_eq!(
+                oracle.calls.get(),
+                3,
+                "{source} fired {} times for three prompts",
+                oracle.calls.get()
+            );
+            assert!(
+                out.firings.iter().all(|firing| !firing.agent.contains("judge")),
+                "{source}: an arrow authored a judgement"
+            );
+        }
+    }
+
+    #[test]
+    fn square_runs_branches_then_its_embedded_mediator() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["inspection".into(), "trace".into(), "final".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("([\"Combine the reports\"] \"Inspect the code\" \"Trace the failure\")")
+            .unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let out = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        assert_eq!(prompts[0], "Inspect the code");
+        assert_eq!(prompts[1], "Trace the failure");
+        assert!(prompts[2].starts_with("Combine the reports\n\nINPUT:\n"));
+        assert!(prompts[2].contains("RESULT 1:\ninspection"));
+        assert!(prompts[2].contains("RESULT 2:\ntrace"));
+        assert_eq!(out.firings.len(), 3);
+    }
+
+    #[test]
+    fn arrows_route_actual_answers_in_their_written_direction() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["found the cause".into(), "wrote the patch".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("(-> \"Find the cause\" \"Write the patch\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        assert_eq!(prompts[0], "Find the cause");
+        assert!(prompts[1].starts_with("Write the patch\n\nINPUT:\n"));
+        assert!(prompts[1].contains("RESULT 1:\nfound the cause"));
+    }
+
+    #[test]
+    fn named_functions_substitute_prompt_arguments_structurally() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["analysis".into(), "report".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse(
+            "((~ inspect (target) (-> target \"Write report\")) (inspect \"Inspect parser\"))",
+        )
+        .unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        assert_eq!(prompts[0], "Inspect parser");
+        assert!(prompts[1].starts_with("Write report\n\nINPUT:\n"));
+    }
+
+    #[test]
+    fn functions_can_receive_named_functions_as_arguments() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["inspection".into(), "report".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse(
+            "((~ apply (worker target) (worker target)) \
+              (~ inspect (target) (-> target \"Write report\")) \
+              (apply inspect \"Inspect parser\"))",
+        )
+        .unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        assert_eq!(prompts[0], "Inspect parser");
+        assert!(prompts[1].starts_with("Write report\n\nINPUT:\n"));
+        assert!(prompts[1].contains("RESULT 1:\ninspection"));
+    }
+
+    #[test]
+    fn quoted_macro_templates_splice_unquoted_arguments() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["first".into(), "second".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr =
+            parse("((~ twice (work) '(-> ,work ,work)) (twice \"Improve this code\"))").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(
+            oracle.prompts.borrow().as_slice(),
+            [
+                "Improve this code",
+                "Improve this code\n\nINPUT:\nRESULT 1:\nfirst"
+            ]
+        );
+    }
+
+    #[test]
+    fn unquote_can_generate_a_call_head() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse(
+            "((~ apply (worker value) '(,worker ,value)) \
+              (~ inspect (value) ',value) \
+              (apply inspect \"Inspect parser\"))",
+        )
+        .unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(oracle.prompts.borrow().as_slice(), ["Inspect parser"]);
+    }
+
+    #[test]
+    fn function_definitions_do_not_leak_out_of_their_group() {
+        let oracle = Scripted {
+            answers: RefCell::new(Vec::new()),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("(((~ hidden (x) x)) (hidden \"must not fire\"))").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        assert!(oracle.prompts.borrow().is_empty());
+    }
+
+    #[test]
+    fn percent_conditional_is_lazy() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["1".into(), "selected".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse(
+            "((~ choose () \"Return exactly 0 or 1\") \
+              (% (choose) \"one branch\" \"zero branch\"))",
+        )
+        .unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(
+            oracle.prompts.borrow().as_slice(),
+            ["Return exactly 0 or 1", "one branch"]
+        );
+    }
+
+    #[test]
+    fn macros_can_express_a_runtime_loop_by_self_calling() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec![
+                "original".into(),
+                "0".into(),
+                "original".into(),
+                "improved".into(),
+                "1".into(),
+                "original".into(),
+                "improved".into(),
+            ]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse(
+            "((~ step (value) (-> value \"Improve once\")) \
+              (~ done (value) (-> value \"Return exactly 0 or 1\")) \
+              (~ loop (value work stop) \
+                (% (stop value) value (loop (work value) work stop))) \
+              (loop \"original program\" step done))",
+        )
+        .unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        assert_eq!(
+            prompts
+                .iter()
+                .filter(|prompt| prompt.starts_with("Return exactly 0 or 1"))
+                .count(),
+            2
+        );
+        assert_eq!(
+            prompts
+                .iter()
+                .filter(|prompt| prompt.starts_with("Improve once"))
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn composition_assembles_operand_text_into_one_prompt() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        // A macro parameter woven into a `$` composition contributes its bound
+        // text, not a separate model call: the whole square fires once.
+        let expr = parse(
+            "((~ case (self rival) ($ \"the case that \" self \" beats \" rival)) \
+              (case \"Jay-Z\" \"Kanye\"))",
+        )
+        .unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(
+            oracle.prompts.borrow().as_slice(),
+            ["the case that Jay-Z beats Kanye"]
+        );
+    }
+
+    #[test]
+    fn composition_interpolates_a_macros_text_without_firing_it() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        // `$` never executes an operand: `(color)` is expanded to its text and
+        // woven in, it does NOT fire. Only the one assembled string reaches the
+        // model — the whole point of `$` being interpolation, not execution.
+        let expr = parse("((~ color () \"blue\") ($ \"the color is \" (color)))").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(oracle.prompts.borrow().as_slice(), ["the color is blue"]);
+    }
+
+    #[test]
+    fn nested_composition_assembles_without_extra_calls() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("($ \"a\" ($ \"b\" \"c\"))").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(oracle.prompts.borrow().as_slice(), ["abc"]);
+    }
+
+    #[test]
+    fn a_program_operand_in_composition_contributes_nothing_and_does_not_run() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        // `$` is a string constructor: an operand that is a program (here an
+        // arrow) is not a string, so it contributes nothing and — crucially —
+        // is never executed. No error, no stray firing; the arrow's inner
+        // prompts do not run. A computed value reaches a prompt through `->`.
+        let expr = parse("($ \"answer: \" (-> \"think\" \"conclude\"))").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        // Only the assembled string fires; "think"/"conclude" never run.
+        assert_eq!(oracle.prompts.borrow().as_slice(), ["answer: "]);
+    }
+
+    #[test]
+    fn a_quoted_program_is_a_running_template() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["first".into(), "second".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        // `'` is unchanged: a quoted program is a macro template that expands
+        // and runs when the macro is called in execution position, so both
+        // prompts fire.
+        let expr = parse("((~ twice (work) '(-> ,work ,work)) (twice \"Improve this\"))").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        assert_eq!(prompts[0], "Improve this");
+        assert!(prompts[1].starts_with("Improve this\n\nINPUT:\nRESULT 1:\nfirst"));
+    }
+
+    #[test]
+    fn orchestration_exposes_the_structurally_returned_answer() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["source".into(), "forward result".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("(-> \"source\" \"consumer\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let result = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(result.output.as_deref(), Some("forward result"));
+    }
+
+    #[test]
+    fn mediator_answer_is_the_square_output() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["left".into(), "right".into(), "synthesis".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("([\"combine\"] \"left\" \"right\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let result = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(result.output.as_deref(), Some("synthesis"));
+    }
+
+    struct MapInlet(std::collections::BTreeMap<String, String>);
+    impl Inlet for MapInlet {
+        // The bare ask answers with whatever is filed under the label, so a
+        // fixture can still script several distinct obtains by naming them
+        // with `=`.
+        fn ask(&self, label: Option<&str>) -> Option<Received> {
+            self.0
+                .get(label.unwrap_or_default())
+                .map(|text| Received {
+                    text: text.clone(),
+                    attachments: Vec::new(),
+                })
+        }
+        fn load(&self, source: &str) -> Option<Received> {
+            self.0.get(source).map(|text| Received {
+                text: text.clone(),
+                attachments: Vec::new(),
+            })
+        }
+    }
+
+    fn run_with_inlet(src: &str, oracle: &Scripted, ports: &[(&str, &str)]) -> Orchestration {
+        let inlet = MapInlet(
+            ports
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect(),
+        );
+        let expr = parse(src).unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        orchestrate_with_inlet(
+            &expr,
+            &mut record,
+            oracle,
+            &NoModules,
+            &inlet,
+            RuntimeLimits::standard(),
+            &mut |_| {},
+        )
+    }
+
+    #[test]
+    fn input_port_round_trips_through_the_formatter() {
+        for source in [
+            "(&)",
+            "(&: \"./spec.md\")",
+            "(= brief (&) (-> brief \"lorem\"))",
+            "(+ (&: \"./CONTEXT.md\") (\"one\" \"two\"))",
+            "(&: ($ dir \"/spec.md\"))",
+        ] {
+            let expr = parse(source).unwrap();
+            assert_eq!(crate::syntax::format(&expr), source, "{source}");
+        }
+    }
+
+    #[test]
+    fn a_received_input_flows_into_a_prompt_as_its_input() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["written".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        // The obtained value flows straight into the arrow. Obtaining fires no
+        // model, so only "lorem" reaches the oracle, with the value as its
+        // INPUT section.
+        let _ = run_with_inlet(
+            "(-> (&) \"lorem\")",
+            &oracle,
+            &[("", "from another agent")],
+        );
+        // The port value flows exactly like any other arrow result — labelled
+        // `RESULT 1:` in the consumer's INPUT section — because `&` reuses the
+        // arrow transport rather than inventing its own.
+        assert_eq!(
+            oracle.prompts.borrow().as_slice(),
+            ["lorem\n\nINPUT:\nRESULT 1:\nfrom another agent"]
+        );
+    }
+
+    #[test]
+    fn an_unwired_port_diagnoses_but_still_runs_the_body() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["written".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        // Nothing to obtain: the run reports it and the rest still executes,
+        // with an empty routed value.
+        let out = run_with_inlet("(-> (&) \"lorem\")", &oracle, &[]);
+        assert!(out
+            .diagnostics
+            .iter()
+            .any(|d| matches!(d, RuntimeDiagnostic::InputUnavailable { .. })));
+        // The body still runs; the unbound port simply contributes no value, so
+        // the arrow routes an empty INPUT.
+        assert_eq!(oracle.prompts.borrow().as_slice(), ["lorem\n\nINPUT:\n"]);
+    }
+
+    #[test]
+    fn a_bare_received_port_is_the_programs_output() {
+        let oracle = Scripted {
+            answers: RefCell::new(Vec::new()),
+            prompts: RefCell::new(Vec::new()),
+        };
+        // `&` is an expression: it obtains a value and IS that value. No name,
+        // no body, no model call.
+        let out = run_with_inlet("(&)", &oracle, &[("", "the value")]);
+        assert_eq!(out.output.as_deref(), Some("the value"));
+        assert!(oracle.prompts.borrow().is_empty(), "no model should fire");
+    }
+}
+
+/// The result of running a program through the agent system: the final
+/// concept plus the complete firing trace.
+#[derive(Debug)]
+pub struct Orchestration {
+    /// What the program evaluated to after all agents ran.
+    pub concept: Concept,
+    /// The textual value returned by the program's structural output path.
+    pub output: Option<String>,
+    /// Every model call, in execution order.
+    pub firings: Vec<Firing>,
+    /// Every typed execution transition, in the order it occurred.
+    pub events: Vec<ExecutionEvent>,
+    /// Runtime problems that prevented part of the program from executing.
+    pub diagnostics: Vec<RuntimeDiagnostic>,
+    /// Every answer a `(! A)` dream marked to outlive this run, in the order
+    /// the dreams finished.
+    ///
+    /// The language decides WHAT is worth keeping; the host decides what
+    /// keeping means. A host with no durable memory ignores this and the
+    /// program still means the same thing — which is the only way a language
+    /// can have a memory operator without also having a filesystem.
+    pub kept: Vec<String>,
+}
+
+struct NodeResult {
+    concept: Concept,
+    /// What this node answered, or `None` where it refused.
+    ///
+    /// A [`Value`] rather than a `String` since the syntax kind exists: `'` and
+    /// `<>` have always produced syntax and the runtime used to discard it.
+    /// Every arm that only ever produces text uses [`NodeResult::spoke`], so the
+    /// text path reads exactly as it did.
+    output: Option<Value>,
+}
+
+impl NodeResult {
+    /// A node that answered with text.
+    fn spoke(concept: Concept, text: impl Into<String>) -> NodeResult {
+        NodeResult {
+            concept,
+            output: Some(Value::text(text)),
+        }
+    }
+
+    /// The answer as text, borrowed where it already is text.
+    ///
+    /// Syntax renders through the one formatter, so a caller comparing against
+    /// a literal sees what the page shows.
+    fn text(&self) -> Option<String> {
+        self.output.as_ref().map(Value::render)
+    }
+}
+
+fn silent(concept: Concept) -> NodeResult {
+    NodeResult {
+        concept,
+        output: None,
+    }
+}
+
+/// Orchestration budgets, shared across every engine of one run. Atomics so
+/// square branches evaluating concurrently draw from the same allowances.
+struct Budgets {
+    expansions: AtomicUsize,
+    modules: AtomicUsize,
+    model_calls: AtomicUsize,
+    model_limit_reported: AtomicBool,
+}
+
+impl Budgets {
+    fn new(limits: RuntimeLimits) -> Self {
+        Self {
+            expansions: AtomicUsize::new(limits.macro_expansions),
+            modules: AtomicUsize::new(limits.module_imports),
+            model_calls: AtomicUsize::new(limits.model_calls),
+            model_limit_reported: AtomicBool::new(false),
+        }
+    }
+}
+
+/// Claim one unit from a budget. Returns the new remaining count, or `None`
+/// when the budget is exhausted.
+fn claim(budget: &AtomicUsize) -> Option<usize> {
+    budget
+        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+        .ok()
+        .map(|previous| previous - 1)
+}
+
+/// The oracle seam, split by thread-shareability. Sequential entry points
+/// accept any [`Oracle`]; concurrent branch evaluation additionally requires
+/// `Sync`, so the capability is carried in the reference itself.
+#[derive(Clone, Copy)]
+enum OracleRef<'a> {
+    Sequential(&'a dyn Oracle),
+    Shareable(&'a (dyn Oracle + Sync)),
+}
+
+impl<'a> OracleRef<'a> {
+    fn as_dyn(self) -> &'a dyn Oracle {
+        match self {
+            Self::Sequential(oracle) => oracle,
+            Self::Shareable(oracle) => oracle,
+        }
+    }
+}
+
+/// The module-resolver seam, split the same way as [`OracleRef`].
+#[derive(Clone, Copy)]
+enum ResolverRef<'a> {
+    Sequential(&'a dyn ModuleResolver),
+    Shareable(&'a (dyn ModuleResolver + Sync)),
+}
+
+impl<'a> ResolverRef<'a> {
+    fn as_dyn(self) -> &'a dyn ModuleResolver {
+        match self {
+            Self::Sequential(modules) => modules,
+            Self::Shareable(modules) => modules,
+        }
+    }
+}
+
+/// The input seam, split by thread-shareability like [`OracleRef`].
+#[derive(Clone, Copy)]
+enum InletRef<'a> {
+    Sequential(&'a dyn Inlet),
+    Shareable(&'a (dyn Inlet + Sync)),
+}
+
+impl<'a> InletRef<'a> {
+    fn as_dyn(self) -> &'a dyn Inlet {
+        match self {
+            Self::Sequential(inlet) => inlet,
+            Self::Shareable(inlet) => inlet,
+        }
+    }
+
+    fn shareable(self) -> Option<&'a (dyn Inlet + Sync)> {
+        match self {
+            Self::Sequential(_) => None,
+            Self::Shareable(inlet) => Some(inlet),
+        }
+    }
+}
+
+/// Whether a mediator is **pure symbols** — `Symbol` and `Compose` nodes
+/// only, with at least one symbol. Quoted prompts describe work; symbols
+/// describe structure — so a mediator of pure symbols asks for no work and
+/// judges its branches deterministically instead of firing a model.
+fn pure_symbols(expr: &Expr) -> bool {
+    fn walk(expr: &Expr, symbols: &mut usize) -> bool {
+        match expr {
+            Expr::Symbol(_) => {
+                *symbols += 1;
+                true
+            }
+            Expr::Program(items) | Expr::Compose(items) => {
+                items.iter().all(|item| walk(item, symbols))
+            }
+            Expr::Invert(inner) | Expr::Model { body: inner, .. } => walk(inner, symbols),
+            _ => false,
+        }
+    }
+    let mut symbols = 0;
+    walk(expr, &mut symbols) && symbols > 0
+}
+
+/// The judged task of a pure-symbol mediator: its symbols, joined as text so
+/// the calculus's tokenizer defines the wanted terms.
+fn symbol_text(expr: &Expr) -> String {
+    fn collect(expr: &Expr, out: &mut Vec<String>) {
+        match expr {
+            Expr::Symbol(word) => out.push(word.clone()),
+            Expr::Program(items) | Expr::Compose(items) => {
+                for item in items {
+                    collect(item, out);
+                }
+            }
+            Expr::Invert(inner) | Expr::Model { body: inner, .. } => collect(inner, out),
+            _ => {}
+        }
+    }
+    let mut words = Vec::new();
+    collect(expr, &mut words);
+    words.join(" ")
+}
+
+/// Everything one branch thread produced, merged back in source order.
+struct BranchOutcome {
+    trace: Vec<Firing>,
+    events: Vec<ExecutionEvent>,
+    diagnostics: Vec<RuntimeDiagnostic>,
+    kept: Vec<String>,
+    /// Marks a branch made inside an imaginary space, already committed.
+    imagined: Vec<String>,
+    module_cache: BTreeMap<ModuleName, Functions>,
+}
+
+struct Engine<'a> {
+    record: &'a mut Record,
+    oracle: OracleRef<'a>,
+    modules: ResolverRef<'a>,
+    inlet: InletRef<'a>,
+    scope: ExecutionScope,
+    /// Postfix model selector inherited by the current subtree. `None` asks
+    /// the host to use its default model.
+    model: Option<ModelSelector>,
+    /// Prompt position local to `scope`, stable across branch scheduling.
+    next_prompt: usize,
+    /// Square occurrence local to `scope`, used to derive child scopes.
+    next_square: usize,
+    /// Port names bound by an enclosing `(& port …)` to their received values.
+    ///
+    /// [`Value`], not `String`, so a name can stand for syntax as readily as for
+    /// text — which is what `(= p '(…) …)` needs and what the runtime used to
+    /// make impossible.
+    ports: BTreeMap<String, Value>,
+    /// How many interpreter frames are currently on the Rust stack.
+    ///
+    /// Shared by every recursive path — [`Engine::run_node`], the numeric
+    /// evaluator, and interpolation. Guarding only one of the three left the
+    /// other two able to overflow, which is how this was found.
+    nesting: usize,
+    /// The configured ceiling for `nesting`. See [`MAX_NESTING`].
+    nesting_limit: usize,
+    /// Framings from the enclosing `(+ …)` forms, outermost first.
+    context: Vec<String>,
+    /// The numeric plane's half of the same thing: shifts from enclosing `(+ …)`
+    /// forms, outermost first.
+    ///
+    /// Kept apart from `context` rather than sharing it because the two planes
+    /// never nest inside one framing — a `+` is read as one or the other by the
+    /// plane it is written in — and a single stack would have to carry a value
+    /// it could not use half the time.
+    shifts: Vec<Number>,
+    /// The program itself — the root syntax `@` resolves to.
+    ///
+    /// Every program knows itself. This is the sight half of what Kaos calls
+    /// the God Agent, brought into the language and made ordinary: not a form
+    /// to invoke and not a scope to enter, one operator any program may write.
+    ///
+    /// The SYNTAX, not a rendering of it. Rebis is homoiconic, so a program is
+    /// a value like any other and `<>` needs no special rule: interpolated it
+    /// contributes its text, executed it runs, quoted it is syntax to splice.
+    /// Holding the text instead would have made the first of those work and
+    /// quietly broken the other two.
+    ///
+    /// Resolved here rather than at parse time because a tree containing
+    /// itself is not a tree.
+    root: &'a Expr,
+    /// Set when an invariant has refused an edge, and cleared when the scope
+    /// that declared it closes.
+    ///
+    /// A returned value is not enough to stop a chain. `(-> a b c)` is
+    /// left-associative, and the outer arrow rebuilds what it routes from the
+    /// TRACE rather than from its producer's value — so a refused inner arrow
+    /// still fed the stage after it. Nothing short of a flag reaches that.
+    broken: bool,
+    /// The invariants holding over the form being run, outermost first.
+    ///
+    /// Emptied while a check itself runs: an invariant that applied inside its
+    /// own check would check the edges of the check, and so on without end.
+    invariants: Vec<Expr>,
+    /// How many imaginary boundaries enclose the form being run.
+    ///
+    /// Zero is the real plane. Anything else means a dream marks the plane
+    /// rather than the run — the only thing this depth decides.
+    imaginary: usize,
+    /// What dreams made inside imaginary spaces have kept, run-wide.
+    ///
+    /// The plane's own durable memory, and the reason a space can explore
+    /// without either polluting the record or forgetting what it already
+    /// tried. Every space reads it on the way in; a space's marks join it on
+    /// the way out. It never reaches the record, and it is never `kept`.
+    imagined: Vec<String>,
+    /// Marks made inside the space currently open, not yet committed.
+    ///
+    /// Staged rather than committed immediately so a mark cannot be read back
+    /// by the space that made it — it is already in that space's working
+    /// record as an ordinary answer, and injecting it again would double it.
+    staged: Vec<String>,
+    /// The name a value being obtained will be bound to, when `=` is running
+    /// its value — so a host that must ask a person can say what it is asking
+    /// for without the language needing port names to carry it.
+    awaiting: Option<String>,
+    /// Files supplied by an obtained value, in scope where it is.
+    ///
+    /// A stack rather than a map: what a prompt can see is decided by which
+    /// boundaries it is written inside, not by which name it mentions — so
+    /// scope is the whole addressing scheme and a port name is not needed to
+    /// look one up.
+    attached: Vec<Attachment>,
+    observer: &'a mut dyn FnMut(&ExecutionEvent),
+    trace: Vec<Firing>,
+    events: Vec<ExecutionEvent>,
+    diagnostics: Vec<RuntimeDiagnostic>,
+    /// Answers marked by `(! A)` to outlive the run.
+    kept: Vec<String>,
+    budgets: &'a Budgets,
+    expansion_limit: usize,
+    module_limit: usize,
+    model_call_limit: usize,
+    max_concurrency: usize,
+    module_cache: BTreeMap<ModuleName, Functions>,
+    module_stack: Vec<ModuleName>,
+}
+
+impl Engine<'_> {
+    fn emit(&mut self, event: ExecutionEvent) {
+        (self.observer)(&event);
+        self.events.push(event);
+    }
+
+    fn diagnose(&mut self, diagnostic: RuntimeDiagnostic) {
+        self.emit(ExecutionEvent::Diagnostic(diagnostic.clone()));
+        self.diagnostics.push(diagnostic);
+    }
+
+    fn answers_since(&self, start: usize) -> String {
+        self.trace[start..]
+            .iter()
+            .filter_map(|firing| firing.answer.as_deref())
+            .filter(|answer| !answer.trim().eq_ignore_ascii_case("nothing"))
+            .enumerate()
+            .map(|(i, answer)| format!("RESULT {}:\n{}", i + 1, answer))
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+
+    fn scout(&mut self, word: &str, abstraction: usize, input: Option<&str>) -> Option<String> {
+        if claim(&self.budgets.model_calls).is_none() {
+            if !self
+                .budgets
+                .model_limit_reported
+                .swap(true, Ordering::SeqCst)
+            {
+                self.diagnose(RuntimeDiagnostic::ModelCallLimit {
+                    limit: self.model_call_limit,
+                });
+            }
+            return None;
+        }
+        let prompt = input.map_or_else(
+            || word.to_string(),
+            |value| format!("{word}\n\nINPUT:\n{value}"),
+        );
+        // Framing goes in FRONT of everything: the context a program set with
+        // `+`, then the prompt's own text, then the material an arrow
+        // delivered. That is the order a reader takes it in, and it is the one
+        // place the runtime puts anything ahead of the program's own words —
+        // and even here the words are the program's, never the runtime's.
+        let prompt = if self.context.is_empty() {
+            prompt
+        } else {
+            format!("{}\n\n{prompt}", self.context.join("\n\n"))
+        };
+        self.emit(ExecutionEvent::PromptStarted {
+            prompt: prompt.clone(),
+            abstraction,
+        });
+        let call = self.next_prompt;
+        self.next_prompt += 1;
+        let answer = match self.oracle.as_dyn().try_fire_attached(
+            &prompt,
+            &self.attached,
+            self.model.as_ref().map(ModelSelector::as_str),
+            &self.scope,
+            call,
+        ) {
+            Ok(answer) => answer,
+            Err(message) => {
+                self.diagnose(RuntimeDiagnostic::OracleFailure { message });
+                None
+            }
+        };
+        if let Some(text) = &answer {
+            if !text.trim().eq_ignore_ascii_case("nothing") {
+                self.record.append_text(text);
+            }
+        }
+        let firing = Firing {
+            agent: format!("○ prompt {word} · abstraction {abstraction}"),
+            prompt,
+            answer: answer.clone(),
+            abstraction,
+        };
+        self.emit(ExecutionEvent::PromptFinished(firing.clone()));
+        self.trace.push(firing);
+        answer.filter(|text| !text.trim().eq_ignore_ascii_case("nothing"))
+    }
+
+    fn resolve_module(&mut self, module: &ModuleName) -> Result<Functions, RuntimeDiagnostic> {
+        if let Some(functions) = self.module_cache.get(module) {
+            return Ok(functions.clone());
+        }
+        if let Some(start) = self
+            .module_stack
+            .iter()
+            .position(|candidate| candidate == module)
+        {
+            let mut modules = self.module_stack[start..].to_vec();
+            modules.push(module.clone());
+            return Err(RuntimeDiagnostic::ImportCycle { modules });
+        }
+        if claim(&self.budgets.modules).is_none() {
+            return Err(RuntimeDiagnostic::ModuleLimit {
+                limit: self.module_limit,
+            });
+        }
+        self.module_stack.push(module.clone());
+        let result = self.compile_module(module);
+        self.module_stack.pop();
+        if let Ok(functions) = &result {
+            self.module_cache.insert(module.clone(), functions.clone());
+        }
+        result
+    }
+
+    fn compile_module(&mut self, module: &ModuleName) -> Result<Functions, RuntimeDiagnostic> {
+        let source = self
+            .modules
+            .as_dyn()
+            .resolve(module)
+            .map_err(|message| RuntimeDiagnostic::ModuleLoadFailure {
+                module: module.clone(),
+                message,
+            })?
+            .ok_or_else(|| RuntimeDiagnostic::ModuleNotFound {
+                module: module.clone(),
+            })?;
+        let expr = parse(&source).map_err(|error| RuntimeDiagnostic::InvalidModule {
+            module: module.clone(),
+            message: error.to_string(),
+        })?;
+        let items: &[Expr] = match &expr {
+            Expr::Program(items) | Expr::Compose(items) => items,
+            Expr::Function { .. } | Expr::Import { .. } => std::slice::from_ref(&expr),
+            Expr::Model { body, .. }
+                if matches!(body.as_ref(), Expr::Function { .. } | Expr::Import { .. }) =>
+            {
+                std::slice::from_ref(&expr)
+            }
+            _ => {
+                return Err(RuntimeDiagnostic::InvalidModule {
+                    module: module.clone(),
+                    message: "modules contain only top-level `~` definitions and `#` imports"
+                        .to_string(),
+                })
+            }
+        };
+        let mut exports = Functions::new();
+        for item in items {
+            match item {
+                Expr::Function { name, params, body } => {
+                    exports.insert(name.clone(), (params.clone(), body.as_ref().clone()));
+                }
+                Expr::Import { module } => {
+                    exports.extend(self.resolve_module(module)?);
+                }
+                Expr::Model { selector, body } => match body.as_ref() {
+                    Expr::Function { name, params, body } => {
+                        exports.insert(
+                            name.clone(),
+                            (
+                                params.clone(),
+                                Expr::Model {
+                                    selector: selector.clone(),
+                                    body: body.clone(),
+                                },
+                            ),
+                        );
+                    }
+                    Expr::Import { module } => {
+                        exports.extend(self.resolve_module(module)?);
+                    }
+                    _ => unreachable!("module item shape checked above"),
+                },
+                _ => {
+                    return Err(RuntimeDiagnostic::InvalidModule {
+                        module: module.clone(),
+                        message: "modules contain only top-level `~` definitions and `#` imports"
+                            .to_string(),
+                    })
+                }
+            }
+        }
+        Ok(exports)
+    }
+
+    fn import_into_scope(&mut self, module: &ModuleName, functions: &mut Functions) {
+        match self.resolve_module(module) {
+            Ok(imported) => {
+                let definitions = imported.len();
+                functions.extend(imported);
+                self.emit(ExecutionEvent::ModuleLoaded {
+                    module: module.clone(),
+                    definitions,
+                });
+            }
+            Err(diagnostic) => self.diagnose(diagnostic),
+        }
+    }
+
+    fn run_compose(
+        &mut self,
+        expr: &Expr,
+        items: &[Expr],
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &Functions,
+    ) -> NodeResult {
+        let mut local = functions.clone();
+        for item in items {
+            match item {
+                Expr::Function { name, params, body } => {
+                    let body = match &self.model {
+                        Some(selector) => Expr::Model {
+                            selector: selector.clone(),
+                            body: body.clone(),
+                        },
+                        None => body.as_ref().clone(),
+                    };
+                    local.insert(name.clone(), (params.clone(), body));
+                }
+                Expr::Model { selector, body } => match body.as_ref() {
+                    Expr::Function { name, params, body } => {
+                        local.insert(
+                            name.clone(),
+                            (
+                                params.clone(),
+                                Expr::Model {
+                                    selector: selector.clone(),
+                                    body: body.clone(),
+                                },
+                            ),
+                        );
+                    }
+                    Expr::Import { module } => self.import_into_scope(module, &mut local),
+                    _ => {}
+                },
+                Expr::Import { module } => self.import_into_scope(module, &mut local),
+                _ => {}
+            }
+        }
+        let mut last = silent(eval(expr, self.record));
+        for item in items {
+            let bound_static = matches!(
+                item,
+                Expr::Model { body, .. }
+                    if matches!(body.as_ref(), Expr::Function { .. } | Expr::Import { .. })
+            );
+            if !matches!(item, Expr::Function { .. } | Expr::Import { .. }) && !bound_static {
+                last = self.run_node(item, abstraction + 1, input, &mut local);
+            }
+        }
+        last
+    }
+
+
+    /// Non-`nothing` answers fired since `start`, individually, in source order.
+    fn accepted_since(&self, start: usize) -> Vec<String> {
+        self.trace[start..]
+            .iter()
+            .filter_map(|firing| firing.answer.as_deref())
+            .filter(|answer| !answer.trim().eq_ignore_ascii_case("nothing"))
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Deterministic mediation: judge accepted branch answers by round-trip
+    /// holonomy against the mediator's own tokens — the calculus is the
+    /// judge, and no model fires. The lowest holonomy wins (ties resolve to
+    /// source order); an answer that cannot round-trip at all (`1.0`) is
+    /// refused, and if every answer is refused the square yields nothing.
+    fn resolve_mediation(&mut self, mediator: &Expr, answers: &[String]) -> Option<String> {
+        let task = symbol_text(mediator);
+        let record = Record::from_texts(answers);
+        let mut best: Option<(f32, usize)> = None;
+        for (index, answer) in answers.iter().enumerate() {
+            let h = crate::eval::holonomy_reflected(&task, answer, &record);
+            if h < 1.0 && best.as_ref().map_or(true, |(b, _)| h < *b) {
+                best = Some((h, index));
+            }
+        }
+        best.map(|(holonomy, index)| {
+            // Scores are coarse evidence ratios; the percentage is exact
+            // enough for the trace and keeps the event `Eq`.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let percent = (holonomy * 100.0).round() as u8;
+            self.emit(ExecutionEvent::MediatorResolved {
+                result: index + 1,
+                holonomy: percent,
+            });
+            answers[index].clone()
+        })
+    }
+
+    /// `[same]`, `[less]`, `[more]` over text — answered without firing.
+    ///
+    /// The operands are INTERPOLATED, not run, for the same reason `$`
+    /// interpolates: reading is free and firing is not, and a comparison that
+    /// fired its own operands would cost exactly what it exists to save.
+    ///
+    /// Ordering is the calculus's own token order, so `[less]` on text means
+    /// lexicographic — a total order a program can sort and gate on, and the
+    /// same one the formatter and the record use.
+    fn compare_text(
+        &mut self,
+        mediator: &Expr,
+        branches: &[Expr],
+        functions: &Functions,
+    ) -> Option<NodeResult> {
+        let operation = symbol_text(mediator);
+        if !matches!(operation.as_str(), "same" | "less" | "more") {
+            return None;
+        }
+        let [left, right] = branches else {
+            return None;
+        };
+        // A numeral pair belongs to the numeric plane's reading of these names,
+        // reached by writing the comparison inside `| |`. Here both sides are
+        // text, and text is what gets compared.
+        let (left, right) = (
+            self.interpolate(left, functions),
+            self.interpolate(right, functions),
+        );
+        // Two numerals compared HERE would be compared as text, and text
+        // order is not number order: `"10" < "9"` holds and `10 < 9` does not.
+        // Answering either way is a silent wrong answer to half the programs
+        // that write it, so this refuses and names the fix.
+        //
+        // The numeric plane is one character away, and asking for it is the
+        // whole difference between a comparison that means digits and one that
+        // means letters.
+        if Number::looks_numeric(left.trim()) && Number::looks_numeric(right.trim()) {
+            self.diagnose(RuntimeDiagnostic::Quantity {
+                message: format!(
+                    "`{operation}` compared {left:?} and {right:?} as text, where order is                      lexicographic — write it inside `| |` to compare them as quantities"
+                ),
+            });
+            return Some(silent(eval(mediator, self.record)));
+        }
+        let holds = match operation.as_str() {
+            "same" => left == right,
+            "less" => left < right,
+            _ => left > right,
+        };
+        Some(NodeResult::spoke(
+            eval(mediator, self.record),
+            if holds { "1" } else { "0" },
+        ))
+    }
+
+    fn run_square(
+        &mut self,
+        mediator: &Expr,
+        branches: &[Expr],
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &mut Functions,
+    ) -> NodeResult {
+        // The comparisons the numeric plane already owns, read over TEXT.
+        //
+        // Before this, `([same] "a" "a")` in the text plane fired both branches
+        // and then answered `InvalidCondition` — it paid two calls and produced
+        // nothing usable, which is the worst of both outcomes. The names are
+        // already reserved on the other plane, so giving them the same meaning
+        // here costs no vocabulary and removes a trap.
+        //
+        // Free and exact: it settles the one question a model is both expensive
+        // and unreliable at, which is whether two strings are the same.
+        if let Some(answer) = self.compare_text(mediator, branches, functions) {
+            return answer;
+        }
+        // A list spread into branches becomes the branches.
+        let spread = self.spread_branches(branches);
+        let branches: &[Expr] = &spread;
+        let start = self.trace.len();
+        let square = self.next_square;
+        self.next_square += 1;
+        let child_scopes = (0..branches.len())
+            .map(|branch| self.scope.branch(square, branch))
+            .collect::<Vec<_>>();
+        let mut ran_parallel = false;
+        // Square branches are semantically unordered and mutually isolated:
+        // each evaluates against a branch-scoped definition table, and — under
+        // a shareable oracle — concurrently against a snapshot of the record.
+        // Answers, events, and diagnostics always merge in source order.
+        match (self.oracle, self.modules) {
+            (OracleRef::Shareable(oracle), ResolverRef::Shareable(modules))
+                if self.max_concurrency > 1 && branches.len() > 1 =>
+            {
+                match oracle.begin_parallel(&self.scope, &child_scopes) {
+                    Ok(true) => {
+                        self.run_branches_concurrently(
+                            oracle,
+                            modules,
+                            branches,
+                            &child_scopes,
+                            abstraction,
+                            input,
+                            functions,
+                        );
+                        ran_parallel = true;
+                    }
+                    Ok(false) => {
+                        for branch in branches {
+                            let mut scoped = functions.clone();
+                            self.run_node(branch, abstraction + 1, input, &mut scoped);
+                        }
+                    }
+                    Err(message) => {
+                        self.diagnose(RuntimeDiagnostic::OracleFailure { message });
+                        for branch in branches {
+                            let mut scoped = functions.clone();
+                            self.run_node(branch, abstraction + 1, input, &mut scoped);
+                        }
+                    }
+                }
+            }
+            _ => {
+                for branch in branches {
+                    let mut scoped = functions.clone();
+                    self.run_node(branch, abstraction + 1, input, &mut scoped);
+                }
+            }
+        }
+        if ran_parallel {
+            if let Err(message) = self
+                .oracle
+                .as_dyn()
+                .finish_parallel(&self.scope, &child_scopes)
+            {
+                self.diagnose(RuntimeDiagnostic::OracleFailure { message });
+            }
+        }
+        self.emit(ExecutionEvent::MediatorStarted {
+            branches: branches.len(),
+        });
+        // A mediator of pure symbols judges deterministically — the calculus
+        // scores each accepted answer's round-trip onto the mediator's tokens
+        // and no model fires. Any other mediator is a program that runs with
+        // the ordered RESULT blocks as its input.
+        if pure_symbols(mediator) {
+            let answers = self.accepted_since(start);
+            let output = self.resolve_mediation(mediator, &answers);
+            return NodeResult {
+                concept: eval(mediator, self.record),
+                output: output.map(Value::text),
+            };
+        }
+        let reports = self.answers_since(start);
+        self.run_node(mediator, abstraction + 1, Some(&reports), functions)
+    }
+
+    /// Evaluate square branches concurrently, bounded by `max_concurrency`
+    /// per wave. Each branch gets a snapshot of the record, a branch-scoped
+    /// definition table, and buffered trace/events; everything merges back in
+    /// source order, so the orchestration is deterministic in structure
+    /// regardless of completion order.
+    #[allow(clippy::too_many_arguments)]
+    /// Merge a branch's plane marks into the run's, in source order.
+    ///
+    /// Deduplicated because sibling branches inside one space commonly reach
+    /// the same conclusion, and the plane is read as evidence: the same line
+    /// twice would rank itself above what it was compared against.
+    fn absorb_plane(&mut self, marks: Vec<String>) {
+        for line in marks {
+            if !self.imagined.contains(&line) {
+                self.imagined.push(line);
+            }
+        }
+    }
+
+    // Eight arguments, and they are the eight things a detached branch cannot
+    // borrow from its parent across a thread boundary. Bundling them into a
+    // struct would name the same eight values in another file.
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+    fn run_branches_concurrently(
+        &mut self,
+        oracle: &(dyn Oracle + Sync),
+        modules: &(dyn ModuleResolver + Sync),
+        branches: &[Expr],
+        child_scopes: &[ExecutionScope],
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &Functions,
+    ) {
+        let mut outcomes: Vec<BranchOutcome> = Vec::with_capacity(branches.len());
+        for (wave, scope_wave) in branches
+            .chunks(self.max_concurrency)
+            .zip(child_scopes.chunks(self.max_concurrency))
+        {
+            let wave_outcomes = std::thread::scope(|scope| {
+                let handles: Vec<_> = wave
+                    .iter()
+                    .zip(scope_wave)
+                    .map(|(branch, branch_scope)| {
+                        let mut branch_record = self.record.clone();
+                        let mut branch_functions = functions.clone();
+                        let branch_ports = self.ports.clone();
+                        let branch_attached = self.attached.clone();
+                        let branch_context = self.context.clone();
+                        let branch_shifts = self.shifts.clone();
+                        let nesting_limit = self.nesting_limit;
+                        let branch_root = self.root;
+                        let branch_invariants = self.invariants.clone();
+                        let branch_imaginary = self.imaginary;
+                        let branch_imagined = self.imagined.clone();
+                        let branch_cache = self.module_cache.clone();
+                        let branch_stack = self.module_stack.clone();
+                        let budgets = self.budgets;
+                        let expansion_limit = self.expansion_limit;
+                        let module_limit = self.module_limit;
+                        let model_call_limit = self.model_call_limit;
+                        let max_concurrency = self.max_concurrency;
+                        let branch_scope = branch_scope.clone();
+                        let branch_model = self.model.clone();
+                        let inlet = self.inlet.shareable();
+                        scope.spawn(move || {
+                            let mut silent_observer = |_: &ExecutionEvent| {};
+                            let mut engine = Engine {
+                                record: &mut branch_record,
+                                oracle: OracleRef::Shareable(oracle),
+                                modules: ResolverRef::Shareable(modules),
+                                // A shareable host inlet remains available in
+                                // branches. Sequential entry points retain the
+                                // historical no-inlet branch behavior.
+                                inlet: inlet
+                                    .map_or(InletRef::Shareable(&NO_INLET), InletRef::Shareable),
+                                scope: branch_scope,
+                                model: branch_model,
+                                next_prompt: 0,
+                                next_square: 0,
+                                ports: branch_ports,
+                                context: branch_context,
+                                shifts: branch_shifts,
+                                // A branch starts its own stack.
+                                nesting: 0,
+                                nesting_limit,
+                                root: branch_root,
+                                broken: false,
+                                invariants: branch_invariants,
+                                // A branch inside a space is still inside it,
+                                // and reads the plane its square could read.
+                                imaginary: branch_imaginary,
+                                imagined: branch_imagined,
+                                staged: Vec::new(),
+                                awaiting: None,
+                                // A branch inherits what its square could see.
+                                attached: branch_attached,
+                                observer: &mut silent_observer,
+                                trace: Vec::new(),
+                                events: Vec::new(),
+                                diagnostics: Vec::new(),
+                                kept: Vec::new(),
+                                budgets,
+                                expansion_limit,
+                                module_limit,
+                                model_call_limit,
+                                max_concurrency,
+                                module_cache: branch_cache,
+                                module_stack: branch_stack,
+                            };
+                            engine.run_node(branch, abstraction + 1, input, &mut branch_functions);
+                            BranchOutcome {
+                                trace: engine.trace,
+                                events: engine.events,
+                                diagnostics: engine.diagnostics,
+                                kept: engine.kept,
+                                imagined: engine.imagined,
+                                module_cache: engine.module_cache,
+                            }
+                        })
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|handle| match handle.join() {
+                        Ok(outcome) => outcome,
+                        Err(panic) => std::panic::resume_unwind(panic),
+                    })
+                    .collect::<Vec<_>>()
+            });
+            outcomes.extend(wave_outcomes);
+        }
+        for outcome in outcomes {
+            // Replay the branch's accepted answers into the shared record —
+            // the same appends the sequential path makes at firing time.
+            for firing in &outcome.trace {
+                if let Some(answer) = &firing.answer {
+                    if !answer.trim().eq_ignore_ascii_case("nothing") {
+                        self.record.append_text(answer);
+                    }
+                }
+            }
+            for event in outcome.events {
+                self.emit(event);
+            }
+            self.trace.extend(outcome.trace);
+            self.diagnostics.extend(outcome.diagnostics);
+            self.kept.extend(outcome.kept);
+            self.absorb_plane(outcome.imagined);
+            self.module_cache.extend(outcome.module_cache);
+        }
+    }
+
+
+    /// `(! A)` — run `A`, answer exactly what it answered, and mark that answer
+    /// to outlive the run.
+    ///
+    /// Every answer already enters the record as it is produced, which is what
+    /// makes a flashback work mid-run; a dream is not what makes something
+    /// rememberable, it is what keeps it from being forgotten when the run
+    /// ends. It appears in the trace as a flashback does — no prompt, no cost —
+    /// because a run must show what it decided to keep as plainly as what it
+    /// asked.
+    fn run_dream(
+        &mut self,
+        body: &Expr,
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &mut Functions,
+    ) -> NodeResult {
+        let result = self.run_node(body, abstraction, input, functions);
+        if let Some(answer) = result.text() {
+            // `nothing` is the language's way of declining, and a declined
+            // answer is not evidence — the same rule every other append here
+            // follows.
+            if !answer.trim().eq_ignore_ascii_case("nothing") {
+                // A dream keeps its answer for whichever plane it was made
+                // in. In the real plane that is the run, and the host drains
+                // it afterwards. Inside an imaginary space it is the space's
+                // own plane: the mark cannot outlive a run the space did not
+                // happen in, but it can outlive the SPACE, which is what lets
+                // the next exploration know what the last one already tried.
+                if self.imaginary > 0 {
+                    self.staged.push(answer.clone());
+                } else {
+                    self.kept.push(answer.clone());
+                }
+            }
+        }
+        let firing = Firing {
+            agent: format!("! dream · abstraction {abstraction}"),
+            prompt: String::new(),
+            answer: result.text(),
+            abstraction,
+        };
+        self.emit(ExecutionEvent::PromptFinished(firing.clone()));
+        self.trace.push(firing);
+        result
+    }
+
+    fn run_flow(
+        &mut self,
+        producer: &Expr,
+        consumer: &Expr,
+        direction: FlowDirection,
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &mut Functions,
+    ) -> NodeResult {
+        let start = self.trace.len();
+        self.run_node(producer, abstraction, input, functions);
+        let routed = self.answers_since(start);
+        self.emit(ExecutionEvent::FlowRouted {
+            direction,
+            value: routed.clone(),
+        });
+        let result = self.run_node(consumer, abstraction, Some(&routed), functions);
+        if self.invariants.is_empty() {
+            return result;
+        }
+        let after = result.text().unwrap_or_default();
+        if self.holds_across(&routed, &after, abstraction, functions) {
+            result
+        } else {
+            // A violated invariant stops the chain. One that reported and
+            // carried on would not be an invariant — it would be a comment
+            // that costs a model call.
+            NodeResult {
+                concept: eval(consumer, self.record),
+                output: None,
+            }
+        }
+    }
+
+    /// Whether every active invariant accepts this edge.
+    ///
+    /// The stack is emptied for the duration: an invariant that applied inside
+    /// its own check would check the check's arrows, and those checks' arrows,
+    /// without end.
+    fn holds_across(
+        &mut self,
+        before: &str,
+        after: &str,
+        abstraction: usize,
+        functions: &mut Functions,
+    ) -> bool {
+        let held = std::mem::take(&mut self.invariants);
+        // The two sides travel as ordinary `RESULT n:` blocks, not as labels of
+        // this form's own invention. The runtime authors no prompt text — a
+        // model only ever receives quoted program prompts plus the documented
+        // transport — and an edge handed to a check is structurally the same
+        // thing a square hands a mediator: two values, in order.
+        let pair = format!("RESULT 1:\n{before}\n\nRESULT 2:\n{after}");
+        let mut ok = true;
+        for check in &held {
+            let verdict = self.run_node(check, abstraction + 1, Some(&pair), functions);
+            match verdict.text().as_deref().map(str::trim) {
+                Some("1") => {}
+                Some("0") => {
+                    self.emit(ExecutionEvent::InvariantBroken {
+                        before: before.to_string(),
+                        after: after.to_string(),
+                    });
+                    self.broken = true;
+                    ok = false;
+                    break;
+                }
+                // Neither is the same failure `%` reports, and for the same
+                // reason: a rule that answered prose decided nothing.
+                other => {
+                    self.diagnose(RuntimeDiagnostic::InvalidCondition {
+                        value: other.map(str::to_string),
+                    });
+                    self.broken = true;
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        self.invariants = held;
+        ok
+    }
+
+    /// `(&)` and `(&: source)` — obtain a value from outside.
+    ///
+    /// One method for both, because they differ only in whether the program
+    /// named a source. `None` is the ask: the host decides how, and may block
+    /// until a value arrives, which is what makes this the language's "stop
+    /// until it receives input". `Some(name)` is the load: the host is handed
+    /// the name and decides whether it may be read at all — the core reads no
+    /// file, so a sandboxed host simply answers with nothing.
+    ///
+    /// The value is the form's answer and nothing more. It is not bound to a
+    /// name here (that is `=`) and it frames nothing (that is `+`), which is
+    /// what makes this operator placeable anywhere an expression goes.
+    ///
+    /// Attachments ride the value. They reach a model when something puts the
+    /// value in scope — `+` — rather than from here, because obtaining a
+    /// picture and showing it to a prompt are two different acts.
+    fn run_obtain(&mut self, source: Option<String>, _functions: &Functions) -> NodeResult {
+        let received = match &source {
+            None => self.inlet.as_dyn().ask(self.awaiting.as_deref()),
+            Some(name) => self.inlet.as_dyn().load(name),
+        };
+        let Some(received) = received else {
+            self.diagnose(RuntimeDiagnostic::InputUnavailable {
+                port: source.unwrap_or_else(|| "input".to_string()),
+            });
+            return NodeResult {
+                concept: eval(&Expr::Ask, self.record),
+                output: None,
+            };
+        };
+        self.emit(ExecutionEvent::InputReceived {
+            // As written, not as renamed. A port whose name came from a macro's
+            // own binding carries a hygiene mark, and the mark is machinery —
+            // it must not reach a trace someone is reading.
+            port: source
+                .as_deref()
+                .map_or_else(|| "input".to_string(), |name| {
+                    crate::syntax::source_name(name).to_string()
+                }),
+            value: received.text.clone(),
+            attachments: received.attachments.len(),
+        });
+        if !received.text.trim().eq_ignore_ascii_case("nothing") {
+            self.record.append_text(&received.text);
+        }
+        self.attached.extend(received.attachments);
+        // Obtaining appears in the trace, with no prompt and no cost — exactly
+        // as a flashback does, and for two reasons. A run must show what it was
+        // handed as plainly as what it asked; and an arrow reads its producer's
+        // value out of the trace, so a value that left no mark there could not
+        // flow.
+        let firing = Firing {
+            agent: match &source {
+                None => "& input".to_string(),
+                Some(name) => format!("&: load {name}"),
+            },
+            prompt: String::new(),
+            answer: Some(received.text.clone()),
+            abstraction: 0,
+        };
+        self.emit(ExecutionEvent::PromptFinished(firing.clone()));
+        self.trace.push(firing);
+        NodeResult::spoke(eval(&Expr::Ask, self.record), received.text)
+    }
+
+
+    /// Expand one macro call structurally: look it up, check arity, claim the
+    /// expansion budget, and substitute its arguments. Returns the expanded body
+    /// (no model call — expansion is pure), or `None` after diagnosing an
+    /// undefined name, an arity mismatch, or an exhausted budget.
+    fn expand_call(&mut self, name: &str, args: &[Expr], functions: &Functions) -> Option<Expr> {
+        // `(f ,xs)` calls `f` with the ELEMENTS of `xs`. This is the spreading
+        // half of `,`, and it is what lets a fixed-arity macro serve a list.
+        let spread = self.spread(args);
+        let args: &[Expr] = &spread;
+        let Some((params, body)) = functions.get(name).cloned() else {
+            // Not a macro. A name bound to SYNTAX runs it — which is `eval`,
+            // and it needs no operator: `(= p '(…) (p))` is the whole of it.
+            //
+            // Macros are looked up first, so nothing written before this
+            // existed can change meaning: a name bound to syntax and called
+            // was an `UndefinedMacro` diagnostic and nothing else.
+            //
+            // This is safe for cost readability only because of what CANNOT
+            // reach here. `Value::Syntax` has exactly two written constructors,
+            // `'` and `<>`, and one earned one, `><`, which fires. No path
+            // turns text into structure, so the prompts a run can produce stay
+            // bounded by what was written plus what was paid for — the
+            // invariant, enforced by the constructor set rather than by a rule
+            // someone has to keep.
+            // A name bound to an anonymous `~` is a function: called with
+            // arguments, it binds them and runs the body. Called with none, a
+            // name bound to a plain program runs that program. Both are the
+            // same rule — a syntax value in operator position runs — and which
+            // one applies is decided by what the value is.
+            if let Some(Value::Syntax(held)) = self.ports.get(name) {
+                if let Expr::Function {
+                    params: lambda_params,
+                    body: lambda_body,
+                    ..
+                } = held.as_ref()
+                {
+                    let (lambda_params, lambda_body) =
+                        (lambda_params.clone(), lambda_body.as_ref().clone());
+                    return self.apply(name, lambda_params, &lambda_body, args);
+                }
+            }
+            if args.is_empty() {
+                if let Some(Value::Syntax(program)) = self.ports.get(name) {
+                    let program = program.as_ref().clone();
+                    let Some(remaining) = claim(&self.budgets.expansions) else {
+                        self.diagnose(RuntimeDiagnostic::ExpansionLimit {
+                            name: name.to_string(),
+                            limit: self.expansion_limit,
+                        });
+                        return None;
+                    };
+                    self.emit(ExecutionEvent::MacroExpanded {
+                        name: name.to_string(),
+                        remaining,
+                    });
+                    return Some(program);
+                }
+            }
+            self.diagnose(RuntimeDiagnostic::UndefinedMacro {
+                name: name.to_string(),
+            });
+            return None;
+        };
+        self.apply(name, params, &body, args)
+    }
+
+    /// Bind arguments to parameters and produce the expanded body.
+    ///
+    /// Shared by macros and by anonymous `~` bound to a name, because they are
+    /// the same operation: the only difference is where the parameters came
+    /// from, and nothing below this line depends on that.
+    fn apply(
+        &mut self,
+        name: &str,
+        params: Vec<String>,
+        body: &Expr,
+        args: &[Expr],
+    ) -> Option<Expr> {
+        // A gathering parameter — written `,rest` — collects everything left
+        // over into a list, so arity becomes a floor rather than an equality.
+        let gathers = params
+            .last()
+            .is_some_and(|param| param.starts_with(','));
+        // And it is itself the request to SPREAD: a macro that gathers is
+        // asking for elements, so a list handed to one becomes its contents.
+        //
+        // Written `,` still works and is what a caller reaches for, but it
+        // cannot be the only route — substitution consumes the unquote, so a
+        // list travelling through a macro body arrives as a bare value with no
+        // comma left on it. The callee's shape survives that, and says the same
+        // thing.
+        let gathered;
+        let args: &[Expr] = if gathers {
+            gathered = self.spread_branches(args);
+            &gathered
+        } else {
+            args
+        };
+        let required = if gathers { params.len() - 1 } else { params.len() };
+        if (gathers && args.len() < required) || (!gathers && params.len() != args.len()) {
+            self.diagnose(RuntimeDiagnostic::ArityMismatch {
+                name: name.to_string(),
+                expected: required,
+                actual: args.len(),
+            });
+            return None;
+        }
+        let Some(remaining) = claim(&self.budgets.expansions) else {
+            self.diagnose(RuntimeDiagnostic::ExpansionLimit {
+                name: name.to_string(),
+                limit: self.expansion_limit,
+            });
+            return None;
+        };
+        // Hygiene, before substitution: the body's own bindings become unique
+        // to this expansion, so the caller's names cannot be swallowed by names
+        // the caller never wrote. Doing it first is what makes the two passes
+        // independent — after substitution, a `=` from the body and a `=` from
+        // an argument are indistinguishable.
+        let tag = EXPANSIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let body = match body {
+            // A quoted body is a template; `expand_macro` unwraps it and works
+            // at depth 0, so this must enter it the same way or nothing inside
+            // would ever be renamed.
+            Expr::Quote(template) => Expr::Quote(Box::new(freshen(template, &params, tag))),
+            other => freshen(other, &params, tag),
+        };
+        let bindings: BTreeMap<String, Expr> = if gathers {
+            let mut bound: BTreeMap<String, Expr> = params[..required]
+                .iter()
+                .cloned()
+                .zip(args.iter().take(required).cloned())
+                .collect();
+            // Bound as a QUOTED sequence, because that is what a list is. The
+            // body reaches it with `,rest`, and what arrives is a value `$` can
+            // append to and `[first]` can read — not a bare group that would
+            // run.
+            let rest = Expr::Quote(Box::new(Expr::Compose(args[required..].to_vec())));
+            let name = params[required].trim_start_matches(',').to_string();
+            bound.insert(name, rest);
+            bound
+        } else {
+            params.into_iter().zip(args.iter().cloned()).collect()
+        };
+        let expanded = expand_macro(&body, &bindings);
+        self.emit(ExecutionEvent::MacroExpanded {
+            name: name.to_string(),
+            remaining,
+        });
+        Some(expanded)
+    }
+
+
+    fn run_invert(
+        &mut self,
+        inner: &Expr,
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &mut Functions,
+    ) -> NodeResult {
+        self.emit(ExecutionEvent::SyntaxInverted);
+        match inner {
+            // Cancellation is structural and does not need macro expansion.
+            Expr::Invert(original) => self.run_node(original, abstraction, input, functions),
+            // A call must reveal its body before arrows can be exchanged.
+            Expr::Call { name, args } => match self.expand_call(name, args, functions) {
+                Some(expanded) => {
+                    let inverted = invert_syntax(&expanded);
+                    self.run_node(&inverted, abstraction, input, functions)
+                }
+                None => silent(eval(inner, self.record)),
+            },
+            _ => {
+                let inverted = invert_syntax(inner);
+                self.run_node(&inverted, abstraction, input, functions)
+            }
+        }
+    }
+
+    /// Interpolate a `$` operand to its text. This is pure string construction:
+    /// it never fires a model and never runs a subprogram.
+    ///
+    /// - a prompt or symbol contributes its characters / name;
+    /// - a nested `$` contributes its assembled text;
+    /// - a macro call is *expanded* (structural, no firing) and its expansion
+    ///   is interpolated in turn, so a text macro contributes its text;
+    /// - anything else is a program, not a string, so it contributes nothing —
+    ///   `$` builds text, and a computed value reaches a prompt through `->`.
+    fn interpolate(&mut self, expr: &Expr, functions: &Functions) -> String {
+        // Interpolation walks a whole subtree and calls itself per operand, so
+        // it is a third path onto the stack. An unguarded one is as good as no
+        // guard at all.
+        if !self.enter() {
+            return String::new();
+        }
+        let text = self.interpolate_inner(expr, functions);
+        self.leave();
+        text
+    }
+
+    fn interpolate_inner(&mut self, expr: &Expr, functions: &Functions) -> String {
+        match expr {
+            Expr::Prompt(text) => text.clone(),
+            // A bound name contributes what it is bound to, not its own
+            // spelling. This is what the specification has always said about a
+            // port used as a `$` operand — "yields the received text as its
+            // result" — and it is the only reading under which a binding is
+            // useful, since most reuse of an answer is inside a prompt written
+            // around it. An unbound symbol still contributes its name, which is
+            // how a structural word reaches a composed prompt.
+            // A bound name wins, so a program that binds `self` keeps its own
+            // meaning and nothing written before this existed can break.
+            Expr::Symbol(name) => self
+                .ports
+                .get(name)
+                .map_or_else(|| name.clone(), Value::render),
+            // Syntax contributes its text and does not run — the same rule a
+            // macro's expanded body follows as a `$` operand. Canonical, so
+            // what a program reads of itself is what the formatter prints and
+            // the mandala draws: one text, three consumers.
+            Expr::Source => crate::syntax::format(self.root),
+            // A quote contributes the text of what it quotes, by the same rule,
+            // and `'<>` contributes the program. Nothing fires: quoting says
+            // "this is syntax, not work", and reading syntax is not work.
+            Expr::Quote(inner) => match inner.as_ref() {
+                Expr::Source => crate::syntax::format(self.root),
+                other => crate::syntax::format(other),
+            },
+            Expr::Concat(items) => items
+                .iter()
+                .map(|item| self.interpolate(item, functions))
+                .collect(),
+            Expr::Call { name, args } => match self.expand_call(name, args, functions) {
+                Some(expanded) => self.interpolate(&expanded, functions),
+                None => String::new(),
+            },
+            // Recall is pure — it reads the record and fires nothing — so a
+            // flashback contributes its remembered text to an interpolation.
+            // This is what lets a prompt be written around its own memory:
+            // `($ "given what we found: " (? retry queue) " — now decide")`.
+            Expr::Flashback(items) => self.recall(items, functions).0,
+            Expr::Model { body, .. } => self.interpolate(body, functions),
+            // A quantity contributes its own figures. The plane fires nothing,
+            // so reading one costs no call — the same reason a flashback and a
+            // load interpolate.
+            //
+            // This is the crossing back. `[gematria]` and the rest carry text
+            // into the numeric plane; this carries the answer out, and without
+            // it a program could compute a bound and then have no way to say
+            // what it was: `($ "keep it under " |(std-times 2 n)| " lines")`.
+            // A quantity that will not read as one contributes nothing rather
+            // than stopping the run, exactly as a refused branch does — the
+            // diagnostic says which form and why.
+            Expr::Numeric(items) => {
+                let sequence = Expr::Compose(items.clone());
+                match self.quantity(&sequence, functions) {
+                    Ok(number) => number.to_string(),
+                    Err(message) => {
+                        self.diagnose(RuntimeDiagnostic::Quantity { message });
+                        String::new()
+                    }
+                }
+            }
+            // Obtaining is a read, so it interpolates — the same reason a
+            // flashback does. This is what lets `(+ (&: "./CONTEXT.md") …)`
+            // frame a block with a file, and `($ "in " (&: p))` write a
+            // prompt around one. Nothing fires: reading is not asking.
+            Expr::Ask | Expr::Load(_) => {
+                let named = match expr {
+                    Expr::Load(path) => Some(self.interpolate(path, functions)),
+                    _ => None,
+                };
+                self.run_obtain(named, functions)
+                    .output
+                    .map(Value::into_text)
+                    .unwrap_or_default()
+            }
+            // Everything else contributes no text to an interpolation.
+            _ => String::new(),
+        }
+    }
+
+    /// Resolve a flashback: build its topic exactly as `$` builds a string,
+    /// then answer with what the record already holds. Returns the recalled
+    /// text (empty when nothing was remembered) and the topic, for the trace.
+    ///
+    /// Nothing fires and nothing is appended to the record. A flashback is a
+    /// read, so it costs zero calls — which is what preserves the language's
+    /// invariant that one written occurrence is one execution.
+    fn recall(&mut self, items: &[Expr], functions: &Functions) -> (String, String) {
+        let topic: String = items
+            .iter()
+            .map(|item| self.interpolate(item, functions))
+            .collect();
+        let found = self.record.recall(
+            &topic,
+            crate::eval::FLASHBACK_LINES,
+            crate::eval::FLASHBACK_CHARS,
+        );
+        (
+            found.text_within(self.record, crate::eval::FLASHBACK_CHARS),
+            topic,
+        )
+    }
+
+    /// Run one form, iterating through tail positions instead of recursing.
+    ///
+    /// Three forms hand their result straight back to their caller with no work
+    /// left to do: a macro call answers with its expansion, a `%` answers with
+    /// the branch it selected, and a `=` answers with its body. Written as
+    /// ordinary Rust recursion, each of those cost a stack frame per round of a
+    /// loop — and since a Rebis loop IS a macro calling itself through a gate,
+    /// the language's iteration depth was bounded by the host's stack. That is
+    /// what `MAX_MACRO_EXPANSIONS` was really protecting, and its own comment
+    /// says so.
+    ///
+    /// Here those three are a loop. What each contributes before its tail — the
+    /// expansion, the condition, the bound value — still runs by ordinary
+    /// recursion, because that part is not in tail position and is bounded by
+    /// how deeply a program is *written* rather than by how long it runs. Only
+    /// the tail continues around.
+    ///
+    /// A binding has work to do after its body, so it cannot simply jump: its
+    /// restore is pushed onto a stack and performed when the trampoline lands.
+    /// That is the difference between a tail call and a jump, and eliding it
+    /// would leak every loop's bindings into the scope that follows it.
+    #[allow(clippy::too_many_lines)]
+    /// Spread any `,list` operand into the elements it holds.
+    ///
+    /// `,` means *a list goes here* wherever it is written. In a parameter list
+    /// it GATHERS arguments into one; at a call site or a fold it SPREADS one
+    /// back into many. Same glyph, same meaning, direction decided by position
+    /// — which is how the operators read across planes too.
+    ///
+    /// This is `apply`. `(f ,xs)` calls `f` with the elements of `xs` as its
+    /// arguments, and `([sum] ,xs)` folds over them, so a macro written for
+    /// three things works on a list of three without knowing where it came
+    /// from.
+    ///
+    /// An unquote of something that is not a list is left exactly as it is:
+    /// after macro expansion a bare `,x` should not normally survive, and
+    /// silently dropping one would hide the mistake.
+    fn spread(&self, operands: &[Expr]) -> Vec<Expr> {
+        if !operands.iter().any(|item| matches!(item, Expr::Unquote(_))) {
+            return operands.to_vec();
+        }
+        let mut out = Vec::with_capacity(operands.len());
+        for operand in operands {
+            match operand {
+                Expr::Unquote(inner) => match self.list_operand(inner) {
+                    Some(items) => out.extend(items),
+                    None => out.push(operand.clone()),
+                },
+                other => out.push(other.clone()),
+            }
+        }
+        out
+    }
+
+    /// Spread for a FOLD, where a list operand is its elements even without a
+    /// written `,`.
+    ///
+    /// `[M]` converges many into one, and given a list the many is what the
+    /// list holds — so `([sum] '(2 4 9))` is fifteen. At a call site the
+    /// comma stays required, because there a list is usually one argument and
+    /// guessing would take that away.
+    fn spread_branches(&self, operands: &[Expr]) -> Vec<Expr> {
+        let mut out = Vec::with_capacity(operands.len());
+        for operand in operands {
+            let inner = match operand {
+                Expr::Unquote(inner) => inner.as_ref(),
+                other => other,
+            };
+            match self.list_operand(inner) {
+                Some(items) => out.extend(items),
+                None => out.push(operand.clone()),
+            }
+        }
+        out
+    }
+
+    /// The list an operand denotes, if it denotes one — without running it.
+    ///
+    /// `$` interpolates its operands rather than executing them, and that is
+    /// load-bearing: a text constant is a macro whose body is a prompt, and `$`
+    /// reads it without firing. So the syntax reading has to be decidable from
+    /// the form itself plus what names are bound, never by evaluating.
+    ///
+    /// Two ways an operand denotes a list: it is written as one (`'(…)`), or it
+    /// is a name standing for one. Anything else — a prompt, a call, a fold —
+    /// is not, and `$` falls back to assembling text, which is what it has
+    /// always done.
+    fn list_operand(&self, expr: &Expr) -> Option<Vec<Expr>> {
+        let syntax = match expr {
+            Expr::Quote(inner) => match inner.as_ref() {
+                Expr::Source => self.root.clone(),
+                other => other.clone(),
+            },
+            Expr::Symbol(name) => match self.ports.get(name)? {
+                Value::Syntax(program) => program.as_ref().clone(),
+                Value::Text(_) => return None,
+            },
+            _ => return None,
+        };
+        match syntax {
+            // A sequence is a list. Anything else is one program, not a list of
+            // them, and appending to it would be a guess.
+            Expr::Compose(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    /// The model a `,name` route resolves to.
+    ///
+    /// Routing decides WHERE a firing goes, never whether one happens, so
+    /// letting a run choose costs nothing in readable firings — the count is
+    /// still exactly what is written. What it does cost is that the page no
+    /// longer says which model runs a subtree, so the choice is emitted as an
+    /// event: the trace answers what the source no longer can.
+    ///
+    /// A name standing for nothing, or for something that is not a usable
+    /// selector, refuses. Routing silently to a model nobody named is how a run
+    /// bills an expensive backend without anyone having chosen it.
+    fn routed_to(&mut self, name: &str) -> Option<ModelSelector> {
+        let Some(value) = self.ports.get(name) else {
+            self.diagnose(RuntimeDiagnostic::UnboundValue {
+                name: crate::syntax::source_name(name).to_string(),
+            });
+            return None;
+        };
+        let wanted = value.render();
+        match ModelSelector::try_from(wanted.trim()) {
+            Ok(selector) if !selector.as_str().starts_with(',') => {
+                // The host has the last word on a model the RUN chose. A
+                // written selector is never asked about — that one is a
+                // person's decision.
+                if !self.oracle.as_dyn().permits_model(selector.as_str()) {
+                    self.diagnose(RuntimeDiagnostic::ModelRefused {
+                        name: crate::syntax::source_name(name).to_string(),
+                        selector: selector.as_str().to_string(),
+                    });
+                    return None;
+                }
+                self.emit(ExecutionEvent::ModelRouted {
+                    name: crate::syntax::source_name(name).to_string(),
+                    selector: selector.as_str().to_string(),
+                });
+                Some(selector)
+            }
+            _ => {
+                self.diagnose(RuntimeDiagnostic::Quantity {
+                    message: format!(
+                        "`{}` stands for {wanted:?}, which is not a model selector",
+                        crate::syntax::source_name(name)
+                    ),
+                });
+                None
+            }
+        }
+    }
+
+    /// Claim one interpreter frame, or report that there are none left.
+    ///
+    /// Every path that recurses on the Rust stack goes through here: the
+    /// interpreter proper, the numeric evaluator, and interpolation. Guarding
+    /// one of the three is worth nothing — a program simply overflows through
+    /// whichever is unguarded, which is what `|(std-fold-times …)|` did at a
+    /// depth the interpreter's own guard would have caught.
+    fn enter(&mut self) -> bool {
+        if self.nesting >= self.nesting_limit {
+            self.diagnose(RuntimeDiagnostic::NestingLimit {
+                limit: self.nesting_limit,
+            });
+            return false;
+        }
+        self.nesting += 1;
+        true
+    }
+
+    fn leave(&mut self) {
+        self.nesting -= 1;
+    }
+
+    /// Depth accounting around the interpreter proper.
+    ///
+    /// A program that nests past the limit gets a diagnostic and an answer of
+    /// nothing, which is what every other exhausted budget does. Aborting the
+    /// process was the alternative, and a language whose pitch is an auditable
+    /// run cannot end one with `fatal runtime error`.
+    fn run_node(
+        &mut self,
+        expr: &Expr,
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &mut Functions,
+    ) -> NodeResult {
+        if !self.enter() {
+            return silent(eval(expr, self.record));
+        }
+        let result = self.run_node_inner(expr, abstraction, input, functions);
+        self.leave();
+        result
+    }
+
+    // The interpreter proper: one match over every executable form, plus the
+    // tail trampoline. Exhaustive by design, like `substitute` and `freshen` —
+    // the length tracks the language.
+    #[allow(clippy::too_many_lines)]
+    fn run_node_inner(
+        &mut self,
+        expr: &Expr,
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &mut Functions,
+    ) -> NodeResult {
+        // Borrowed until the first tail step, which is the common case: a form
+        // that is not a tail form never allocates here at all.
+        // Once a rule has refused an edge, the rest of its scope does not run.
+        // Checked here rather than at each form: this is the one door every
+        // form goes through.
+        if self.broken {
+            return silent(eval(expr, self.record));
+        }
+        let mut here;
+        let mut current = expr;
+        let mut restores: Vec<(String, Option<Value>)> = Vec::new();
+        let mut depth = abstraction;
+        let result = loop {
+            match current {
+                Expr::Call { name, args } => {
+                    let Some(expanded) = self.expand_call(name, args, functions) else {
+                        break silent(eval(current, self.record));
+                    };
+                    here = Some(expanded);
+                }
+                Expr::Conditional {
+                    condition,
+                    when_yes,
+                    when_no,
+                } => {
+                    let answer = self.run_node(condition, depth + 1, input, functions);
+                    let decision = match answer.text().as_deref().map(str::trim) {
+                        Some("1") => true,
+                        Some("0") => false,
+                        // An answer that is neither is a diagnostic and runs
+                        // nothing, which the untrampolined arm still reports.
+                        _ => {
+                            self.diagnose(RuntimeDiagnostic::InvalidCondition {
+                                value: answer.text(),
+                            });
+                            break silent(eval(current, self.record));
+                        }
+                    };
+                    self.emit(ExecutionEvent::BranchSelected { decision });
+                    depth += 1;
+                    here = Some(if decision {
+                        when_yes.as_ref().clone()
+                    } else {
+                        when_no.as_ref().clone()
+                    });
+                }
+                Expr::Bind { name, value, body } => {
+                    // The host is told what the value will be called, so an ask
+                    // can name what it wants. See `Inlet::ask`.
+                    let asked = self.awaiting.replace(name.clone());
+                    let bound = self.run_node(value, depth, input, functions);
+                    self.awaiting = asked;
+                    // A value that declined binds the name to NOTHING, rather
+                    // than leaving it unbound. The difference matters: an
+                    // unbound name contributes its own spelling, so a body that
+                    // asks whether its value said anything would be judging the
+                    // word it chose for the name. Bound to nothing, the same
+                    // body reads an empty answer and can act on it — which is
+                    // how a cache is written (std/correspondence's std-memo:
+                    // recall, and pay for the work only when nothing came
+                    // back). The decline is still reported; it is information,
+                    // not a failure.
+                    // The VALUE, not a rendering of it. A name bound to
+                    // syntax has to still be syntax when the body reads it —
+                    // otherwise `(= p '(…) (p))` binds a picture of a program
+                    // and there is nothing left to run.
+                    let answer = bound
+                        .output
+                        .filter(|answer| match answer {
+                            Value::Text(text) => !text.trim().eq_ignore_ascii_case("nothing"),
+                            // Syntax never declines: a program is not an answer
+                            // that could have said `nothing`.
+                            Value::Syntax(_) => true,
+                        });
+                    match &answer {
+                        // Both carry the name AS WRITTEN. A binding that came
+                        // from a macro's own body has a hygiene mark on it, and
+                        // the mark is machinery — it must never reach a trace,
+                        // a diagnostic, or a record that someone is reading.
+                        Some(answer) => self.emit(ExecutionEvent::ValueBound {
+                            name: crate::syntax::source_name(name).to_string(),
+                            value: answer.render(),
+                        }),
+                        None => self.diagnose(RuntimeDiagnostic::UnboundValue {
+                            name: crate::syntax::source_name(name).to_string(),
+                        }),
+                    }
+                    let answer = answer.unwrap_or_else(|| Value::text(String::new()));
+                    restores.push((name.clone(), self.ports.insert(name.clone(), answer)));
+                    here = Some(body.as_ref().clone());
+                }
+                // Both hand a PROGRAM straight back with nothing left to do,
+                // which is what a tail form IS — and both are the shape a
+                // whole-program loop is built from, so recursing here bounded
+                // iteration by the host's stack: `("work" <>)` overflowed
+                // before this arm existed. The spec is explicit that tail
+                // position takes no depth limit beyond the stated budgets.
+                Expr::Source => {
+                    // The expansion budget still guards NON-TERMINATION: a
+                    // cycle that fires nothing would otherwise spin forever at
+                    // no cost. What bounds a loop that does work is the
+                    // model-call budget, which counts the work — exactly the
+                    // division the specification draws.
+                    let Some(remaining) = claim(&self.budgets.expansions) else {
+                        self.diagnose(RuntimeDiagnostic::ExpansionLimit {
+                            name: "<>".to_string(),
+                            limit: self.expansion_limit,
+                        });
+                        break silent(eval(current, self.record));
+                    };
+                    self.emit(ExecutionEvent::MacroExpanded {
+                        name: "<>".to_string(),
+                        remaining,
+                    });
+                    // The root outlives this loop, so re-entering costs no
+                    // clone. Every other tail step owns its successor only
+                    // because it has just built one.
+                    current = self.root;
+                    continue;
+                }
+                Expr::Meta(items) => {
+                    let Some(remaining) = claim(&self.budgets.expansions) else {
+                        self.diagnose(RuntimeDiagnostic::ExpansionLimit {
+                            name: "><".to_string(),
+                            limit: self.expansion_limit,
+                        });
+                        break silent(eval(current, self.record));
+                    };
+                    let word: String = items
+                        .iter()
+                        .map(|item| self.interpolate(item, functions))
+                        .collect();
+                    let Some(written) = self.scout(&word, depth, input) else {
+                        break silent(eval(current, self.record));
+                    };
+                    match crate::syntax::parse(&written) {
+                        Ok(program) => {
+                            self.emit(ExecutionEvent::MacroExpanded {
+                                name: "><".to_string(),
+                                remaining,
+                            });
+                            here = Some(program);
+                        }
+                        // Never a silent skip: a generator that wrote nonsense
+                        // and one that legitimately declined are different
+                        // runs, and nothing downstream could tell them apart.
+                        Err(error) => {
+                            self.diagnose(RuntimeDiagnostic::GeneratedSyntax {
+                                message: error.to_string(),
+                                source: written,
+                            });
+                            break silent(eval(current, self.record));
+                        }
+                    }
+                }
+                other => break self.run_form(other, depth, input, functions),
+            }
+            current = here.as_ref().expect("a tail step always sets its successor");
+        };
+        // Innermost first, so a name shadowed twice comes back to what it was.
+        for (name, previous) in restores.into_iter().rev() {
+            match previous {
+                Some(prior) => self.ports.insert(name, prior),
+                None => self.ports.remove(&name),
+            };
+        }
+        result
+    }
+
+    /// Every form that is not a tail form.
+    ///
+    /// One arm per form, which is what puts it over the line limit: splitting
+    /// it would scatter a single dispatch over helpers with one caller each and
+    /// hide which forms are handled where.
+    #[allow(clippy::too_many_lines)]
+    fn run_form(
+        &mut self,
+        expr: &Expr,
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &mut Functions,
+    ) -> NodeResult {
+        match expr {
+            Expr::Model { selector, body } => {
+                // `,name` is a selector a run decides: the model is whatever
+                // the name stands for. Everything else is the model written on
+                // the page, exactly as before.
+                let chosen = match selector.as_str().strip_prefix(',') {
+                    None => Some(selector.clone()),
+                    Some(name) => self.routed_to(name),
+                };
+                let Some(chosen) = chosen else {
+                    return silent(eval(expr, self.record));
+                };
+                let previous = self.model.replace(chosen);
+                let result = self.run_node(body, abstraction, input, functions);
+                self.model = previous;
+                result
+            }
+            Expr::Prompt(word) => {
+                let output = self.scout(word, abstraction, input);
+                NodeResult {
+                    concept: eval(expr, self.record),
+                    output: output.map(Value::text),
+                }
+            }
+            // A symbol bound to an input port produces that value as its answer,
+            // so it flows through arrows exactly like a fired prompt's answer —
+            // no model runs.
+            Expr::Symbol(name) if self.ports.contains_key(name) => {
+                let value = self.ports[name].clone();
+                let firing = Firing {
+                    agent: format!("& input {name} · abstraction {abstraction}"),
+                    prompt: String::new(),
+                    answer: Some(value.render()),
+                    abstraction,
+                };
+                self.trace.push(firing);
+                // The VALUE, not a rendering of it: a port bound to syntax
+                // answers with the syntax, which is what lets a program pass one
+                // around. The trace above shows the rendering, because that is
+                // what a reader needs.
+                NodeResult {
+                    concept: eval(expr, self.record),
+                    output: Some(value),
+                }
+            }
+            // `Source` and `Meta` are tail forms, taken by `run_node`'s loop
+            // before it falls through to here — answered silently rather than
+            // panicked on, because an unreachable arm that turns out to be
+            // reachable should degrade, not abort a run.
+            // `'A` answers with A AS SYNTAX. It has always produced syntax —
+            // that is what quoting is — and the runtime used to discard it for
+            // want of a value kind to carry it. Nothing fires: quoting is the
+            // operator that says "this is syntax, not work".
+            //
+            // The quote is stripped, so `'A` answers with A rather than with
+            // `'A`. Otherwise every use would have to unwrap a wrapper the
+            // program can already see, and `(= p '(…) (p))` would run a quote
+            // instead of a program.
+            Expr::Quote(inner) => {
+                // `'<>` is the program as DATA. `<>` alone runs — that is the
+                // sight half of the God Agent and what makes a self-driving
+                // loop work — so the two readings are `run me` and `here I am`,
+                // which is exactly the distinction `'` already draws.
+                let quoted = match inner.as_ref() {
+                    Expr::Source => self.root.clone(),
+                    other => other.clone(),
+                };
+                NodeResult {
+                    concept: eval(expr, self.record),
+                    output: Some(Value::syntax(quoted)),
+                }
+            }
+            // A NUMERAL answers with its own figures. Every other bare symbol
+            // stays silent, as it always has.
+            //
+            // Without this, `(= n 5 …)` declined — the value produced nothing,
+            // so the name stood for nothing — and a program had to write
+            // `(= n |5| …)` to bind a constant it had already written plainly.
+            // Nothing could depend on the old behaviour, because the old
+            // behaviour was an answer of nothing.
+            Expr::Symbol(name) if crate::number::Number::looks_numeric(name) => {
+                NodeResult::spoke(eval(expr, self.record), name.clone())
+            }
+            Expr::Symbol(_) | Expr::Unquote(_) | Expr::Source | Expr::Meta(_) => {
+                silent(eval(expr, self.record))
+            }
+            Expr::Invert(inner) => {
+                // `^` is an involution wherever it is written: orientation in
+                // the text plane, sign in the numeric one, ORDER over a list.
+                // `(^ (^ E))` is `E` in all three.
+                if let Some(items) = self.list_operand(inner) {
+                    let reversed: Vec<Expr> = items.into_iter().rev().collect();
+                    return NodeResult {
+                        concept: eval(expr, self.record),
+                        output: Some(Value::syntax(Expr::Compose(reversed))),
+                    };
+                }
+                self.run_invert(inner, abstraction, input, functions)
+            }
+            Expr::Ask => self.run_obtain(None, functions),
+            Expr::Load(path) => {
+                let named = self.interpolate(path, functions);
+                self.run_obtain(Some(named), functions)
+            }
+            Expr::Context { context, body } => {
+                // `+` frames, and a framing reaches everything INSIDE its scope
+                // rather than the scope's answer. Over a list, the things inside
+                // are its elements, so the framing goes in front of each one:
+                //
+                //   (+ 'tag '(a b))   ->   ((tag a) (tag b))
+                //
+                // The same statement as "every prompt in the body sees it" and
+                // "every quantity in the body is shifted", with a list's own
+                // values in it.
+                if let Some(items) = self.list_operand(body) {
+                    let framing = match context.as_ref() {
+                        Expr::Quote(inner) => inner.as_ref().clone(),
+                        other => other.clone(),
+                    };
+                    let framed: Vec<Expr> = items
+                        .into_iter()
+                        .map(|item| Expr::Compose(vec![framing.clone(), item]))
+                        .collect();
+                    return NodeResult {
+                        concept: eval(expr, self.record),
+                        output: Some(Value::syntax(Expr::Compose(framed))),
+                    };
+                }
+                // The framing is interpolated ONCE, where the `+` is written —
+                // not per prompt. A context that re-read its source for every
+                // prompt in the body would be a different framing each time,
+                // and the point of framing is that it does not move.
+                let files = self.attached.len();
+                let framing = self.interpolate(context, functions);
+                let depth = self.context.len();
+                if !framing.trim().is_empty() {
+                    self.context.push(framing);
+                }
+                let result = self.run_node(body, abstraction, input, functions);
+                self.context.truncate(depth);
+                // Anything the framing loaded leaves with the framing: a
+                // picture is in scope exactly where the words that frame it
+                // are.
+                self.attached.truncate(files);
+                result
+            }
+            Expr::Program(items) | Expr::Compose(items) => {
+                // Direct application of an anonymous `~`: `((~ (v) body) arg)`,
+                // which is how a Lisp writes a lambda call and how a mapped
+                // function arrives once `,f` has been substituted.
+                //
+                // A named macro in head position was turned into a `Call` long
+                // before this; only a lambda reaches here still wearing its own
+                // shape, and running it as a sequence would evaluate the
+                // arguments and throw the abstraction away.
+                if let Some(Expr::Function { name, params, body }) = items.first() {
+                    if name.is_empty() {
+                        let (params, body) = (params.clone(), body.as_ref().clone());
+                        let args = self.spread(&items[1..]);
+                        return match self.apply("", params, &body, &args) {
+                            Some(expanded) => {
+                                self.run_node(&expanded, abstraction, input, functions)
+                            }
+                            None => silent(eval(expr, self.record)),
+                        };
+                    }
+                }
+                self.run_compose(expr, items, abstraction, input, functions)
+            }
+            // `(* topic A)` — supersede.
+            //
+            // The mark is taken BEFORE the body runs, and that is the whole
+            // trick: the body's own answer is appended by the prompt that
+            // produced it, so it already sits at or past the mark and cannot
+            // bury itself. Without the mark this form would tombstone its own
+            // correction and look like it did nothing.
+            Expr::Supersede { topic, body } => {
+                let subject = self.interpolate(topic, functions);
+                let mark = self.record.len();
+                let result = self.run_node(body, abstraction, input, functions);
+                // A correction that declined corrects nothing. Burying on a
+                // `nothing` would delete the old belief and leave none.
+                let answered = result
+                    .text()
+                    .is_some_and(|answer| !answer.trim().eq_ignore_ascii_case("nothing"));
+                if answered {
+                    let buried = self.record.supersede(&subject, mark);
+                    if !buried.is_empty() {
+                        self.emit(ExecutionEvent::Superseded {
+                            topic: subject,
+                            buried,
+                        });
+                    }
+                }
+                result
+            }
+            // `(@ check A)` — an invariant over every arrow in A.
+            Expr::Invariant { check, body } => {
+                self.invariants.push(check.as_ref().clone());
+                let outer = std::mem::replace(&mut self.broken, false);
+                let result = self.run_node(body, abstraction, input, functions);
+                let refused = std::mem::replace(&mut self.broken, outer);
+                self.invariants.pop();
+                // The scope is where a violation stops. Everything inside was
+                // skipped from the refusal onward; the scope itself answers
+                // nothing, because what it would answer was computed from a
+                // step the rule rejected.
+                if refused {
+                    return NodeResult {
+                        concept: eval(expr, self.record),
+                        output: None,
+                    };
+                }
+                result
+            }
+            // `| … |` — the numeric plane.
+            //
+            // The other pole. Nothing inside fires, so the whole block costs
+            // zero model calls and cost stays readable off the page. What comes
+            // out is the quantity's decimal form, which is why a value bound
+            // here is usable as text and a numeral read back in is itself.
+            Expr::Numeric(items) => {
+                let sequence = Expr::Compose(items.clone());
+                match self.quantity(&sequence, functions) {
+                    Ok(number) => NodeResult::spoke(eval(expr, self.record), number.to_string()),
+                    Err(message) => {
+                        self.diagnose(RuntimeDiagnostic::Quantity { message });
+                        NodeResult {
+                            concept: eval(expr, self.record),
+                            output: None,
+                        }
+                    }
+                }
+            }
+            // `{ … }` — an imaginary space.
+            //
+            // The body runs against the live record, so its own later stages
+            // recall what its earlier ones answered and an arc inside a space
+            // works exactly as it does outside one. The record is then restored
+            // to the snapshot taken here, and the space's own answer alone is
+            // appended — real, at this moment, in ordinary production order.
+            // Nothing is inserted retroactively, so the record stays strictly
+            // ordered by production and a recall that already resolved cannot
+            // change its mind.
+            //
+            // Nesting falls out of that: an inner space restores its enclosing
+            // space's snapshot and appends into it, so its answer is real only
+            // relative to the frame it crossed into. Only the outermost
+            // crossing reaches the run's own record.
+            //
+            // The work still happened. Every firing inside is in the trace,
+            // because a run must show what it speculated as plainly as what it
+            // concluded — a space suppresses evidence, never observability.
+            Expr::Imaginary(items) => {
+                let snapshot = self.record.clone();
+                let dreams = self.kept.len();
+                // What earlier spaces marked is readable here, and only here.
+                // This is what keeps a space from being amnesiac: without it,
+                // three explorations of one subject explore the same dead
+                // ends three times, because the record that would have told
+                // the second one is exactly the record a space discards.
+                //
+                // Injected into the working copy, which is thrown away on the
+                // way out, so the plane never becomes real evidence. Lines
+                // already present are skipped: a nested space inherits its
+                // parent's working record, which may already hold them.
+                for line in &self.imagined {
+                    if !self.record.holds(line) {
+                        self.record.append_text(line);
+                    }
+                }
+                let marks = self.staged.len();
+                self.imaginary += 1;
+                let result = self.run_compose(expr, items, abstraction, input, functions);
+                self.imaginary -= 1;
+                *self.record = snapshot;
+                // A dream inside a space cannot reach the run: a mark made in
+                // something that did not happen must not outlive the run it
+                // did not happen in. It reaches the PLANE instead, committed
+                // here rather than when it was made, so the space that made it
+                // cannot read it back and double it — its own record already
+                // holds that answer.
+                self.kept.truncate(dreams);
+                let committed: Vec<String> = self.staged.drain(marks..).collect();
+                // An enclosing space is still open, and it read the plane when
+                // IT opened — before this space existed. Without this it would
+                // be the one place unable to see its own child's finding,
+                // while a later sibling saw it. Injecting here makes the rule
+                // uniform: a mark is readable by everything imaginary that
+                // runs after the space that made it closed.
+                if self.imaginary > 0 {
+                    for line in &committed {
+                        if !self.record.holds(line) {
+                            self.record.append_text(line);
+                        }
+                    }
+                }
+                self.imagined.extend(committed);
+                if let Some(answer) = result.text() {
+                    if !answer.trim().eq_ignore_ascii_case("nothing") {
+                        self.record.append_text(&answer);
+                    }
+                }
+                result
+            }
+            Expr::Concat(items) => {
+                // `$` is the monoid operation of whatever it is given. Over text
+                // it concatenates; over quantity it adds; over LISTS it appends,
+                // with `'()` as the identity — the same operator, the same
+                // meaning, a third kind of value.
+                //
+                // Every operand has to be a list, or this is an ordinary text
+                // assembly. Mixing them would have to invent a reading for the
+                // text half, and `$` has never invented anything.
+                // EVERY operand must be a list, or this is an ordinary text
+                // assembly.
+                //
+                // Lifting a lone scalar into a one-element list — so that
+                // `($ 1 '(2 3))` would cons — was tried and reverted: it makes
+                // `($ "list=" '(1 2 3))` append rather than interpolate, and
+                // writing a list into a prompt is the commoner thing by far.
+                // `$` reads its operands rather than running them, so it cannot
+                // ask which was meant; the rule that keeps both readable is
+                // that a mixed `$` is text.
+                if !items.is_empty() {
+                    let lists: Option<Vec<Vec<Expr>>> =
+                        items.iter().map(|item| self.list_operand(item)).collect();
+                    if let Some(lists) = lists {
+                        let joined: Vec<Expr> = lists.into_iter().flatten().collect();
+                        return NodeResult {
+                            concept: eval(expr, self.record),
+                            output: Some(Value::syntax(Expr::Compose(joined))),
+                        };
+                    }
+                }
+                // `$` interpolates its operands to one string — pure text
+                // construction, nothing inside it fires. The assembled string is
+                // itself a prompt in this (execution) position, so it fires once,
+                // exactly like a written literal would.
+                let word: String = items
+                    .iter()
+                    .map(|item| self.interpolate(item, functions))
+                    .collect();
+                let output = self.scout(&word, abstraction, input);
+                NodeResult {
+                    concept: eval(expr, self.record),
+                    output: output.map(Value::text),
+                }
+            }
+            // `?` answers from memory instead of from a model. It appears in the
+            // trace like any other step — a run must show what it remembered as
+            // plainly as what it asked — but with no prompt and no cost.
+            Expr::Flashback(items) => {
+                let (text, topic) = self.recall(items, functions);
+                let answer = (!text.trim().is_empty()).then_some(text);
+                let firing = Firing {
+                    agent: format!("? flashback {topic} · abstraction {abstraction}"),
+                    prompt: String::new(),
+                    answer: answer.clone(),
+                    abstraction,
+                };
+                self.emit(ExecutionEvent::PromptFinished(firing.clone()));
+                self.trace.push(firing);
+                NodeResult {
+                    concept: eval(expr, self.record),
+                    output: answer.map(Value::text),
+                }
+            }
+            Expr::Dream(body) => self.run_dream(body, abstraction, input, functions),
+            Expr::Bind { name, value, body } => {
+                self.run_node(
+                    &Expr::Bind {
+                        name: name.clone(),
+                        value: value.clone(),
+                        body: body.clone(),
+                    },
+                    abstraction,
+                    input,
+                    functions,
+                )
+            }
+            Expr::Conditional { .. } | Expr::Call { .. } => {
+                self.run_node(expr, abstraction, input, functions)
+            }
+            Expr::Square { mediator, branches } => {
+                self.run_square(mediator, branches, abstraction, input, functions)
+            }
+            Expr::Forward(a, b) => {
+                self.run_flow(a, b, FlowDirection::Forward, abstraction, input, functions)
+            }
+            Expr::Backflow(a, b) => {
+                self.run_flow(b, a, FlowDirection::Backflow, abstraction, input, functions)
+            }
+            Expr::Function { name, params, body } => {
+                let body = match &self.model {
+                    Some(selector) => Expr::Model {
+                        selector: selector.clone(),
+                        body: body.clone(),
+                    },
+                    None => body.as_ref().clone(),
+                };
+                // An anonymous `~` defines nothing. It ANSWERS with itself, as
+                // syntax — a value `=` can name and a call site can run, which
+                // is the path a quoted program already takes. Lambda needed no
+                // operator either; it needed a value kind, and phase 1 built it.
+                if name.is_empty() {
+                    return NodeResult {
+                        concept: eval(expr, self.record),
+                        output: Some(Value::syntax(Expr::Function {
+                            name: String::new(),
+                            params: params.clone(),
+                            body: Box::new(body),
+                        })),
+                    };
+                }
+                functions.insert(name.clone(), (params.clone(), body));
+                silent(eval(expr, self.record))
+            }
+
+            Expr::Import { module } => {
+                self.import_into_scope(module, functions);
+                silent(eval(expr, self.record))
+            }
+        }
+    }
+}
+
+/// Run a program while synchronously observing typed execution events.
+///
+/// The observer is called before each model request and immediately after every
+/// execution transition, making this entry point suitable for streaming hosts.
+#[must_use]
+pub fn orchestrate_with_observer<O, F>(
+    expr: &Expr,
+    record: &mut Record,
+    oracle: &O,
+    observer: &mut F,
+) -> Orchestration
+where
+    O: Oracle,
+    F: FnMut(&ExecutionEvent),
+{
+    orchestrate_with_runtime(expr, record, oracle, &NoModules, observer)
+}
+
+/// Run a program with both a host module resolver and a live event observer.
+///
+/// This is the foundational host entry point used for saved hypersigils today
+/// alongside the embedded standard library (which resolves `std/*` first).
+#[must_use]
+pub fn orchestrate_with_runtime<O, R, F>(
+    expr: &Expr,
+    record: &mut Record,
+    oracle: &O,
+    modules: &R,
+    observer: &mut F,
+) -> Orchestration
+where
+    O: Oracle,
+    R: ModuleResolver,
+    F: FnMut(&ExecutionEvent),
+{
+    orchestrate_with_limits(
+        expr,
+        record,
+        oracle,
+        modules,
+        RuntimeLimits::standard(),
+        observer,
+    )
+}
+
+/// Run with explicit host budgets, module resolution, and live observation.
+#[must_use]
+pub fn orchestrate_with_limits<O, R, F>(
+    expr: &Expr,
+    record: &mut Record,
+    oracle: &O,
+    modules: &R,
+    limits: RuntimeLimits,
+    observer: &mut F,
+) -> Orchestration
+where
+    O: Oracle,
+    R: ModuleResolver,
+    F: FnMut(&ExecutionEvent),
+{
+    let budgets = Budgets::new(limits);
+    // The embedded standard library resolves `std/*` before the host and
+    // reserves the namespace; everything else stays host policy.
+    let modules = crate::stdlib::WithStd(modules);
+    run_orchestration(
+        expr,
+        record,
+        OracleRef::Sequential(oracle),
+        ResolverRef::Sequential(&modules),
+        InletRef::Sequential(&NoInlet),
+        // Sequential seams cannot cross threads; concurrency stays off.
+        1,
+        &budgets,
+        limits,
+        observer,
+    )
+}
+
+/// Run with a host **input seam** so `(& port body)` can receive external
+/// values. The inlet resolves each port; a blocking inlet parks the run until
+/// its value arrives, which is how a host implements "stop until it receives
+/// input." Otherwise identical to [`orchestrate_with_limits`].
+#[must_use]
+pub fn orchestrate_with_inlet<O, R, I, F>(
+    expr: &Expr,
+    record: &mut Record,
+    oracle: &O,
+    modules: &R,
+    inlet: &I,
+    limits: RuntimeLimits,
+    observer: &mut F,
+) -> Orchestration
+where
+    O: Oracle,
+    R: ModuleResolver,
+    I: Inlet,
+    F: FnMut(&ExecutionEvent),
+{
+    let budgets = Budgets::new(limits);
+    let modules = crate::stdlib::WithStd(modules);
+    run_orchestration(
+        expr,
+        record,
+        OracleRef::Sequential(oracle),
+        ResolverRef::Sequential(&modules),
+        InletRef::Sequential(inlet),
+        1,
+        &budgets,
+        limits,
+        observer,
+    )
+}
+
+/// Run with explicit budgets and **concurrent square-branch evaluation**.
+///
+/// Square branches are semantically unordered and mutually isolated, so under
+/// a thread-shareable oracle and module resolver they may evaluate in
+/// parallel, bounded by [`RuntimeLimits::with_max_concurrency`]. Arrows, the
+/// `%` conditionals, and group children remain sequential — ordering in
+/// Rebis is expressed by arrows, and only arrows. Answers, events, firings,
+/// and diagnostics are merged in source order, so the orchestration's
+/// structure is deterministic regardless of completion order; a
+/// `max_concurrency` of `1` is byte-identical to [`orchestrate_with_limits`].
+///
+/// The observer runs on the orchestrating thread only: branch events buffer
+/// and replay in source order at each square's join.
+#[must_use]
+pub fn orchestrate_parallel<O, R, F>(
+    expr: &Expr,
+    record: &mut Record,
+    oracle: &O,
+    modules: &R,
+    limits: RuntimeLimits,
+    observer: &mut F,
+) -> Orchestration
+where
+    O: Oracle + Sync,
+    R: ModuleResolver + Sync,
+    F: FnMut(&ExecutionEvent),
+{
+    let budgets = Budgets::new(limits);
+    let modules = crate::stdlib::WithStdSync(modules);
+    run_orchestration(
+        expr,
+        record,
+        OracleRef::Shareable(oracle),
+        ResolverRef::Shareable(&modules),
+        InletRef::Shareable(&NoInlet),
+        limits.max_concurrency.max(1),
+        &budgets,
+        limits,
+        observer,
+    )
+}
+
+/// Run with concurrent square branches and a thread-shareable host input seam.
+///
+/// This combines [`orchestrate_parallel`] with [`orchestrate_with_inlet`].
+/// A port bound outside a square is copied into every branch; a fresh `&`
+/// inside a branch calls the shared inlet synchronously.
+#[must_use]
+pub fn orchestrate_parallel_with_inlet<O, R, I, F>(
+    expr: &Expr,
+    record: &mut Record,
+    oracle: &O,
+    modules: &R,
+    inlet: &I,
+    limits: RuntimeLimits,
+    observer: &mut F,
+) -> Orchestration
+where
+    O: Oracle + Sync,
+    R: ModuleResolver + Sync,
+    I: Inlet + Sync,
+    F: FnMut(&ExecutionEvent),
+{
+    let budgets = Budgets::new(limits);
+    let modules = crate::stdlib::WithStdSync(modules);
+    run_orchestration(
+        expr,
+        record,
+        OracleRef::Shareable(oracle),
+        ResolverRef::Shareable(&modules),
+        InletRef::Shareable(inlet),
+        limits.max_concurrency.max(1),
+        &budgets,
+        limits,
+        observer,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_orchestration(
+    expr: &Expr,
+    record: &mut Record,
+    oracle: OracleRef<'_>,
+    modules: ResolverRef<'_>,
+    inlet: InletRef<'_>,
+    max_concurrency: usize,
+    budgets: &Budgets,
+    limits: RuntimeLimits,
+    observer: &mut dyn FnMut(&ExecutionEvent),
+) -> Orchestration {
+    let mut engine = Engine {
+        record,
+        oracle,
+        modules,
+        inlet,
+        root: expr,
+        broken: false,
+        invariants: Vec::new(),
+        scope: ExecutionScope::root(),
+        model: None,
+        next_prompt: 0,
+        next_square: 0,
+        ports: BTreeMap::new(),
+        context: Vec::new(),
+        shifts: Vec::new(),
+        nesting: 0,
+        nesting_limit: limits.nesting,
+        imaginary: 0,
+        imagined: Vec::new(),
+        staged: Vec::new(),
+        awaiting: None,
+        attached: Vec::new(),
+        observer,
+        trace: Vec::new(),
+        events: Vec::new(),
+        diagnostics: Vec::new(),
+        kept: Vec::new(),
+        budgets,
+        expansion_limit: limits.macro_expansions,
+        module_limit: limits.module_imports,
+        model_call_limit: limits.model_calls,
+        max_concurrency,
+        module_cache: BTreeMap::new(),
+        module_stack: Vec::new(),
+    };
+    let result = engine.run_node(expr, 0, None, &mut Functions::new());
+    Orchestration {
+        concept: result.concept,
+        // The public surface stays textual. A host consumes an answer, and
+        // syntax renders canonically — so nothing outside the language has to
+        // know the value kind exists in order to keep working.
+        output: result.output.map(Value::into_text),
+        firings: engine.trace,
+        events: engine.events,
+        diagnostics: engine.diagnostics,
+        kept: engine.kept,
+    }
+}
+
+/// Run a program through the agent system: every quoted prompt a subagent,
+/// every square a mediator agent, and every arrow an answer-flow edge.
+#[must_use]
+pub fn orchestrate<O: Oracle>(expr: &Expr, record: &mut Record, oracle: &O) -> Orchestration {
+    orchestrate_with_observer(expr, record, oracle, &mut |_| {})
+}

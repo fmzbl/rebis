@@ -37,7 +37,9 @@
   ; how a growing schedule is expressed without it — a host that enforces a step
   ; budget reads the rung's length.
   ;
-  ; Cost: nothing fires. `$` is inert, so the whole ladder is assembled during
+  ; Cost: one firing. The assembly itself is free — `$` builds the text
+  ; without asking anything — but the result stands in execution position, so
+  ; it fires exactly once, as a written prompt would.
   ; expansion with no model call at all.
   ;
   ; Example, with tally seeds supplied by the caller:
@@ -60,14 +62,23 @@
   ; neither working alone — is visible as such instead of being silently
   ; credited to both.
   ;
-  ; Cost: six firings — `a` three times and `b` three times — plus the mediation
-  ; if the reconciler is a prompt. Reach for std-diamond when the wholes are not
-  ; needed as branches; it costs four firings.
+  ; Cost: four firings — each whole once, and each overlap reading once — plus
+  ; the mediation if the reconciler is a prompt.
+  ;
+  ; The wholes are bound, and the figure depends on it: a claim visible only
+  ; inside the overlap is evidence about the two workings only if the `a` in the
+  ; overlap is the `a` standing alone beside it. Derived separately, the two
+  ; differ by ordinary model variation and the overlap reports that instead. The
+  ; CONSUMERS keep their expressions — a working reading another's answer as
+  ; INPUT is a different call from the same working reading nothing, so those
+  ; two cannot be shared.
   ;
   ; Example:
   ;   (std-vesica shared-ground read-the-spec read-the-implementation)
   (~ std-vesica (reconcile a b)
-    '([,reconcile] ,a ,b (-> ,a ,b) (-> ,b ,a)))
+    '(= whole-a ,a
+        (= whole-b ,b
+           ([,reconcile] whole-a whole-b (-> whole-a ,b) (-> whole-b ,a)))))
 
   ; (std-triquetra reconcile a b c) — the generating cell of the flower: every
   ; pair of three workings overlapped as a vesica, then the three lenses

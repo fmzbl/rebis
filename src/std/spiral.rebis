@@ -74,11 +74,12 @@
   ; and again in the selected continuation — plus one distil firing on the
   ; rejection path.
   (~ std-solar (frame distil work gate crossing budget grown)
-    (% (gate (std-draw frame work budget crossing))
-       (std-draw frame work budget crossing)
-       (std-lunar frame distil work gate
-                  (distil (std-draw frame work budget crossing))
-                  grown (std-next budget grown))))
+    (= drawn (std-draw frame work budget crossing)
+       (% (gate drawn)
+          drawn
+          (std-lunar frame distil work gate
+                     (distil drawn)
+                     grown (std-next budget grown)))))
 
   ; (std-lunar frame distil work gate crossing budget grown) — the reverse twin.
   ;
@@ -91,11 +92,14 @@
   ;
   ; Cost: identical to std-solar.
   (~ std-lunar (frame distil work gate crossing budget grown)
-    (% (gate (^ (std-draw frame work budget crossing)))
-       (^ (std-draw frame work budget crossing))
-       (std-solar frame distil work gate
-                  (distil (^ (std-draw frame work budget crossing)))
-                  grown (std-next budget grown))))
+    ; The INVERSION is inside the binding, not outside it: `^` transforms
+    ; syntax, so inverting a bound name would invert nothing at all.
+    (= drawn (^ (std-draw frame work budget crossing))
+       (% (gate drawn)
+          drawn
+          (std-solar frame distil work gate
+                     (distil drawn)
+                     grown (std-next budget grown)))))
 
   ; (std-spiral frame distil work gate crossing seed grown) — enter the ladder
   ; solar-first.

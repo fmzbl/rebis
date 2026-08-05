@@ -49,8 +49,8 @@ impl Oracle for RoutingOracle {
 fn model_bindings_inherit_override_and_restore_at_any_depth() {
     let source = r#"
       ("default"
-       (-> "outer" "inner"/ollama:qwen4:4b)/claude:opus5
-       (["judge"] "left" "right")/openrouter:anthropic/claude-opus-4
+       (/ claude:opus5 (-> "outer" (/ ollama:qwen4:4b "inner")))
+       (/ openrouter:anthropic/claude-opus-4 (["judge"] "left" "right"))
        "after")
     "#;
     let oracle = RoutingOracle::default();
@@ -83,7 +83,7 @@ fn model_bindings_inherit_override_and_restore_at_any_depth() {
 
 #[test]
 fn model_bindings_cross_parallel_square_scopes() {
-    let source = r#"(["judge"] "left" "right"/ollama:qwen4:4b)/claude:opus5"#;
+    let source = r#"(/ claude:opus5 (["judge"] "left" (/ ollama:qwen4:4b "right")))"#;
     let oracle = RoutingOracle::default();
     let mut record = empty_record();
     let result = orchestrate_parallel(
@@ -111,10 +111,10 @@ fn model_bindings_cross_parallel_square_scopes() {
 #[test]
 fn model_bound_definitions_capture_their_route() {
     let source = r#"
-      (~ pinned () "definition route")/claude:opus5
+      (/ claude:opus5 (~ pinned () "definition route"))
       (~ inherited () "call route")
       (pinned)
-      (inherited)/ollama:qwen4:4b
+      (/ ollama:qwen4:4b (inherited))
     "#;
     let oracle = RoutingOracle::default();
     let mut record = empty_record();
@@ -542,4 +542,393 @@ fn every_diagnostic_is_mirrored_once_in_the_event_stream() {
         })
         .collect();
     assert_eq!(event_diagnostics, result.diagnostics);
+}
+
+#[test]
+fn a_dream_answers_its_body_and_marks_that_answer_to_be_kept() {
+    // `!` fires nothing of its own: one prompt in, one call out, and the
+    // program's answer is the body's answer unchanged.
+    let oracle = ScriptedOracle::answers(&[Some("the queue retries three times")]);
+    let mut record = empty_record();
+    let run = orchestrate(&parse(r#"(! "study the queue")"#).unwrap(), &mut record, &oracle);
+
+    assert_eq!(oracle.prompts().len(), 1, "a dream fired something itself");
+    assert_eq!(run.output.as_deref(), Some("the queue retries three times"));
+    assert_eq!(
+        run.kept,
+        vec!["the queue retries three times".to_string()],
+        "the answer was not marked to outlive the run"
+    );
+
+    // Undreamt answers are still remembered *within* the run — that is what a
+    // flashback reads — they are simply not marked to survive it.
+    let oracle = ScriptedOracle::answers(&[Some("one"), Some("two")]);
+    let mut record = empty_record();
+    let run = orchestrate(
+        &parse(r#"("plain" (! "kept"))"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
+    assert_eq!(run.kept, vec!["two".to_string()], "only the dream is kept");
+    assert!(
+        !record.recall("one", 4, 512).lines.is_empty(),
+        "the undreamt answer left the record entirely"
+    );
+}
+
+#[test]
+fn a_declined_answer_is_never_kept() {
+    // `nothing` is how the language declines, and a decline is not evidence —
+    // the same rule every other append follows.
+    for declined in [Some("nothing"), Some("  NOTHING  "), None] {
+        let oracle = ScriptedOracle::answers(&[declined]);
+        let mut record = empty_record();
+        let run = orchestrate(&parse(r#"(! "ask")"#).unwrap(), &mut record, &oracle);
+        assert!(
+            run.kept.is_empty(),
+            "a declined answer was kept: {declined:?}"
+        );
+    }
+}
+
+
+#[test]
+fn a_binding_fires_its_value_once_however_often_the_name_is_used() {
+    // The whole feature. A macro parameter substitutes syntax, so a parameter
+    // written three times fires three times; a bound name is a name.
+    let oracle = ScriptedOracle::answers(&[Some("the draft"), Some("done")]);
+    let mut record = empty_record();
+    let run = orchestrate(
+        &parse(r#"(= draft "write it" ($ "check " draft " against " draft))"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
+
+    let prompts = oracle.prompts();
+    assert_eq!(prompts.len(), 2, "the value fired more than once: {prompts:?}");
+    assert_eq!(prompts[0], "write it");
+    assert_eq!(
+        prompts[1], "check the draft against the draft",
+        "the name did not stand for the answer in both places"
+    );
+    assert_eq!(run.output.as_deref(), Some("done"));
+}
+
+#[test]
+fn the_value_a_program_judges_is_the_value_it_returns() {
+    // Without a binding this is unwritable: mentioning a value twice means
+    // firing it twice, and a model fired twice answers twice. `std-stabilize`
+    // judged one stepped draft and returned another.
+    let oracle = ScriptedOracle::answers(&[Some("first draft"), Some("1"), Some("second draft")]);
+    let mut record = empty_record();
+    let run = orchestrate(
+        &parse(r#"(= next "step" (% "judge" next "again"))"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
+    assert_eq!(
+        run.output.as_deref(),
+        Some("first draft"),
+        "the returned value was not the judged one"
+    );
+    // Three answers were scripted; only two were needed, because `next` in the
+    // accepted branch cost nothing.
+    assert_eq!(oracle.prompts(), vec!["step".to_string(), "judge".to_string()]);
+}
+
+#[test]
+fn a_binding_shadows_and_restores_like_a_port() {
+    let oracle = ScriptedOracle::answers(&[
+        Some("outer"),
+        Some("inner"),
+        Some("x"),
+        Some("y"),
+        Some("last"),
+    ]);
+    let mut record = empty_record();
+    let run = orchestrate(
+        &parse(r#"(= n "one" (($ "a" n) (= n "two" ($ "b" n)) ($ "c" n)))"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
+    let prompts = oracle.prompts();
+    assert_eq!(prompts[0], "one", "{prompts:?}");
+    assert_eq!(prompts[1], "aouter", "the outer name did not stand for its answer");
+    assert_eq!(prompts[2], "two");
+    assert_eq!(prompts[3], "bx", "the inner binding did not shadow the outer");
+    // The inner binding is gone; the outer one is back.
+    assert_eq!(
+        prompts[4], "couter",
+        "the shadowed binding was not restored: {prompts:?}"
+    );
+    assert_eq!(run.output.as_deref(), Some("last"));
+}
+
+#[test]
+fn a_declined_value_binds_the_name_to_nothing_and_says_so() {
+    let oracle = ScriptedOracle::answers(&[Some("nothing"), Some("carried on")]);
+    let mut record = empty_record();
+    let run = orchestrate(
+        &parse(r#"(= n "ask" ($ "with " n))"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
+    assert!(
+        run.diagnostics
+            .iter()
+            .any(|diagnostic| matches!(diagnostic, RuntimeDiagnostic::UnboundValue { name } if name == "n")),
+        "an unbound name was not reported: {:?}",
+        run.diagnostics
+    );
+    // The body still runs, and the name stands for NOTHING rather than for its
+    // own spelling. That is what lets a body ask whether its value said
+    // anything: bound to the word `n`, the question would be about the name the
+    // author picked. std/correspondence's std-memo is the cache this makes
+    // writable.
+    assert_eq!(oracle.prompts()[1], "with ");
+}
+
+#[test]
+fn a_loop_iterates_without_consuming_the_host_stack() {
+    // A Rebis loop is a macro calling itself through a gate, so before the tail
+    // positions were trampolined every round cost several Rust frames and the
+    // language's iteration depth was bounded by the host's stack. That is what
+    // the expansion budget was really protecting — its own comment says so.
+    //
+    // Two thousand rounds is roughly an order of magnitude past where the old
+    // shape ran out of stack in a test thread, and it runs here in the default
+    // thread rather than a widened one.
+    const ROUNDS: usize = 2_000;
+    let mut answers: Vec<Option<&str>> = Vec::new();
+    for _ in 0..ROUNDS {
+        answers.push(Some("0"));
+        answers.push(Some("step"));
+    }
+    answers.push(Some("1"));
+    let oracle = ScriptedOracle::answers(&answers);
+    let mut record = empty_record();
+    let run = orchestrate_with_limits(
+        &parse(
+            r#"((~ step (v) "advance")
+                (~ done (v) "finished?")
+                (~ spin (v) (% (done v) v (= next (step v) (spin next))))
+                (spin "seed"))"#,
+        )
+        .unwrap(),
+        &mut record,
+        &oracle,
+        &NoModules,
+        // Both budgets are raised, and what that leaves is the real bound:
+        // model calls. An expansion is a structural step and a stack frame used
+        // to be a hidden third limit; now a loop runs until it has asked as
+        // many questions as it is allowed to ask.
+        RuntimeLimits::default()
+            .with_macro_expansions(ROUNDS * 4)
+            .with_model_calls(ROUNDS * 4),
+        &mut |_| {},
+    );
+
+    assert!(
+        !run.diagnostics
+            .iter()
+            .any(|d| matches!(d, RuntimeDiagnostic::ExpansionLimit { .. })),
+        "the loop did not get to run: {:?}",
+        run.diagnostics
+    );
+    assert_eq!(run.output.as_deref(), Some("step"));
+    // Every round fired its step exactly once, so the firings are linear in the
+    // rounds rather than quadratic in them.
+    assert_eq!(oracle.prompts().len(), ROUNDS * 2 + 1);
+}
+
+#[test]
+fn a_loaded_file_is_in_scope_for_the_block_that_frames_with_it() {
+    // Attachments ride the VALUE, and `+` is what puts a value in scope. So a
+    // picture is visible to the prompts written inside the framing and to
+    // nothing else — not before it, not after it, and not merely wherever the
+    // value's text happened to flow, which a value-tracking rule would get
+    // wrong and which is invisible in the source.
+    use rebis_lang::Inlet;
+    use std::sync::Mutex;
+
+    struct Pictures;
+    impl Inlet for Pictures {
+        fn ask(&self, _label: Option<&str>) -> Option<rebis_lang::Received> {
+            None
+        }
+        fn load(&self, source: &str) -> Option<rebis_lang::Received> {
+            Some(rebis_lang::Received {
+                text: source.to_string(),
+                attachments: vec![rebis_lang::Attachment {
+                    media_type: "image/png".to_string(),
+                    name: source.to_string(),
+                    bytes: vec![0x89, b'P', b'N', b'G'],
+                }],
+            })
+        }
+    }
+
+    #[derive(Default)]
+    struct Watching {
+        seen: Mutex<Vec<(String, usize)>>,
+    }
+    impl Oracle for Watching {
+        fn fire(&self, _prompt: &str) -> Option<String> {
+            Some("ok".to_string())
+        }
+        fn try_fire_attached(
+            &self,
+            prompt: &str,
+            attached: &[rebis_lang::Attachment],
+            _model: Option<&str>,
+            _scope: &ExecutionScope,
+            _call: usize,
+        ) -> Result<Option<String>, String> {
+            // The WHOLE prompt: framing comes first now, so its own text is
+            // no longer the first line.
+            self.seen
+                .lock()
+                .unwrap()
+                .push((prompt.to_string(), attached.len()));
+            Ok(Some("ok".to_string()))
+        }
+    }
+
+    let oracle = Watching::default();
+    let mut record = empty_record();
+    let run = rebis_lang::orchestrate_with_inlet(
+        &parse(
+            r#"("before"
+                (+ (&: "bug.png") ("inside" "also inside"))
+                "after")"#,
+        )
+        .unwrap(),
+        &mut record,
+        &oracle,
+        &NoModules,
+        &Pictures,
+        RuntimeLimits::default(),
+        &mut |_| {},
+    );
+    assert!(run.diagnostics.is_empty(), "{:?}", run.diagnostics);
+
+    let seen = oracle.seen.lock().unwrap().clone();
+    let count = |prompt: &str| {
+        seen.iter()
+            .find(|(text, _)| text.contains(prompt))
+            .map_or_else(|| panic!("{prompt} never fired: {seen:?}"), |(_, files)| *files)
+    };
+    assert_eq!(count("before"), 0, "a file was visible before it was loaded");
+    assert_eq!(count("inside"), 1);
+    assert_eq!(count("also inside"), 1, "only one prompt in the block could see it");
+    assert_eq!(count("after"), 0, "the file outlived its framing");
+}
+
+#[test]
+fn a_text_only_host_is_untouched_by_the_attachment_seam() {
+    // Both new methods are defaulted, so a host that knows nothing about files
+    // implements nothing and behaves exactly as it did — and a program that
+    // attaches one still runs, with the file simply unseen.
+    let oracle = ScriptedOracle::answers(&[Some("answered")]);
+    let mut record = empty_record();
+    let run = orchestrate(
+        &parse(r#"(+ (&: "./picture.png") "work on it")"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
+    // `load` defaults to None, so a host grants filesystem access by writing
+    // the method rather than by forgetting to forbid it. The program still
+    // runs; it is simply framed by nothing.
+    assert!(run
+        .diagnostics
+        .iter()
+        .any(|d| matches!(d, RuntimeDiagnostic::InputUnavailable { .. })));
+    assert_eq!(run.output.as_deref(), Some("answered"));
+}
+
+#[test]
+fn a_framed_file_reaches_every_prompt_the_framing_reaches() {
+    // The whole chain in one program: `&:` loads, `+` frames, and every prompt
+    // inside gets both the framing text and the bytes. Outside it, neither.
+    use rebis_lang::{Attachment, Received};
+    use std::sync::Mutex;
+
+    struct Files;
+    impl rebis_lang::Inlet for Files {
+        fn ask(&self, _label: Option<&str>) -> Option<Received> {
+            None
+        }
+        fn load(&self, source: &str) -> Option<Received> {
+            Some(Received {
+                text: source.to_string(),
+                attachments: vec![Attachment {
+                    media_type: "image/png".to_string(),
+                    name: source.to_string(),
+                    bytes: vec![0x89, b'P', b'N', b'G'],
+                }],
+            })
+        }
+    }
+
+    #[derive(Default)]
+    struct Wire {
+        sent: Mutex<Vec<(String, usize)>>,
+    }
+    impl Oracle for Wire {
+        fn fire(&self, _prompt: &str) -> Option<String> {
+            Some("ok".to_string())
+        }
+        fn try_fire_attached(
+            &self,
+            prompt: &str,
+            attached: &[Attachment],
+            _model: Option<&str>,
+            _scope: &ExecutionScope,
+            _call: usize,
+        ) -> Result<Option<String>, String> {
+            self.sent
+                .lock()
+                .unwrap()
+                .push((prompt.to_string(), attached.len()));
+            Ok(Some("ok".to_string()))
+        }
+    }
+
+    let oracle = Wire::default();
+    let mut record = empty_record();
+    let run = rebis_lang::orchestrate_with_inlet(
+        &parse(
+            r#"("outside"
+                (+ (&: "./bug.png") ("look at it" "measure it"))
+                "after")"#,
+        )
+        .unwrap(),
+        &mut record,
+        &oracle,
+        &NoModules,
+        &Files,
+        RuntimeLimits::default(),
+        &mut |_| {},
+    );
+    assert!(run.diagnostics.is_empty(), "{:?}", run.diagnostics);
+
+    let sent = oracle.sent.lock().unwrap().clone();
+    let find = |needle: &str| {
+        sent.iter()
+            .find(|(prompt, _)| prompt.contains(needle))
+            .unwrap_or_else(|| panic!("{needle} never fired: {sent:?}"))
+            .clone()
+    };
+    // Inside: framed with the file's name, and carrying its bytes.
+    for inside in ["look at it", "measure it"] {
+        let (prompt, files) = find(inside);
+        assert!(prompt.starts_with("./bug.png"), "not framed: {prompt:?}");
+        assert_eq!(files, 1, "the bytes did not reach {inside}");
+    }
+    // Outside: neither.
+    for outside in ["outside", "after"] {
+        let (prompt, files) = find(outside);
+        assert_eq!(prompt, outside, "framing escaped its block: {prompt:?}");
+        assert_eq!(files, 0);
+    }
 }

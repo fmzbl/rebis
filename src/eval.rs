@@ -6,11 +6,35 @@ use std::collections::BTreeSet;
 use crate::record::{content_tokens, Concept, Record};
 use crate::syntax::{invert_syntax, parse, Error, Expr};
 
+/// How many evidence lines one flashback recalls.
+///
+/// A fib bound, like every other budget in the language: enough that a topic
+/// with several distinct prior answers returns all of them, small enough that a
+/// recall stays a quotation rather than a dump of the whole record.
+pub const FLASHBACK_LINES: usize = 8;
+
+/// How many characters those lines may spend between them.
+///
+/// The line cap alone never bounded a recall's size. A line is whatever text a
+/// model put a newline after, so one finding is a single line in prose and
+/// eight in bullets: counting lines let a verbose answer buy slots from a terse
+/// one, and let eight paragraphs pass for a quotation. This is the bound that
+/// holds, and it is a fib like the rest — roughly a screen of evidence, enough
+/// to carry several distinct prior answers and far short of the record itself.
+pub const FLASHBACK_CHARS: usize = 1597;
+
 /// Scores are approximate ratios and record collections are memory-bounded in
 /// every host; converting their lengths to the public `f32` score is intentional.
 #[allow(clippy::cast_precision_loss)]
 fn ratio(part: usize, whole: usize) -> f32 {
     part as f32 / whole as f32
+}
+
+/// A one-term set, for asking the record about a single token.
+fn once(term: &str) -> BTreeSet<String> {
+    let mut set = BTreeSet::new();
+    set.insert(term.to_string());
+    set
 }
 
 /// Refine `target` by `by`: keep the part of `target`'s evidence that
@@ -78,6 +102,7 @@ fn collide(ca: &Concept, cb: &Concept, record: &Record) -> Concept {
 
 /// Evaluate an expression against the record — the pure calculus.
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn eval(expr: &Expr, record: &Record) -> Concept {
     match expr {
         Expr::Prompt(word) | Expr::Symbol(word) => {
@@ -90,9 +115,40 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
                 score: 1.0,
             }
         }
-        // Syntax values are inert in the record calculus. Unquote only has
-        // meaning while expanding a quoted macro body.
-        Expr::Quote(inner) | Expr::Unquote(inner) => eval(inner, record),
+        // Three wrappers that are exactly their bodies here.
+        //
+        // Syntax values are inert in the record calculus, and unquote only has
+        // meaning while expanding a quoted macro body. A dream fires nothing
+        // and changes no answer — it only asks the host to keep what came out,
+        // and whether a machine has a durable memory is not something a
+        // deterministic reading of the source can know. Scoring it as anything
+        // but its body would make the score depend on which machine read it.
+        // Framing is text and contributes no claim of its own, so a framed
+        // body is its body — the same reading quote, unquote and a dream get.
+        Expr::Quote(inner)
+        | Expr::Unquote(inner)
+        | Expr::Dream(inner)
+        | Expr::Context { body: inner, .. }
+        | Expr::Supersede { body: inner, .. }
+        | Expr::Invariant { body: inner, .. } => eval(inner, record),
+        // An obtained value is external: what a host hands over, or what a
+        // file says, is not a reading of the source and cannot be one.
+        // The program is not evidence about itself, and recursing into it
+        // here would not terminate: a deterministic reading of the source
+        // cannot read the source it is a reading of.
+        // What a generator will write is not a reading of what is written.
+        // A quantity is not a claim about the record either: the numeric plane
+        // reads rather than asserts.
+        Expr::Source
+        | Expr::Meta(_)
+        | Expr::Numeric(_)
+        | Expr::Ask
+        | Expr::Load(_)
+        | Expr::Import { .. } => Concept {
+            terms: BTreeSet::new(),
+            evidence: BTreeSet::new(),
+            score: 1.0,
+        },
         Expr::Invert(inner) => {
             // Macro expansion belongs to orchestration. With no lexical macro
             // environment, an unresolved call is a fixed point; every other
@@ -106,7 +162,28 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         // A composition's meaning is the union of its operands' — the same
         // shape as a group in the record calculus, since scoring cares about
         // the terms present, not how the text is assembled at runtime.
-        Expr::Program(items) | Expr::Compose(items) | Expr::Concat(items) => {
+        // A binding is the work of producing the value plus the work of the
+        // body that uses it — the same reading a group gets, because that is
+        // what it is: two things that run, the second one's answer being the
+        // form's. The static calculus does not resolve the name to the value's
+        // concept; it cannot, without an environment, and inventing one here
+        // would make the score depend on a reading the runtime does not share.
+        Expr::Bind { value, body, .. } => {
+            let (value, body) = (eval(value, record), eval(body, record));
+            let mut terms = value.terms;
+            terms.extend(body.terms);
+            let mut evidence = value.evidence;
+            evidence.extend(body.evidence);
+            Concept {
+                terms,
+                evidence,
+                score: body.score,
+            }
+        }
+        Expr::Program(items)
+        | Expr::Compose(items)
+        | Expr::Imaginary(items)
+        | Expr::Concat(items) => {
             let mut terms = BTreeSet::new();
             let mut evidence = BTreeSet::new();
             for item in items {
@@ -118,6 +195,40 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
                 terms,
                 evidence,
                 score: 1.0,
+            }
+        }
+        // A flashback's meaning is what it recalls: the broadened topic and the
+        // evidence it reaches. Its score is the fraction of the asked-for terms
+        // the record could answer — 1.0 when memory held every one, 0.0 when the
+        // topic is new. Unlike every other form this is not a claim about what
+        // WILL run; it is a reading of what already did.
+        Expr::Flashback(items) => {
+            let mut topic = BTreeSet::new();
+            for item in items {
+                topic.extend(eval(item, record).terms);
+            }
+            let asked: BTreeSet<String> = topic
+                .iter()
+                .flat_map(|term| record.tokens(term))
+                .collect();
+            let recalled = record.recall(
+                &asked.iter().cloned().collect::<Vec<_>>().join(" "),
+                FLASHBACK_LINES,
+                FLASHBACK_CHARS,
+            );
+            let answered = asked
+                .iter()
+                .filter(|term| !record.evidence(&once(term)).is_empty())
+                .count();
+            let score = if asked.is_empty() {
+                0.0
+            } else {
+                ratio(answered, asked.len())
+            };
+            Concept {
+                terms: recalled.terms,
+                evidence: recalled.lines.into_iter().collect(),
+                score,
             }
         }
         Expr::Square { mediator, branches } => {
@@ -145,15 +256,8 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         // All three are transparent to the calculus: a model binding changes
         // only the host route, an input value is absent from the static record,
         // and a function is a name for its body.
-        Expr::Model { body, .. } | Expr::Input { body, .. } | Expr::Function { body, .. } => {
-            eval(body, record)
-        }
+        Expr::Model { body, .. } | Expr::Function { body, .. } => eval(body, record),
         Expr::Call { args, .. } => eval(&Expr::Compose(args.clone()), record),
-        Expr::Import { .. } => Concept {
-            terms: BTreeSet::new(),
-            evidence: BTreeSet::new(),
-            score: 1.0,
-        },
     }
 }
 
@@ -283,6 +387,53 @@ pub trait Oracle {
         self.try_fire_scoped(prompt, scope, call)
     }
 
+    /// Answer a prompt with files in scope.
+    ///
+    /// `attached` is everything supplied by the enclosing `(& port …)` forms,
+    /// outermost first. Defaulted to [`Oracle::try_fire_routed`], so a
+    /// text-only host is untouched and a program that attaches a picture still
+    /// runs — the prompt fires, the picture is simply not seen. A host that
+    /// can carry them puts them on the wire here.
+    ///
+    /// The prompt is unchanged by attachment: what a model reads is still the
+    /// program's own text, and the files are beside it rather than described
+    /// into it. The runtime authors no prompt text of its own, here as
+    /// everywhere.
+    ///
+    /// # Errors
+    ///
+    /// Returns a host-defined message when the provider cannot complete the
+    /// call.
+    fn try_fire_attached(
+        &self,
+        prompt: &str,
+        _attached: &[Attachment],
+        model: Option<&str>,
+        scope: &ExecutionScope,
+        call: usize,
+    ) -> Result<Option<String>, String> {
+        self.try_fire_routed(prompt, model, scope, call)
+    }
+
+    /// May a run route itself to this model?
+    ///
+    /// Asked only for a selector the RUN chose — `(/ ,name …)` — never for one
+    /// written on the page. A written selector is a person's decision and needs
+    /// no sanction; a computed one is the program's, and a program that can
+    /// pick its own backend can pick an expensive one nobody agreed to.
+    ///
+    /// The default permits everything, so a host that has not thought about it
+    /// behaves exactly as before. A host that meters its own spending should
+    /// override this and answer for the models it is willing to pay for.
+    ///
+    /// Refusal is not an error: the route is declined, a diagnostic says so,
+    /// and the run continues on whatever model was already in scope. A run
+    /// stopped dead by a policy it could not have known about would be worse
+    /// than one that carried on under the model it was already using.
+    fn permits_model(&self, _model: &str) -> bool {
+        true
+    }
+
     /// Prepare resources for the children of one parallel square.
     ///
     /// Returning `Ok(true)` permits concurrent evaluation. `Ok(false)` asks
@@ -321,20 +472,78 @@ pub trait Oracle {
     }
 }
 
-/// The input seam used by `(& port body)`.
+/// A file handed to a model alongside a prompt.
 ///
-/// The language core never reads a file, a socket, or another process. A host
-/// maps the symbolic port name to a value under its own policy — a prior run's
-/// answer, a concurrently running agent's output, a line typed at a terminal.
+/// The core never reads one, sniffs one, or decides what a model can do with
+/// one — a host supplies these through [`Inlet::receive_attached`] and a host
+/// puts them on the wire through [`Oracle::fire_attached`]. What the language
+/// contributes is the one thing a host cannot decide for itself: **where an
+/// attachment is in scope**, which is the extent of the `(& port …)` that
+/// received it.
 ///
-/// `receive` returns `Some(text)` to bind the port and let the body proceed, or
-/// `None` when no value is available and the port stays unbound. The call is
-/// synchronous by contract: a host that wants "stop until it receives input"
-/// simply blocks inside `receive` until a value arrives (parking the run), so
-/// from the program's view the receive just takes as long as it takes.
+/// That scope rule is the whole design. Tracking an attachment along the value
+/// path instead — so a prompt receiving the port's text as `INPUT:` also
+/// received its bytes — would make what a model can see depend on where an
+/// answer happened to flow, which is invisible in the source. Scoped to the
+/// body, a reader can point at exactly the prompts that see the picture: the
+/// ones written inside the boundary.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Attachment {
+    /// IANA media type, e.g. `image/png`. Host policy: the core does not
+    /// inspect the bytes and does not know which types a model accepts.
+    pub media_type: String,
+    /// What the file was called, for the trace and for a host that wants to
+    /// name it to the model.
+    pub name: String,
+    /// The bytes, exactly as the host read them.
+    pub bytes: Vec<u8>,
+}
+
+/// A value received on a port, and anything attached to it.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Received {
+    /// The text the port binds to. A file with no useful text — a picture —
+    /// gives its name here, so a program that mentions the port still reads as
+    /// something rather than as a hole.
+    pub text: String,
+    /// Files in scope for the body of the receiving `&`.
+    pub attachments: Vec<Attachment>,
+}
+
+/// The input seam used by `(&)` and `(&: source)`.
+///
+/// The language core never reads a file, a socket, or another process. It
+/// decides only *when* a value is obtained — where the operator is written —
+/// and hands the decision of *how* to the host.
+///
+/// The two methods are the two forms. [`Inlet::ask`] is `(&)`: no source is
+/// named, so the host chooses one — a prompt, a queue, a line of stdin — and
+/// may block until a value arrives, which is what makes `&` the language's
+/// "stop until it receives input". [`Inlet::load`] is `(&: source)`: the
+/// program named something, and the host decides whether that name may be
+/// read at all.
+///
+/// That split is also the security boundary. A program can *name* a file; it
+/// cannot open one. A host that permits no reads implements only `ask`, and a
+/// program that asks for a path simply obtains nothing — diagnosed, and the
+/// program's structure intact.
 pub trait Inlet {
-    /// Resolve one named input port to its value, or `None` when unavailable.
-    fn receive(&self, port: &str) -> Option<String>;
+    /// Obtain a value with no source named.
+    ///
+    /// `label` is the name the value is about to be bound to, when the obtain
+    /// sits in a `(= name …)` — so a host that must ask a person can say what
+    /// it is asking for. It is a courtesy, not addressing: nothing routes on
+    /// it, and a host that ignores it is correct.
+    fn ask(&self, label: Option<&str>) -> Option<Received>;
+
+    /// Obtain the value of a source the program named.
+    ///
+    /// Defaults to `None`, so a host grants filesystem access by writing this
+    /// method rather than by forgetting to forbid it.
+    fn load(&self, source: &str) -> Option<Received> {
+        let _ = source;
+        None
+    }
 }
 
 // ── the gate application: round-trip fidelity, expressed in the language ──

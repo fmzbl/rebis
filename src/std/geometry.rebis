@@ -122,12 +122,19 @@
   ; construction, so a shared brief has to travel down each spoke by arrow —
   ; writing that out is the whole content of the figure.
   ;
-  ; Cost: six firings — the hub three times, one per spoke — plus the mediation
-  ; if the judge is a prompt. Prefer std-chaired-panel when the hub is expensive.
+  ; Cost: four firings — the hub ONCE and one per spoke — plus the mediation if
+  ; the judge is a prompt.
+  ;
+  ; The hub is bound before the spokes, which is what makes it a hub. Written
+  ; into each arm instead, it was derived once per spoke, so the three spokes
+  ; assessed three different briefings and the mediator compared readings of
+  ; nothing in common. An expensive hub is now no reason to reach for
+  ; std-chaired-panel; it is paid for once here.
   ;
   ; Example:
   ;   (std-radial agreed-risk summarize-the-incident
   ;     assess-blast-radius assess-detection assess-rollback)
   (~ std-radial (judge hub a b c)
-    '([,judge] (-> ,hub ,a) (-> ,hub ,b) (-> ,hub ,c)))
+    '(= briefing ,hub
+        ([,judge] (-> briefing ,a) (-> briefing ,b) (-> briefing ,c))))
 )

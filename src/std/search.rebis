@@ -81,9 +81,10 @@
   ;   (std-route-three is-a-crash is-a-regression
   ;     debug-the-crash bisect-the-regression explain-the-behaviour the-report)
   (~ std-route-three (first-kind second-kind a b c task)
-    (% (first-kind task)
-      (a task)
-      (std-route-two second-kind b c task)))
+    (= subject task
+       (% (first-kind subject)
+          (a subject)
+          (std-route-two second-kind b c subject))))
 
   ; (std-dnc task simple direct left right merger) — divide and conquer.
   ;

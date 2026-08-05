@@ -13,6 +13,11 @@ use std::fmt::Write;
 fn glyph(expr: &Expr) -> (&'static str, String) {
     match expr {
         Expr::Program(_) => ("◆", "program".to_string()),
+        Expr::Source => ("<>", "source".to_string()),
+        Expr::Numeric(_) => ("|", "numeric".to_string()),
+        Expr::Supersede { .. } => ("*", "supersede".to_string()),
+        Expr::Invariant { .. } => ("@", "invariant".to_string()),
+        Expr::Meta(_) => ("><", "meta".to_string()),
         Expr::Prompt(w) => ("○", format!("{w:?}")),
         Expr::Symbol(w) => ("◇", w.clone()),
         Expr::Model { selector, .. } => ("/", format!("model {selector}")),
@@ -20,7 +25,11 @@ fn glyph(expr: &Expr) -> (&'static str, String) {
         Expr::Unquote(_) => (",", "unquote".to_string()),
         Expr::Invert(_) => ("^", "syntax inverter".to_string()),
         Expr::Compose(_) => ("◌", "group".to_string()),
+        Expr::Imaginary(_) => ("{}", "imaginary".to_string()),
         Expr::Concat(_) => ("$", "composition".to_string()),
+        Expr::Flashback(_) => ("?", "flashback".to_string()),
+        Expr::Dream(_) => ("!", "dream".to_string()),
+        Expr::Bind { name, .. } => ("=", format!("bind {name}")),
         Expr::Square { .. } => ("□", "mediator square".to_string()),
         Expr::Conditional { .. } => ("%", "binary gate".to_string()),
         Expr::Forward(..) => ("→", "forward".to_string()),
@@ -28,7 +37,9 @@ fn glyph(expr: &Expr) -> (&'static str, String) {
         Expr::Function { name, .. } => ("λ", format!("macro {name}")),
         Expr::Call { name, .. } => ("@", format!("call {name}")),
         Expr::Import { module } => ("⇲", format!("import {module}")),
-        Expr::Input { name, .. } => ("&", format!("input {name}")),
+        Expr::Ask => ("&", "input".to_string()),
+        Expr::Load(_) => ("&:", "load".to_string()),
+        Expr::Context { .. } => ("+", "context".to_string()),
     }
 }
 
@@ -49,15 +60,25 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         }
     }
     match expr {
-        Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } => Vec::new(),
+        Expr::Source | Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } | Expr::Ask => {
+            Vec::new()
+        }
         Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => vec![inner],
-        Expr::Program(items) | Expr::Compose(items) | Expr::Concat(items) => items.iter().collect(),
+        Expr::Program(items)
+        | Expr::Compose(items)
+        | Expr::Imaginary(items)
+        | Expr::Numeric(items)
+        | Expr::Concat(items)
+        | Expr::Meta(items)
+        | Expr::Flashback(items) => items.iter().collect(),
         Expr::Square { mediator, branches } => {
             let mut out = Vec::with_capacity(branches.len() + 1);
             out.push(mediator.as_ref());
             out.extend(branches.iter());
             out
         }
+        Expr::Dream(body) | Expr::Load(body) => vec![body.as_ref()],
+        Expr::Bind { value, body, .. } => vec![value.as_ref(), body.as_ref()],
         Expr::Conditional {
             condition,
             when_yes,
@@ -68,7 +89,10 @@ fn children(expr: &Expr) -> Vec<&Expr> {
             spine(expr, expr, &mut out);
             out
         }
-        Expr::Model { body, .. } | Expr::Function { body, .. } | Expr::Input { body, .. } => {
+        Expr::Context { context, body } => vec![context.as_ref(), body.as_ref()],
+        Expr::Supersede { topic, body } => vec![topic.as_ref(), body.as_ref()],
+        Expr::Invariant { check, body } => vec![check.as_ref(), body.as_ref()],
+        Expr::Model { body, .. } | Expr::Function { body, .. } => {
             vec![body]
         }
         Expr::Call { args, .. } => args.iter().collect(),
@@ -146,14 +170,25 @@ pub fn mandala(expr: &Expr) -> String {
             Expr::Invert(_) => "^ syntax inverter".to_string(),
             Expr::Function { name, params, .. } => format!("~[{name}({})]", params.join(", ")),
             Expr::Call { name, .. } => format!("[{name}]─o"),
-            Expr::Input { name, .. } => format!("&[{name}]"),
+            Expr::Ask => "&[input]".to_string(),
+            Expr::Load(_) => "&:[load]".to_string(),
+            Expr::Context { .. } => "+[context]".to_string(),
             Expr::Import { module } => format!("⇲[{module}]"),
             Expr::Square { .. } => "[M]─o".to_string(),
             Expr::Conditional { .. } => "%[binary?]─o".to_string(),
             Expr::Forward(..) => "→ flow".to_string(),
             Expr::Backflow(..) => "← flow".to_string(),
+            Expr::Source => "<> source".to_string(),
+            Expr::Numeric(_) => "| numeric".to_string(),
+            Expr::Supersede { .. } => "* supersede".to_string(),
+            Expr::Invariant { .. } => "@ invariant".to_string(),
+            Expr::Meta(_) => "><  meta".to_string(),
             Expr::Compose(_) => "◌ group".to_string(),
+            Expr::Imaginary(_) => "{} imaginary".to_string(),
             Expr::Concat(_) => "$ composition".to_string(),
+            Expr::Flashback(_) => "? flashback".to_string(),
+            Expr::Dream(_) => "! dream".to_string(),
+            Expr::Bind { name, .. } => format!("=[{name}]"),
         }
     }
     fn indented(lines: Vec<String>, first: &str, rest: &str) -> Vec<String> {
@@ -165,8 +200,11 @@ pub fn mandala(expr: &Expr) -> String {
     }
     fn block(expr: &Expr) -> Vec<String> {
         match expr {
-            Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } => vec![inline(expr)],
-            Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => {
+            Expr::Source | Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } => {
+                vec![inline(expr)]
+            }
+            Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner)
+            | Expr::Dream(inner) => {
                 let mut out = vec![inline(expr)];
                 out.extend(indented(block(inner), "└─ ", "   "));
                 out
@@ -176,7 +214,13 @@ pub fn mandala(expr: &Expr) -> String {
                 out.extend(indented(block(body), "└─ ", "   "));
                 out
             }
-            Expr::Program(items) | Expr::Compose(items) | Expr::Concat(items) => {
+            Expr::Program(items)
+            | Expr::Compose(items)
+            | Expr::Imaginary(items)
+            | Expr::Numeric(items)
+            | Expr::Concat(items)
+            | Expr::Meta(items)
+            | Expr::Flashback(items) => {
                 let mut out = vec![inline(expr)];
                 for (i, item) in items.iter().enumerate() {
                     let last = i + 1 == items.len();
@@ -219,6 +263,12 @@ pub fn mandala(expr: &Expr) -> String {
                 out.push("   └─o result".to_string());
                 out
             }
+            Expr::Bind { value, body, .. } => {
+                let mut out = vec![inline(expr)];
+                out.extend(indented(block(value), "├─ ", "│  "));
+                out.extend(indented(block(body), "└─ ", "   "));
+                out
+            }
             Expr::Conditional {
                 condition,
                 when_yes,
@@ -236,8 +286,27 @@ pub fn mandala(expr: &Expr) -> String {
                 out.extend(indented(block(body), "└─ ", "   "));
                 out
             }
-            Expr::Input { name, body } => {
-                let mut out = vec![format!("&[{name}] awaits input")];
+            Expr::Ask => vec!["&[input] awaits a value".to_string()],
+            Expr::Load(path) => {
+                let mut out = vec!["&:[load] reads a named source".to_string()];
+                out.extend(indented(block(path), "└─ ", "   "));
+                out
+            }
+            Expr::Context { context, body } => {
+                let mut out = vec!["+[context] frames what it holds".to_string()];
+                out.extend(indented(block(context), "├─ ", "│  "));
+                out.extend(indented(block(body), "└─ ", "   "));
+                out
+            }
+            Expr::Supersede { topic, body } => {
+                let mut out = vec!["*[supersede] corrects what it is about".to_string()];
+                out.extend(indented(block(topic), "├─ ", "│  "));
+                out.extend(indented(block(body), "└─ ", "   "));
+                out
+            }
+            Expr::Invariant { check, body } => {
+                let mut out = vec!["@[invariant] holds across every arrow inside".to_string()];
+                out.extend(indented(block(check), "├─ ", "│  "));
                 out.extend(indented(block(body), "└─ ", "   "));
                 out
             }

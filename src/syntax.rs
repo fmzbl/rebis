@@ -1,12 +1,17 @@
 //! Pure S-expression syntax with executable mediator squares.
 //!
 //! ```text
-//! expr   := primary ('/' model)?
+//! expr   := primary
 //! primary := prompt | symbol | '\'' primary | ',' primary | '(' seq ')'
 //! seq    := '~' symbol '(' symbol* ')' expr
 //!         | '#' module | square expr+
 //!         | '$' expr+
-//!         | '&' symbol expr+
+//!         | '?' expr+
+//!         | '!' expr
+//!         | '=' symbol expr expr+
+//!         | '&' | '&:' expr
+//!         | '+' expr expr+
+//!         | '/' model expr+
 //!         | '^' expr | '%' expr expr expr
 //!         | '->' expr expr+ | '<-' expr expr+ | symbol expr* | expr+
 //! square := '[' expr ']'
@@ -23,13 +28,52 @@
 //! string, firing it only where it sits. It is pure text construction: nothing
 //! inside `$` runs. It is the one operator over the language's fundamental
 //! value; variables are macro parameters.
+//!
+//! `(? A B ...)` is a **flashback**: it builds its topic exactly as `$` builds
+//! its string, then answers with what the record already holds on that topic
+//! instead of firing a model. It is the language's only read of memory, and it
+//! is free — a flashback is zero executions, so every other form keeps the
+//! property that one occurrence is one firing.
+//!
+//! `(= n A B …)` is a **binding**: it runs `A` once, names its answer `n` for
+//! the extent of the body, and answers what the body answers. It is the only
+//! way to mention one answer twice. A macro parameter binds *syntax*, so a
+//! parameter written in two places runs in two places and — a model not being a
+//! function — produces two different answers; a binding runs once, so the value
+//! judged and the value returned are the same value. Its cost is stated as
+//! plainly as every other form's: one written `=` is one firing of `A`, and the
+//! name is free wherever it appears.
+//!
+//! `(! A)` is a **dream**: it runs `A`, answers exactly what `A` answered, and
+//! marks that answer to be kept beyond the run. Every answer already enters the
+//! record as it is produced, so `!` is not what makes a thing rememberable
+//! within a run — it is what makes it survive one. Forgetting is the default,
+//! because a memory that keeps everything a program ever said is a memory a
+//! flashback cannot find anything in; `!` is how one answer opts out of being
+//! forgotten. It fires nothing of its own: one occurrence of `(! A)` is exactly
+//! as many executions as `A`.
 
 use std::fmt;
 
 /// Maximum accepted source size for one parsed Rebis expression.
 pub const MAX_SOURCE_BYTES: usize = 1_048_576;
 /// Maximum parenthesis, square, or prefix quote nesting accepted by the parser.
-pub const MAX_SYNTAX_DEPTH: usize = 256;
+///
+/// A refusal, not a crash: source deeper than this is rejected with a
+/// diagnostic. The value has to be one the PARSER can actually reach, because
+/// parsing a nested form is genuine recursion — one Rust frame per level — and
+/// a declared limit above what the stack holds is a limit that aborts the
+/// process instead of reporting.
+///
+/// Measured in a debug build on a default test stack: 200 levels parse, 256
+/// overflows. Set to 128 so the margin survives a smaller stack, a larger
+/// `Expr`, or a build with fatter frames — all three of which have moved during
+/// this language's life, and the last time the margin was thin the failure was
+/// `fatal runtime error` rather than a diagnostic.
+///
+/// 128 levels of nesting is far past anything a written program reaches; the
+/// deepest form in the standard library nests seven.
+pub const MAX_SYNTAX_DEPTH: usize = 128;
 
 /// A validated, host-neutral module path such as `tools` or `std/loops`.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -103,7 +147,7 @@ impl fmt::Display for ModelSelector {
     }
 }
 
-/// Reason a postfix model selector is invalid.
+/// Reason a model selector is invalid.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InvalidModelSelector;
 
@@ -120,10 +164,20 @@ impl TryFrom<&str> for ModelSelector {
     type Error = InvalidModelSelector;
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        let valid = !value.is_empty()
-            && value
+        // A leading `,` marks a selector that is a NAME to be looked up rather
+        // than a model to route to. `,` cannot appear in a written selector, so
+        // it is unambiguous — the same trick a gathering parameter uses, and
+        // the same meaning: a value goes here.
+        let (mark, rest) = match value.strip_prefix(',') {
+            Some(rest) => (",", rest),
+            None => ("", value),
+        };
+        let valid = !rest.is_empty()
+            && rest
                 .chars()
-                .all(|character| character.is_ascii_alphanumeric() || ".-_:/".contains(character));
+                .all(|character| character.is_ascii_alphanumeric() || ".-_:/\\".contains(character));
+        let value = format!("{mark}{rest}");
+        let value = value.as_str();
         valid
             .then(|| Self(value.to_string()))
             .ok_or(InvalidModelSelector)
@@ -162,11 +216,169 @@ pub enum Expr {
     Invert(Box<Expr>),
     /// An abstraction boundary containing a local prompt and/or subprograms.
     Compose(Vec<Expr>),
+    /// `<>`: source — the program itself.
+    ///
+    /// Not a string of the program — the program. Rebis is homoiconic, so this
+    /// is a syntax value like any other, and what it means is decided by the
+    /// position it sits in, by rules that already exist:
+    ///
+    /// - as a `$` or `?` operand it contributes its **text**, the same way a
+    ///   macro contributes its expanded text without firing;
+    /// - in an executable position it **runs**, because that is what a program
+    ///   in an executable position does;
+    /// - inside a quote it is **syntax**, to be spliced like any other.
+    ///
+    /// It resolves at run time rather than at parse time, and it has to: a tree
+    /// containing itself is not a tree. The runtime holds the root and answers
+    /// `@` with it, so a program can read, quote, or re-enter what it is.
+    ///
+    /// Running it is genuine self-application and has no base case of its own.
+    /// The expansion and model-call budgets are the backstop, exactly as they
+    /// are for a recursive macro.
+    Source,
+    /// `(>< A B ...)`: meta — a prompt whose answer is Rebis, and runs.
+    ///
+    /// The operands interpolate to one prompt exactly as under `$`, that
+    /// prompt fires once, and the answer is **parsed as Rebis**. What comes
+    /// back is a program, so what happens to it is decided by the position
+    /// this form sits in, by the same rule [`Expr::Source`] follows: in an
+    /// executable position it runs, interpolated it contributes its text.
+    ///
+    /// The generated program runs in the live definition scope, so it may call
+    /// the macros this program imported — expansion is interleaved with
+    /// execution rather than a pass that has already finished.
+    ///
+    /// A generated program that does not parse is a diagnostic and answers
+    /// nothing. It is never silently skipped: a run that generated nonsense
+    /// must say so, because nothing downstream could tell the difference
+    /// between that and a program that legitimately declined.
+    ///
+    /// Charged to the macro-expansion budget, like `<>` and a recursive macro,
+    /// because it is the same thing: structure that was not written down.
+    Meta(Vec<Expr>),
+    /// `(* topic A)`: supersede — correct what the record believes.
+    ///
+    /// The topic interpolates by the rules `$` uses and never fires; `A` runs
+    /// and its answer is this form's answer, unchanged. Between the two, every
+    /// line the topic reaches DIRECTLY and that is older than this form is
+    /// buried: a later flashback on the subject returns the correction and not
+    /// what it corrected.
+    ///
+    /// The language's only operation that makes evidence unreachable, and the
+    /// answer to a limit the record otherwise has — a run that changes its mind
+    /// holds both beliefs, and the older one keeps winning recalls it should
+    /// have lost.
+    ///
+    /// Burying is a tombstone, not a deletion: ids stay stable, append order
+    /// stays intact, and the buried text is still in the trace. Invisible to
+    /// memory, visible in the account.
+    Supersede {
+        /// What the correction is about. Interpolated, never fired.
+        topic: Box<Expr>,
+        /// The work that produces the correction. Runs once.
+        body: Box<Expr>,
+    },
+    /// `(@ check A)`: an invariant holding across every arrow in `A`.
+    ///
+    /// `+` reaches every prompt inside a subtree; this reaches every ARROW.
+    /// After each stage, `check` runs with the pair as `INPUT:` and must answer
+    /// exactly `0` or `1`. A `0` stops the chain and is reported, naming the
+    /// edge — because an invariant that is violated and carries on is not one.
+    ///
+    /// It is not a macro, and cannot be: a macro wraps a form, but it cannot
+    /// reach into a chain the caller wrote and instrument the arrows between
+    /// its stages. That is the same reason `+` is an operator.
+    ///
+    /// Invariants do not apply inside their own check — otherwise checking an
+    /// edge would check the edges of the check, forever.
+    Invariant {
+        /// The 0/1 rule. Receives `BEFORE:` and `AFTER:` as input.
+        check: Box<Expr>,
+        /// The scope it holds over.
+        body: Box<Expr>,
+    },
+    /// `|A B ...|`: the numeric plane — quantity, and the operators read as
+    /// arithmetic.
+    ///
+    /// The other pole of the emblem. Inside it nothing fires: a prompt is
+    /// *read* rather than asked, and every form means what its abstract sense
+    /// becomes when the values are quantities — `$` is the monoid operation and
+    /// so addition, `[M]` is a fold, `^` is the inverse, `%` branches on sign,
+    /// `/` is the regime the arithmetic works in.
+    ///
+    /// That is what makes `-` available at all: subtraction has no glyph in the
+    /// text plane because 256 of 257 library macro names are hyphenated, and
+    /// inside this boundary there are no macro names to break.
+    ///
+    /// **Free, always.** A numeric plane costs zero model calls, so cost stays
+    /// readable off the page: you see the boundary, you know it spends nothing.
+    /// The single exception is `><`, which must ask to have anything at all.
+    ///
+    /// A quantity crossing out is its decimal form, and a numeral crossing back
+    /// in reads as itself — which is what lets a value bound in one plane be
+    /// used in the other.
+    Numeric(Vec<Expr>),
+    /// `{A B ...}`: an imaginary space — work that leaves no evidence.
+    ///
+    /// Identical to [`Expr::Compose`] in nesting, operand order, and value.
+    /// The one difference is what survives it: everything inside runs against a
+    /// snapshot of the record which is discarded when the boundary closes, and
+    /// only the space's own answer is appended — real, in ordinary production
+    /// order, at the moment it crosses out.
+    ///
+    /// This is what lets a program explore without remembering the exploration.
+    /// Six candidate routes cost six answers in the record, and a later
+    /// flashback on the subject recalls five dead ends ranked against the one
+    /// finding. Inside an imaginary space it recalls the finding alone.
+    ///
+    /// Nesting makes the modality relative: an inner space's answer crosses
+    /// into its enclosing space's snapshot, not into the run's record. Only the
+    /// outermost crossing is real.
+    ///
+    /// The wrapper is free, like a dream and a flashback and for the same
+    /// reason: `{A}` costs exactly what `A` costs. What it changes is memory,
+    /// never work — and never the trace, which shows everything that ran.
+    Imaginary(Vec<Expr>),
     /// `($ A B ...)`: string composition. Each operand is interpolated to text
     /// (a prompt's characters, a symbol's name, a macro's expanded text, a
     /// nested composition) — nothing runs — and the assembled string then fires
     /// like a prompt in the position it occupies.
     Concat(Vec<Expr>),
+    /// `(= name A body)`: run `A` once and name its answer for the body.
+    ///
+    /// The language's only binding of a *value*. A macro parameter binds
+    /// syntax, which re-executes at every occurrence; a port binds something
+    /// the host supplies. This binds what an expression here answered, so one
+    /// answer can reach more than one place — and so the value a program
+    /// judges is the value it returns.
+    ///
+    /// Eager and positional: `A` runs where the binding is written, before the
+    /// body, exactly once. That is what keeps the cost of a program readable
+    /// off the page.
+    Bind {
+        /// The name the answer is bound to for the extent of `body`.
+        name: String,
+        /// The expression whose answer is bound. Runs once.
+        value: Box<Expr>,
+        /// The scope in which the name stands for that answer.
+        body: Box<Expr>,
+    },
+    /// `(! A)`: a dream — keep this answer beyond the run.
+    ///
+    /// Answers exactly what `A` answered and fires nothing of its own. Every
+    /// answer already enters the record as it is produced; a dream is the mark
+    /// that one of them should still be there tomorrow. Hosts that keep no
+    /// durable memory may ignore the mark, and the program still means the
+    /// same thing — which is why this is a wrapper and not a store.
+    Dream(Box<Expr>),
+    /// `(? A B ...)`: a flashback — recall, not execution.
+    ///
+    /// The operands interpolate to a topic exactly as under `$`; the topic then
+    /// resolves against the record and the remembered evidence becomes this
+    /// form's answer. No model fires, and the answer is not appended back to
+    /// the record, so recall neither costs a call nor feeds on itself. A topic
+    /// the record holds nothing on answers with nothing.
+    Flashback(Vec<Expr>),
     /// `([M] A B ...)`: branches execute first; `M` mediates their results.
     Square {
         /// Rebis code executed after all branches, with their ordered results.
@@ -208,18 +420,32 @@ pub enum Expr {
         /// Host-defined module name.
         module: ModuleName,
     },
-    /// `(& port body)`: receive an external input under the name `port`, then
-    /// evaluate `body` with that name bound to the host-supplied value.
+    /// `(&)`: obtain a value from outside, with no source named.
     ///
-    /// The port names a value the host wires in — a prior run's answer, another
-    /// running agent's output, a typed line. Within `body`, the port name used
-    /// where a value flows (an arrow's producer, a `$` operand) yields that
-    /// value; no model fires for it. A host may block the run until the value
-    /// arrives, so `&` is the language's "stop until it receives input."
-    Input {
-        /// The bound port name.
-        name: String,
-        /// The scope in which the port is available.
+    /// The host decides how — a prompt, a queue, a waiting line of stdin — and
+    /// may block until one arrives, so this is the language's "stop until it
+    /// receives input". It answers with what it obtained and does nothing
+    /// else: naming the value is `=`'s job and framing a block with it is
+    /// `+`'s. One operator, one job.
+    Ask,
+    /// `(&: path)`: obtain a value the program named.
+    ///
+    /// The operand interpolates exactly as a `$` operand does — nothing fires —
+    /// so a path can be built from parts. The core reads no file: the host is
+    /// handed the name and decides whether it may be read at all, so a
+    /// sandboxed host simply answers with nothing.
+    Load(Box<Expr>),
+    /// `(+ context body)`: frame everything in `body` with `context`.
+    ///
+    /// The context interpolates as a `$` operand does and fires nothing, so
+    /// `+` costs exactly what its body costs. It reaches every prompt inside,
+    /// ahead of the prompt's own text, and nested contexts accumulate
+    /// outermost-first — nesting is narrowing, the same thing indentation
+    /// means everywhere else.
+    Context {
+        /// The framing, interpolated once where the `+` is written.
+        context: Box<Expr>,
+        /// The scope it frames.
         body: Box<Expr>,
     },
 }
@@ -238,24 +464,56 @@ pub fn invert_syntax(expr: &Expr) -> Expr {
         // Definitions stay fixed. Their calls are the expansion boundary, so
         // inverting both a definition body and its call would apply the dual
         // twice when they share a scope.
-        Expr::Prompt(_)
+        // A flashback reads the record; it has no orientation to exchange, so
+        // like `$` it is a fixed point of the dual.
+        // Every fixed point of the dual: text has no orientation, and neither
+        // has a name, an import, or an obtain.
+        Expr::Source
+        | Expr::Meta(_)
+        | Expr::Prompt(_)
         | Expr::Symbol(_)
+        | Expr::Ask
         | Expr::Concat(_)
+        | Expr::Flashback(_)
         | Expr::Function { .. }
         | Expr::Import { .. } => expr.clone(),
         Expr::Model { selector, body } => Expr::Model {
             selector: selector.clone(),
             body: Box::new(invert_syntax(body)),
         },
-        // The port binding is fixed, but arrows inside its body still dualize.
-        Expr::Input { name, body } => Expr::Input {
+        // The name is fixed; both the expression that produces the value and
+        // the scope that uses it still dualize.
+        Expr::Bind { name, value, body } => Expr::Bind {
             name: name.clone(),
+            value: Box::new(invert_syntax(value)),
+            body: Box::new(invert_syntax(body)),
+        },
+        // A dream marks an answer; it has no orientation of its own, and the
+        // expression whose answer is kept dualizes like any other.
+        Expr::Dream(body) => Expr::Dream(Box::new(invert_syntax(body))),
+        Expr::Load(path) => Expr::Load(Box::new(invert_syntax(path))),
+        Expr::Context { context, body } => Expr::Context {
+            context: context.clone(),
             body: Box::new(invert_syntax(body)),
         },
         Expr::Quote(inner) => Expr::Quote(Box::new(invert_syntax(inner))),
         Expr::Unquote(inner) => Expr::Unquote(Box::new(invert_syntax(inner))),
         Expr::Invert(inner) => inner.as_ref().clone(),
         Expr::Compose(items) => Expr::Compose(items.iter().map(invert_syntax).collect()),
+        Expr::Supersede { topic, body } => Expr::Supersede {
+            topic: topic.clone(),
+            body: Box::new(invert_syntax(body)),
+        },
+        Expr::Invariant { check, body } => Expr::Invariant {
+            check: check.clone(),
+            body: Box::new(invert_syntax(body)),
+        },
+        // Modality is not orientation. The dual recurses through an imaginary
+        // space without touching the boundary itself, so a route drawn inside
+        // one still inverts into its retrograde and `(^ (^ E))` is still `E`.
+        Expr::Imaginary(items) => Expr::Imaginary(items.iter().map(invert_syntax).collect()),
+        // Arithmetic has no orientation, so the plane is a fixed point entire.
+        Expr::Numeric(items) => Expr::Numeric(items.clone()),
         Expr::Square { mediator, branches } => Expr::Square {
             mediator: Box::new(invert_syntax(mediator)),
             branches: branches.iter().map(invert_syntax).collect(),
@@ -313,16 +571,28 @@ enum Tok {
     Close,
     OpenSquare,
     CloseSquare,
+    OpenBrace,
+    CloseBrace,
+    Source,
+    Meta,
+    Star,
+    At,
+    Bar,
     Forward,
     Backflow,
     Tilde,
     Quote,
     Unquote,
     Dollar,
+    Question,
+    Bang,
+    Equals,
+    Load,
+    Plus,
     Amp,
     Invert,
     Percent,
-    Model(ModelSelector),
+    Model,
     Prompt(String),
     Word(String),
 }
@@ -342,6 +612,18 @@ pub enum TokenKind {
     Paren,
     /// `[` or `]`.
     Bracket,
+    /// `{` or `}`.
+    Brace,
+    /// `<>` — source: the program itself.
+    Source,
+    /// `><` — meta: a prompt whose answer is Rebis.
+    Meta,
+    /// `*` — supersede: correct what the record believes.
+    Star,
+    /// `@` — an invariant over every arrow in a subtree.
+    At,
+    /// `|` — the numeric plane.
+    Bar,
     /// `~`.
     Tilde,
     /// `'`.
@@ -350,13 +632,23 @@ pub enum TokenKind {
     Unquote,
     /// `$`.
     Dollar,
+    /// `?`.
+    Question,
+    /// `!`.
+    Bang,
+    /// `=`.
+    Equals,
+    /// `&:` — the two-character load.
+    Load,
+    /// `+`.
+    Plus,
     /// `&`.
     Amp,
     /// `^`.
     Invert,
     /// `%`.
     Percent,
-    /// A postfix `/provider:model` selector; the span includes the `/`.
+    /// The `/` that heads a routing form.
     Model,
     /// `->`.
     Forward,
@@ -425,7 +717,8 @@ fn breaks_word(ch: char) -> bool {
     ch.is_whitespace()
         || matches!(
             ch,
-            '(' | ')' | '[' | ']' | '~' | '\'' | ',' | '$' | '&' | '^' | '%' | '"' | ';'
+            '(' | ')' | '[' | ']' | '{' | '}' | '~' | '\'' | ',' | '$' | '?' | '!' | '=' | '&'
+                | '+' | '^' | '%' | '*' | '@' | '|' | '"' | ';'
         )
 }
 
@@ -434,10 +727,18 @@ fn single_kind(c: char) -> Option<TokenKind> {
     match c {
         '(' | ')' => Some(TokenKind::Paren),
         '[' | ']' => Some(TokenKind::Bracket),
+        '{' | '}' => Some(TokenKind::Brace),
+        '*' => Some(TokenKind::Star),
+        '|' => Some(TokenKind::Bar),
+        '@' => Some(TokenKind::At),
         '~' => Some(TokenKind::Tilde),
         '\'' => Some(TokenKind::Quote),
         ',' => Some(TokenKind::Unquote),
         '$' => Some(TokenKind::Dollar),
+        '+' => Some(TokenKind::Plus),
+        '?' => Some(TokenKind::Question),
+        '!' => Some(TokenKind::Bang),
+        '=' => Some(TokenKind::Equals),
         '&' => Some(TokenKind::Amp),
         '^' => Some(TokenKind::Invert),
         '%' => Some(TokenKind::Percent),
@@ -467,9 +768,12 @@ fn scan_word(chars: &[(usize, char)], start: usize) -> usize {
     let mut i = start;
     while i < chars.len() {
         let ch = chars[i].1;
+        let next = chars.get(i + 1).map(|x| x.1);
         if breaks_word(ch)
-            || (ch == '-' && chars.get(i + 1).map(|x| x.1) == Some('>'))
-            || (ch == '<' && chars.get(i + 1).map(|x| x.1) == Some('-'))
+            || (ch == '-' && next == Some('>'))
+            || (ch == '<' && next == Some('-'))
+            || (ch == '<' && next == Some('>'))
+            || (ch == '>' && next == Some('<'))
         {
             break;
         }
@@ -501,7 +805,11 @@ pub fn tokens(src: &str) -> Vec<Token> {
         let (at, c) = chars[i];
         // Each arm reports the token's kind and the char index just past it; the
         // push and the cursor advance happen once, below.
-        let (kind, next) = if let Some(kind) = single_kind(c) {
+        let (kind, next) = if arrow_at(i, '&', ':') {
+            // Two characters, checked before the one-character arm so a bare
+            // `&` never swallows the `:` that makes it a load.
+            (TokenKind::Load, i + 2)
+        } else if let Some(kind) = single_kind(c) {
             (kind, i + 1)
         } else if c.is_whitespace() {
             let mut j = i;
@@ -519,16 +827,22 @@ pub fn tokens(src: &str) -> Vec<Token> {
             (TokenKind::Comment, j)
         } else if c == '"' {
             (TokenKind::Prompt, scan_prompt(&chars, i))
-        } else if c == '/' && i > 0 && matches!(chars[i - 1].1, ')' | '"') {
-            // A slash immediately after a self-delimiting expression is the
-            // postfix model operator. Requiring adjacency keeps `/` available
-            // inside symbols and lets invalid module paths such as `/root`
-            // reach the module-name validator unchanged.
-            (TokenKind::Model, scan_word(&chars, i))
+        } else if c == '/' && i > 0 && chars[i - 1].1 == '(' {
+            // A slash immediately after an opening parenthesis heads a routing
+            // form. Requiring adjacency to the `(` keeps `/` available inside
+            // symbols — `std/loops` is one word — and lets an invalid module
+            // path such as `/root` reach the module-name validator unchanged.
+            (TokenKind::Model, i + 1)
         } else if arrow_at(i, '-', '>') {
             (TokenKind::Forward, i + 2)
         } else if arrow_at(i, '<', '-') {
             (TokenKind::Backflow, i + 2)
+        // Both are two characters over the same pair the arrows use, so they
+        // are checked here, beside them, where the distinction is one glyph.
+        } else if arrow_at(i, '<', '>') {
+            (TokenKind::Source, i + 2)
+        } else if arrow_at(i, '>', '<') {
+            (TokenKind::Meta, i + 2)
         } else {
             (TokenKind::Symbol, scan_word(&chars, i))
         };
@@ -555,17 +869,29 @@ fn lex(src: &str) -> Result<Vec<Spanned>, Error> {
             TokenKind::Paren => Tok::Close,
             TokenKind::Bracket if text == "[" => Tok::OpenSquare,
             TokenKind::Bracket => Tok::CloseSquare,
+            TokenKind::Brace if text == "{" => Tok::OpenBrace,
+            TokenKind::Brace => Tok::CloseBrace,
+            TokenKind::Source => Tok::Source,
+            TokenKind::Meta => Tok::Meta,
+            TokenKind::Star => Tok::Star,
+            TokenKind::At => Tok::At,
+            TokenKind::Bar => Tok::Bar,
             TokenKind::Tilde => Tok::Tilde,
             TokenKind::Quote => Tok::Quote,
             TokenKind::Unquote => Tok::Unquote,
             TokenKind::Dollar => Tok::Dollar,
+            TokenKind::Question => Tok::Question,
+            TokenKind::Bang => Tok::Bang,
+            TokenKind::Equals => Tok::Equals,
+            TokenKind::Load => Tok::Load,
+            TokenKind::Plus => Tok::Plus,
             TokenKind::Amp => Tok::Amp,
             TokenKind::Invert => Tok::Invert,
             TokenKind::Percent => Tok::Percent,
-            TokenKind::Model => Tok::Model(
-                ModelSelector::try_from(text.strip_prefix('/').unwrap_or_default())
-                    .map_err(|error| Error::at(error.to_string(), start))?,
-            ),
+            // The token is the bare `/`. Its selector is the word after it,
+            // validated where the form is parsed — so an invalid selector is
+            // reported as a bad routing form rather than as a stray token.
+            TokenKind::Model => Tok::Model,
             TokenKind::Forward => Tok::Forward,
             TokenKind::Backflow => Tok::Backflow,
             TokenKind::Prompt => Tok::Prompt(decode_prompt(text, start)?),
@@ -590,14 +916,14 @@ fn validate_limits(toks: &[Spanned]) -> Result<(), Error> {
     let mut prefix_depth = 0usize;
     for token in toks {
         match token.tok {
-            Tok::Open | Tok::OpenSquare => {
+            Tok::Open | Tok::OpenSquare | Tok::OpenBrace => {
                 structural_depth += 1;
                 prefix_depth = 0;
                 if structural_depth > MAX_SYNTAX_DEPTH {
                     return Err(Error::at("maximum syntax depth exceeded", token.offset));
                 }
             }
-            Tok::Close | Tok::CloseSquare => {
+            Tok::Close | Tok::CloseSquare | Tok::CloseBrace => {
                 structural_depth = structural_depth.saturating_sub(1);
                 prefix_depth = 0;
             }
@@ -644,34 +970,59 @@ pub fn parse(src: &str) -> Result<Expr, Error> {
     }
 }
 
+/// The delimiter a run of operands is gathered up to.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Closer {
+    Paren,
+    Square,
+    Brace,
+    Bar,
+}
+
+impl Closer {
+    /// The token that ends this run.
+    fn matches(self, tok: &Tok) -> bool {
+        matches!(
+            (self, tok),
+            (Closer::Paren, Tok::Close)
+                | (Closer::Square, Tok::CloseSquare)
+                | (Closer::Brace, Tok::CloseBrace)
+                | (Closer::Bar, Tok::Bar)
+        )
+    }
+
+    /// What to say when the source ran out before it arrived.
+    fn unbalanced(self) -> &'static str {
+        match self {
+            Closer::Paren => "unbalanced `(`",
+            Closer::Square => "unbalanced `[`",
+            Closer::Brace => "unbalanced `{`",
+            Closer::Bar => "unbalanced `|`",
+        }
+    }
+}
+
 fn items_until(
     toks: &[Spanned],
     pos: &mut usize,
     end: usize,
-    close_square: bool,
+    closer: Closer,
 ) -> Result<Vec<Expr>, Error> {
     let mut items = Vec::new();
     loop {
         match toks.get(*pos) {
+            Some(Spanned { tok, .. }) if closer.matches(tok) => break,
+            None => return Err(Error::at(closer.unbalanced(), end)),
             Some(Spanned {
-                tok: Tok::Close, ..
-            }) if !close_square => break,
-            Some(Spanned {
-                tok: Tok::CloseSquare,
-                ..
-            }) if close_square => break,
-            None => {
-                return Err(Error::at(
-                    if close_square {
-                        "unbalanced `[`"
-                    } else {
-                        "unbalanced `(`"
-                    },
-                    end,
-                ))
-            }
-            Some(Spanned {
-                tok: Tok::Word(_) | Tok::Prompt(_) | Tok::Quote | Tok::Unquote | Tok::Open,
+                tok:
+                    Tok::Word(_)
+                    | Tok::Prompt(_)
+                    | Tok::Quote
+                    | Tok::Unquote
+                    | Tok::Open
+                    | Tok::OpenBrace
+                    | Tok::Bar
+                    | Tok::Source,
                 ..
             }) => items.push(parse_expr(toks, pos, end)?),
             Some(Spanned { offset, .. }) => {
@@ -698,18 +1049,35 @@ fn fold_arrow(mut items: Vec<Expr>, forward: bool, at: usize) -> Result<Expr, Er
 }
 
 fn parse_function(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Result<Expr, Error> {
-    let name = match toks.get(*pos) {
-        Some(Spanned {
-            tok: Tok::Word(name),
-            ..
-        }) => name.clone(),
-        Some(token) => return Err(Error::at("expected function name", token.offset)),
-        None => return Err(Error::at("unfinished function definition", end)),
+    // `~` may omit its name: `(~ (v) body)` is the anonymous abstraction, and
+    // the two are told apart by what follows — a list opens a parameter list, a
+    // word names the macro. Unambiguous, and no new glyph.
+    //
+    // An anonymous macro is not defined anywhere; it is a VALUE, produced like
+    // any other syntax. `=` names it, and calling that name runs it — the same
+    // path a quoted program already takes.
+    let anonymous = matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Open));
+    let name = if anonymous {
+        // The one name no source can write, so it can never collide with a
+        // macro someone defined. Bound sites replace it with the caller's
+        // spelling, so nothing a person reads carries it.
+        String::new()
+    } else {
+        match toks.get(*pos) {
+            Some(Spanned {
+                tok: Tok::Word(name),
+                ..
+            }) => name.clone(),
+            Some(token) => return Err(Error::at("expected function name", token.offset)),
+            None => return Err(Error::at("unfinished function definition", end)),
+        }
     };
-    if name == "#" {
+    if !anonymous && name == "#" {
         return Err(Error::at("`#` is reserved for module imports", at));
     }
-    *pos += 1;
+    if !anonymous {
+        *pos += 1;
+    }
     if !matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Open)) {
         return Err(Error::at("function parameters must be a list", at));
     }
@@ -726,6 +1094,40 @@ fn parse_function(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> R
                 }
                 params.push(param.clone());
                 *pos += 1;
+            }
+            // `,rest` GATHERS. `,` means *a list goes here* wherever it is
+            // written; at a call site it spreads a list into arguments, and
+            // here it collects arguments back into one. Same glyph, same
+            // meaning, direction decided by position — which is how the two
+            // planes read the other operators too.
+            //
+            // Stored as written, comma and all, so the formatter round-trips
+            // for free and the name can never collide with an ordinary
+            // parameter: `,` is punctuation and no word token contains it.
+            Tok::Unquote => {
+                let Some(Spanned {
+                    tok: Tok::Word(param),
+                    ..
+                }) = toks.get(*pos + 1)
+                else {
+                    return Err(Error::at("`,` needs a parameter name", token.offset));
+                };
+                if params.contains(param) {
+                    return Err(Error::at(
+                        format!("duplicate function parameter `{param}`"),
+                        token.offset,
+                    ));
+                }
+                params.push(format!(",{param}"));
+                *pos += 2;
+                // Everything after it would never be reached, so saying so is
+                // better than binding it to nothing.
+                if !matches!(toks.get(*pos).map(|t| &t.tok), Some(Tok::Close)) {
+                    return Err(Error::at(
+                        "a gathering parameter is the last one",
+                        token.offset,
+                    ));
+                }
             }
             Tok::Close => break,
             _ => {
@@ -752,6 +1154,156 @@ fn parse_function(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> R
     })
 }
 
+/// `(/ selector body …)` — routing.
+fn parse_route(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Result<Expr, Error> {
+    let selector = match toks.get(*pos) {
+        Some(Spanned {
+            tok: Tok::Word(word),
+            offset,
+        }) => {
+            let selector = ModelSelector::try_from(word.as_str())
+                .map_err(|error| Error::at(error.to_string(), *offset))?;
+            *pos += 1;
+            selector
+        }
+        // `(/ ,m …)` — the model is whatever `m` stands for. A program that
+        // chooses its correspondent at run time could not be written before
+        // this: the selector was fixed where it was typed, so a macro could not
+        // take one and a run could not decide one.
+        Some(Spanned {
+            tok: Tok::Unquote,
+            offset,
+        }) => {
+            let Some(Spanned {
+                tok: Tok::Word(name),
+                ..
+            }) = toks.get(*pos + 1)
+            else {
+                return Err(Error::at("`,` needs a name to look up", *offset));
+            };
+            let selector = ModelSelector::try_from(format!(",{name}").as_str())
+                .map_err(|error| Error::at(error.to_string(), *offset))?;
+            *pos += 2;
+            selector
+        }
+        _ => {
+            return Err(Error::at(
+                "a `/` route needs a bare model selector, or `,name` for one a run decides",
+                at,
+            ))
+        }
+    };
+    let operands = items_until(toks, pos, end, Closer::Paren)?;
+    if operands.is_empty() {
+        return Err(Error::at(
+            "a `/` route needs something to route — `(/ selector body)`",
+            at,
+        ));
+    }
+    *pos += 1;
+    // Several body forms are one body, as under `=` and `+`.
+    let body = if operands.len() == 1 {
+        operands.into_iter().next().expect("length checked")
+    } else {
+        Expr::Compose(operands)
+    };
+    Ok(Expr::Model {
+        selector,
+        body: Box::new(body),
+    })
+}
+
+/// `(+ context body …)` — framing.
+///
+/// Its own function for the same reason `parse_bind` is: the dispatch is
+/// entered once per level of nesting and pays for every local any arm declares.
+fn parse_context(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Result<Expr, Error> {
+    let mut operands = items_until(toks, pos, end, Closer::Paren)?;
+    if operands.len() < 2 {
+        return Err(Error::at(
+            "a `+` needs a framing and a body — `(+ context body)`",
+            at,
+        ));
+    }
+    *pos += 1;
+    let context = operands.remove(0);
+    // Several body forms are one body, as under `=`.
+    let body = if operands.len() == 1 {
+        operands.into_iter().next().expect("length checked")
+    } else {
+        Expr::Compose(operands)
+    };
+    Ok(Expr::Context {
+        context: Box::new(context),
+        body: Box::new(body),
+    })
+}
+
+/// `(= name A body …)` — a binding.
+///
+/// Its own function for the same reason `parse_dream` is: the dispatch is
+/// entered once per level of nesting and pays for every local any arm declares.
+fn parse_bind(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Result<Expr, Error> {
+    let name = match toks.get(*pos) {
+        Some(Spanned {
+            tok: Tok::Word(name),
+            ..
+        }) => {
+            *pos += 1;
+            name.clone()
+        }
+        _ => return Err(Error::at("a `=` binding needs a bare name", at)),
+    };
+    if name == "#" {
+        return Err(Error::at("`#` is reserved for module imports", at));
+    }
+    let mut operands = items_until(toks, pos, end, Closer::Paren)?;
+    if operands.len() < 2 {
+        return Err(Error::at(
+            "a `=` binding needs a value and a body — `(= name value body)`",
+            at,
+        ));
+    }
+    *pos += 1;
+    let value = operands.remove(0);
+    // Several body forms are one body, exactly as they are under `&`.
+    let body = if operands.len() == 1 {
+        operands.into_iter().next().expect("length checked")
+    } else {
+        Expr::Compose(operands)
+    };
+    Ok(Expr::Bind {
+        name,
+        value: Box::new(value),
+        body: Box::new(body),
+    })
+}
+
+/// `(! A)` — a dream, which keeps exactly one expression's answer.
+///
+/// Its own function rather than an arm of the dispatch, like `parse_function`:
+/// the dispatch is entered once per nesting level, so a local it only needs
+/// for one form is stack every other form pays for. A `Vec` and an `Expr` of
+/// it were enough to overflow a test thread at the documented maximum depth.
+fn parse_dream(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Result<Expr, Error> {
+    let mut operands = items_until(toks, pos, end, Closer::Paren)?;
+    // Exactly one: a dream keeps ITS ANSWER, and a form with two operands has
+    // two answers. `(! (a b))` is how you keep the answer of a group.
+    if operands.len() != 1 {
+        return Err(Error::at(
+            if operands.is_empty() {
+                "a `!` dream needs one expression to keep"
+            } else {
+                "a `!` dream keeps exactly one expression — group them with `( )`"
+            },
+            at,
+        ));
+    }
+    let body = operands.pop().expect("exactly one operand");
+    *pos += 1;
+    Ok(Expr::Dream(Box::new(body)))
+}
+
 // One recursive-descent arm per prefix form. Splitting it would scatter a
 // single dispatch over helpers that only ever have one caller, and hide which
 // forms are handled here.
@@ -766,7 +1318,7 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
         Some(Tok::OpenSquare)
     ) {
         *pos += 1;
-        let mediator_items = items_until(toks, pos, end, true)?;
+        let mediator_items = items_until(toks, pos, end, Closer::Square)?;
         if mediator_items.len() != 1 {
             return Err(Error::at(
                 "a mediator square contains exactly one atom or Rebis block",
@@ -774,7 +1326,7 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
             ));
         }
         *pos += 1;
-        let branches = items_until(toks, pos, end, false)?;
+        let branches = items_until(toks, pos, end, Closer::Paren)?;
         if branches.is_empty() {
             return Err(Error::at("a mediator square needs at least one branch", at));
         }
@@ -784,9 +1336,61 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
             branches,
         });
     }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Star)) {
+        *pos += 1;
+        let mut operands = items_until(toks, pos, end, Closer::Paren)?;
+        if operands.len() < 2 {
+            return Err(Error::at(
+                "a `*` needs a topic and the work that corrects it — `(* topic body)`",
+                at,
+            ));
+        }
+        *pos += 1;
+        let topic = operands.remove(0);
+        // Several body forms are one body, as under `=` and `+`.
+        let body = if operands.len() == 1 {
+            operands.into_iter().next().expect("length checked")
+        } else {
+            Expr::Compose(operands)
+        };
+        return Ok(Expr::Supersede {
+            topic: Box::new(topic),
+            body: Box::new(body),
+        });
+    }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::At)) {
+        *pos += 1;
+        let mut operands = items_until(toks, pos, end, Closer::Paren)?;
+        if operands.len() < 2 {
+            return Err(Error::at(
+                "an `@` needs a rule and the scope it holds over — `(@ check body)`",
+                at,
+            ));
+        }
+        *pos += 1;
+        let check = operands.remove(0);
+        let body = if operands.len() == 1 {
+            operands.into_iter().next().expect("length checked")
+        } else {
+            Expr::Compose(operands)
+        };
+        return Ok(Expr::Invariant {
+            check: Box::new(check),
+            body: Box::new(body),
+        });
+    }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Meta)) {
+        *pos += 1;
+        let operands = items_until(toks, pos, end, Closer::Paren)?;
+        if operands.is_empty() {
+            return Err(Error::at("a `><` needs something to write about", at));
+        }
+        *pos += 1;
+        return Ok(Expr::Meta(operands));
+    }
     if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Dollar)) {
         *pos += 1;
-        let operands = items_until(toks, pos, end, false)?;
+        let operands = items_until(toks, pos, end, Closer::Paren)?;
         if operands.is_empty() {
             return Err(Error::at(
                 "a `$` composition needs at least one operand",
@@ -796,39 +1400,64 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
         *pos += 1;
         return Ok(Expr::Concat(operands));
     }
+    if matches!(
+        toks.get(*pos).map(|token| &token.tok),
+        Some(Tok::Question)
+    ) {
+        *pos += 1;
+        let operands = items_until(toks, pos, end, Closer::Paren)?;
+        if operands.is_empty() {
+            return Err(Error::at("a `?` flashback needs at least one topic", at));
+        }
+        *pos += 1;
+        return Ok(Expr::Flashback(operands));
+    }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Bang)) {
+        *pos += 1;
+        return parse_dream(toks, pos, end, at);
+    }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Equals)) {
+        *pos += 1;
+        return parse_bind(toks, pos, end, at);
+    }
     if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Amp)) {
         *pos += 1;
-        let name = match toks.get(*pos) {
-            Some(Spanned {
-                tok: Tok::Word(name),
-                ..
-            }) => {
-                *pos += 1;
-                name.clone()
-            }
-            _ => return Err(Error::at("a `&` input needs a bare port name", at)),
-        };
-        if name == "#" {
-            return Err(Error::at("`#` is reserved for module imports", at));
-        }
-        let body_items = items_until(toks, pos, end, false)?;
-        if body_items.is_empty() {
-            return Err(Error::at("a `&` input needs a body", at));
+        let operands = items_until(toks, pos, end, Closer::Paren)?;
+        if !operands.is_empty() {
+            return Err(Error::at(
+                "`&` takes nothing — it obtains a value and answers with it. \
+                 Name it with `=`, or load a named one with `&:`",
+                at,
+            ));
         }
         *pos += 1;
-        let body = if body_items.len() == 1 {
-            body_items.into_iter().next().expect("length checked")
-        } else {
-            Expr::Compose(body_items)
-        };
-        return Ok(Expr::Input {
-            name,
-            body: Box::new(body),
-        });
+        return Ok(Expr::Ask);
+    }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Load)) {
+        *pos += 1;
+        let mut operands = items_until(toks, pos, end, Closer::Paren)?;
+        if operands.len() != 1 {
+            return Err(Error::at(
+                "a `&:` load needs exactly one source to name",
+                at,
+            ));
+        }
+        *pos += 1;
+        return Ok(Expr::Load(Box::new(
+            operands.pop().expect("length checked"),
+        )));
+    }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Plus)) {
+        *pos += 1;
+        return parse_context(toks, pos, end, at);
+    }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Model)) {
+        *pos += 1;
+        return parse_route(toks, pos, end, at);
     }
     if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Invert)) {
         *pos += 1;
-        let operands = items_until(toks, pos, end, false)?;
+        let operands = items_until(toks, pos, end, Closer::Paren)?;
         if operands.len() != 1 {
             return Err(Error::at(
                 "a `^` syntax inverter needs exactly one operand",
@@ -842,7 +1471,7 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
     }
     if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Percent)) {
         *pos += 1;
-        let operands = items_until(toks, pos, end, false)?;
+        let operands = items_until(toks, pos, end, Closer::Paren)?;
         if operands.len() != 3 {
             return Err(Error::at(
                 "a `%` binary gate needs exactly three operands",
@@ -868,7 +1497,7 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
         }
         _ => None,
     };
-    let items = items_until(toks, pos, end, false)?;
+    let items = items_until(toks, pos, end, Closer::Paren)?;
     *pos += 1;
     if let Some(forward) = arrow {
         fold_arrow(items, forward, at)
@@ -894,6 +1523,102 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
     }
 }
 
+/// Undo the parser's application reading, throughout a quoted form.
+///
+/// `parse_group` turns any group whose head is a symbol into a [`Expr::Call`],
+/// because outside a quote that is what one is. Inside a quote it is not: `'(1
+/// 2 3)` is a LIST, and reading it as an application of `1` is why a list of
+/// numerals had no representation and `[first]` had no single shape to work on.
+///
+/// Lisp draws the same distinction and draws it later — the reader always
+/// builds a list, and only evaluation reads a leading symbol as a call. This
+/// puts Rebis in the same place without moving the decision for every program:
+/// quoted forms become sequences here, and `normalize` turns them back into
+/// calls at expansion, which it already did for `(,op ,x)` and has always been
+/// trusted to do.
+///
+/// Round-trips through the formatter unchanged: a `Call` and a `Compose` print
+/// as the same parentheses, so nothing a person reads or writes moves.
+fn unapply(expr: Expr) -> Expr {
+    match expr {
+        Expr::Call { name, args } => {
+            let mut items = Vec::with_capacity(args.len() + 1);
+            items.push(Expr::Symbol(name));
+            items.extend(args.into_iter().map(unapply));
+            Expr::Compose(items)
+        }
+        Expr::Compose(items) => Expr::Compose(items.into_iter().map(unapply).collect()),
+        Expr::Program(items) => Expr::Program(items.into_iter().map(unapply).collect()),
+        Expr::Concat(items) => Expr::Concat(items.into_iter().map(unapply).collect()),
+        Expr::Flashback(items) => Expr::Flashback(items.into_iter().map(unapply).collect()),
+        Expr::Numeric(items) => Expr::Numeric(items.into_iter().map(unapply).collect()),
+        Expr::Imaginary(items) => Expr::Imaginary(items.into_iter().map(unapply).collect()),
+        Expr::Meta(items) => Expr::Meta(items.into_iter().map(unapply).collect()),
+        Expr::Square { mediator, branches } => Expr::Square {
+            mediator: Box::new(unapply(*mediator)),
+            branches: branches.into_iter().map(unapply).collect(),
+        },
+        Expr::Conditional {
+            condition,
+            when_yes,
+            when_no,
+        } => Expr::Conditional {
+            condition: Box::new(unapply(*condition)),
+            when_yes: Box::new(unapply(*when_yes)),
+            when_no: Box::new(unapply(*when_no)),
+        },
+        Expr::Bind { name, value, body } => Expr::Bind {
+            name,
+            value: Box::new(unapply(*value)),
+            body: Box::new(unapply(*body)),
+        },
+        Expr::Function { name, params, body } => Expr::Function {
+            name,
+            params,
+            body: Box::new(unapply(*body)),
+        },
+        Expr::Model { selector, body } => Expr::Model {
+            selector,
+            body: Box::new(unapply(*body)),
+        },
+        Expr::Context { context, body } => Expr::Context {
+            context: Box::new(unapply(*context)),
+            body: Box::new(unapply(*body)),
+        },
+        Expr::Supersede { topic, body } => Expr::Supersede {
+            topic: Box::new(unapply(*topic)),
+            body: Box::new(unapply(*body)),
+        },
+        Expr::Invariant { check, body } => Expr::Invariant {
+            check: Box::new(unapply(*check)),
+            body: Box::new(unapply(*body)),
+        },
+        Expr::Forward(a, b) => Expr::Forward(Box::new(unapply(*a)), Box::new(unapply(*b))),
+        Expr::Backflow(a, b) => Expr::Backflow(Box::new(unapply(*a)), Box::new(unapply(*b))),
+        Expr::Quote(inner) => Expr::Quote(Box::new(unapply(*inner))),
+        Expr::Unquote(inner) => Expr::Unquote(Box::new(unapply(*inner))),
+        Expr::Invert(inner) => Expr::Invert(Box::new(unapply(*inner))),
+        Expr::Dream(inner) => Expr::Dream(Box::new(unapply(*inner))),
+        Expr::Load(path) => Expr::Load(Box::new(unapply(*path))),
+        leaf @ (Expr::Symbol(_)
+        | Expr::Prompt(_)
+        | Expr::Source
+        | Expr::Ask
+        | Expr::Import { .. }) => leaf,
+    }
+}
+
+/// Is there an empty `()` at this position?
+///
+/// A free function rather than an inline `matches!` because [`parse_primary`]
+/// recurses once per nesting level and the parser permits thousands — every
+/// local it holds is multiplied by the depth. Written inline, this check alone
+/// grew the frame enough to overflow the stack on the parser's own depth test.
+fn empty_group_at(toks: &[Spanned], pos: usize) -> bool {
+    matches!(toks.get(pos), Some(Spanned { tok: Tok::Open, .. }))
+        && matches!(toks.get(pos + 1), Some(Spanned { tok: Tok::Close, .. }))
+}
+
 fn parse_primary(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, Error> {
     match toks.get(*pos) {
         Some(Spanned {
@@ -905,7 +1630,22 @@ fn parse_primary(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, 
             if *pos == toks.len() {
                 return Err(Error::at("quote needs an expression", at));
             }
-            Ok(Expr::Quote(Box::new(parse_primary(toks, pos, end)?)))
+            // `'()` is the empty list, and the ONLY position where an empty
+            // group is legal. Everywhere else it stays the error it has always
+            // been, because everywhere else it means nothing: an empty
+            // composition has no forms to run and an empty fold has nothing to
+            // fold. Quoted, it is data — the base case every list recursion
+            // ends at, without which `length`, `map` and `filter` cannot
+            // terminate at all.
+            //
+            // Dispatched by position, like the two planes: the same characters
+            // read as one thing here and another elsewhere, and the reading is
+            // decided by where they are written rather than by a new glyph.
+            if empty_group_at(toks, *pos) {
+                *pos += 2;
+                return Ok(Expr::Quote(Box::new(Expr::Compose(Vec::new()))));
+            }
+            Ok(Expr::Quote(Box::new(unapply(parse_primary(toks, pos, end)?))))
         }
         Some(Spanned {
             tok: Tok::Unquote,
@@ -925,6 +1665,15 @@ fn parse_primary(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, 
             *pos += 1;
             Ok(Expr::Symbol(word.clone()))
         }
+        // `@` is an atom, not a head: it takes no operands, because it names
+        // something the runtime already holds rather than computing anything.
+        Some(Spanned {
+            tok: Tok::Source,
+            ..
+        }) => {
+            *pos += 1;
+            Ok(Expr::Source)
+        }
         Some(Spanned {
             tok: Tok::Prompt(prompt),
             ..
@@ -940,6 +1689,37 @@ fn parse_primary(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, 
             *pos += 1;
             parse_group(toks, pos, end, at)
         }
+        // `{ … }` is a boundary, not a head: it takes no operator, because it
+        // is a compose circle standing on the imaginary axis rather than a
+        // different kind of form.
+        // `| … |` is a boundary, not a head — the other pole, marked the way
+        // the compose circle is rather than by an operator inside it.
+        Some(Spanned {
+            tok: Tok::Bar,
+            offset,
+        }) => {
+            let at = *offset;
+            *pos += 1;
+            let items = items_until(toks, pos, end, Closer::Bar)?;
+            if items.is_empty() {
+                return Err(Error::at("a numeric plane needs a quantity", at));
+            }
+            *pos += 1;
+            Ok(Expr::Numeric(items))
+        }
+        Some(Spanned {
+            tok: Tok::OpenBrace,
+            offset,
+        }) => {
+            let at = *offset;
+            *pos += 1;
+            let items = items_until(toks, pos, end, Closer::Brace)?;
+            if items.is_empty() {
+                return Err(Error::at("an imaginary space needs an expression", at));
+            }
+            *pos += 1;
+            Ok(Expr::Imaginary(items))
+        }
         Some(Spanned { offset, .. }) => Err(Error::at("expected an atom or `(`", *offset)),
         None => Err(Error {
             message: "empty expression".into(),
@@ -949,20 +1729,11 @@ fn parse_primary(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, 
 }
 
 fn parse_expr(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, Error> {
-    let body = parse_primary(toks, pos, end)?;
-    let Some(Spanned {
-        tok: Tok::Model(selector),
-        ..
-    }) = toks.get(*pos)
-    else {
-        return Ok(body);
-    };
-    let selector = selector.clone();
-    *pos += 1;
-    Ok(Expr::Model {
-        selector,
-        body: Box::new(body),
-    })
+    // Routing used to bind AFTER an expression, which made it the one thing in
+    // the language that was not a form — and so the one thing a drawing could
+    // not show. `(/ selector body)` is shaped like every other scope, so a
+    // mandala can draw which part of a program runs on which model.
+    parse_primary(toks, pos, end)
 }
 
 /// Write a quoted prompt, escaping the characters the lexer treats specially.
@@ -982,6 +1753,26 @@ fn write_escaped_prompt(text: &str, out: &mut String) {
 
 /// Render a parsed expression as canonical Rebis source.
 ///
+/// The name as it was written, with any hygiene mark removed.
+///
+/// Macro expansion renames the bindings a macro body writes for itself, so a
+/// caller's name cannot be swallowed by one it never chose — see `freshen` in
+/// `agents.rs`. The mark is `\u{1}`, which no source can contain, and it is
+/// stripped everywhere a name is shown: formatter, mandala, diagnostics,
+/// trace. A run that renamed nothing looks identical; a run that renamed
+/// something looks like what was written rather than like the machinery.
+///
+/// This is what makes hygiene affordable here. Auditability is what the
+/// language sells, and a record full of `before\u{1}7` would have cost more
+/// than the capture it prevents.
+#[must_use]
+pub fn source_name(name: &str) -> &str {
+    match name.split_once('\u{1}') {
+        Some((written, _)) => written,
+        None => name,
+    }
+}
+
 /// One exhaustive match over the AST: every variant must appear, so the length
 /// tracks the language rather than any complexity worth extracting.
 #[must_use]
@@ -997,12 +1788,15 @@ pub fn format(expr: &Expr) -> String {
                     write(form, out);
                 }
             }
+            Expr::Source => out.push_str("<>"),
             Expr::Prompt(text) => write_escaped_prompt(text, out),
-            Expr::Symbol(name) => out.push_str(name),
+            Expr::Symbol(name) => out.push_str(source_name(name)),
             Expr::Model { selector, body } => {
-                write(body, out);
-                out.push('/');
+                out.push_str("(/ ");
                 out.push_str(selector.as_str());
+                out.push(' ');
+                write(body, out);
+                out.push(')');
             }
             Expr::Quote(inner) => {
                 out.push('\'');
@@ -1027,12 +1821,89 @@ pub fn format(expr: &Expr) -> String {
                 }
                 out.push(')');
             }
+            Expr::Imaginary(items) => {
+                out.push('{');
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        out.push(' ');
+                    }
+                    write(item, out);
+                }
+                out.push('}');
+            }
+            Expr::Numeric(items) => {
+                out.push('|');
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        out.push(' ');
+                    }
+                    write(item, out);
+                }
+                out.push('|');
+            }
+            Expr::Supersede { topic, body } => {
+                out.push_str("(* ");
+                write(topic, out);
+                out.push(' ');
+                write(body, out);
+                out.push(')');
+            }
+            Expr::Invariant { check, body } => {
+                out.push_str("(@ ");
+                write(check, out);
+                out.push(' ');
+                write(body, out);
+                out.push(')');
+            }
+            Expr::Meta(items) => {
+                out.push_str("(><");
+                for item in items {
+                    out.push(' ');
+                    write(item, out);
+                }
+                out.push(')');
+            }
             Expr::Concat(items) => {
                 out.push_str("($");
                 for item in items {
                     out.push(' ');
                     write(item, out);
                 }
+                out.push(')');
+            }
+            Expr::Flashback(items) => {
+                out.push_str("(?");
+                for item in items {
+                    out.push(' ');
+                    write(item, out);
+                }
+                out.push(')');
+            }
+            Expr::Dream(body) => {
+                out.push_str("(! ");
+                write(body, out);
+                out.push(')');
+            }
+            Expr::Bind { name, value, body } => {
+                out.push_str("(= ");
+                out.push_str(source_name(name));
+                out.push(' ');
+                write(value, out);
+                out.push(' ');
+                write(body, out);
+                out.push(')');
+            }
+            Expr::Ask => out.push_str("(&)"),
+            Expr::Load(path) => {
+                out.push_str("(&: ");
+                write(path, out);
+                out.push(')');
+            }
+            Expr::Context { context, body } => {
+                out.push_str("(+ ");
+                write(context, out);
+                out.push(' ');
+                write(body, out);
                 out.push(')');
             }
             Expr::Square { mediator, branches } => {
@@ -1074,8 +1945,14 @@ pub fn format(expr: &Expr) -> String {
             }
             Expr::Function { name, params, body } => {
                 out.push_str("(~ ");
-                out.push_str(name);
-                out.push_str(" (");
+                // An anonymous macro has no name to print, and printing the
+                // separator anyway would emit a double space that does not
+                // parse back to the same tree.
+                if !name.is_empty() {
+                    out.push_str(name);
+                    out.push(' ');
+                }
+                out.push('(');
                 out.push_str(&params.join(" "));
                 out.push_str(") ");
                 write(body, out);
@@ -1095,13 +1972,7 @@ pub fn format(expr: &Expr) -> String {
                 out.push_str(module.as_str());
                 out.push(')');
             }
-            Expr::Input { name, body } => {
-                out.push_str("(& ");
-                out.push_str(name);
-                out.push(' ');
-                write(body, out);
-                out.push(')');
-            }
+
         }
     }
     let mut out = String::new();
@@ -1136,12 +2007,15 @@ pub fn pretty_format(expr: &Expr) -> String {
                     write(form, out, depth);
                 }
             }
+            Expr::Source => out.push_str("<>"),
             Expr::Prompt(text) => write_escaped_prompt(text, out),
-            Expr::Symbol(name) => out.push_str(name),
+            Expr::Symbol(name) => out.push_str(source_name(name)),
             Expr::Model { selector, body } => {
-                write(body, out, depth);
-                out.push('/');
+                out.push_str("(/ ");
                 out.push_str(selector.as_str());
+                out.push(' ');
+                write(body, out, depth);
+                out.push(')');
             }
             Expr::Quote(inner) => {
                 out.push('\'');
@@ -1163,6 +2037,49 @@ pub fn pretty_format(expr: &Expr) -> String {
                 }
                 out.push(')');
             }
+            Expr::Supersede { topic, body } => {
+                out.push_str("(* ");
+                write(topic, out, depth);
+                child(body, out, depth + 1);
+                out.push(')');
+            }
+            Expr::Invariant { check, body } => {
+                out.push_str("(@ ");
+                write(check, out, depth);
+                child(body, out, depth + 1);
+                out.push(')');
+            }
+            // Arithmetic reads on one line: its operands are quantities, not
+            // sub-programs to lay out over rows.
+            Expr::Numeric(items) => {
+                out.push('|');
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        out.push(' ');
+                    }
+                    write(item, out, depth);
+                }
+                out.push('|');
+            }
+            // An imaginary space holds sub-programs, so it spreads over rows
+            // exactly as the compose boundary it is.
+            Expr::Imaginary(items) => {
+                out.push('{');
+                for item in items {
+                    child(item, out, depth + 1);
+                }
+                out.push('}');
+            }
+            // Its operands are the text of a prompt, so they read on one line
+            // like `$` — what it GENERATES is not in the source to lay out.
+            Expr::Meta(items) => {
+                out.push_str("(><");
+                for item in items {
+                    out.push(' ');
+                    write(item, out, depth);
+                }
+                out.push(')');
+            }
             // A composition reads best on one line: its operands are text
             // fragments, not sub-programs to spread over rows.
             Expr::Concat(items) => {
@@ -1171,6 +2088,43 @@ pub fn pretty_format(expr: &Expr) -> String {
                     out.push(' ');
                     write(item, out, depth);
                 }
+                out.push(')');
+            }
+            // A flashback's operands are a topic, not a program: keep them on
+            // one line like `$`, so recall reads as the short phrase it is.
+            Expr::Flashback(items) => {
+                out.push_str("(?");
+                for item in items {
+                    out.push(' ');
+                    write(item, out, depth);
+                }
+                out.push(')');
+            }
+            Expr::Dream(body) => {
+                out.push_str("(! ");
+                write(body, out, depth);
+                out.push(')');
+            }
+            Expr::Bind { name, value, body } => {
+                out.push_str("(= ");
+                out.push_str(source_name(name));
+                out.push(' ');
+                write(value, out, depth);
+                out.push(' ');
+                write(body, out, depth);
+                out.push(')');
+            }
+            Expr::Ask => out.push_str("(&)"),
+            Expr::Load(path) => {
+                out.push_str("(&: ");
+                write(path, out, depth);
+                out.push(')');
+            }
+            Expr::Context { context, body } => {
+                out.push_str("(+ ");
+                write(context, out, depth);
+                out.push(' ');
+                write(body, out, depth);
                 out.push(')');
             }
             Expr::Square { mediator, branches } => {
@@ -1207,8 +2161,11 @@ pub fn pretty_format(expr: &Expr) -> String {
             }
             Expr::Function { name, params, body } => {
                 out.push_str("(~ ");
-                out.push_str(name);
-                out.push_str(" (");
+                if !name.is_empty() {
+                    out.push_str(name);
+                    out.push(' ');
+                }
+                out.push('(');
                 out.push_str(&params.join(" "));
                 out.push(')');
                 child(body, out, depth + 1);
@@ -1227,12 +2184,7 @@ pub fn pretty_format(expr: &Expr) -> String {
                 out.push_str(module.as_str());
                 out.push(')');
             }
-            Expr::Input { name, body } => {
-                out.push_str("(& ");
-                out.push_str(name);
-                child(body, out, depth + 1);
-                out.push(')');
-            }
+
         }
     }
 

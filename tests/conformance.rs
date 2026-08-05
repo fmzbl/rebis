@@ -400,8 +400,69 @@ fn utf8_error_offsets_are_byte_offsets() {
 fn tokenization_lowercases_deduplicates_and_drops_noise() {
     assert_eq!(
         content_tokens("THE Parser, parser! Δelta x 42 and café."),
-        strings(&["42", "café", "parser", "δelta"])
+        strings(&["42", "café", "parser", "x", "δelta"])
     );
+}
+
+#[test]
+fn one_character_content_survives_but_contraction_tails_do_not() {
+    // A two-character floor could not tell `C` from the `t` of `can't`, so it
+    // deleted both — and a chemistry run could not recall on its own elements.
+    // The tails are stopwords now; the content is kept.
+    assert_eq!(
+        content_tokens("Add C to the ketone; it can't reach N or O."),
+        strings(&["add", "c", "ketone", "n", "o", "reach"])
+    );
+}
+
+#[test]
+fn a_record_tokenizes_its_topic_exactly_as_its_evidence() {
+    // Filter one and not the other and a recall searches under terms the
+    // record's own lines could never carry.
+    let record = Record::with_stopwords(&["the parser failed"], ["parser".to_string()]);
+    assert!(
+        record.tokens("parser").is_empty(),
+        "the topic obeys the record's list, not the default one"
+    );
+    assert!(
+        record.recall("parser", 8, 512).is_empty(),
+        "a stopword reaches no evidence, however often the raw text says it"
+    );
+}
+
+#[test]
+fn recall_is_bounded_by_characters_not_only_by_lines() {
+    // Four lines of equal weight: the three short ones are newer, so they rank
+    // first, and the long one is what the budget has to refuse.
+    let long = "parser ".repeat(60); // ~420 characters, all on one line
+    let record = Record::from_texts(&[long.as_str(), "parser", "parser", "parser"]);
+    let within = record.recall("parser", 8, 100);
+    assert_eq!(
+        within.lines.len(),
+        3,
+        "the line the budget cannot afford is left behind, under a line cap that would have taken it"
+    );
+    let roomy = record.recall("parser", 8, 5000);
+    assert_eq!(
+        roomy.lines.len(),
+        4,
+        "the same four lines all fit under a budget that affords them"
+    );
+}
+
+#[test]
+fn the_strongest_line_comes_back_however_long_it_is() {
+    // Returning nothing would read as "the record knows nothing about this",
+    // which is a different claim from "its evidence was long".
+    let record = Record::from_texts(&["parser ".repeat(200).as_str()]);
+    let found = record.recall("parser", 8, 10);
+    assert_eq!(found.lines.len(), 1, "never empty for want of budget");
+    assert_eq!(
+        found.text_within(&record, 10).chars().count(),
+        11,
+        "ten characters and the mark that says it was cut"
+    );
+    assert!(found.text_within(&record, 10).ends_with('…'));
 }
 
 #[test]
@@ -922,4 +983,161 @@ fn every_renderer_handles_all_structural_forms() {
     assert!(circuit.contains("~[route(x)]"));
     assert!(circuit.contains("⇲[tools]"));
     assert!(circuit.contains("[M:"));
+}
+
+// ── routing a run decides ─────────────────────────────────────────────────
+
+/// `(/ ,name …)` — the model is whatever the name stands for.
+///
+/// Before this a selector was fixed where it was typed, so a macro could not
+/// take one and a run could not choose one. An agent could write work for
+/// another agent (that is `><`) but could not say which agent.
+///
+/// The two readings layer rather than compete: at expansion `,name` is a macro
+/// parameter, and whatever survives expansion is a name the run looks up.
+#[test]
+fn a_macro_can_take_the_model_it_routes_to() {
+    let oracle = ScriptedOracle::new(&[Some("A"), Some("B")]);
+    let mut record = empty_record();
+    let run = orchestrate(
+        &parse(r#"((~ on (m w) '(/ ,m ,w)) (-> (on ollama:first "one") (on ollama:second "two")))"#)
+            .unwrap(),
+        &mut record,
+        &oracle,
+    );
+    assert!(run.diagnostics.is_empty(), "{:?}", run.diagnostics);
+    assert_eq!(oracle.prompts().len(), 2);
+}
+
+/// A model choosing which model runs the next thing.
+///
+/// Routing decides WHERE a firing goes, never whether one happens, so the count
+/// is still exactly what is written — cost readability is untouched. What does
+/// change is that the page no longer says which model ran a subtree, so the
+/// choice is emitted as an event and the trace answers what the source cannot.
+#[test]
+fn a_run_can_choose_its_own_correspondent_and_the_trace_says_so() {
+    let oracle = ScriptedOracle::new(&[Some("ollama:llama3.2"), Some("answered")]);
+    let mut record = empty_record();
+    let run = orchestrate(
+        &parse(r#"(= m ("which model should answer?") (/ ,m "the question"))"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
+    assert!(run.diagnostics.is_empty(), "{:?}", run.diagnostics);
+    let routed: Vec<String> = run
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            ExecutionEvent::ModelRouted { name, selector } => Some(format!("{name}={selector}")),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(routed, vec!["m=ollama:llama3.2".to_string()]);
+    // Two firings: the one that chose, and the one that was routed. Exactly
+    // what is written.
+    assert_eq!(oracle.prompts().len(), 2);
+}
+
+/// A name standing for nothing, or for something that is not a selector, is
+/// refused. Routing silently to a model nobody named is how a run bills an
+/// expensive backend without anyone having chosen it.
+#[test]
+fn a_route_to_nothing_is_refused_rather_than_guessed() {
+    for (source, answers) in [
+        (r#"(/ ,nope "q")"#, vec![Some("A")]),
+        (
+            r#"(= m ("which?") (/ ,m "q"))"#,
+            vec![Some("not a model at all!!"), Some("A")],
+        ),
+    ] {
+        let oracle = ScriptedOracle::new(&answers);
+        let mut record = empty_record();
+        let run = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
+        assert!(
+            !run.diagnostics.is_empty(),
+            "{source} should refuse: {:?}",
+            run.diagnostics
+        );
+    }
+}
+
+#[test]
+fn a_written_selector_still_reads_and_prints_as_written() {
+    for source in [r#"(/ ollama:llama3.2 "q")"#, r#"(/ ,m "q")"#] {
+        let parsed = parse(source).expect("parse");
+        assert_eq!(rebis_lang::format(&parsed), source);
+        assert_eq!(parse(&rebis_lang::format(&parsed)).expect("reparse"), parsed);
+    }
+    assert!(parse(r#"(/ , "q")"#).is_err(), "`,` needs a name");
+}
+
+/// The host has the last word on a model a run chose for itself.
+///
+/// A written selector is a person's decision and is never asked about. A
+/// computed one is the program's, and a program that can pick its own backend
+/// can pick an expensive one nobody agreed to.
+#[test]
+fn a_host_can_refuse_a_model_a_run_chose() {
+    struct Frugal(ScriptedOracle);
+    impl Oracle for Frugal {
+        fn fire(&self, prompt: &str) -> Option<String> {
+            self.0.fire(prompt)
+        }
+        fn permits_model(&self, model: &str) -> bool {
+            model.starts_with("ollama:")
+        }
+    }
+
+    // Allowed: the run picks something the host is willing to pay for.
+    let cheap = Frugal(ScriptedOracle::new(&[Some("ollama:llama3.2"), Some("answered")]));
+    let mut record = empty_record();
+    let run = orchestrate(
+        &parse(r#"(= m ("which model?") (/ ,m "the question"))"#).unwrap(),
+        &mut record,
+        &cheap,
+    );
+    assert!(run.diagnostics.is_empty(), "{:?}", run.diagnostics);
+
+    // Refused: the run reached for something the host will not run.
+    let dear = Frugal(ScriptedOracle::new(&[
+        Some("openrouter:something/expensive"),
+        Some("answered"),
+    ]));
+    let mut record = empty_record();
+    let run = orchestrate(
+        &parse(r#"(= m ("which model?") (/ ,m "the question"))"#).unwrap(),
+        &mut record,
+        &dear,
+    );
+    assert!(
+        run.diagnostics
+            .iter()
+            .any(|d| d.to_string().contains("will not route")),
+        "the refusal should name the model: {:?}",
+        run.diagnostics
+    );
+}
+
+/// A selector written on the page is never put to the host — a person already
+/// chose it, and asking would make the language second-guess its own source.
+#[test]
+fn a_written_selector_is_not_put_to_the_host() {
+    struct RefusesEverything(ScriptedOracle);
+    impl Oracle for RefusesEverything {
+        fn fire(&self, prompt: &str) -> Option<String> {
+            self.0.fire(prompt)
+        }
+        fn permits_model(&self, _model: &str) -> bool {
+            false
+        }
+    }
+    let oracle = RefusesEverything(ScriptedOracle::new(&[Some("answered")]));
+    let mut record = empty_record();
+    let run = orchestrate(
+        &parse(r#"(/ openrouter:something/expensive "the question")"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
+    assert!(run.diagnostics.is_empty(), "{:?}", run.diagnostics);
 }

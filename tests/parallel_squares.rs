@@ -409,3 +409,36 @@ fn host_can_decline_parallel_resources_and_fall_back_cleanly() {
     assert_eq!(oracle.0.peak.load(Ordering::SeqCst), 1);
     assert_eq!(run.output.as_deref(), Some("verdict"));
 }
+
+#[test]
+fn a_dream_inside_a_branch_survives_the_join() {
+    // Branches evaluate on their own threads against their own records, and
+    // their answers are replayed into the shared one afterwards. What a branch
+    // decided to KEEP has to come back the same way, or `!` would silently mean
+    // nothing inside the one form the language runs in parallel.
+    let expr = parse(r#"(["judge"] (! "alpha") (! "beta"))"#).expect("the fixture parses");
+    let oracle = KeyedOracle::new(&[
+        ("alpha", "left"),
+        ("beta", "right"),
+        ("judge", "decided"),
+    ])
+    .with_delays(&[("alpha", 40), ("beta", 1)]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let run = orchestrate_parallel(
+        &expr,
+        &mut record,
+        &oracle,
+        &NoModules,
+        RuntimeLimits::standard(),
+        &mut |_| {},
+    );
+
+    assert_eq!(
+        run.kept,
+        vec!["left".to_string(), "right".to_string()],
+        "kept answers must come back in source order, not completion order"
+    );
+    // The mediator did not dream, so its answer is not kept — only what was
+    // marked is.
+    assert!(!run.kept.contains(&"decided".to_string()));
+}

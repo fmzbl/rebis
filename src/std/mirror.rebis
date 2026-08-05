@@ -80,11 +80,17 @@
   ; cheap alternative to std/spiral's full solar-lunar ladder when banishment
   ; and growing budgets are not needed.
   ;
-  ; Cost: as std/loops — the step fires in the stop check and again in the
-  ; continuation. Termination is the stop rule plus the runtime budgets.
+  ; Cost: one step firing per round. The inversion is applied to the step's
+  ; EXPRESSION — `^` transforms syntax, so it has nothing to say to an answer —
+  ; and the inverted step's answer is what the binding carries forward. Written
+  ; without the binding, the whole accumulated nest re-fired in the stop check
+  ; and again in the continuation. Termination is the stop rule plus the runtime
+  ; budgets.
   ;
   ; Example:
   ;   (std-alternate the-argument tighten settled)
   (~ std-alternate (value step stop)
-    (% (stop value) value (std-alternate (^ (step value)) step stop)))
+    (% (stop value)
+       value
+       (= stepped (^ (step value)) (std-alternate stepped step stop))))
 )

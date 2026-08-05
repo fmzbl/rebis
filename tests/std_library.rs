@@ -27,6 +27,10 @@ impl Scripted {
     fn calls(&self) -> usize {
         self.prompts.borrow().len()
     }
+
+    fn prompts(&self) -> Vec<String> {
+        self.prompts.borrow().clone()
+    }
 }
 
 impl Oracle for Scripted {
@@ -63,13 +67,13 @@ fn every_embedded_module_parses_and_imports_cleanly() {
 }
 
 #[test]
-fn the_inventory_is_twenty_two_modules_and_eighty_seven_macros() {
-    assert_eq!(std_modules().len(), 22);
+fn the_inventory_is_thirty_one_modules_and_a_hundred_and_seventy_five_macros() {
+    assert_eq!(std_modules().len(), 31);
     let macros: usize = std_modules()
         .iter()
         .map(|(_, source)| source.matches("(~ ").count())
         .sum();
-    assert_eq!(macros, 87);
+    assert_eq!(macros, 175);
 }
 
 #[test]
@@ -126,7 +130,7 @@ fn importing_std_loads_the_whole_standard_library_folder() {
     assert!(result.events.iter().any(|event| matches!(
         event,
         ExecutionEvent::ModuleLoaded { module, definitions }
-            if module.as_str() == "std" && *definitions == 87
+            if module.as_str() == "std" && *definitions == 175
     )));
 }
 
@@ -404,10 +408,13 @@ fn spiral_accepts_the_first_rung_and_never_draws_the_next() {
       (std-spiral frame distil work gate "opening" "aaa" "bbbbb"))"#;
     let (result, oracle) = run(source, &["c1", "d1", "1", "c2", "d2"]);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
-    // The attempt is spliced twice (gate condition + selected branch), and one
-    // draw is crossing + framed budget: 2 + judge + 2 = 5.
-    assert_eq!(oracle.calls(), 5);
-    assert_eq!(result.output.as_deref(), Some("d2"));
+    // The attempt is drawn ONCE and bound, so the rung the gate judged is the
+    // rung it returns: crossing + framed budget + judge = 3, where the drawing
+    // was previously paid for twice.
+    assert_eq!(oracle.calls(), 3);
+    // `d1` and not `d2`: the rung returned is the rung the gate judged. Drawn
+    // twice, the ladder accepted one attempt and handed back another.
+    assert_eq!(result.output.as_deref(), Some("d1"));
     // The lunar rung never expanded: its budget never reached a prompt.
     assert!(
         !oracle.prompts.borrow().iter().any(|p| p.contains("bbbbb")),
@@ -485,8 +492,11 @@ fn mirror_runs_both_orientations_and_a_symbol_judge_stays_promptless() {
 struct FixedInlet(&'static str);
 
 impl Inlet for FixedInlet {
-    fn receive(&self, port: &str) -> Option<String> {
-        (port == "seam").then(|| self.0.to_string())
+    fn ask(&self, _label: Option<&str>) -> Option<rebis_lang::Received> {
+        Some(rebis_lang::Received {
+            text: self.0.to_string(),
+            attachments: Vec::new(),
+        })
     }
 }
 
@@ -595,38 +605,58 @@ fn geometry_radial_delivers_the_hub_to_every_spoke() {
     let source = r#"(
       (# std/geometry)
       (std-radial agreed-risk "hub" "a" "b" "c"))"#;
-    let (result, oracle) = run(source, &["h1", "s1", "h2", "s2", "h3", "s3"]);
+    let (result, oracle) = run(source, &["the briefing", "s1", "s2", "s3"]);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
-    assert_eq!(oracle.calls(), 6, "the hub is re-read once per spoke");
-    // Each spoke receives the hub's answer as INPUT — the documented reason to
-    // prefer std/committee's chaired panel when the hub is expensive.
-    assert!(oracle
-        .prompts
-        .borrow()
-        .iter()
-        .any(|prompt| prompt.starts_with('a') && prompt.contains("INPUT")));
+    assert_eq!(oracle.calls(), 4, "the hub fired more than once");
+    // One hub, and every spoke receives THAT hub as INPUT. Re-read per spoke,
+    // the three spokes assessed three different briefings and the mediator
+    // compared readings with nothing in common.
+    let prompts = oracle.prompts.borrow().clone();
+    for spoke in ['a', 'b', 'c'] {
+        assert!(
+            prompts.iter().any(|prompt| prompt.starts_with(spoke)
+                && prompt.contains("INPUT")
+                && prompt.contains("the briefing")),
+            "spoke {spoke} did not receive the one hub: {prompts:?}"
+        );
+    }
 }
 
 #[test]
 fn divine_geometry_vesica_keeps_both_wholes_and_both_overlaps() {
-    // Six firings: `a` and `b` three times each — alone, and at each end of the
-    // two crossings. This is what distinguishes it from std-diamond.
+    // Four firings: each whole once, and each crossing once. The wholes are
+    // bound, so the `a` standing alone as a branch is the same `a` that
+    // produced the overlap — which is the only reading under which a claim
+    // appearing solely in the overlap says anything about the two workings.
     let source = r#"(
       (# std/divine-geometry)
       (std-vesica shared-ground "a" "b"))"#;
     let (result, oracle) = run(source, &["1", "2", "3", "4", "5", "6"]);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
-    assert_eq!(oracle.calls(), 6);
+    assert_eq!(oracle.calls(), 4);
     for circle in ["a", "b"] {
-        assert!(
+        assert_eq!(
             oracle
                 .prompts
                 .borrow()
                 .iter()
                 .filter(|p| p.starts_with(circle))
-                .count()
-                == 3,
-            "{circle} appears alone and at both ends of the overlaps"
+                .count(),
+            2,
+            "{circle} should fire once as a whole and once reading the other"
+        );
+    }
+    // And exactly one of each pair reads the other's answer: the whole, and the
+    // overlap. Three firings meant one of them was a third, unrelated reading.
+    let prompts = oracle.prompts.borrow().clone();
+    for circle in ["a", "b"] {
+        assert_eq!(
+            prompts
+                .iter()
+                .filter(|p| p.starts_with(circle) && p.contains("INPUT"))
+                .count(),
+            1,
+            "{circle} did not read the other exactly once: {prompts:?}"
         );
     }
 }
@@ -777,4 +807,677 @@ impl ModuleResolver for NoModules {
     fn resolve(&self, _module: &ModuleName) -> Result<Option<String>, String> {
         Ok(None)
     }
+}
+
+// ── std/memory: flashbacks ────────────────────────────────────────
+
+// Every working here INTERPOLATES its argument rather than firing it, so each
+// macro's firing count is the macro's own and nothing leaks in from the fixture.
+const WORKINGS: &str = r#"
+  (~ work (topic) '($ "Work on: " ,topic))
+  (~ note (topic) '($ "Report one finding about: " ,topic))
+  (~ fix (topic) '($ "Propose a fix for: " ,topic))
+  (~ first (topic) '($ "Reproduce: " ,topic))
+  (~ second (topic) '($ "Diagnose: " ,topic))
+  (~ third (topic) '($ "Repair: " ,topic))
+"#;
+
+fn run_memory(source: &str, answers: &[&str]) -> (Orchestration, Scripted) {
+    run(
+        &format!("((# std/memory){WORKINGS}{source})"),
+        answers,
+    )
+}
+
+#[test]
+fn std_informed_hands_a_stage_what_the_run_already_found() {
+    // The first stage establishes a fact; std-informed's stage then receives
+    // that fact as input, with nothing re-derived and no extra call.
+    let (result, oracle) = run_memory(
+        r#"(-> (note "the retry queue") (std-informed "the retry queue" fix))"#,
+        &[
+            "The retry queue drops every message after the third redelivery.",
+            "Cap redeliveries and dead-letter the rest.",
+        ],
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    let prompts = oracle.prompts.borrow();
+    assert_eq!(prompts.len(), 2, "one firing per stage: {prompts:?}");
+    assert!(
+        prompts[1].contains("Propose a fix") && prompts[1].contains("redelivery"),
+        "the stage was not informed by memory: {:?}",
+        prompts[1]
+    );
+}
+
+#[test]
+fn a_recall_reads_the_record_at_the_moment_its_stage_runs() {
+    // Two identical recalls, one program. The second must see what the stage
+    // between them added — recall is evaluated where it SITS, not where it was
+    // written, which is what makes memory accumulate during a run.
+    let (result, oracle) = run_memory(
+        r#"(-> (std-grounded "the queue" note) (std-grounded "the queue" note))"#,
+        &["The queue stalls under load.", "The queue loses ordering."],
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    let prompts = oracle.prompts.borrow();
+    assert_eq!(prompts.len(), 2, "one firing per stage: {prompts:?}");
+    assert!(
+        !prompts[0].contains("stalls"),
+        "the first stage recalled a fact that did not exist yet: {:?}",
+        prompts[0]
+    );
+    assert!(
+        prompts[1].contains("stalls"),
+        "the second stage did not see the first stage's finding: {:?}",
+        prompts[1]
+    );
+}
+
+#[test]
+fn std_recalled_branches_on_whether_there_is_memory_at_all() {
+    // Empty record: the gate reads an empty recall, answers 0, and only the
+    // `forgotten` branch expands.
+    let (result, oracle) = run_memory(
+        r#"(std-recalled "a subject never mentioned" "recall it" "establish it")"#,
+        &["0", "established"],
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    let prompts = oracle.prompts.borrow();
+    assert_eq!(prompts.len(), 2, "gate plus one branch: {prompts:?}");
+    assert!(prompts[1].contains("establish it"), "{:?}", prompts[1]);
+    assert!(
+        !prompts.iter().any(|prompt| prompt.contains("recall it")),
+        "the remembered branch ran anyway: {prompts:?}"
+    );
+}
+
+#[test]
+fn every_memory_macro_costs_exactly_what_it_documents() {
+    // The cost notes in std/memory are the module's interface. A flashback and
+    // a preface are both free, so these counts are the workings alone.
+    for (source, calls) in [
+        (r#"(std-recall "a topic")"#, 0),
+        (r#"(std-informed "a topic" work)"#, 1),
+        (r#"(std-grounded "a topic" work)"#, 1),
+        (r#"(std-continuity "a topic" work)"#, 2),
+        (r#"(std-arc "a topic" first second third)"#, 3),
+    ] {
+        let (result, oracle) = run_memory(source, &["a", "b", "c", "d", "e"]);
+        assert!(
+            result.diagnostics.is_empty(),
+            "{source}: {:?}",
+            result.diagnostics
+        );
+        assert_eq!(
+            oracle.calls(),
+            calls,
+            "{source} fired the wrong number of times"
+        );
+    }
+}
+
+#[test]
+fn std_keep_if_keeps_the_finding_its_judge_actually_saw() {
+    // The shape the binding made possible. Without it, judging `(work topic)`
+    // and then keeping `(work topic)` fires the work twice — so the judge
+    // approves one answer and the store keeps another, and nothing in the
+    // program says so.
+    let (result, oracle) = run(
+        r#"((# std/memory) (std-keep-if the-queue diagnose std-binary))
+           (~ diagnose (topic) "diagnose it")"#,
+        &["the retries never back off", "1"],
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(oracle.calls(), 2, "the work fired more than once");
+    assert_eq!(
+        result.kept,
+        vec!["the retries never back off".to_string()],
+        "the kept finding is not the one that was judged"
+    );
+    assert_eq!(result.output.as_deref(), Some("the retries never back off"));
+}
+
+#[test]
+fn std_keep_if_forgets_what_its_judge_refuses() {
+    let (result, _) = run(
+        r#"((# std/memory) (std-keep-if the-queue diagnose std-binary))
+           (~ diagnose (topic) "diagnose it")"#,
+        &["a vague restatement", "0"],
+    );
+    assert!(result.kept.is_empty(), "a refused finding was kept");
+    // Refused, not lost: the answer is still this run's, it simply does not
+    // outlive it.
+    assert_eq!(result.output.as_deref(), Some("a vague restatement"));
+}
+
+#[test]
+fn a_loop_fires_its_step_once_per_round() {
+    // std-loop used to splice the step into the stop check AND the
+    // continuation, so a model — not being a function — answered differently in
+    // each, and the round count multiplied the firings.
+    let (result, oracle) = run(
+        r#"((# std/loops) (std-loop draft tighten done))
+           (~ tighten (v) "tighten it")
+           (~ done (v) "is it done")"#,
+        &["0", "tighter", "0", "tighter still", "1"],
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // Two rounds: stop, step, stop, step, stop. Five calls, not eight.
+    assert_eq!(oracle.calls(), 5, "the step fired more than once a round");
+    assert_eq!(
+        result.output.as_deref(),
+        Some("tighter still"),
+        "the loop returned a value no stop rule ever saw"
+    );
+}
+
+// ── correspondence ────────────────────────────────────────────────
+
+#[test]
+fn correspondence_share_shows_one_answer_to_every_reader() {
+    let source = r#"(
+      (# std/correspondence)
+      (~ one (v) ($ "one:" v))
+      (~ two (v) ($ "two:" v))
+      (~ three (v) ($ "three:" v))
+      (std-share agreed one two three "derive it"))"#;
+    let (result, oracle) = run(source, &["THE ANSWER", "a", "b", "c"]);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // Four calls, not six: the subject fires once and each reader once.
+    assert_eq!(oracle.calls(), 4, "the subject was derived more than once");
+    let prompts = oracle.prompts.borrow().clone();
+    for reader in ["one:", "two:", "three:"] {
+        assert!(
+            prompts
+                .iter()
+                .any(|prompt| prompt == &format!("{reader}THE ANSWER")),
+            "{reader} did not read the one answer: {prompts:?}"
+        );
+    }
+}
+
+#[test]
+fn correspondence_memo_pays_on_a_miss_and_not_on_a_hit() {
+    // A miss: nothing is remembered, so the judge says so, the work runs, and
+    // its answer is marked to outlive the run.
+    let source = r#"(
+      (# std/correspondence)
+      (~ diagnose (topic) "diagnose it")
+      (std-memo the-queue diagnose))"#;
+    let (miss, oracle) = run(source, &["0", "the retries never back off"]);
+    // A miss reports itself: recall answered nothing, and the binding says so.
+    // That is information rather than a failure — it is exactly the condition
+    // the macro then acts on.
+    assert!(
+        miss.diagnostics
+            .iter()
+            .all(|d| matches!(d, RuntimeDiagnostic::UnboundValue { .. })),
+        "{:?}",
+        miss.diagnostics
+    );
+    assert_eq!(oracle.calls(), 2, "a miss should cost the judge and the work");
+    assert_eq!(
+        miss.kept,
+        vec!["the retries never back off".to_string()],
+        "a computed answer was not kept for the next run"
+    );
+
+    // A hit: the record already holds the topic, the judge accepts it, and the
+    // work never fires. Nothing new is kept — it was already known.
+    let oracle = Scripted::new(&["1"]);
+    let mut record = Record::from_texts(&["the retry queue never backs off"]);
+    let hit = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(hit.diagnostics.is_empty(), "{:?}", hit.diagnostics);
+    assert_eq!(oracle.calls(), 1, "the work fired on a hit");
+    assert!(hit.kept.is_empty(), "a recalled answer was kept again");
+    assert!(
+        hit.output
+            .as_deref()
+            .is_some_and(|answer| answer.contains("backs off")),
+        "the hit did not answer with what was remembered: {:?}",
+        hit.output
+    );
+}
+
+#[test]
+fn correspondence_settled_stops_when_the_record_stops_moving() {
+    // The loop carries no state: each round's answer enters the record, and
+    // the comparator reads the topic before and after. Two rounds, then the
+    // comparator agrees.
+    let source = r#"(
+      (# std/correspondence)
+      (~ investigate (topic) "look again")
+      (~ same (before after) "unchanged?")
+      (std-settled the-migration investigate same))"#;
+    let (result, oracle) = run(source, &["first finding", "0", "second finding", "1"]);
+    // The first reading of a topic nobody has written about is empty, and the
+    // binding reports it. That is the loop's normal starting condition, not a
+    // fault: it is what the comparator is given to notice a change against.
+    assert!(
+        result
+            .diagnostics
+            .iter()
+            .all(|d| matches!(d, RuntimeDiagnostic::UnboundValue { .. })),
+        "{:?}",
+        result.diagnostics
+    );
+    assert_eq!(oracle.calls(), 4, "one work and one comparator per round");
+    assert_eq!(result.output.as_deref(), Some("second finding"));
+}
+
+#[test]
+fn correspondence_through_lets_the_caller_stand_between_rounds() {
+    // Open iteration: the wrap sees every round's result and its answer is what
+    // the next round receives, so a caller can curate, strip, or record without
+    // writing another loop and another termination argument.
+    let source = r#"(
+      (# std/correspondence)
+      (~ tighten (v) "tighten")
+      (~ done (v) "finished?")
+      (~ note (v) ($ "kept:" v))
+      (std-through note tighten done "draft"))"#;
+    let (result, oracle) = run(
+        source,
+        &["0", "round one", "carried one", "0", "round two", "carried two", "1"],
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    let prompts = oracle.prompts.borrow().clone();
+    assert!(
+        prompts.iter().any(|prompt| prompt == "kept:round one"),
+        "the wrap did not see the round's result: {prompts:?}"
+    );
+    // And what the wrap answered is what the next round carried.
+    assert_eq!(result.output.as_deref(), Some("carried two"));
+}
+
+#[test]
+fn correspondence_corresponds_measures_what_memory_changed() {
+    // The same working run knowing only its subject, and again knowing what the
+    // project recorded about it. The mediation is the distance between them.
+    let source = r#"(
+      (# std/correspondence)
+      (~ diagnose (topic) (-> topic "diagnose it"))
+      (std-corresponds unchanged-by-memory the-queue diagnose))"#;
+    let mut record = Record::from_texts(&["the retry queue never backs off"]);
+    let oracle = Scripted::new(&["bare topic", "bare reading", "grounded", "remembered reading"]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // One reading saw the record and the other did not — which is the whole
+    // measurement.
+    let prompts = oracle.prompts.borrow().clone();
+    assert!(
+        prompts.iter().any(|prompt| prompt.contains("backs off")),
+        "the grounded reading never saw the record: {prompts:?}"
+    );
+    assert!(
+        prompts.iter().any(|prompt| !prompt.contains("backs off")),
+        "the bare reading was not bare: {prompts:?}"
+    );
+}
+
+struct FileInlet;
+impl Inlet for FileInlet {
+    fn ask(&self, label: Option<&str>) -> Option<rebis_lang::Received> {
+        Some(rebis_lang::Received {
+            text: format!("delivered for {}", label.unwrap_or("nothing")),
+            attachments: Vec::new(),
+        })
+    }
+    fn load(&self, source: &str) -> Option<rebis_lang::Received> {
+        (source == "./CONTEXT.md").then(|| rebis_lang::Received {
+            text: "This project is a payments service.".to_string(),
+            attachments: Vec::new(),
+        })
+    }
+}
+
+#[test]
+fn seam_reading_hands_a_named_source_to_a_working() {
+    let source = r#"(
+      (# std/seam)
+      (~ diagnose (v) (-> v "what does this say"))
+      (std-reading ./CONTEXT.md diagnose))"#;
+    let oracle = Scripted::new(&["a reading"]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate_with_inlet(
+        &parse(source).expect("parse"),
+        &mut record,
+        &oracle,
+        &NoModules,
+        &FileInlet,
+        RuntimeLimits::standard(),
+        &mut |_| {},
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // One firing: reading costs nothing, and the file's text arrived as INPUT.
+    assert_eq!(oracle.calls(), 1);
+    assert!(
+        oracle.prompts.borrow()[0].contains("payments service"),
+        "the source never reached the working: {:?}",
+        oracle.prompts.borrow()
+    );
+}
+
+#[test]
+fn seam_framing_puts_a_source_in_front_of_every_prompt_inside() {
+    let source = r#"(
+      (# std/seam)
+      (std-framed-by ./CONTEXT.md ("audit security" "audit cost")))"#;
+    let oracle = Scripted::new(&["one", "two"]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate_with_inlet(
+        &parse(source).expect("parse"),
+        &mut record,
+        &oracle,
+        &NoModules,
+        &FileInlet,
+        RuntimeLimits::standard(),
+        &mut |_| {},
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    let prompts = oracle.prompts.borrow().clone();
+    assert_eq!(prompts.len(), 2, "framing fired a model of its own");
+    for prompt in &prompts {
+        assert!(
+            prompt.starts_with("This project is a payments service."),
+            "framing is not in front: {prompt:?}"
+        );
+    }
+    // And the prompt's own words survive, after the framing.
+    assert!(prompts[0].contains("audit security"));
+}
+
+#[test]
+fn a_program_that_reads_a_file_does_not_require_one() {
+    // `Inlet::load` defaults to nothing, so a host grants file access by
+    // writing the method. Under one that does not, the read is diagnosed and
+    // the working still runs — reading a file is not requiring one.
+    let source = r#"(
+      (# std/seam)
+      (~ diagnose (v) (-> v "what does this say"))
+      (std-reading ./CONTEXT.md diagnose))"#;
+    let (result, oracle) = run(source, &["a reading"]);
+    assert!(result
+        .diagnostics
+        .iter()
+        .any(|d| matches!(d, RuntimeDiagnostic::InputUnavailable { .. })));
+    assert_eq!(oracle.calls(), 1, "the working did not run");
+}
+
+// ── std/imaginary: the plane, and what it is for ──────────────────
+
+/// The module's whole thesis in one call: explore, learn, retry knowing, and
+/// remember only the result.
+///
+/// Three firings, one line of evidence. Without the plane the second attempt
+/// could not have been told anything — the record that would have carried the
+/// lesson is exactly the record the first space discarded — and without the
+/// space the record would hold the failed attempt and the lesson as well as the
+/// answer, both phrased in the answer's own vocabulary and both competing with
+/// it at every later recall.
+#[test]
+fn std_explored_learns_from_an_attempt_it_does_not_remember() {
+    let source = r#"((# std/imaginary)
+                      (~ attempt () "Try the migration.")
+                      (~ what-went-wrong (a) (-> a "What failed?"))
+                      (std-explored migration (attempt) what-went-wrong))"#;
+    let oracle = Scripted::new(&[
+        "tried the naive copy",
+        "LESSON: the naive copy deadlocks on the migration",
+        "final answer",
+    ]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(oracle.calls(), 3, "the attempt, the lesson, the retry");
+    assert!(
+        oracle
+            .prompts()
+            .iter()
+            .any(|prompt| prompt.contains("LESSON")),
+        "the second attempt was not told what the first learned: {:?}",
+        oracle.prompts()
+    );
+    assert_eq!(
+        record.len(),
+        1,
+        "only the result is evidence — the attempt and the lesson are not"
+    );
+    assert_eq!(result.output.as_deref(), Some("final answer"));
+    assert!(result.kept.is_empty(), "a plane mark must not reach the run");
+}
+
+/// std-noted is the primitive the rest are built from: it learns and leaves
+/// the record untouched.
+#[test]
+fn std_noted_marks_the_plane_and_leaves_no_evidence() {
+    let source = r#"((# std/imaginary) (std-noted "Find out.") "Now answer.")"#;
+    let oracle = Scripted::new(&["a dead end", "the answer"]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(oracle.calls(), 2);
+    assert_eq!(record.len(), 1, "the note is not evidence");
+    assert_eq!(record.raw(0), Some("the answer"));
+}
+
+// ── std/source: a program about itself ──────────────────────────────
+
+/// Whole-program iteration, which no macro could express.
+///
+/// Every loop the library had before `@` was a macro calling itself — a named
+/// PIECE of a program, re-expanded. `std-until` re-enters the program entire,
+/// so the setup outside the loop runs again on each pass too. That is the
+/// difference being asserted here: three passes, and the prelude fires on all
+/// three, which a macro-recursive loop could never have done.
+#[test]
+fn std_until_re_enters_the_whole_program() {
+    let source = r#"((# std/source)
+                      (~ done (v) (-> v "Finished? Answer exactly 0 or 1."))
+                      "prelude"
+                      (std-until done "attempt"))"#;
+    // Two passes rejected, the third accepted.
+    let oracle = Scripted::new(&[
+        "prelude one", "first try", "0",
+        "prelude two", "second try", "0",
+        "prelude three", "third try", "1",
+    ]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    let preludes = oracle
+        .prompts()
+        .iter()
+        .filter(|prompt| prompt.contains("prelude"))
+        .count();
+    assert_eq!(
+        preludes, 3,
+        "the whole program should re-enter, prelude included: {:?}",
+        oracle.prompts()
+    );
+    assert_eq!(oracle.calls(), 9, "three passes of three calls");
+    assert_eq!(result.output.as_deref(), Some("third try"));
+}
+
+/// The base case a re-entering program needs — and it asks the RECORD.
+///
+/// An earlier version gated on `<>`, which is the same text on every pass and
+/// so cannot tell one from another; worse, a judge that put its argument in an
+/// executable position re-entered the whole program. What differs between
+/// passes is what the run has learned.
+#[test]
+fn std_first_pass_runs_its_body_only_while_the_topic_is_unknown() {
+    let source = r#"((# std/source)
+                      (std-first-pass beacon "Establish the beacon."))"#;
+    // Nothing recalled yet, so the gate is not even asked: the body runs.
+    let oracle = Scripted::new(&["0", "the beacon is green"]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(result.output.as_deref(), Some("the beacon is green"));
+
+    // With the topic already in the record, the gate accepts and the body is
+    // silent — the setup does not run a second time.
+    let oracle = Scripted::new(&["1"]);
+    let mut record = Record::from_texts(&["the beacon is green"]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(oracle.calls(), 1, "only the gate fired");
+    assert!(result.output.is_none(), "the skipped body answers nothing");
+}
+
+/// Reading the program costs nothing and reaches the worker as text.
+#[test]
+fn std_reflected_hands_the_program_to_a_worker() {
+    let source = r#"((# std/source)
+                      (~ explain (p) ($ "Explain: " p))
+                      (std-reflected explain))"#;
+    let oracle = Scripted::new(&["an explanation"]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(oracle.calls(), 1, "reading the program is free");
+    assert!(
+        oracle.prompts()[0].contains("std-reflected"),
+        "the worker got the program: {:?}",
+        oracle.prompts()[0]
+    );
+}
+
+// ── std/meta: a program that writes a program ─────────────────────
+
+/// The generation loop, and the property that makes it a ratchet.
+///
+/// Each attempt writes a program and runs it inside a space, so a rejected
+/// attempt leaves no evidence — and marks what it produced to the plane, so the
+/// next attempt can read it. Three attempts, and the record ends holding only
+/// what the accepted one answered.
+#[test]
+fn std_rewritten_retries_without_remembering_the_attempts() {
+    let source = r#"((# std/meta)
+                      (~ it-worked (v) (-> v "Good enough? Answer exactly 0 or 1."))
+                      (std-rewritten it-worked "Write a program."))"#;
+    let oracle = Scripted::new(&[
+        r#"("an intermediate step" "attempt one")"#, "intermediate", "PHLOGISTON was wrong", "0",
+        r#"("an intermediate step" "attempt two")"#, "intermediate", "COBALT was wrong", "0",
+        r#"("an intermediate step" "attempt three")"#, "intermediate", "the good answer", "1",
+    ]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(oracle.calls(), 12, "three attempts of write, two steps, gate");
+    assert_eq!(result.output.as_deref(), Some("the good answer"));
+    assert!(result.kept.is_empty(), "nothing outlived the run");
+    // Each attempt's ANSWER is evidence — a verdict has to be passed on
+    // something — but its WORKING is not: the step the generated program took
+    // before answering stayed inside the space.
+    assert!(
+        record.recall("intermediate", 8, 512).is_empty(),
+        "a generated program's working leaked out of its space"
+    );
+
+    // The ratchet: attempt two was told what attempt one produced.
+    let prompts = oracle.prompts();
+    let gate_two = prompts
+        .iter()
+        .filter(|prompt| prompt.contains("Good enough?"))
+        .nth(1)
+        .expect("a second gate fired");
+    assert!(
+        gate_two.contains("COBALT"),
+        "the gate judged the attempt it was given: {gate_two:?}"
+    );
+}
+
+/// The containment `std-drafted` exists for.
+#[test]
+fn std_drafted_keeps_a_generated_program_s_working_out_of_the_record() {
+    let source = r#"((# std/meta)
+                      (std-drafted "Write a program.")
+                      "the real work")"#;
+    let oracle = Scripted::new(&[
+        r#"("PHLOGISTON step" "the drafted answer")"#,
+        "phlogiston working",
+        "the drafted answer",
+        "the real answer",
+    ]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert!(
+        record.recall("phlogiston", 8, 512).is_empty(),
+        "the generated program's intermediate step became evidence"
+    );
+    assert_eq!(result.output.as_deref(), Some("the real answer"));
+}
+
+// ── std/amend: changing your mind ─────────────────────────────────
+
+/// The pairing the module exists for: a chain checked at every arrow, and its
+/// result recorded as the belief on the subject.
+///
+/// And the correct failure — a broken chain answers nothing, a `nothing` buries
+/// nothing, so the old belief survives rather than being replaced by a result
+/// whose derivation was refused.
+#[test]
+fn std_amended_replaces_a_belief_only_when_the_chain_held() {
+    let source = r#"((# std/amend)
+                      "The route goes through the cache."
+                      (std-amended the-route "Held? Answer exactly 0 or 1."
+                        (-> "reconsider" "conclude")))"#;
+
+    // The chain holds: the new belief replaces the old.
+    // Order: the first belief, the producer, the consumer, then the check —
+    // an invariant fires AFTER the stage it is judging.
+    let oracle = Scripted::new(&[
+        "The route goes through the cache.",
+        "reconsidered",
+        "The route goes through the index.",
+        "1",
+    ]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    let recalled = record.recall("route", 8, 1597).text(&record);
+    assert!(recalled.contains("index"), "{recalled}");
+    assert!(!recalled.contains("cache"), "the old belief survived: {recalled}");
+
+    // The chain is refused: nothing is buried, and the old belief stands.
+    let oracle = Scripted::new(&[
+        "The route goes through the cache.",
+        "reconsidered",
+        "The route goes through the index.",
+        "0",
+    ]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    let recalled = record.recall("route", 8, 1597).text(&record);
+    assert!(
+        recalled.contains("cache"),
+        "a refused chain must leave the old belief standing: {recalled}"
+    );
+    assert!(result.output.is_none(), "and answer nothing");
+}
+
+/// The guard: `*` is the one mistake a run cannot undo, so a gate before it is
+/// cheap by comparison.
+#[test]
+fn std_corrected_if_buries_nothing_when_its_judge_refuses() {
+    let source = r#"((# std/amend)
+                      "The parser is broken."
+                      (std-corrected-if better parser "Look again.")
+                      (~ better (v) (-> v "Better? Answer exactly 0 or 1.")))"#;
+    let oracle = Scripted::new(&["The parser is broken.", "The parser is broken.", "0"]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(
+        record.len(),
+        3,
+        "a refused correction buries nothing, so every line is still reachable"
+    );
 }

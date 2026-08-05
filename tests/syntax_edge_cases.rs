@@ -43,16 +43,16 @@ fn module_names_reject_traversal_empty_segments_and_non_ascii_text() {
 #[test]
 fn postfix_model_bindings_round_trip_on_every_block_shape() {
     for source in [
-        r#""prompt"/ollama:qwen4:4b"#,
-        r#"("prompt")/ollama:qwen4:4b"#,
-        r#"(-> "first" "second")/claude:opus5"#,
-        r#"(["judge"] "one" "two")/openrouter:anthropic/claude-opus-4"#,
-        r#"((-> "outer" "inner"/ollama:qwen4:4b))/claude:opus5"#,
+        r#"(/ ollama:qwen4:4b "prompt")"#,
+        r#"(/ ollama:qwen4:4b ("prompt"))"#,
+        r#"(/ claude:opus5 (-> "first" "second"))"#,
+        r#"(/ openrouter:anthropic/claude-opus-4 (["judge"] "one" "two"))"#,
+        r#"(/ claude:opus5 ((-> "outer" (/ ollama:qwen4:4b "inner"))))"#,
     ] {
         assert_round_trip(source);
     }
 
-    let expression = parse(r#"(-> "a" "b")/claude:opus5"#).unwrap();
+    let expression = parse(r#"(/ claude:opus5 (-> "a" "b"))"#).unwrap();
     let Expr::Model { selector, body } = expression else {
         panic!("postfix did not produce a model binding");
     };
@@ -80,22 +80,48 @@ fn model_selectors_are_opaque_but_lexically_safe() {
         );
     }
 
-    let source = r#"(# std/loops) ("work")/ollama:qwen4:4b"#;
+    let source = r#"(# std/loops) (/ ollama:qwen4:4b ("work"))"#;
     let views = tokens(source)
         .into_iter()
         .map(|token| (token.kind, &source[token.start..token.end]))
         .collect::<Vec<_>>();
+    // `/` inside a word is part of the word: `std/loops` is one module name.
+    // Only a `/` immediately after `(` heads a routing form, and its selector
+    // is the ordinary word after it.
     assert!(views.contains(&(TokenKind::Symbol, "std/loops")));
-    assert!(views.contains(&(TokenKind::Model, "/ollama:qwen4:4b")));
+    assert!(views.contains(&(TokenKind::Model, "/")));
+    assert!(views.contains(&(TokenKind::Symbol, "ollama:qwen4:4b")));
 }
 
 #[test]
-fn empty_or_malformed_model_bindings_are_rejected_at_the_suffix() {
-    for source in [r#"("work")/"#, r#"("work")/model@latest"#] {
-        let error = parse(source).expect_err(source);
-        assert!(error.message.contains("model selectors"), "{error}");
-        assert_eq!(error.offset, source.find('/'));
-    }
+fn a_route_needs_a_valid_selector_and_something_to_route() {
+    // A malformed selector is reported where the selector is, not where the
+    // form began — the `/` is fine, the word after it is not.
+    //
+    // Changed FOUR times now — `@`, `*`, `|`, then `\`. The first three became
+    // punctuation and started BREAKING the word rather than poisoning it; `\`
+    // went the other way and joined the selector charset, to mark the host a
+    // model is served from. Either way this stopped being an invalid selector,
+    // and either way the comment said it would fail loudly and it did.
+    //
+    // That is four characters consumed by one language in one lifetime, which
+    // is worth noticing: the supply of marks that are neither structural nor
+    // meaningful is not large, and this test is the thing that keeps count.
+    //
+    // `<` is a word character and is outside the selector charset. When it
+    // becomes either structural or legal in a selector, this fails again and
+    // should be changed again.
+    let source = r#"(/ model<latest ("work"))"#;
+    let error = parse(source).expect_err(source);
+    assert!(error.message.contains("model selectors"), "{error}");
+    assert_eq!(error.offset, source.find("model<"));
+
+    // No selector at all, and nothing to route, are both refused — with the
+    // fix in the message rather than only the complaint.
+    let error = parse(r#"(/ ("work"))"#).expect_err("no selector");
+    assert!(error.message.contains("bare model selector"), "{error}");
+    let error = parse("(/ ollama:qwen4:4b)").expect_err("nothing routed");
+    assert!(error.message.contains("something to route"), "{error}");
 }
 
 #[test]
@@ -407,5 +433,169 @@ fn commented_sources_still_round_trip_through_the_formatter() {
     assert_eq!(
         expression,
         parse("(~ twice (work) '(-> ,work ,work))").unwrap()
+    );
+}
+
+#[test]
+fn the_flashback_sigil_parses_formats_and_round_trips() {
+    assert_eq!(
+        parse("(? retry queue)").unwrap(),
+        Expr::Flashback(vec![
+            Expr::Symbol("retry".to_string()),
+            Expr::Symbol("queue".to_string()),
+        ])
+    );
+    for source in [
+        "(? topic)",
+        r#"(? "the retry queue")"#,
+        r#"($ "given " (? topic) " decide")"#,
+        "(? ($ \"a \" \"built \" \"topic\"))",
+        "(~ recall (topic) '(? ,topic))",
+        "(-> (? topic) \"act on it\")",
+        "(/ claude:opus5 (? topic))",
+        "([(? topic)] \"one\" \"two\")",
+    ] {
+        assert_round_trip(source);
+    }
+    assert_eq!(format(&parse("(?  retry   queue )").unwrap()), "(? retry queue)");
+}
+
+#[test]
+fn a_flashback_needs_a_topic_and_question_marks_break_words() {
+    assert!(parse("(?)").is_err(), "an empty flashback is a syntax error");
+    // `?` is structural now, so it terminates a bare word exactly like `$`.
+    let kinds: Vec<TokenKind> = tokens("a?b").iter().map(|token| token.kind).collect();
+    assert_eq!(
+        kinds,
+        vec![TokenKind::Symbol, TokenKind::Question, TokenKind::Symbol]
+    );
+    // Inside a prompt it is ordinary text.
+    assert_eq!(
+        parse("\"does this hold?\"").unwrap(),
+        Expr::Prompt("does this hold?".to_string())
+    );
+}
+
+#[test]
+fn a_flashback_is_a_fixed_point_of_the_orientation_dual() {
+    // Recall has no direction to exchange, like `$`.
+    let source = "(^ (? topic))";
+    let inverted = parse(source).unwrap();
+    let Expr::Invert(inner) = &inverted else {
+        panic!("expected an inverter");
+    };
+    assert_eq!(
+        rebis_lang::invert_syntax(inner),
+        parse("(? topic)").unwrap()
+    );
+}
+
+#[test]
+fn the_dream_sigil_parses_formats_and_round_trips() {
+    assert_eq!(
+        parse("(! (research topic))").unwrap(),
+        Expr::Dream(Box::new(Expr::Call {
+            name: "research".to_string(),
+            args: vec![Expr::Symbol("topic".to_string())],
+        }))
+    );
+    for source in [
+        "(! topic)",
+        r#"(! "draft the plan")"#,
+        "(! (? topic))",
+        "(! (-> brief \"draft it\"))",
+        "(-> (! (research topic)) \"now design from that\")",
+        "(~ keep (work) '(! ,work))",
+        "(/ claude:opus5 (! \"draft\"))",
+        "([(! judged)] \"one\" \"two\")",
+        "(! ($ \"a \" \"built \" \"topic\"))",
+    ] {
+        assert_round_trip(source);
+    }
+    assert_eq!(format(&parse("(!   topic  )").unwrap()), "(! topic)");
+}
+
+#[test]
+fn a_dream_keeps_exactly_one_expression_and_bangs_break_words() {
+    // Nothing to keep, and more than one answer to keep, are both refusals —
+    // the second with the fix in it, since `( )` is how you make two forms one.
+    let empty = parse("(!)").unwrap_err();
+    assert_eq!(empty.message, "a `!` dream needs one expression to keep");
+    let two = parse("(! a b)").unwrap_err();
+    assert_eq!(
+        two.message,
+        "a `!` dream keeps exactly one expression — group them with `( )`"
+    );
+    assert!(parse("(! (a b))").is_ok(), "grouping them is the fix");
+
+    // `!` is structural now, so it terminates a bare word exactly like `?`.
+    let kinds: Vec<TokenKind> = tokens("a!b").iter().map(|token| token.kind).collect();
+    assert_eq!(
+        kinds,
+        vec![TokenKind::Symbol, TokenKind::Bang, TokenKind::Symbol]
+    );
+}
+
+#[test]
+fn the_binding_sigil_parses_formats_and_round_trips() {
+    assert_eq!(
+        parse("(= n (step x) (judge n))").unwrap(),
+        Expr::Bind {
+            name: "n".to_string(),
+            value: Box::new(Expr::Call {
+                name: "step".to_string(),
+                args: vec![Expr::Symbol("x".to_string())],
+            }),
+            body: Box::new(Expr::Call {
+                name: "judge".to_string(),
+                args: vec![Expr::Symbol("n".to_string())],
+            }),
+        }
+    );
+    for source in [
+        "(= n x n)",
+        r#"(= draft "write it" (-> draft "now tighten it"))"#,
+        "(= n (step x) (% (same x n) n (loop n)))",
+        "(= n x (! n))",
+        "(= n x ($ \"given \" n \" decide\"))",
+        "(~ once (work) '(= n ,work n))",
+        "(/ claude:opus5 (= n x n))",
+        "([(= n x n)] \"one\" \"two\")",
+    ] {
+        assert_round_trip(source);
+    }
+    // Several body forms are one body, exactly as they are under `&`.
+    assert_eq!(
+        format(&parse("(= n x a b)").unwrap()),
+        "(= n x (a b))",
+        "a multi-form body did not become one group"
+    );
+}
+
+#[test]
+fn a_binding_needs_a_name_a_value_and_a_body() {
+    for (source, message) in [
+        ("(= )", "a `=` binding needs a bare name"),
+        ("(= \"n\" x y)", "a `=` binding needs a bare name"),
+        (
+            "(= n)",
+            "a `=` binding needs a value and a body — `(= name value body)`",
+        ),
+        (
+            "(= n x)",
+            "a `=` binding needs a value and a body — `(= name value body)`",
+        ),
+    ] {
+        assert_eq!(
+            parse(source).unwrap_err().message,
+            message,
+            "wrong refusal for {source}"
+        );
+    }
+    // `=` is structural now, so it terminates a bare word exactly like `?`.
+    let kinds: Vec<TokenKind> = tokens("a=b").iter().map(|token| token.kind).collect();
+    assert_eq!(
+        kinds,
+        vec![TokenKind::Symbol, TokenKind::Equals, TokenKind::Symbol]
     );
 }

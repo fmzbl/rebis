@@ -21,14 +21,19 @@ Its eight central ideas are:
 
 ```text
 program := expr+ EOF
-expr    := primary ('/' model)?
-primary := prompt | symbol | '\'' primary | ',' primary | '(' form ')'
+expr    := primary
+primary := prompt | symbol | '\'' primary | ',' primary | '(' form ')' | '{' expr+ '}'
 prompt  := quoted string
 form    := '~' symbol '(' symbol* ')' expr
          | '#' module
-         | '<' expr '>' expr+
+         | '[' expr ']' expr+
          | '$' expr+
-         | '&' symbol expr+
+         | '?' expr+
+         | '!' expr
+         | '=' symbol expr expr+
+         | '&' | '&:' expr
+         | '+' expr expr+
+         | '/' model expr+
          | '^' expr
          | '%' expr expr expr
          | '->' expr expr+ | '<-' expr expr+
@@ -43,9 +48,10 @@ order. Programs may span as many lines as needed. A `;` outside a quoted prompt 
 to the end of the line and is treated as whitespace; inside a prompt, `;` is
 prompt text. Comments are not part of the syntax tree, so the formatter's
 canonical output omits them. Rebis has no infix operators; `/model` is a
-postfix annotation on a complete expression. Its structural
-tokens include `(`, `)`, `[`, `]`, `~`, `#`, `'`, `,`, `$`, `&`, `^`, `->`, `<-`,
-`/`, `;`, and the double quote.
+a form like any other, so a drawing can show which
+part of a program runs on which model. Its structural
+tokens include `(`, `)`, `[`, `]`, `{`, `}`, `~`, `#`, `'`, `,`, `$`, `?`, `!`,
+`=`, `&`, `&:`, `+`, `^`, `->`, `<-`, `/`, `;`, and the double quote.
 
 ## 2. Prompts and symbols
 
@@ -79,7 +85,7 @@ whereas `"problem"` is a model prompt.
 
 ### Per-subtree models
 
-A postfix selector optionally overrides the host's default model for one whole
+A routing form optionally overrides the host's default model for one whole
 expression:
 
 ```rebis
@@ -124,6 +130,165 @@ Children execute one abstraction level above their containing node. Nested
 groups remain meaningful even with one expression. Kaos exposes this depth in
 its firing trace. A group is not an implicit pipeline; use an arrow when answers
 must flow between expressions.
+
+### Source
+
+`<>` is the program itself — as syntax, not as a string:
+
+```rebis
+($ "Improve this program. Change one thing and say why: " <>)
+```
+
+Rebis is homoiconic, so `@` needs no rules of its own. Interpolated it
+contributes its text; in an executable position it runs, which is genuine
+self-application; inside a quote it is syntax to splice. It costs nothing to
+read, because the runtime already holds it, and a program that never writes it
+is completely unaffected — prompts still reach the model exactly as written.
+
+The text is the *canonical* form, so what a program sees of itself is what the
+formatter prints and the mandala draws.
+
+`<>` is punctuation, so it terminates a bare word and no program can bind it
+away. Running it has no base case: `("work" <>)` re-enters the whole program
+and spends the macro-expansion budget, exactly as a recursive macro does.
+
+### Meta
+
+`(>< …)` is the other half. It builds a prompt the way `$` does, fires it once,
+and parses the answer as Rebis — so a program can write the program it needs:
+
+```rebis
+(>< "Write a Rebis program that reviews this diff in two stages.")
+```
+
+Where `<>` reads what a program is, `><` writes what it will be. Generating and
+running are one act: `><` has to fire a model to have anything, so under `$` it
+contributes nothing and does not fire, like every other executable form. If you
+want to see a program before paying for it, ask for source with an ordinary
+prompt — that is text — and hand it to a host through `&`.
+
+Two things to know. Cost stops being readable off the page — what a generated
+program costs cannot be read from the one that generated it, and the
+macro-expansion budget is the bound instead. And a model's answer stops being
+only data: under `><` it is executed, so material the program did not write has
+a say in what runs. Execution is positional, so where you write it is the
+control: inside `{ }` it leaves no evidence, behind a gate it runs only if
+something accepted it.
+
+### The numeric plane
+
+`| … |` is the other pole of the language. Inside it values are quantities and
+the operators read as arithmetic:
+
+```rebis
+|($ 2 3)|          5        `$` assembles, and assembling quantity is adding it
+|($ 10 (^ 3))|     7        `^` is the inverse, so subtraction needs no glyph
+|([max] 3 9 4)|    9        `[M]` folds
+|(/ 9 38)|         2        `/` is the regime — a modulus here, a model there
+```
+
+Nothing inside fires, so the whole block is free. That is the point: counting,
+comparing and reducing used to cost a model call each, and the answer came back
+as prose from something with an interest in the outcome.
+
+Quantities are integers and rationals, never floats — a third added three times
+is exactly one.
+
+A comparison answers `0` or `1`, which is what `%` already reads, so numbers
+steer ordinary programs with no new control flow:
+
+```rebis
+(% |([less] (std-spent) 20)| (carry-on) (stop-here))
+```
+
+Text becomes quantity through a **crossing** — `([gematria] …)`, `([length] …)`,
+`([lines] (? topic))`, `([calls] <>)` — and a bare prompt in the plane is
+refused rather than given a reading nobody chose.
+
+### Correcting the record
+
+`(* topic A)` runs `A` and buries what the record held on that topic:
+
+```rebis
+(* "retry queue" (-> new-evidence "Restate what we now believe."))
+```
+
+A later `(? "retry queue")` returns the correction, not what it replaced.
+Without it a run that changes its mind keeps both beliefs, and the older one
+often wins — recall breaks only *ties* toward the newer line.
+
+It buries a tombstone rather than deleting, so ids stay stable and the buried
+text is still in the trace; it never buries its own correction; it matches the
+topic directly rather than broadening, so it cannot evict a neighbour for
+co-occurring; and a declined answer buries nothing.
+
+### Rules across a chain
+
+`(@ check A)` applies a rule to every arrow inside `A`:
+
+```rebis
+(@ balanced (-> molecule (add-group) (protect) (couple)))
+```
+
+After each stage the check sees both sides as `RESULT 1` and `RESULT 2` and
+answers `0` or `1`.
+A refusal stops the scope and names the edge, instead of letting a broken step
+produce a plausible wrong answer three stages later.
+
+It scopes the way `+` does — the whole subtree, at any depth. What differs is
+the cost: `+` rewords what is asked and fires nothing, while `@` adds a call at
+every arrow and can stop the run.
+
+It cannot be a macro, because a macro wraps a form but cannot instrument the
+arrows inside a chain the caller wrote.
+
+### Imaginary spaces### Imaginary spaces
+
+Braces make the same boundary as parentheses, with one difference: what happens
+inside is not remembered.
+
+```rebis
+(= route {([cheapest-correct]
+            "Plan the migration through the queue."
+            "Plan it through the cache."
+            "Plan it through the index.")}
+   (-> route "Write the runbook."))
+```
+
+Three plans are drawn up and one is chosen. Afterwards the record holds the
+chosen plan and nothing about the two that lost, so a later `(? "the
+migration")` recalls a decision rather than a debate. Written with ordinary
+parentheses, all three plans would be evidence — and the two rejected ones are
+usually the longer, more argued answers, so they would tend to win the eight
+lines a recall returns.
+
+The boundary is free: it fires nothing, and the body costs exactly what it would
+have cost outside. Everything inside is still traced, so the run's own account
+of itself is complete; it is memory, and only memory, that the boundary
+narrows.
+
+Inside a space, memory works normally — a flashback reaches what that space's
+earlier stages answered, so multi-stage work can live in one. Nesting is
+relative: an inner space's answer becomes real to the space around it, and only
+the outermost crossing reaches the run.
+
+A dream inside a space never reaches the run: you do not get to keep a promise
+you made in a dream. It reaches the **plane** instead — a memory every later
+space can read and nothing outside one can:
+
+```rebis
+({(! "Try the first route and report what failed.")}
+ {(-> (? route) "Try again, avoiding what is already known to fail.")})
+```
+
+The second space recalls the first one's mark at no cost, and the record ends
+up holding neither attempt. Without that, a program that explores three times
+explores the same dead ends three times, because the record that would have
+told it is the record a space throws away. To keep something past the *run*,
+put the dream outside the brace: `(! { … })` marks what crossed.
+
+A space isolates the record, not the world. If prompts are allowed to edit
+files, a space does not undo the edits — it only declines to remember them.
 
 ## 4. Arrows
 
@@ -491,6 +656,26 @@ This separates orchestration topology (`apply-to-both`) from worker strategy
 (`investigate`). Rebis supports named macro symbols as arguments. It does
 not yet define anonymous abstractions, closures, currying, partial application,
 mutable variables, or pattern matching.
+
+A quote is a value, so a program can hold a program:
+
+```rebis
+(= plan '(-> "Investigate this" "Write it up")
+   ((plan) ($ "That was produced by: " plan)))
+```
+
+Holding one costs nothing — `'` fires nothing, and neither does interpolating
+what it holds — so a run can weigh what it is about to spend before spending it.
+Calling the name runs it, which is `eval`; `'()` is the empty list. What you
+cannot do is turn text into a program: a model's answer bound and called is an
+undefined macro, which is what keeps a program's price countable by reading it.
+
+Macros **are** hygienic: a name a body binds with `=` is private to that
+expansion and cannot capture one the caller wrote, while a name arriving as an
+argument keeps the caller's spelling. You do not have to pick unlikely names
+for a macro's internal bindings, and you do not have to know a macro's internals
+to call it safely. `it` is the exemption, so an anaphoric macro — one that
+deliberately offers a name to the expression it was given — still works.
 
 ### Foundational modules and hypersigils
 

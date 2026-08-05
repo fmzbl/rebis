@@ -1,6 +1,6 @@
 # The Rebis standard library
 
-The sources are the authority: twenty-two
+The sources are the authority: thirty-one
 definition-only modules at [`src/std/`](../src/std), embedded in the crate via
 `include_str!`, each documented inline with `;` comments — purpose, a contract
 for every parameter, a cost note, and an example per macro. The last two are
@@ -34,7 +34,7 @@ the resolution architecture, and what each module is for.
 - **The language stays closed.** No new syntax, no evaluator hooks. Each
   module is an ordinary definition-only module; `std/tournament` importing
   `std/spread` uses the same nested-import re-export as any hypersigil.
-- **Folder import.** `(# std)` imports all twenty-two modules in stable inventory
+- **Folder import.** `(# std)` imports all thirty-one modules in stable inventory
  order. It is ordinary nested-import expansion, so the usual cache, cycle,
  event, definition-shadowing, and module-budget rules still apply.
 
@@ -64,7 +64,7 @@ the resolution architecture, and what each module is for.
    often it fires. Enforced by test:
    `every_macro_documents_each_of_its_parameters`.
 
-## 3. The inventory — 22 modules, 87 macros, five tiers
+## 3. The inventory — 31 modules, 175 macros, five tiers
 
 | Tier | Module | Macros | For |
 |---|---|---|---|
@@ -77,7 +77,7 @@ the resolution architecture, and what each module is for.
 | strategy | `std/evolve` | `std-evolve` `std-ascend` | judged hill-climbing — the self-improvement kernel, pure |
 | strategy | `std/debate` | `std-debate` `std-panel-three` `std-cross-examine` `std-red-team` | adversarial structures |
 | strategy | `std/dialectic` | `std-diamond` `std-reversible` `std-synthesis` `std-face` `std-anneal` | the reconciliation geometry; self-similar growth |
-| strategy | `std/canon` | `std-binary` `std-agreed` `std-reconciled` `std-invert` `std-steelman` | **phrasal** — judgment protocol |
+| strategy | `std/canon` | `std-binary` `std-agreed` `std-reconciled` `std-invert` `std-steelman` `std-preface` `std-substantive` | **phrasal** — judgment protocol, and the two wordings memory needs |
 | strategy | `std/shape` | `std-final-only` `std-one-word` `std-stepwise` `std-with-evidence` | **phrasal** — answer contracts |
 | figure | `std/geometry` | `std-edge` `std-circuit` `std-holonomy` `std-triangle` `std-radial` | closed circuits, holonomy, order-invariance, the hub-and-spoke wheel |
 | figure | `std/divine-geometry` | `std-next` `std-vesica` `std-triquetra` `std-inscribe` `std-section` `std-golden` | proportion and self-generating figures: the Fibonacci recurrence, overlap, lattice, bounded construction, the proportional cut |
@@ -89,6 +89,14 @@ the resolution architecture, and what each module is for.
 | restart | `std/sieve` | `std-when-both` `std-when-either` `std-guard-both` `std-guard-either` `std-sieve-three` | short-circuit conjunction and disjunction over judges |
 | restart | `std/mirror` | `std-mirror` `std-both-ways` `std-obverse` `std-alternate` | orientation duality (`^`) as a combinator |
 | restart | `std/seam` | `std-await` `std-received` `std-gated-by` `std-supervised` | the `&` input port: host-in-the-loop, and the one gate that is not a judgement |
+| restart | `std/measure` | `std-add` `std-fold-times` `std-times` `std-power` `std-under` `std-over` `std-equal` `std-at-least` `std-root` `std-spent` `std-known` `std-size` `std-weight` `std-enough` `std-cheaper-than` `std-shifted` `std-centred` `std-divide` `std-abs` `std-gap` `std-coarse` | the `\| \|` numeric plane: arithmetic, comparison, and a run measuring itself — all free |
+| restart | `std/list` | `std-first` `std-rest` `std-length` `std-empty` `std-reversed` `std-joined` `std-tagged` `std-total` `std-mean-of` `std-largest` `std-smallest` | lists: a quoted group is a value, and `$` `^` `+` `,` read it |
+| restart | `std/sample` | `std-mean` `std-midpoint` `std-spread` `std-deviation` `std-typical-gap` `std-portion` `std-scaled` `std-percent` `std-within` `std-nearer` `std-enough-agreed` | statistics over a set of quantities — the fold is written at the call site, so nothing here is arity-locked |
+| restart | `std/memory` | `std-recall` `std-informed` `std-grounded` `std-recalled` `std-continuity` `std-arc` | the `?` flashback: reading what the run already learned, at no cost |
+| restart | `std/amend` | `std-corrected` `std-corrected-if` `std-holding` `std-holding-mechanically` `std-amended` | the `*` and `@` operators: correcting the record, and holding a rule across a chain |
+| restart | `std/meta` | `std-drafted` `std-tried-out` `std-vetted` `std-rewritten` | the `><` operator: a program that writes and runs a program |
+| restart | `std/source` | `std-reflected` `std-self-framed` `std-self-recall` `std-until` `std-unless-self` | the `<>` operator: a program that reads, recalls on, or re-enters itself |
+| restart | `std/imaginary` | `std-imagined` `std-weighed` `std-surveyed` `std-rehearsed` `std-ablated` `std-noted` `std-retried` `std-explored` `std-considered` `std-settled-privately` | the `{ }` space: exploring without remembering the exploration |
 
 Mechanics the search tier leans on, all ordinary language semantics:
 
@@ -163,11 +171,59 @@ unselected specialist provably never fires), the tournament bracket (four
 attempts, three deterministic mediations, zero judge calls), std-reflexion's
 critique-as-input retry, and std-chaired-panel criteria delivery to every branch;
 the figure tier (circuit closure onto its origin, holonomy's three readings of
-that origin, the triangle's nine firings across three rotations, the wheel's hub
-reaching every spoke as INPUT, the vesica keeping both wholes beside both
+that origin, the triangle's nine firings across three rotations, the wheel's one
+hub reaching every spoke as INPUT, the vesica keeping both wholes beside both
 overlaps, inscribe pinning the frame as the deliverable, and std-golden
 recursing into the remainder alone); and the documentation discipline of rules
 4 and 5 above.
+
+## The correspondence tier
+
+One module composes the language's own structure rather than work:
+`std/correspondence`. It exists because Rebis has more than one layer at which
+two things can be *the same*, and those layers are not interchangeable —
+
+| layer | what it makes identical |
+|---|---|
+| a word | two occurrences of one spelling |
+| a value (`=`) | two mentions of one answer |
+| the record (`?`) | two readings of one topic, at two moments |
+| the dream (`!`) | two runs of one project |
+| orientation (`^`) | one expression and its dual |
+
+A word written twice is one word and two firings. A value bound once is one
+firing and two mentions. A topic recalled twice is one subject and two different
+answers, because the record grew in between. Every macro in that module turns on
+knowing which of those is meant, and most of them were unwritable before a value
+could be bound.
+
+Two are worth singling out. `std-memo` is a cache assembled from four operators
+none of which knows what a cache is — `?` reads, `=` holds the reading so it can
+be judged, `%` spends nothing on a hit, `!` puts a miss where the next run finds
+it. And `std-settled` is a loop that carries no state at all: its rounds change
+the record, and it stops when the record stops changing, which is a fixed point
+no arrow can express.
+
+## Bound subjects
+
+Several figures here show one subject from more than one side: a hub and its
+spokes, two wholes and their overlap, a rung judged and returned, a claim tested
+by three designs. A macro parameter is *syntax*, so writing the subject into
+each position derived it once per position — and a model asked the same question
+twice answers twice, differently. The figure then compared readings of things
+that were never the same thing, and said nothing about either.
+
+Every such macro binds its subject with `=` before it fans out. The rule for
+where that is sound is exact: bind a parameter only where every occurrence is
+the *same call*. A vertex that receives another's answer as INPUT is a different
+call from the same vertex reading nothing, so `std-vesica` binds its wholes and
+leaves its crossings as expressions, and `std-triangle`, `std-circuit` and
+`std-diamond` are not bound at all — their vertices genuinely occupy different
+positions in each arm.
+
+One trap, load-bearing in `std-lunar`: `^` transforms syntax, so inverting a
+bound name inverts nothing. Bind the inverted expression, never invert the
+binding.
 
 ## 8. Known limits
 

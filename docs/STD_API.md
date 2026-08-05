@@ -382,8 +382,10 @@ two universes. distil is a one-argument macro producing the verdict that
 survives banishment; gate is a one-argument 0/1 judge. std-lunar wraps the
 working in `^`, so the twin is the same intent drawn backwards rather than the
 same prompt retried; the two macros are mutually recursive, which carries the
-polarity with no state. Cost: the attempt is spliced twice — once in the gate,
-once in the selected continuation.
+polarity with no state. Cost: one drawing per rung. The attempt is bound before
+it is judged, so the rung the gate accepted is the rung the ladder returns —
+written into both positions, the two were separate drawings and the ladder
+handed back one no gate had ever seen.
 
 std-spiral(frame, distil, work, gate, crossing, seed, grown) enters the ladder
 solar-first. seed and grown are the first two rungs, so an ablation against a
@@ -443,6 +445,273 @@ decision costs nothing and no answer can argue with it.
 std-supervised(work, follow) continues under the host's direction.
 
     (std-gated-by (repair task) (ship task) (banish task))
+
+### std/measure
+
+Arithmetic, comparison, and the questions a run can answer about itself —
+everything the numeric plane's five operators do not do directly.
+
+Every macro here is **free**. The plane fires nothing, so counting, folding,
+comparing and reducing spend no model calls. That is the whole reason to have
+it: asking whether there was enough evidence, or whether something got cheaper,
+used to cost a firing each, and the answer came back as prose from something
+with an interest in the outcome.
+
+std-add(a, b) is the monoid operation named, and std-less-one(n) is the
+predecessor — subtraction never needed a glyph, because `^` is the inverse and
+`$` assembles. std-fold-times(op, unit, n, x) is the whole ladder in one macro:
+hand it addition and it multiplies (std-times), hand it that and it raises to a
+power (std-power), and it does not stop. Recursion here is a macro calling
+itself through a gate, exactly as every Rebis loop already is.
+
+std-under, std-over, std-equal and std-at-least all answer 0 or 1, which is the
+protocol `%` already reads — so a quantity decides and a text-plane program
+branches on it, with no control flow added to either side. std-at-least is the
+shape most gates actually want and the one a yes/no judge cannot express at all:
+not whether there is any, but whether there is enough.
+
+std-root(n) is the digital root, and it needs no loop — repeated digit-summing
+has a closed form, one plus the predecessor modulo nine. A regime is WRITTEN
+rather than passed, because `/` takes a bare selector fixed at parse time; there
+is no macro here taking a modulus as an argument.
+
+std-spent(), std-known(topic), std-size() and std-weight(text) are the
+reflective pole: how many calls the run has made, how much the record holds on a
+subject, how large the program is, and the numeric reading of a text. Each is a
+crossing, and each is free.
+
+std-enough(topic, floor, known, unknown) is what std/memory's std-recalled
+wanted to be — it costs no call and asks the question a run actually has.
+std-cheaper-than(old, work, accepted, rejected) is the mechanical gate for
+self-improvement: a model asked whether its own rewrite is better says yes;
+asked whether it made fewer calls, it is not asked at all, because the run
+counts.
+
+    (std-enough the-retry-queue 3 (build-on-it) (investigate-it))
+
+The division of labour, since it decides what belongs here: numbers settle
+QUANTITATIVE questions — enough, cheaper, how many, do enough agree. They settle
+nothing qualitative, and whether a plan is testable still costs a call.
+
+### std/memory
+
+Flashbacks, through the `?` operator — the only read of memory in the language,
+and the only form that costs nothing. Every accepted answer becomes evidence in
+the record; `(? topic)` returns the evidence that topic reaches, broadened one
+hop through the record's co-occurrence graph, strongest first and newest breaking
+a tie. Nothing fires, and the recalled text is never appended back, so recall
+cannot feed on its own echo.
+
+Recall is topical, not addressed: it answers what the run has learned about a
+subject, never what a particular stage returned. Use an arrow for the previous
+stage's exact value, a square for several values at once, and `?` for accumulated
+knowledge. A recall is evaluated where it sits, so two identical recalls answer
+differently once a stage between them has added evidence — memory accumulates
+during the run. A topic the record holds nothing on answers with nothing, which
+does not flow and adds no characters, so a program degrades to its memoryless
+form rather than to a false memory.
+
+std-recall(topic) is the bare flashback, named. std-informed(topic, work) hands
+work the recalled evidence as input. std-grounded(topic, work) runs work on a
+prompt that contains the evidence, prefaced by `std/canon`'s std-preface.
+std-recalled(topic, remembered, forgotten) branches on whether there is any
+memory of the topic at all — one call for the gate, via std-substantive.
+std-continuity(topic, work) runs work twice, the second pass grounded in what the
+first established: std/reflexion's retry paid for with memory instead of a
+critic, one firing cheaper and correspondingly weaker. std-arc(topic, first,
+second, third) runs three stages each reading the whole record on the topic — the
+shape `(-> a b c)` cannot express, since there `c` never sees `a`.
+
+Every cost note counts the recall as free and the working once, which holds when
+the working interpolates its argument; a working that puts its argument in a
+firing position fires it too, as everywhere else in the library.
+
+    (std-arc the-retry-queue reproduce diagnose repair)
+
+### std/amend
+
+Changing your mind, through `*`, and holding a line while you do, through `@`.
+
+The record is append-only and recall breaks only **ties** toward the newer line,
+so an overturned finding keeps beating its own correction — it scores higher on
+overlap. A long run that learns is a long run that accumulates contradictions
+and cannot say which side it is on. `(* topic work)` ends that: the work runs,
+and every line the topic reaches directly and that is older than the form is
+buried, so a later flashback returns the correction.
+
+std-corrected(topic, work) is the bare operator named, for handing
+correct-this to a higher-order macro. std-corrected-if(judge, topic, work) is
+the guard worth having: `*` is the one mistake a run cannot undo, so a gate
+before it is cheap by comparison, and a correction that merely rephrases the old
+belief buries evidence to replace it with the same thing. The work is bound
+before the judge, so the answer judged is the answer kept.
+
+std-holding(rule, work) applies a rule to every arrow in a scope.
+std-holding-mechanically(work) is the version to reach for: an invariant checked
+by a model costs a call per arrow AND asks the thing that produced the answer
+whether the answer is sound, while the port costs nothing and cannot be argued
+with by the step it judges. std-amended(topic, rule, work) is the pairing, and
+where the two belong — a result worth REPLACING an earlier belief with is a
+result whose derivation was checked. A refused invariant answers nothing and a
+`nothing` buries nothing, so a broken chain leaves the old belief standing,
+which is the correct failure.
+
+Two warnings the module cannot remove. A supersession aimed at the wrong topic
+buries the wrong evidence, and that is not recoverable inside the run — correct
+on the same topic you were wrong about, and the same topic a later `?` will use.
+And the topic is matched directly rather than broadened, so a near-miss can
+survive and resurface.
+
+    (std-amended the-route balanced (-> subject (step) (step-again)))
+
+### std/meta
+
+A program that writes a program, through the `><` operator: it fires a prompt,
+parses the answer as Rebis, and the parsed program runs. `std/source` is the
+reading half; this is the writing half.
+
+One fact shapes the module. **Generating and running are one act.** `><` must
+fire a model to have anything at all, so unlike `<>` it cannot appear as an
+inert operand — under `$` it contributes nothing and does not fire, the rule
+every executable form follows — and there is no form that hands back generated
+source without executing it. A program meant to be read before it costs
+anything is asked for with an ordinary prompt, which is text, and handed to a
+host through `&`. These macros are for the other case, where running it is the
+point.
+
+That makes containment the first question rather than an afterthought, and it
+is why most of the module is `{ }`: a generated program's prompts are evidence
+like any others, and nobody wrote them.
+
+std-drafted(writing) runs a written program inside a space, so only what the
+whole thing answered survives and its working does not. std-tried-out(writing)
+goes one further and keeps nothing at all — what the written program produced
+is marked to the imaginary plane, readable by the next generation, and the
+record is untouched. That is the turn of the ratchet, and note what does not
+move while it turns: `<>` is the run's own program, so every attempt writes
+from the same reviewed base rather than from an unreviewed descendant.
+std-vetted(writing, accepted, rejected) hands the verdict to the host, because
+what can be judged is what the program DID — it cannot be vetted before it runs
+— and a model asked whether the program it just wrote is good will say yes.
+std-rewritten(gate, writing) is the loop: write, run, judge, write again.
+
+Each attempt's ANSWER is evidence in that loop, and cannot not be — a verdict
+has to be passed on something, and an attempt that crosses `nothing` leaves the
+gate with an unbound name. What is contained is each attempt's working. To
+forget the rejected answers too, put the whole loop in a space; that is the
+caller's call, since a program that discards its rejected attempts cannot
+report why it took four tries.
+
+Two costs no macro here removes. What a generated program costs cannot be read
+off the page, and only the expansion budget bounds it. And a model's answer
+stops being only data: under `><` it is executed, so untrusted material routed
+toward one has a say in what runs.
+
+    (std-rewritten it-worked (a-program-for the-task))
+
+### std/imaginary
+
+Imaginary spaces, through the `{ }` boundary — work that leaves no evidence. A
+space is a group in every respect but one: everything inside it runs, is traced,
+and costs what it costs, and only the boundary's own answer becomes evidence
+when it closes. The boundary itself fires nothing, so every macro here costs
+exactly what its parts cost.
+
+The problem it addresses is a cost that is paid twice. A program that considers
+six routes spends six model calls, and then goes on spending: all six answers
+are in the record, so a later flashback on the subject returns the five dead
+ends ranked against the one finding, competing for the same eight lines — and
+often winning, because a rejected idea is argued at greater length than an
+accepted one. A program that explores should not have to remember the
+exploration.
+
+std-imagined(work) is the bare boundary, named, for handing do-this-privately to
+a higher-order macro. std-weighed(judge, left, right) and std-surveyed(judge, a,
+b, c) consider two or three options and keep only the verdict — the arguments a
+decision was made from are not the decision, and after it they are the noisiest
+thing in the record. std-rehearsed(work, judge) does a thing in order to learn
+from having done it, binding the attempt so the judge reads that attempt rather
+than deriving a second one, and keeps the lesson instead of the attempt.
+std-ablated(work, judge) is the same shape making a different claim: not how the
+work went, but what the run would have concluded had something been missing.
+std-considered(question, yes, no) deliberates inside a space and branches
+outside one, because reaching a verdict can take an argument and that argument
+becomes evidence the moment it is spoken — while the branch actually taken is
+the work the decision was for, and is meant to be remembered.
+std-settled-privately(judge, work) is std/spread's best-of-three with the losers
+forgotten; use the spread version when the drafts are worth recalling and this
+one when only the result is.
+
+Two limits worth stating. A dream inside a space is not kept — a mark to outlive
+the run, made inside something that did not happen, is the leak the boundary
+exists to prevent — so a macro carrying `!` still composes, silently keeping
+nothing. And a space isolates the record, not the world: it does not undo a file
+a host's tool agent wrote while it was open.
+
+    (std-considered (is-the-repair-safe) (repair-in-place) (rebuild-it))
+
+### std/correspondence
+
+Figures that hold one thing steady across the language's layers, and measure
+where a layer fails to correspond. Every macro here turns on knowing which
+sameness is meant: one spelling, one answer (`=`), one topic at two moments
+(`?`), one project across runs (`!`), or one structure drawn two ways (`^`).
+
+std-share(judge, first, second, third, subject) shows ONE answer to three
+readers. The subject fires once and each reader once; a square cannot draw this,
+because its branches are isolated and a subject written into three of them is
+derived three times. Cost: four firings plus the mediation if the judge is a
+prompt.
+
+    (std-share agreed-risk assess-blast-radius assess-detection assess-rollback
+      (diagnose the-incident))
+
+std-memo(topic, work) recalls the topic and pays for the work only on a miss,
+keeping what it computes. The cache, composed rather than built in: `?` reads,
+`=` holds the reading so it can be judged and returned as one value, `%` spends
+nothing on a hit, `!` puts a miss where the next run finds it. No operator here
+knows what a cache is. Recall is topical, so a hit means the project has said
+something substantive on the subject — never that this value was computed
+before. Cost: one judge on a hit; one judge and the work on a miss.
+
+    (std-memo the-retry-queue diagnose)
+
+std-settled(topic, work, same) iterates until what the PROJECT knows about the
+subject stops changing. It carries no state: each round's answer enters the
+record, so the next recall answers differently, and the loop stops when it
+stops. The fixed point is of the record, not of a value — which no arrow can
+express, since an arrow carries one answer and this carries everything the run
+has learned. Cost: one work and one comparator per round; both recalls free.
+
+    (std-settled the-migration investigate std-agreed)
+
+std-invariant(judge, work) runs the orientation law: a working, and its double
+dual, mediated. `^` inverting twice is a fact about syntax the parser could
+assert alone; that the two then DO the same thing is a fact about the host, and
+worth a firing. Under a model it measures the law plus the model's variance —
+read it against a sci-rerun of the same working. Cost: two firings.
+
+std-through(wrap, step, stop, value) is open iteration: the caller stands
+between rounds. `wrap` sees each round's result and its answer is what the next
+round receives, so a policy can be inserted without writing another loop and
+another termination argument — std-keep-if to curate, std-with-evidence to force
+working, std-final-only to strip commentary. The step is bound before the wrap
+sees it, so the wrap receives an answer rather than an expression. Cost: one
+step, one wrap, one stop per round.
+
+    (std-through std-with-evidence tighten short-enough rough-draft)
+
+std-descend(topic, outer, inner) gives the inner stage both its predecessor's
+answer and the record. An arrow gives only the first, a flashback only the
+second; a long program with only arrows forgets its beginning, and one with only
+recall cannot act on the step it just took. Cost: two firings.
+
+std-corresponds(judge, topic, work) runs one working knowing only its subject,
+then again knowing what the project recorded, and mediates the two. Agreement
+means memory added nothing the working needed; disagreement says the project
+knows something that changes the answer, which is when a long body of work has
+earned its memory. This is holonomy applied to a layer rather than a loop.
+Cost: two firings.
 
 ## Composition rules
 

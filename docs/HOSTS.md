@@ -89,48 +89,95 @@ The core accepts only definition/import module bodies, caches compiled exports,
 detects cycles, and limits a run to 64 distinct loads. A resolver must still
 confine names to its intended storage root and treat module source as untrusted.
 
-## Input ports
+## Obtaining, and files
 
-`(& port body)` receives external input through the `Inlet` capability — the
+`(&)` and `(&: source)` obtain values through the `Inlet` capability — the
 input counterpart of `Oracle`. Use `orchestrate_with_inlet` to supply one:
 
 ```rust
-use rebis_lang::Inlet;
+use rebis_lang::{Attachment, Inlet, Received};
 
 struct HostInlet;
 
 impl Inlet for HostInlet {
-    fn receive(&self, port: &str) -> Option<String> {
-        // Return the value for `port`, or None when none is available. This is
-        // synchronous: to implement "stop until it receives input", block here
-        // until a value arrives (e.g. park the run, wait for a delivery).
-        todo!("resolve input port {port}")
+    /// `(&)` — no source named, so the host chooses one.
+    ///
+    /// Synchronous: to implement "stop until it receives input", block here
+    /// until a value arrives (park the run, wait for a delivery). `label` is
+    /// the name an enclosing `(= name …)` will bind the value to, when there
+    /// is one, so a host that asks a person can say what it is asking for. It
+    /// is a courtesy — nothing routes on it.
+    fn ask(&self, label: Option<&str>) -> Option<Received> {
+        todo!("obtain a value for {label:?}")
+    }
+
+    /// `(&: source)` — the program named something.
+    ///
+    /// Defaulted to `None`, so a host grants access by WRITING this method
+    /// rather than by forgetting to forbid it. A program may name a file; it
+    /// cannot open one. Confine names to an intended root: a Rebis program is
+    /// a thing people share, so running one should not be an act of trust it
+    /// does not look like.
+    fn load(&self, source: &str) -> Option<Received> {
+        let bytes = read_within_the_project(source)?;
+        Some(match media_type(source) {
+            // Text becomes the value: interpolate it, route it, recall on it.
+            None => Received { text: String::from_utf8(bytes).ok()?, attachments: vec![] },
+            // A picture has no useful text, so the value is its NAME and the
+            // bytes travel beside the prompt rather than described into it.
+            Some(media_type) => Received {
+                text: source.to_string(),
+                attachments: vec![Attachment {
+                    media_type,
+                    name: source.to_string(),
+                    bytes,
+                }],
+            },
+        })
     }
 }
 ```
 
-The core never fetches input itself; the host maps the port name to a value
-under its own policy — a prior run's answer, another running agent's output, a
-line typed at a terminal. Returning `None` leaves the port unbound and yields an
-`InputUnavailable` diagnostic while the body still runs. Kaos implements a
-blocking inlet: a run that reaches an unfilled port suspends in an `awaiting
-input` state and resumes from exactly where it stopped once a value is
-delivered. Hosts that exhaustively match the language surface must handle
-`Expr::Input`, `TokenKind::Amp`, and `ExecutionEvent::InputReceived`.
+The core never fetches anything itself. Returning `None` yields an
+`InputUnavailable` diagnostic and the program continues — a program that reads
+a file is not a program that requires one.
 
-The host should impose time, token, response-size, and concurrency limits;
-redact secrets from evidence; make retries explicit; and treat model answers as
-untrusted record additions. Rebis never executes tool calls found in an answer.
-Use `orchestrate_with_limits` to set the core macro-expansion, module-import,
-and model-call budgets. The model-call limit is checked before invoking the
-oracle, making it a hard provider-cost boundary.
+### Attachments
 
-Atom prompts are the atoms verbatim; hosts must not prepend, rewrite, or expand
-them. Parenthesis depth is reported on each firing. Mediator prompts are
-issued only for squares that lack common ground. Arrows are local deterministic
-judges and never cross the provider boundary. Consequently the syntax tree
-gives a conservative call bound before execution.
+Files reach a model through `Oracle::try_fire_attached`, defaulted to
+`try_fire_routed` — so a text-only host implements nothing, and a program that
+attaches a picture still runs under it with the picture unseen.
 
-For deterministic tests, use a scripted oracle that returns fixed answers and
-assert both the final score and firing count. The crate's incident-triage test
-demonstrates this pattern and pins its documented behavior.
+```rust
+fn try_fire_attached(
+    &self,
+    prompt: &str,
+    attached: &[Attachment],
+    model: Option<&str>,
+    scope: &ExecutionScope,
+    call: usize,
+) -> Result<Option<String>, String> {
+    // `attached` is everything in scope, outermost `+` first.
+}
+```
+
+Two rules a host should follow:
+
+- **Refuse rather than drop.** A provider that cannot carry a PDF should say
+  so, not send the prompt without it — a confident answer about a picture the
+  model never saw, with nothing in the transcript to explain it, is worse than
+  an error.
+- **The prompt is not rewritten.** What the model reads is still the program's
+  own text. A file is beside the prompt, never described into it: the runtime
+  authors no prompt text of its own, here as everywhere.
+
+Kaos implements a blocking `ask` — a run that reaches one suspends in an
+`awaiting input` state and resumes exactly where it stopped — and a `load`
+confined to the run's directory. Its `kaos-agent::attach` module is a worked
+example of the provider side: one `Wire` per provider family, images and
+documents for Anthropic, images for the OpenAI-compatible hosts and Ollama, and
+nothing on the wire for a coding-agent CLI that reads the path itself.
+
+Hosts that exhaustively match the language surface must handle `Expr::Ask`,
+`Expr::Load`, `Expr::Context`, `TokenKind::Amp`, `TokenKind::Load`,
+`TokenKind::Plus`, and `ExecutionEvent::InputReceived`.

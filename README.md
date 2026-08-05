@@ -17,14 +17,23 @@ executable mediator code.
 
 ```text
 program := expr+ EOF
-expr := primary ('/' model)?
-primary := prompt | symbol | '\'' primary | ',' primary | '(' form ')'
+expr := primary
+primary := prompt | symbol | numeral | '<>' | '\'' primary | ',' primary
+         | '(' form ')' | '{' expr+ '}' | '|' expr+ '|'
 form := '~' symbol '(' symbol* ')' expr
-      | '#' module | '<' expr '>' expr+
+      | '#' module | '[' expr ']' expr+
       | '$' expr+
-      | '&' symbol expr+
+      | '?' expr+
+      | '*' expr expr+
+      | '@' expr expr+
+      | '!' expr
+      | '=' symbol expr expr+
+      | '&' | '&:' expr
+      | '+' expr expr+
+      | '/' model expr+
       | '^' expr
       | '%' expr expr expr
+      | '><' expr+
       | '->' expr expr+ | '<-' expr expr+
       | symbol expr* | expr+
 model := host-defined selector, e.g. ollama:qwen4:4b
@@ -34,6 +43,23 @@ As in Lisp source files, a program may contain multiple top-level forms without
 an extra pair of parentheses. They share one lexical definition scope and
 execute in source order; the parser retains that boundary as an implicit
 program node.
+
+`| … |` is the numeric plane: the other pole, where values are quantities and
+the operators read as arithmetic — `$` adds, `[M]` folds, `^` inverts, `/` is a
+modulus. Nothing inside fires, so it is free, and quantities are integers and
+rationals rather than floats. Text becomes quantity through a crossing such as
+`([gematria] …)` or `([calls] <>)`, which is how a program measures its own run.
+
+Three forms are about memory and about the program itself. `{A B …}` is an
+imaginary space: everything inside it runs and is traced, and only the space's
+own answer becomes evidence — so a program can explore without remembering the
+exploration. A `!` inside a space keeps its answer for the *plane* rather than
+the run, readable by every later space, which is how a search remembers its own
+dead ends without recording them. `<>` is the program itself, as syntax:
+interpolated it contributes its canonical text, in an executable position it
+re-enters. `(>< A …)` fires a prompt and parses the answer as Rebis and runs it, so a
+program can write the program it needs — and with `<>` it can read itself,
+write a better self, and run it.
 
 The central form is `([M] A B ...)`. Branches run first; their actual answers
 become `RESULT 1`, `RESULT 2`, and so on in source order, then enter mediator
@@ -72,7 +98,7 @@ sequential; branch answers, events, and diagnostics rejoin in source order.
 
 An `Oracle` may override `begin_parallel`, `try_fire_routed`, and
 `finish_parallel`. The routed call includes both the stable
-`ExecutionScope` and the optional postfix model selector. Those lifecycle
+`ExecutionScope` and the optional model selector. Those lifecycle
 callbacks give hosts a stable `ExecutionScope` for branch-local resources and
 put reconciliation immediately
 before the mediator. Returning `Ok(false)` from `begin_parallel` safely falls
@@ -201,6 +227,23 @@ and comma splices caller syntax:
 (~ twice (work) '(-> ,work ,work))
 ```
 
+A quote is also a **value**, so a program can hold a program:
+
+```rebis
+(= plan '(-> "Investigate this" "Write it up")
+   ((plan) ($ "That was produced by: " plan)))
+```
+
+Holding one fires nothing, and neither does interpolating it — so a run can
+weigh what it is about to spend before spending it. Calling the name runs it,
+which is `eval` without an `eval` operator, and `'()` is the empty list.
+
+What no program can do is turn text into structure: a model's answer, bound and
+called, is an undefined macro rather than an execution. Syntax has exactly two
+written constructors, `'` and `<>`, plus `><`, which fires — so the prompts a
+run can produce stay bounded by what was written plus what was paid for, and a
+program's price is still countable by reading it.
+
 Macros may call themselves. The `%` binary gate evaluates its condition as an
 exact `1`/`0` decision and runs only the selected branch. This provides loops
 without a separate recursion operator;
@@ -210,7 +253,7 @@ the reference runtime caps expansion at 256 macro calls.
 
 `(# module)` imports the top-level macro definitions of a host-resolved Rebis
 module. Kaos resolves modules from saved hypersigils in `~/.kaos/sigils`; names
-may be qualified, such as `std/loops`. The crate embeds sixteen modules under
+may be qualified, such as `std/loops`. The crate embeds twenty-six modules under
 that reserved namespace: import one leaf with `(# std/loops)`, or the complete
 folder with `(# std)`. Hosts may apply the same definition-only expansion to
 their own folders; Kaos recursively imports a saved folder such as `(# team)`.

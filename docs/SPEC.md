@@ -3,18 +3,23 @@
 ```text
 program := expr+ EOF
 expr    := primary ('/' model)?
-primary := prompt | symbol | '\'' primary | ',' primary | '(' form ')'
+primary := prompt | symbol | numeral | '<>' | '|' expr+ '|'
+         | '\'' primary | ',' primary | '(' form ')' | '{' expr+ '}'
 prompt  := '"' characters '"'
 form    := '~' symbol '(' symbol* ')' expr
          | '#' module
-         | '<' expr '>' expr+
+         | '[' expr ']' expr+
          | '$' expr+
+         | '?' expr+
+         | '*' expr expr+
+         | '@' expr expr+
          | '&' symbol expr+
          | '^' expr
          | '%' expr expr expr
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
 model   := nonempty host selector using ASCII alphanumeric, '.', '-', '_', ':', '/'
+numeral := integer | integer '/' integer     (only inside `|` … `|`)
 comment := ';' characters-to-end-of-line     (whitespace; literal in prompts)
 ```
 
@@ -40,10 +45,20 @@ expression with no active binding sends `None` to the host and therefore uses
 the host default. A binding changes neither deterministic record evaluation nor
 the value returned by `E`, and the binding itself never fires a model.
 
-The suffix must be adjacent to a self-delimiting primary—a closing prompt quote
-or `)`—so `"work"/ollama:qwen4:4b` and `(-> A B)/claude:opus5` are bindings.
-Whitespace ends the postfix relationship. A slash within a scanned bare word
-remains part of that symbol, so `std/loops` is never split into a model suffix.
+`(/ selector body)` is a form like every other scope: the `/` must be adjacent
+to the opening parenthesis that heads it, and the selector is the bare word
+after it. That adjacency is what keeps `/` available inside a symbol — a slash
+within a scanned bare word stays part of it, so `std/loops` is one module name
+and never a route.
+
+Routing was once a postfix suffix, `expr/selector`. It was changed because it
+was the only thing in the language that bound *after* an expression, which made
+it the only thing that was not a form — and therefore the only thing a drawing
+could not show. Which part of a program runs on which model is among the more
+consequential facts about it, and the canvas was blind to it. As a form it is a
+circle wearing its selector with the routed subtree inside.
+
+Several body forms are one body, grouped as under `=` and `+`.
 Provider and model interpretation is deliberately outside the language; Rebis
 only validates the selector's safe character set and passes it to `Oracle`.
 
@@ -127,25 +142,881 @@ extra model call per use. A **text constant** is a macro whose body is a prompt;
 because `$` interpolates a macro's text without firing it, `(~ topic () "the
 fall of Rome")` is usable directly inside `$` with no quoting.
 
-## Input ports
+## Flashbacks
 
-`(& port body)` binds the name `port` to a host-supplied value for the extent of
-`body`. The value is resolved through the `Inlet` seam — `receive(port) ->
-Option<String>` — the input counterpart of the `Oracle` boundary: the core never
-reads a file, socket, or process; the host maps the port name to a value under
-its own policy. `receive` is synchronous by contract, so a host that wants to
-block until a value arrives simply blocks inside it, parking the run.
+`(? A B …)` interpolates its operands into a **topic** by exactly the rules `$`
+uses, then resolves that topic against the record and yields the recalled
+evidence as its answer. No model call is made, in this form or anywhere beneath
+it: the operands are interpolated, never fired.
 
-Within `body`, the bound port used where a value flows — an arrow producer, a
-`$` operand — yields the received text as its result; no model fires for the
-port itself, and the value travels through the ordinary arrow transport
-(`INPUT:` / `RESULT n:`). If the inlet returns `None`, the port is unbound: the
-runtime records an `InputUnavailable` diagnostic and runs `body` anyway, so a
-program's structure is intact under a host that never wires the port. The port
-name shadows any macro binding of the same name for the body, exactly as a
-function parameter does. Deterministic record evaluation treats the port as its
-body: the value is external input, not present in the static record.
+Resolution is deterministic. The topic's content tokens (§ record: lowercase
+alphanumeric runs, stopwords dropped) are broadened one hop through the record's
+co-occurrence graph. Every evidence line reaching any resulting term is scored
+`2·|line ∩ asked| + |line ∩ (broadened − asked)|`, lines scoring zero are
+discarded, and the survivors are ordered by descending score with ties broken
+toward the **highest line id** — the most recently appended evidence.
 
+Two bounds are then applied in order, and the second is the one that binds. At
+most `FLASHBACK_LINES` = 8 lines survive; of those, lines are taken in rank
+order while their combined length stays within `FLASHBACK_CHARS` = 1597
+characters. The highest-ranked line is always returned whatever its length,
+because a recall that came back empty for want of budget would be
+indistinguishable from a topic the record holds nothing on, and those are
+different claims. A single line exceeding the budget on its own is cut at the
+budget and marked with `…` where it renders into a prompt.
+
+A line count was never a bound on size: an evidence line is whatever text a
+model placed between two newlines, so one finding is a single line written as
+prose and eight written as bullets. Under a line-only cap, a verbose answer
+bought recall slots from a terse one and eight paragraphs passed for a
+quotation. The character budget is what makes "a quotation rather than a dump"
+a property of the runtime rather than of the answering model's formatting.
+
+Three properties are normative:
+
+1. **A flashback performs zero model calls.** Every other form's cost is stated
+   per written occurrence; recall preserves that by costing nothing. A binding
+   operator would not, which is why the language has none.
+2. **A flashback does not append to the record.** Recall is a read. Appending
+   would raise the topic's own co-occurrence weights and rank a later recall's
+   own echo above the evidence it was derived from.
+3. **A flashback resolves at its execution position, not its expansion
+   position.** The record grows during orchestration, so two structurally
+   identical recalls in one program may answer differently; the later one sees
+   evidence the earlier stages contributed.
+
+An empty recall yields no value — the same non-answer as a prompt answering
+`nothing`: it does not flow through an arrow and contributes no characters to an
+enclosing `$`. A program built around a flashback therefore degrades to its
+memoryless form under an empty record rather than asserting a false memory.
+
+### What recall cannot do
+
+Resolution is token overlap over a co-occurrence graph. It is free, pure, and
+deterministic, and those three properties are bought at a price worth stating
+plainly rather than discovering in a long run.
+
+1. **Recall cannot represent negation.** *"The route proceeds via Grignard"* and
+   *"the route does **not** proceed via Grignard"* differ by one stopword and
+   carry near-identical token sets, so they rank alike and read alike once
+   recalled. A program whose findings are refutations — which is most of what a
+   falsification protocol produces — cannot rely on `?` to preserve the
+   polarity of what it learned. Carry a negative result by arrow or binding,
+   where it travels as an exact value, not by topic.
+2. **Recall has no supersession.** Every accepted answer stays evidence at full
+   strength for the life of the record. A finding contributed at stage one and
+   overturned at stage seven is still recalled at stage nine, and only *ties*
+   break toward the newer line — a stale claim that scores higher on overlap
+   outranks the newer one that corrected it. A run that changes its mind holds
+   both beliefs. Where that matters, bind the correction and route it, or keep
+   the two apart in different topics.
+3. **Stopwords are a property of the host's language, not of the calculus.**
+   The default list is English. A record built over text in another language
+   filters nothing under it, and its connective tissue becomes content that
+   pollutes the co-occurrence graph. Supply the right list when building the
+   record; the record tokenizes its topics under the same list it tokenized its
+   evidence, so the two always meet.
+
+There is no length floor on a token. A single character is content in most of
+what this language is used for — an element symbol, a math variable, a step
+number — and a floor that removed those could not tell them from the fragments
+an apostrophe leaves behind. Those fragments are stopwords instead.
+
+Because recall is pure it is a valid `$` operand, contributing its recalled text.
+`?` is a fixed point of orientation inversion (§ syntax inversion). In
+deterministic record evaluation, a flashback's concept is the broadened topic
+over the recalled evidence, scored by the fraction of asked-for terms the record
+could answer.
+
+`?` is structural punctuation: it terminates a bare word, and inside a quoted
+prompt it is ordinary text.
+
+## Tail positions
+
+Five forms yield their result unchanged, with no work left to do afterwards:
+
+- a macro call, which yields its expansion;
+- `(% C A B)`, which yields the branch it selected;
+- `(= n A body)`, which yields its body;
+- `<>`, which yields the program;
+- `(>< …)`, which yields the program it wrote.
+
+The last two are why this section is not merely an optimisation. A Rebis loop
+over the *whole program* is `<>` in the zero branch of a gate, and a program
+that keeps rewriting itself is `><` in the same place. Recursing there would
+bound how many rounds a program may run by the host's call stack — and it did,
+before these were tail forms: a two-line loop overflowed.
+
+A runtime evaluates these **iteratively**. The language has no loop construct —
+iteration is a macro calling itself through a lazy gate — so a runtime that
+recursed here would bound a program's rounds by its own call stack, and that
+bound would be an implementation detail leaking into the semantics.
+
+This is normative to the extent that a conforming runtime must not impose a
+depth limit on tail position beyond its stated budgets. The work each of these
+forms does *before* its tail — expanding, evaluating a condition, producing a
+bound value — is not in tail position, and recursion there is bounded by how
+deeply a program is written rather than by how long it runs.
+
+A binding has an obligation after its body: its name must stop shadowing.
+Iterating through it therefore requires the runtime to defer that restoration
+rather than eliding it, innermost first. A tail call is not a jump.
+
+`MAX_MACRO_EXPANSIONS` accordingly guards a non-terminating expansion, not a
+long loop. The budget that bounds a terminating loop is `MAX_MODEL_CALLS`,
+which counts the work.
+
+`<>` and `><` are charged to the expansion budget for exactly that reason, and
+not as a depth limit: a self-application cycle that fires nothing would
+otherwise spin forever at no cost, while a loop that does work each round is
+bounded by the calls it makes.
+
+## Bindings
+
+`(= name A body)` runs `A` exactly once, binds its answer to `name` for the
+extent of `body`, and yields `body`'s value. It is the language's only binding
+of a **value**.
+
+The three ways a name can stand for something are now complete and distinct. A
+macro parameter binds *syntax*, so a parameter written twice is executed twice.
+A port binds a value the *host* supplies, and may block. A binding binds what an
+expression *here* answered, and cannot block.
+
+Five properties are normative:
+
+1. **The value fires exactly once**, wherever the binding is written, before the
+   body — eagerly and positionally. This is what keeps a program's cost readable
+   off the page.
+2. **A bound name is not an execution.** It yields the bound text with no model
+   call, however often it appears. The invariant is therefore stated precisely:
+   one occurrence of a *firing form* is one firing, and a name is never a firing
+   form. The language rejects a *lazy* binding — one that fires on first use and
+   not after — because no macro's cost could then be stated; it does not reject
+   this one.
+3. **The value is outside its own scope.** `(= x (f x) …)` computes `(f x)` with
+   whatever `x` meant to the enclosing scope. A binding is not a definition, and
+   nothing here is recursive.
+4. **The name shadows for the body only**, and any prior meaning is restored
+   after — the same rule a port follows, and a macro parameter before it.
+5. **A declined value binds the name to nothing.** An answer of `nothing`, or
+   no answer at all, raises an `UnboundValue` diagnostic and runs the body
+   anyway, with the name standing for the empty answer. It does *not* fall back
+   to contributing its own spelling: a body that asks whether its value said
+   anything must be asking about the value, not about the word the author chose
+   for it. This is what makes a cache expressible — recall, test what came
+   back, and pay for the work only on a miss (`std/correspondence`'s
+   `std-memo`). A program's structure survives a stage that declined.
+
+A bound name used where a value flows — an arrow's producer, a `$` operand —
+yields the bound text, exactly as a port does. In deterministic record
+evaluation a binding is its value and its body together, scored as the body:
+the calculus has no environment, so it does not resolve the name, and inventing
+one there would make the static score describe a program the runtime does not
+run.
+
+Both the value and the body dualize under `^`; the name is a name — and that
+has a consequence worth stating, because it is silent. `^` transforms *syntax*,
+so `(^ n)` for a bound `n` is a fixed point: it yields the bound answer
+unchanged, having inverted nothing. A program that means to invert the work
+must invert the expression and bind the result — `(= n (^ (step v)) …)`, not
+`(= n (step v) (^ n))`. The same is true of anything else that reads structure
+rather than value; a binding turns an expression into an answer, and an answer
+has no structure left to read. `=` is
+structural punctuation: it terminates a bare word, and inside a quoted prompt it
+is ordinary text.
+
+Several body forms are one body, grouped as under `&`: `(= n v a b)` is
+`(= n v (a b))`.
+
+## Dreams
+
+`(! A)` runs `A`, answers exactly what `A` answered, and marks that answer to
+outlive the run. It is the write half of memory, and the only one: `?` reads,
+`!` keeps.
+
+The distinction it draws is not between remembered and forgotten *within* a
+run. Every accepted answer is appended to the record as it is produced — that is
+what lets a flashback recall what earlier stages of the same program answered
+(§ flashbacks, property 3). A dream marks one of those answers as worth having
+after the record itself is gone.
+
+Four properties are normative:
+
+1. **A dream performs no model call of its own.** `(! A)` costs exactly what `A`
+   costs; the wrapper is free, like a flashback and for the same reason.
+2. **A dream answers its body, unchanged.** It is transparent to arrows, to `$`
+   interpolation, and to a mediator's ordered results. Removing every `!` from a
+   program changes what is kept and nothing else.
+3. **A declined answer is never kept.** An answer of `nothing`, in any case or
+   with any surrounding space, and a body that answered nothing at all, both
+   leave the mark unexercised — the same rule the record's own appends follow.
+4. **Keeping is the host's word, not the core's.** The runtime collects marked
+   answers into `Orchestration::kept`, in the order the dreams finished, and
+   does nothing else with them. A host with no durable memory ignores the field
+   and every program still means the same thing. This is why memory needs no new
+   seam: `Oracle` and `Inlet` exist because the core must *ask* for something
+   mid-run, and a dream never asks — it reports.
+
+Under concurrent branch evaluation, each branch collects its own kept answers
+and they merge in source order with the branch traces (§ concurrent branch
+evaluation), so a dream inside a branch means what it means anywhere else.
+
+`!` is a fixed point of orientation inversion in the sense that the mark itself
+has no direction, but its body dualizes: `I((! A)) = (! I(A))`. In deterministic
+record evaluation a dream's concept is its body's concept — whether a machine
+has a durable memory is not something a reading of the source can know, and
+scoring it otherwise would make a program's score depend on which machine read
+it.
+
+`!` takes exactly one operand: a dream keeps *its answer*, and a form with two
+operands has two. Group them with `( )` to keep the group's answer.
+
+`!` is structural punctuation: it terminates a bare word, and inside a quoted
+prompt it is ordinary text.
+
+## Source
+
+`<>` is the program itself.
+
+Not a rendering of the program — the program. Rebis is homoiconic, so this is a
+syntax value like any other, and `@` needs no rules of its own: what it means
+is decided by the position it sits in, by rules that already existed.
+
+- As a `$` or `?` operand it contributes its **text**, exactly the way a macro
+  contributes its expanded text without firing.
+- In an executable position it **runs**, because that is what a program in an
+  executable position does.
+- Inside a quote it is **syntax**, to be spliced like anything else.
+
+```rebis
+($ "Improve this program. Change one thing and say why: " <>)
+```
+
+`<>` is structural punctuation, two characters over the same pair the arrows
+use. It terminates a bare word, so `x<>` is two things, and no program can
+bind it away.
+
+Five properties are normative:
+
+1. **It resolves at run time**, against the root expression, and it has to: a
+   tree containing itself is not a tree.
+2. **Interpolating it costs nothing** — no call, no framing. The text is the
+   **canonical** form, exactly what `format` emits and the mandala draws: one
+   text, three consumers, no way for them to disagree about what the program
+   is.
+3. **A program that never writes `<>` is unchanged.** The runtime still authors
+   no prompt text of its own; a prompt reaches the model exactly as written.
+   Self-knowledge is available, never imposed — which is the only reason it can
+   be the default at all, since framing every prompt with the source would
+   multiply a program's token cost by its own length.
+4. **Executing it is genuine self-application, with no base case**, and it is
+   charged to the macro-expansion budget. That is the same budget a recursive
+   macro is charged to, because it is the same shape of unbounded re-entry. A
+   guard is required rather than optional: the recursion is a real stack, so
+   without one `("work" <>)` overflows before any model-call limit is consulted.
+5. **It is the same on both planes.** Source is source inside an imaginary
+   space as outside one. Reading it leaks nothing, because the author already
+   has it.
+
+In the deterministic record calculus `<>` contributes no terms: the program is
+not evidence about itself, and recursing there would not terminate.
+
+### What `<>` is not
+
+Kaos calls the supervisor that watches a run the God Agent, and it has two
+halves. This is one of them.
+
+**Sight** is here: a program may read, quote, or re-enter what it is.
+
+**Authority** — pause, resume, direct, revise — cannot come into the language,
+and the reason is structural rather than cautious. The God Agent's power comes
+from being *outside*: it works in an isolated bridge, and it acts only through
+parsed, validated actions compared against the editor revision before they are
+merged. A form inside the run has neither. It is not isolated from what it
+observes, and its output is prose, so nothing can check what it asks for. A
+supervisor inside the run is a participant with a large prompt.
+
+The **trace** is deliberately absent for a related reason. A run's firings
+include everything that happened inside every imaginary space, at every depth —
+observability is not what a space suppresses. A form that read the trace would
+therefore read the speculation, and its answer would become an ordinary answer,
+and so evidence: the one wall imaginary spaces exist to hold, breached by a
+sanctioned route. The supervisor may see the trace precisely because what it
+sees never becomes what the run remembers.
+
+## Meta
+
+`(>< A B …)` interpolates its operands into one prompt by exactly the rules `$`
+uses, fires that prompt **once**, and parses the answer as Rebis. What comes
+back is a program.
+
+**Generating and running are one act.** Unlike `<>`, which is inert text the
+runtime already holds, `><` has to fire a model to have anything at all — so it
+obeys the rule every executable form obeys under `$`: *nothing inside `$` fires
+or runs*, and a `><` written as an interpolation operand contributes nothing and
+is not fired. There is therefore no way to obtain the generated source without
+running it.
+
+That is a real constraint, not an oversight. A program that must be **reviewed
+before it costs anything** is written as an ordinary prompt asking for Rebis
+source — plain text, which interpolates and flows like any other answer — and
+handed out through `&` for a host to run. Writing a program and running a
+program stay different acts, and `><` is the one that does both.
+
+```rebis
+(>< "Write a Rebis program that reviews this diff in two stages.")
+```
+
+Five properties are normative:
+
+1. **One firing to generate**, whatever the generated program then costs.
+2. **It runs in the live definition scope.** Expansion is interleaved with
+   execution rather than a pass that has already finished, so a generated
+   program may call the macros this one defined or imported.
+3. **Text that is not a program is a diagnostic**, `GeneratedSyntax`, carrying
+   what was written. It is never silently skipped: a generator that produced
+   nonsense and one that legitimately declined are different runs, and nothing
+   downstream could tell them apart.
+4. **Charged to the macro-expansion budget**, like `<>` and a recursive macro,
+   because it is the same thing — structure that was not written down. A
+   generator that keeps generating stops where a recursive macro stops.
+5. **Its operands are a prompt**, so like `$` it is a fixed point of the dual.
+
+### What this costs, said plainly
+
+Rebis is built so cost is readable off the page: one written prompt is one
+firing, `$` is free, `%` expands exactly one branch. **That stops here.** What
+a generated program costs cannot be read from the program that generated it.
+The expansion budget is what holds instead, and it is a bound rather than a
+prediction.
+
+And a model's answer stops being only data. Everywhere else in the language an
+answer is text that flows through arrows; under `><` an answer is executed. A
+program that reads untrusted material — a file through `(&: …)`, a value
+through `(&)`, a page fetched by a tool agent — and passes it toward a `><`
+has given that material a say in what runs.
+
+This is not a hidden hazard, and the language does not treat it as one to be
+guarded against: **execution is positional.** A generated program runs because
+it was written in a position where programs run. Put it inside `{ }` and it
+leaves no evidence; put it behind a gate and it runs only if something
+accepted it; interpolate it instead and it is text you can send to a host for
+review. The operator does not decide. The place you write it does.
+
+### A program that rewrites itself
+
+`<>` reads what a program is and `><` writes what it will be, so the two
+compose into self-rewriting directly:
+
+```rebis
+(>< ($ "Rewrite this program to be better: " <>))
+```
+
+The program reads itself, writes a successor, and the successor runs. Its
+answer is the run's answer.
+
+**It does not compound.** `<>` is the *run's* program, resolved against the
+root, so a generated program that reads `<>` reads the original rather than the
+version it is. A second generation therefore improves the first program again,
+not the first improvement.
+
+That is deliberate, and it follows from what a generated program is: it shares
+this run's record, this run's budget, and this run's trace. It is not a new
+run, so `<>` does not become a new thing. A program may **propose** its
+successor; it does not **become** one — the same line `<>` already draws
+between sight and authority.
+
+Chains therefore accumulate across runs rather than within one: a run writes
+its successor, a host keeps it, and the next run's `<>` is that successor. The
+host is where a revision is reviewed before it costs anything, which is the
+property the collection's `pr-program` was written to preserve.
+
+### What it cannot do
+
+Quote and unquote compose syntax **written in the source**. A program that
+arrives at run time cannot be spliced into a macro template, because the
+template's arguments come from the program text, and Rebis has no
+destructuring — no way to take a generated form apart and rebuild it.
+
+So metaprogramming here is *wrapping the generator*, not transforming its
+output: `{(>< …)}`, `(+ context (>< …))`, `(% gate (>< …) fallback)`. That is
+most of the value, and it is less than a Lisp reader will expect.
+
+## Values
+
+A Rebis expression answers with **text** or with **syntax**. Four properties are
+normative:
+
+1. **`'A` answers with `A` as syntax, and fires nothing.** Quoting is the
+   operator that says *this is syntax, not work*; holding syntax is not work.
+   The quote is stripped, so `'A` answers with `A` rather than with `'A`.
+2. **`'()` is the empty list**, and quote position is the only place an empty
+   group is legal. Elsewhere it stays an error, because elsewhere it denotes
+   nothing. Dispatched by position, like the two planes — no new glyph.
+3. **A name bound to syntax runs when it is called.** `(= p '(…) (p))` is
+   `eval`, and it requires no operator. Macros resolve first, so nothing
+   written before this existed can change meaning.
+4. **Text may fill a hole in syntax. Text may never become structure.** Syntax
+   has exactly two written constructors, `'` and `<>`, and one earned
+   constructor, `><`, which fires. No path turns text into operators.
+
+(4) is what keeps (3) compatible with cost readability. The set of prompts a run
+can produce is bounded by what was written plus what was paid for — the
+invariant stated precisely, and enforced by which constructors exist rather than
+by a discipline a programmer maintains. A model's answer is text, and stays
+text.
+
+A run also has a **nesting limit**, distinct from the expansion budget. The
+budget bounds how much re-entry a program does; the limit bounds how much of it
+is on the stack at one moment. They are not the same and one does not imply the
+other: `("work" <>)` re-enters its own root, so every expansion is also a frame.
+
+Three properties are normative:
+
+1. **Exceeding it is a diagnostic**, like every other exhausted budget. A
+   runtime that aborted the process would end the run it was supposed to make
+   auditable.
+2. **Tail positions cost no frames.** They are trampolined, so a terminating
+   loop of any length runs at constant depth and this limit does not bind it.
+   Operand-position recursion costs one frame per level, which is true of every
+   Lisp.
+3. **The limit is the host's to set.** The default is sized for the smallest
+   stack a caller is likely to have, and a host that gives the interpreter a
+   real stack raises it — Kaos runs on 256 MiB and sets 32768. A limit declared
+   above what the stack can honour is not a limit; it is a crash with a number
+   written next to it.
+
+### Lists
+
+A quoted group is a **list**, and a list is a value like any other. Five
+properties are normative:
+
+1. **`'(a b c)` is a sequence, whatever its head is.** The application reading
+   is applied by `normalize` at expansion, not by the parser, so a list of
+   numerals is a list and not a call to its first element. Unquoted, a group
+   headed by a symbol is still a call — nothing outside a quote moved.
+2. **`$` appends, with `'()` as the identity.** Every operand must be a list;
+   a mixed assembly is the text construction `$` has always been, because `$`
+   reads its operands rather than running them and cannot ask which was meant.
+3. **`^` reverses**, and remains an involution: `(^ (^ E))` is `E` on text,
+   quantity, and lists alike.
+4. **`+` frames the elements.** A framing reaches everything inside its scope,
+   and a list's insides are its elements — the same sentence as "every prompt
+   sees it" and "every quantity is shifted".
+5. **`,` gathers where a name is bound and spreads where one is called.** Its
+   meaning is *a list goes here*; the position decides the direction. A
+   gathering parameter is written last, makes arity a floor rather than an
+   equality, and is itself a request to spread — a list handed to one arrives
+   as its elements.
+
+`[count]` and `[empty]` read a list as readily as they read branches.
+
+`car` and `cdr` are not operators and never needed to be: a parameter list
+already destructures, so a head and a tail are what `(a ,more)` gives.
+
+### Anonymous abstraction
+
+`~` may omit its name — a list after it opens a parameter list, a word names
+the macro — and what it produces is a **value**, not a definition. `=` names
+one and a call site runs it, which is the path a quoted program already takes.
+
+Rebis has **no closures**. An anonymous `~` is inert syntax carrying no
+environment, so a free name in its body resolves where it is applied rather
+than where it was written. Anything from the surrounding scope must be
+substituted into it before it travels. This is stated rather than fixed:
+capture would make the environment a run carries into a firing invisible on the
+page, which is in tension with cost readability.
+
+Quantities are deliberately **not** a third kind. A quantity crossing out of the
+numeric plane is its decimal text and a numeral crossing back in reads as
+itself, which is what lets `|($ n 1)|` compose with a `(= n …)` written in the
+text plane.
+
+Syntax renders through the one formatter the mandala and the record use, so a
+value shows the same text on the page, in a trace, and in evidence.
+
+## Macro hygiene
+
+A macro body's own bindings are renamed at each expansion. Three properties are
+normative:
+
+1. **A name the body writes with `=` is private to that expansion.** It cannot
+   capture a name the caller wrote, and two expansions of the same macro — including
+   a recursive one — never share it.
+2. **A name arriving as an argument is never renamed.** The caller's spelling is
+   the caller's; substitution is unaffected. In Rebis the two cases are already
+   distinguishable by syntax, because a parameter reaches the body through `,`
+   and a written name does not.
+3. **The renaming is invisible.** Every place a name is shown — formatter,
+   mandala, diagnostics, trace, record — shows what was written. Auditability is
+   the language's claim, and a trace full of generated names would cost more
+   than the capture it prevents.
+
+Two exemptions, both deliberate. **`it`** is never renamed, so an anaphoric
+macro — the one form whose contract is that a name crosses the boundary — still
+works. **Parameter names** are never renamed, because a parameter is a
+substitution site rather than a binding.
+
+Bindings inside a nested quote are left alone: a `=` in a template being
+*produced* belongs to whoever eventually runs it, not to this expansion.
+
+This needs no operator. `gensym` would have been the twenty-third, and the
+reason it is not needed is that the expander can tell a written name from a
+substituted one without being told.
+
+## The numeric plane
+
+`|A B …|` is the other pole. Inside it the values are quantities and every
+operator means what its abstract sense becomes when applied to one.
+
+**Nothing inside fires.** A prompt cannot be asked here, only read, so the plane
+costs zero model calls — which is what keeps cost readable off the page: you see
+the boundary, and you know it spends nothing. `(>< …)` is the single exception,
+because it must ask to have anything at all.
+
+| operator | text plane | numeric plane |
+|---|---|---|
+| `$` | assemble text | **the monoid operation** — addition |
+| `[M]` | branches converge | **fold**, with `M` the operation |
+| `^` | orientation dual | **inverse** — negation |
+| `%` | choice from `0`/`1` | unchanged; a comparison answers `0` or `1` |
+| `/` | route to a model | **the regime** — modulus |
+| `+` | frame every prompt inside | **frame every quantity written inside** — a shift |
+| `( )` | ordered boundary | a sequence; the value is the last |
+| `=` | name one answer | name one quantity, computed once |
+| `->` | feed forward | composition; the stage reads `it` |
+| `?` `<>` `!` `{ }` `~` `#` `'` `,` | as written | the same meaning over quantities |
+
+Eight properties are normative:
+
+1. **Quantities are integers and rationals; never floats.** A third added three
+   times is exactly one. A language whose pitch is that a run can be audited
+   must not put `0.30000000000000004` in a trace and ask a reader to accept it.
+2. **Overflow, division by zero, and a regime of zero are diagnostics**, not
+   saturated values. A budget that silently became negative is worse than a run
+   that stopped and said so.
+3. **A quantity crossing out is its decimal form, and a numeral crossing back in
+   reads as itself.** This is what lets the planes compose: a value bound by `=`
+   in one is usable in the other.
+4. **Text becomes quantity only through a crossing.** A bare prompt in the plane
+   is refused rather than given a default reading — `([gematria] …)` and
+   `([length] …)` are readings the caller chose, and the runtime chooses none.
+5. **`-` exists here and nowhere else.** It is an ordinary word character in the
+   text plane, where 256 of 257 library macro names are hyphenated; inside the
+   boundary there are no macro names, so the glyph is free. It is also not
+   needed: `^` is the inverse and `$` assembles.
+6. **Arithmetic has no orientation**, so the plane is a fixed point of the dual
+   entire — `^` inside it negates, and `(^ (^ E))` is `E` in both readings.
+7. **A framing reaches the leaves of its scope, never the scope's answer.** In
+   the text plane `+` reaches every prompt in the subtree; here it reaches every
+   quantity *written* in the subtree, which is the same statement with this
+   plane's values in it. So `|(+ 10 ([sum] 1 2 3))|` is `36`. Applying a shift
+   to a result once is `$`, and needs no second operator.
+
+   Two consequences fix the meaning of "written". A **name is not a literal** —
+   it stands for a quantity settled elsewhere, so it is not shifted, exactly as
+   a port's value in the text plane arrives worded and is not framed a second
+   time. And a framing's own quantity is **read outside the framings in scope**,
+   so nested framings accumulate without compounding; the text plane agrees,
+   because a framing is interpolated rather than fired and only a firing
+   consults the enclosing context.
+
+   A framing shifts and does nothing else. Applying an arbitrary function to
+   each element of a scope is not expressible, and the plane does not pretend
+   otherwise.
+8. **Rounding is requested at a grid the caller names**, never applied
+   silently. Exactness compounds under iteration, so a plane with no way onto a
+   coarser grid eventually answers something unreadable; `([round] value limit)`
+   bounds the denominator and gives the best rational within that bound. A
+   rounding the runtime performed at a precision nobody chose would place an
+   unstated assumption inside every answer, which is the same objection as (1)
+   from the other side.
+
+### Why this is enough for all of arithmetic
+
+Addition is the plane's own, and every level above it is a fold of the level
+below — so one higher-order macro reaches all of them:
+
+```rebis
+(~ hyper (op unit n x)
+  '|(% ([same] ,n 0) ,unit (,op ,x (hyper ,op ,unit ($ ,n (^ 1)) ,x)))|)
+```
+
+Hand it addition and it multiplies; hand it that and it raises to a power, and
+onward without end. Recursion is a macro calling itself through a gate, exactly
+as every Rebis loop already is, and bounded by the same expansion budget.
+
+### Measuring the run
+
+`<>` is the program; in this plane it is the program **measured**. The crossings
+`[calls]`, `[atoms]`, `[record]` and `[lines]` read what a run has done — how
+many model calls it has made, how large it is, how much the record holds on a
+subject.
+
+That is the reflective pole, and it is what a program needs to judge its own
+cost without asking a model whether it improved.
+
+## Supersession
+
+`(* topic A)` runs `A`, answers exactly what `A` answered, and between the two
+buries what the record held on the topic. The topic interpolates by the rules
+`$` uses and never fires.
+
+It exists because the record otherwise cannot be corrected. Every accepted
+answer stays evidence at full strength for the life of the run, and only *ties*
+break toward the newer line — so a finding contributed at stage one and
+overturned at stage seven is still recalled at stage nine, at full weight. A run
+that changes its mind holds both beliefs and cannot say which it means.
+
+Five properties are normative:
+
+1. **Burying is a tombstone, not a removal.** A line's id is its index, and both
+   `Flashback` and `Concept` carry ids; deleting from the middle would renumber
+   everything after it and invalidate ids already handed out. Buried lines keep
+   their ids, the record keeps its append order, and a flashback that has
+   already resolved cannot change its mind.
+2. **Only lines OLDER than the form are eligible.** The mark is taken before `A`
+   runs, so the correction — appended by whichever prompt produced it — is never
+   buried by its own supersession.
+3. **Direct token matches only; the topic is not broadened.** Broadening exists
+   so a recall can *find* related evidence. Using it to destroy evidence would
+   let a supersession about the parser bury lines about the tokenizer merely
+   because the two co-occur. The cost is real and accepted: a lower-ranked
+   near-miss may survive and resurface.
+4. **A declined answer buries nothing.** `nothing`, in any case, leaves the
+   record exactly as it was — otherwise a failed correction would delete the old
+   belief and leave none.
+5. **What was buried is reported**, in an `ExecutionEvent::Superseded` carrying
+   the raw text. This is the only operation in the language that makes evidence
+   unreachable, and one that did it quietly would be worse than not having it.
+
+Buried text remains in the trace. Invisible to memory, visible in the run's
+account of itself — the same split an imaginary space draws.
+
+Inside `{ }` a supersession needs no rule: the record is already a clone, and
+the burial is discarded with everything else when the boundary closes.
+
+## Invariants
+
+`(@ check A)` holds a rule across every arrow inside `A`. After each stage the
+check runs with the pair as `INPUT:`, carried by the same `RESULT n:`
+transport a square uses — `RESULT 1` is what flowed in, `RESULT 2` is what the
+stage answered — and must answer exactly `0` or `1`, the same protocol `%` uses.
+
+The labels are the documented transport rather than any of this form's own: an
+edge handed to a check is structurally what a square hands a mediator, two
+values in order, and the runtime authors no prompt text anywhere.
+
+It scopes like `+`: over the whole subtree, at any depth, including arrows
+inside macros the body merely calls. The resemblance ends there, and the
+difference is the expensive one. `+` **modifies** what is asked and is free —
+the framing interpolates and fires nothing. `@` **inserts a call** at every
+arrow and can stop the run. One is a change of wording; the other is work.
+
+It cannot be a macro, and that is why it is an operator: a macro wraps a form,
+but it cannot reach into a chain the caller wrote and instrument the arrows
+between its stages.
+
+Four properties are normative:
+
+1. **A refusal stops the scope.** Everything remaining inside the `@` is
+   skipped, and the form itself answers nothing. An invariant that reported and
+   carried on would be a comment that costs a model call.
+2. **A returned value is not enough to stop a chain.** `(-> a b c)` is
+   left-associative and the outer arrow rebuilds what it routes from the trace,
+   so a refused inner arrow would otherwise still feed the stage after it. The
+   refusal is therefore a state of the run, cleared when the declaring scope
+   closes.
+3. **Invariants do not apply inside their own check.** Otherwise checking an
+   edge would check the check's edges, and theirs, without end.
+4. **An answer that is neither `0` nor `1` is the failure `%` reports**, for the
+   same reason: a rule that answered prose decided nothing.
+
+Cost is one check per arrow, and it is the caller's to weigh. With a model judge
+that is a call per edge; through `std/seam`'s port it is free, which is the
+shape a mechanical invariant wants anyway.
+
+A subtree containing no arrows costs nothing at all.
+
+## Imaginary spaces
+
+`{A B …}` is a boundary identical to a parenthesised composition in nesting,
+operand order, and value. Its operands run in source order and the last one's
+answer is the space's answer. The one difference is **what becomes evidence**.
+
+The body is evaluated against the record as it stands, so every append an inner
+stage makes is visible to the stages after it — a flashback inside a space
+reaches what that space itself has just learned, and an arc inside one behaves
+exactly as it does outside. When the boundary closes, the record is restored to
+the state it held when the boundary opened, and the space's own answer is
+appended as an ordinary accepted answer.
+
+Four properties are normative:
+
+1. **An imaginary space performs no model call of its own.** `{A}` costs
+   exactly what `A` costs; the boundary is free, like a dream and a flashback
+   and for the same reason.
+2. **Exactly one answer crosses.** Everything the body produced is discarded
+   with the restored record; the space's own answer is appended in its place,
+   under the same rule every append follows — an answer of `nothing`, in any
+   case or with any surrounding space, appends nothing.
+3. **The crossing is a production, not an insertion.** The answer enters the
+   record at the moment the boundary closes, in ordinary append order. Nothing
+   is written retroactively, so the record remains ordered by production and a
+   flashback that has already resolved can never change its mind.
+4. **A dream inside a space keeps for the PLANE, not the run.** `(! A)` under a
+   boundary leaves `Orchestration::kept` untouched — a mark to outlive the run,
+   made inside something that did not happen, is the one leak the boundary
+   exists to prevent — and instead joins the run's **imaginary store**. This is
+   silent rather than fatal, so a macro carrying a dream stays callable in both
+   positions.
+
+### The imaginary store
+
+Every space reads the store on the way in and commits its own marks on the way
+out. It is neither the record nor `kept`: it is the plane's own memory, and it
+is what keeps a space from being amnesiac.
+
+Without it a space cannot learn. Three explorations of one subject explore the
+same dead ends three times, because the record that would have told the second
+one is exactly the record a space discards. A dream inside a space says *this
+much of what I tried is worth the next attempt knowing*, and the next space
+reads it through an ordinary flashback at no cost.
+
+Four rules:
+
+1. **Entry injects.** On opening a boundary, every line the store holds that
+   the working record does not already hold is appended to that working copy.
+   A flashback inside the space therefore reaches real evidence and the plane
+   together, with no change to how recall resolves.
+2. **Exit commits.** Marks made inside a space join the store when the boundary
+   closes, not when they are made. A mark is already in its own space's working
+   record as an ordinary answer; committing it immediately would let entry
+   inject it again and rank a duplicate above what it was compared against.
+3. **The store never becomes evidence.** It lives beside the record, is
+   injected only into copies that are discarded, and reaches
+   `Orchestration::kept` never. Outside a space it is unreadable.
+4. **One store per run, read as of the reader's own opening.** Nesting
+   relativizes the *record*, not the store. A mark is readable by everything
+   imaginary that runs after the space that made it closed — a later sibling,
+   a later top-level space, and the enclosing space itself, which read the
+   store before its child existed and is injected with the child's marks when
+   that child closes. Depth does not scope the store; only the real plane is
+   outside it.
+
+The store is dropped when the run ends. A plane mark outlives the space it was
+made in and nothing more — which is exactly the guarantee `kept` makes about
+the run, one level down.
+
+Nesting makes the modality relative. An inner space restores its *enclosing*
+space's record and appends into that, so its answer is real only with respect
+to the frame it crossed into. Only the outermost crossing reaches the run's own
+record.
+
+The work still happened. Every firing inside a space appears in the trace and
+in `Orchestration::firings`, because a run must show what it speculated as
+plainly as what it concluded. A space suppresses evidence, never observability.
+
+A space is one-way for *authorship*, not for *content*. A flashback inside one
+may reach real evidence, and the space's answer may carry that text back out as
+the crossing. What a space cannot do is make something evidence that it
+invented; it can re-emit what it read. This is intended — a private
+deliberation that could not quote what the run already knew would be useless —
+but it means a space is not a confinement boundary for text.
+
+`{}` is a fixed point of orientation inversion in the sense that the boundary
+itself is untouched: the dual recurses through it and exchanges the arrows
+inside, so a route written in a space still inverts into its retrograde and
+`(^ (^ E))` is still exactly `E`. Modality is not orientation.
+
+An empty space is a syntax error: there is nothing to imagine.
+
+### What a space does not isolate
+
+A space isolates the **record**. It does not isolate the world.
+
+Nothing in the language reaches a filesystem, a network, or a process, so
+nothing in the language can withdraw what a host's tool agent did while a space
+was open. A host that lets prompts act — editing files, running commands,
+calling services — and wants those effects to be discardable too must supply
+that isolation itself, and must say plainly when it cannot. The language's
+guarantee is exactly this: what happened inside is not remembered. Whether it
+also un-happened is the host's word, not the core's.
+
+## Obtaining
+
+`(&)` obtains a value from outside and answers with it. `(&: source)` obtains
+the value of a source the program named. Both are **expressions**: they take no
+body, bind no name, and go wherever an expression goes.
+
+That is the whole operator. Naming what it obtained is `=`; framing a block
+with it is `+`. One job each, which is why obtaining needs no port names —
+and port names were the previous design's defect, because a name the program
+declared and the host had to recognise made every program depend on a set of
+host-known words that appeared nowhere in the source.
+
+The seam is `Inlet`, and its two methods are the two forms:
+
+- `ask(label)` — no source is named, so the host chooses one, and may block
+  until a value arrives. This is the language's "stop until it receives input".
+  `label` is the name an enclosing `(= name …)` will bind the value to, when
+  there is one, so a host that must ask a person can say what it is asking
+  for. It is a courtesy: nothing routes on it.
+- `load(source)` — the program named something. **Defaulted to nothing**, so a
+  host grants access by writing the method rather than by forgetting to forbid
+  it. A program may *name* a file; it cannot open one.
+
+Three properties are normative:
+
+1. **Obtaining fires no model.** It appears in the trace like a flashback —
+   no prompt, no cost — because a run must show what it was handed as plainly
+   as what it asked, and because an arrow reads its producer's value out of the
+   trace.
+2. **The obtained value enters the record**, as every accepted answer does, and
+   is available to later recall.
+3. **Nothing obtained leaves the name unbound**, diagnosed, and the program
+   continues — a program's structure survives a host that wires nothing.
+
+`&:`'s operand interpolates exactly as a `$` operand does, so a source may be
+built from parts and nothing fires while building it.
+
+## Framing
+
+`(+ context body)` runs `body` with `context` in front of every prompt inside
+it.
+
+The context interpolates as a `$` operand does — nothing fires — so `+` costs
+exactly what its body costs. A prompt inside receives, in order: the framing,
+its own text, then whatever an arrow delivered as `INPUT:`. This is the one
+place the runtime puts anything ahead of a program's own words, and even here
+the words are the program's.
+
+Four properties are normative:
+
+1. **Framings accumulate, outermost first.** Nesting is narrowing — the same
+   thing indentation means everywhere else in the language. This is unlike the
+   model selector, which overrides: two selectors are a contradiction, two
+   framings are a paragraph.
+2. **The context is interpolated once**, where the `+` is written, not once per
+   prompt. A framing that re-read its source for every prompt would be a
+   different framing each time, and the point of framing is that it does not
+   move.
+3. **The framing does not enter the record.** Framing is not evidence. Appended,
+   it would appear in every later recall on any overlapping topic and drown the
+   findings — and the more carefully a program framed itself, the worse its
+   recall would get.
+4. **Attachments are in scope where the framing is.** A value obtained with
+   `&:` may carry files; they reach a model when a `+` puts that value in
+   scope, and they leave when it does. Scope is the whole addressing scheme,
+   so a reader can point at exactly the prompts that see a picture: the ones
+   written inside the block.
+
+Global framing is `+` at the outermost level. There is deliberately no
+"from here on" form: every scope in this language is a boundary, a boundary is
+something a drawing can show, and a context that applied to the rest of a file
+would be a scope with no shape.
+
+Several body forms are one body, grouped as under `=`.
 ## Syntax inversion
 
 `(^ E)` computes the orientation dual `I(E)` as a pure syntax transformation:
@@ -158,7 +1029,8 @@ I((^ E))    = E
 
 `I` maps recursively over programs, groups, mediator squares (mediator and
 branches), quotes, and unquotes without reordering their children. Prompts,
-symbols, imports, macro definitions, and an entire `$` composition are fixed
+symbols, imports, macro definitions, and an entire `$` composition or `?`
+flashback are fixed
 points; in particular, arrow-looking syntax inside `$` remains inert text
 structure and is not transformed. Calls are the macro inversion boundary, so a
 definition and its use in one inverted scope are not dualized twice. The
@@ -268,7 +1140,15 @@ fixed points. The calculus judges instead:
 
 The runtime authors no prompt text anywhere: a model only ever receives
 quoted program prompts, plus the documented `INPUT:` / `RESULT n:` transport
-labels that carry routed answers.
+labels that carry routed answers. Those two labels are the complete list, and
+a form needing to hand a model several values uses them rather than inventing
+its own — an invariant receives an edge as `RESULT 1` and `RESULT 2`, because
+that is structurally what a square hands a mediator.
+
+This is normative and checked: `tests/purity.rs` runs every form that fires and
+proves each prompt is a string the program wrote plus transport and nothing
+else. It is the kind of property that is broken one operator at a time, for a
+good local reason each time.
 
 ## Concurrent branch evaluation
 

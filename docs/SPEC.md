@@ -1169,3 +1169,113 @@ across concurrent branches.
 Sequential forms stay sequential: arrow stages (each consumes the previous
 answer), group children (source order), and `%` (condition first, then only the
 selected branch).
+
+## Scope discipline
+
+**Rebis is dynamically scoped, and this is a decision rather than an omission.**
+
+An anonymous `~` produces a syntax value, and a syntax value is inert: it
+carries no environment. So a macro constructed in one scope and applied in
+another resolves its free names *where it is applied*, not where it was written.
+That is dynamic scope — the thing Lisp spent a decade removing — and a
+programmer arriving from Scheme will trip on it if it is not stated.
+
+Lexical closure is buildable without an operator, by giving the value kind an
+environment: `Closure { params, body, env }` beside `Text` and `Syntax`.
+Currying and partial application sit behind that rather than beside it.
+
+**It is not built, and the reason is the language's central claim.** A captured
+environment makes what a run carries into a firing invisible on the page. Cost
+readability says a program's price can be counted by reading it; a closure means
+the text a prompt is assembled from may come from a scope the reader cannot see
+from where the call is written. That is a real tension, not a stylistic
+preference, and it deserves evidence rather than a default.
+
+So: **dynamic scope, documented, until something real wants capture.** Closures
+are a separate proposal with their own evidence, and the evidence needed is a
+program that wants capture and cannot be written with `=` — which names one
+value once, in a scope a reader can see.
+
+## The empty list
+
+`'()` is the empty list, and it is the only place an empty group is legal.
+
+The parser refuses `()` everywhere else, because everywhere else it means
+nothing: `([M])` is a mediator square with no branches and `($ )` is a
+composition with no operands, and both are errors worth keeping. In quote
+position an empty group means something exact — the list with no elements — so
+the exception is carved there and nowhere else.
+
+This is position dispatch, which is how the rest of the language already decides
+what a form means, so it costs no glyph and no reserved word. It is still an
+exception, and it is worth one paragraph rather than a footnote because
+**nothing recursive can be written without it**: `'()` is the base case, and
+without a base case no list recursion terminates.
+
+`([count] '())` answers `0` rather than hitting the at-least-one-branch rule,
+so emptiness is testable from both sides. `'()` prints and re-parses as itself,
+like every other form.
+
+## `$` does not run its operands
+
+`$` **interpolates** its operands. It does not evaluate them, and this is
+load-bearing: a text constant is a macro whose body is a prompt, and `$` has to
+be able to read one without firing it. A composition costs one firing — its own
+— rather than one per operand, and that is the property that makes a program's
+price countable.
+
+The consequence is that **Rebis has no `map`, `fold` or `filter`**, and the
+mediator square is the fan-out instead.
+
+### Why, precisely
+
+Building a list compositionally means consing onto a recursive result:
+`($ (f head) (map f tail))`. That asks `$` whether its second operand is going
+to be a list, and `$` cannot know: it sees a call, falls back to text, and
+fires. Lifting a lone scalar so `($ 1 '(2 3))` would cons was tried and
+reverted — it makes `($ "list=" '(1 2 3))` append instead of interpolate, and
+writing a list *into* a prompt is much the commoner thing.
+
+What `$` over syntax does do, and does exactly:
+
+```rebis
+($ '(1 2) '(3))            ; (1 2 3)      — two quoted operands
+(= xs '(3 4) ($ '(1 2) xs))  ; (1 2 3 4)  — a NAME bound to syntax
+($ '() '(1))               ; (1)          — the empty list is the identity
+```
+
+All three are free. The one shape that falls back to text is a **macro call in
+operand position**, which is exactly the shape recursion needs.
+
+### The decision
+
+**Leave `$` alone.** The alternatives were:
+
+1. Leave it, and document that the mediator square is the fan-out.
+2. **Position dispatch** — `$` conses in list position and interpolates in text
+   position. Rejected: "list position" would have to be defined, and it changes
+   what **every text-plane program costs**. That is a cost-model change and needs
+   evidence, not preference; `tests/costs.rs` is the instrument if anyone brings
+   some.
+3. **A fold mediator over syntax** — extend `[M]`'s syntax reading past `[count]`
+   and cover the need without touching `$`.
+
+(3) was tried, and it does not cover the cases. Attempting `map`, `fold` and
+`filter` with the existing forms runs into two obstacles *past* `$`:
+
+- **A bound syntax value is applied in tail position.** `(= r (wrap 7) r)`
+  reports `undefined macro 7` — the list `(7)` is normalized to a call, which is
+  correct for `eval` and wrong for a list of data being returned.
+- **`([empty] more)` over a gathered parameter does not gate**, reporting
+  `binary gate must return 0 or 1`.
+
+Neither is about `$`, and neither is obviously unfixable. But the gap is not one
+decision away, which is what (3) was proposed on the strength of — so the
+question closes at (1) rather than staying open indefinitely on a maybe.
+
+**What this costs, stated plainly:** eleven list macros ship without the three
+best-known ones, and a program that wants to transform every element of a list
+writes a square with the elements written out. The square is countable and the
+`map` would not have been, which is a consolation rather than a justification.
+Reopen this with a program that wants `map` and a measurement of what (2) would
+do to what everything else costs.

@@ -220,6 +220,14 @@ So the remaining gap is **a decision about `$`'s evaluation strategy**, not a
 missing operator — and changing it would touch what every text-plane program
 costs. That is worth deciding deliberately rather than in passing.
 
+**Decided: leave `$` alone.** See `SPEC.md`, "`$` does not run its operands".
+The fold-mediator option was tried and does not cover the cases — attempting
+`map`/`fold`/`filter` runs into two obstacles past `$` (a bound syntax value is
+applied in tail position; `[empty]` over a gathered parameter does not gate), so
+the gap is not one decision away. Position dispatch stays available to anyone who
+brings a program that wants it and a measurement of what it does to every
+text-plane program's price.
+
 Everything else the plan predicted held: variadics came free with `,`, lambda
 came free with the value kind, and the zero-operator claim survived intact.
 
@@ -660,6 +668,10 @@ and **currying and partial application sit behind it rather than beside it**.
 `docs/GUIDE.md` lists all three as absent today; only anonymous abstraction is
 addressed by the parse change alone.
 
+**Decided: dynamic scope, documented as such.** See `SPEC.md`, "Scope
+discipline". Closures stay a separate proposal, and the evidence they need is a
+program that wants capture and cannot be written with `=`.
+
 **The decision to make, not to assume:** whether Rebis wants closures at all.
 They are what separates "a Lisp you can build anything in" from "a Lisp a
 Schemer would recognise". They also make the environment a run carries into a
@@ -737,12 +749,11 @@ claim.
    is not. Leaning refuse-in-phase-1, revisit with evidence.
 2. **`(? topic)` returning syntax.** Same question from the other side. Same
    lean.
-3. **The empty list's spelling.** `'()` is the obvious one and requires carving
-   an exception into a parser that refuses empty groups everywhere. The
-   exception is position-dispatched (empty *in quote position* is the empty
-   list; empty anywhere else stays an error), which is consistent with the rest
-   of the language — but it is an exception, and `([count] '())` must answer
-   `0` rather than hitting the ≥1-branch rule.
+3. ~~**The empty list's spelling.**~~ Settled — `'()`, position-dispatched,
+   legal in quote position and an error everywhere else, with `([count] '())`
+   answering `0`. Built, tested (`tests/syntax_values.rs`), and written into
+   `SPEC.md`, "The empty list". It is an exception, and it is the one nothing
+   recursive can be written without.
 4. ~~**Hygiene.**~~ Settled — see §0. The answer was renaming in the expander,
    and it cost no operator.
 5. **Should `<>` yielding a syntax value change `god.rebis`?** It should: the

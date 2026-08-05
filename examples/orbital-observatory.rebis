@@ -457,9 +457,10 @@
             (orbit-release task)
             "Close the observatory report. Give the chosen action, why it won, what remains uncertain, the next reversible step, the evidence that will be collected, and the exact condition for stopping."))))
 
-  (& request
+  ; `&` obtains a value and answers with it; `=` is what gives it a name. The
+  ; older `(& name body)` spelling scoped the port itself and no longer parses.
+  (= request (&)
     (orbit-final
       (-> (orbit-request)
           request
-          "Treat the external request as evidence to reconcile with the built-in mission. Do not discard either source.")))
-)
+          "Treat the external request as evidence to reconcile with the built-in mission. Do not discard either source."))))

@@ -181,3 +181,68 @@ nothing on the wire for a coding-agent CLI that reads the path itself.
 Hosts that exhaustively match the language surface must handle `Expr::Ask`,
 `Expr::Load`, `Expr::Context`, `TokenKind::Amp`, `TokenKind::Load`,
 `TokenKind::Plus`, and `ExecutionEvent::InputReceived`.
+
+## Claiming a mediator
+
+`([M] A B …)` whose head is pure symbols is judged by the calculus: each branch
+answer is scored by round-trip holonomy onto the mediator's own tokens and the
+lowest wins. Free, deterministic, and blind to anything outside the run — the
+right default, and not the only judgement worth making.
+
+Two that it cannot express, and neither is worth a twenty-third operator:
+
+- **counting agreement.** How many branches said the same thing is arithmetic on
+  the answers, not a similarity score. `[consensus]` does not count ballots; it
+  prefers whichever branch reads most like the word *consensus*.
+- **asking the world.** Whether an answer passes a test suite is a fact a host
+  knows and a language cannot.
+
+So a host may claim a mediator by name:
+
+```rust
+use rebis_lang::Mediation;
+
+fn mediate(&self, mediator: &str, branches: &[String]) -> Mediation {
+    match mediator {
+        // The modal answer. Self-consistency, spelled at last.
+        "vote" => modal_index(branches).map_or(
+            Mediation::Refused { why: "no branch agreed with another".into() },
+            Mediation::Chose,
+        ),
+        // A gate that reaches outside the run needs authority the LANGUAGE
+        // cannot check, because it does not know what this run may do.
+        "check" if !self.may_run_commands => Mediation::Failed {
+            message: "`[check]` needs command authority".into(),
+        },
+        "check" => branches
+            .iter()
+            .position(|branch| self.verifier_accepts(branch))
+            .map_or(Mediation::Refused { why: "nothing passed".into() }, Mediation::Chose),
+        // Everything else means what it means everywhere else.
+        _ => Mediation::Declined,
+    }
+}
+```
+
+Four rules, and the first two are the ones that keep this from becoming a
+second language:
+
+- **Decline by default, and decline loudly.** A host that claims every name it
+  is handed silently redefines `[merger]` and `[judge]` for every program it
+  runs. Claim a short, documented list; return `Declined` for the rest.
+- **A judgement fires nothing.** The square has already run every branch written
+  on the page by the time a host is asked, so a hosted mediator costs exactly
+  what a calculus-judged one costs. This is what keeps a program's price
+  countable by reading it, and a host that fired a model inside `mediate` would
+  break the property the language exists to have.
+- **A refusal is not a failure.** `Refused` means the gate ran and nothing
+  survived; `Failed` means there was no gate. A run that cannot tell them apart
+  cannot tell "verified as wrong" from "never verified", which is the whole
+  value of having a gate.
+- **A mediator carries no command.** A square's head is one atom, so `[check]`
+  can name a gate and cannot carry `rm -rf /` into one. Whatever a hosted gate
+  runs is the host's configuration and the operator's decision, never a string
+  the program wrote. Keep it that way: a program is a thing people share.
+
+Hosts that exhaustively match the language surface must also handle
+`ExecutionEvent::MediatorHosted`.

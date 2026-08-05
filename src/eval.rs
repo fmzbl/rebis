@@ -207,10 +207,8 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
             for item in items {
                 topic.extend(eval(item, record).terms);
             }
-            let asked: BTreeSet<String> = topic
-                .iter()
-                .flat_map(|term| record.tokens(term))
-                .collect();
+            let asked: BTreeSet<String> =
+                topic.iter().flat_map(|term| record.tokens(term)).collect();
             let recalled = record.recall(
                 &asked.iter().cloned().collect::<Vec<_>>().join(" "),
                 FLASHBACK_LINES,
@@ -320,6 +318,56 @@ impl std::fmt::Display for ExecutionScope {
         }
         Ok(())
     }
+}
+
+/// How a host answered when asked to judge a mediator square.
+///
+/// A square whose head is pure symbols is judged by the calculus: each branch
+/// answer is scored by round-trip holonomy onto the mediator's own tokens and
+/// the lowest wins. That is the whole of Rebis's mediation, and it is
+/// deliberately free — it fires nothing and reads nothing outside the run.
+///
+/// Some judgements cannot be made that way. Counting how many branches agreed
+/// is arithmetic on the answers, not a similarity score. Handing each answer to
+/// a test suite is a fact about the world. Neither can be spelled with the 22
+/// operators, and neither is worth a twenty-third: they are things the HOST
+/// knows and the language does not, which is exactly what a seam is for.
+///
+/// So a host may claim a mediator by name. `[vote]` and `[check]` are symbol
+/// mediators like any other as far as the parser, the formatter, the canvas and
+/// the record are concerned; only the judgement changes, and only for a host
+/// that says it owns the word. Every host that has not thought about this
+/// returns [`Mediation::Declined`] and the language behaves exactly as before.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Mediation {
+    /// Not a name this host supplies. The calculus judges the square as usual.
+    ///
+    /// The default, and the answer a host must give for any word it does not
+    /// recognise — otherwise a program's ordinary `[merger]` or `[judge]` would
+    /// stop meaning what it means everywhere else.
+    Declined,
+    /// The host owns the name and chose this answer, by zero-based index into
+    /// the accepted branch answers it was given.
+    Chose(usize),
+    /// The host owns the name and no branch survived it.
+    ///
+    /// Not a failure. A gate that can refuse is the point of having one, and a
+    /// square that mediates to nothing is a shape the language already has —
+    /// it is what the calculus does when no branch round-trips at all.
+    Refused {
+        /// What to tell a reader of the trace.
+        why: String,
+    },
+    /// The host owns the name and could not run it.
+    ///
+    /// A missing verifier, a gate the run holds no authority for, a subprocess
+    /// that would not start. Reported as an oracle diagnostic, and the square
+    /// answers nothing — deliberately NOT the same outcome as a clean refusal,
+    /// because "the gate said no" and "there was no gate" must not look alike.
+    Failed {
+        /// Host-defined explanation.
+        message: String,
+    },
 }
 
 /// The model seam used by orchestration. One method: fire a prompt, get
@@ -432,6 +480,37 @@ pub trait Oracle {
     /// than one that carried on under the model it was already using.
     fn permits_model(&self, _model: &str) -> bool {
         true
+    }
+
+    /// Judge a mediator square this host claims by name.
+    ///
+    /// `mediator` is the square's head as written — the same string the
+    /// calculus scores against, so `[check]` arrives as `"check"`. `branches`
+    /// are the accepted branch answers in source order, which is the only
+    /// thing a judgement is entitled to see.
+    ///
+    /// Note what a host is **not** given: any way for the program to hand it a
+    /// command. A square's head is one atom, so `[check]` can name a gate and
+    /// cannot carry `"rm -rf /"` into one. Where a hosted mediator runs
+    /// something, what it runs is the host's configuration and the operator's
+    /// decision, never a string the program wrote. That is a narrower feature
+    /// than it might have been, and it is narrower on purpose.
+    ///
+    /// Return [`Mediation::Declined`] for every word this host does not own,
+    /// which is what the default does and why an existing host is unaffected.
+    ///
+    /// **This is an authority surface.** A host that resolves a name to a
+    /// subprocess has given a written program the ability to start one, so a
+    /// host must decide per name whether the run is entitled to it and answer
+    /// [`Mediation::Failed`] when it is not. The language does not and cannot
+    /// make that decision: it does not know what the run is allowed to do.
+    ///
+    /// Cost stays readable. Whatever a host does here, the square has already
+    /// fired exactly the branches written on the page — a judgement spends no
+    /// firings, so `[vote]` and `[check …]` cost what `[merger]` costs and the
+    /// price of a program is still countable by reading it.
+    fn mediate(&self, _mediator: &str, _branches: &[String]) -> Mediation {
+        Mediation::Declined
     }
 
     /// Prepare resources for the children of one parallel square.

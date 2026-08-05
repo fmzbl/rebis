@@ -21,7 +21,11 @@ fn a_space_keeps_its_answer_and_forgets_its_working() {
     // Two prompts inside one boundary. The second is the boundary's answer.
     let oracle = ScriptedOracle::answers(&[Some("phlogiston"), Some("oxygen")]);
     let mut record = empty_record();
-    let run = orchestrate(&parse(r#"{"first" "second"}"#).unwrap(), &mut record, &oracle);
+    let run = orchestrate(
+        &parse(r#"{"first" "second"}"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
 
     assert_eq!(run.output.as_deref(), Some("oxygen"), "the space answers");
     assert_eq!(run.firings.len(), 2, "both prompts fired — a space is free");
@@ -41,7 +45,11 @@ fn the_same_program_bare_remembers_everything() {
     // and the difference is entirely in the record.
     let oracle = ScriptedOracle::answers(&[Some("phlogiston"), Some("oxygen")]);
     let mut record = empty_record();
-    let run = orchestrate(&parse(r#"("first" "second")"#).unwrap(), &mut record, &oracle);
+    let run = orchestrate(
+        &parse(r#"("first" "second")"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
 
     assert_eq!(run.firings.len(), 2);
     assert!(remembers(&record, "oxygen"));

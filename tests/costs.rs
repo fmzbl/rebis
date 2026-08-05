@@ -151,7 +151,10 @@ fn every_macro_documented_as_free_fires_nothing() {
             }
             checked += 1;
             match firings_added(module, &entry.name, entry.arity) {
-                None => violations.push(format!("{module} :: {} does not parse when called", entry.name)),
+                None => violations.push(format!(
+                    "{module} :: {} does not parse when called",
+                    entry.name
+                )),
                 Some(0) => {}
                 Some(extra) => violations.push(format!(
                     "{module} :: {} documents `Cost: nothing` but adds {extra} firing(s)",
@@ -184,8 +187,14 @@ fn every_macro_states_its_cost() {
             }
         }
     }
-    assert!(total >= 170, "only {total} macros found — the scan is broken");
-    assert!(missing.is_empty(), "macros with no documented cost: {missing:#?}");
+    assert!(
+        total >= 170,
+        "only {total} macros found — the scan is broken"
+    );
+    assert!(
+        missing.is_empty(),
+        "macros with no documented cost: {missing:#?}"
+    );
 }
 
 /// `nothing` must be spelled `nothing`.

@@ -19,7 +19,10 @@ const STD_MODULES: &[(&str, &str)] = &[
     ("std/assurance", include_str!("std/assurance.rebis")),
     ("std/canon", include_str!("std/canon.rebis")),
     ("std/committee", include_str!("std/committee.rebis")),
-    ("std/correspondence", include_str!("std/correspondence.rebis")),
+    (
+        "std/correspondence",
+        include_str!("std/correspondence.rebis"),
+    ),
     ("std/control", include_str!("std/control.rebis")),
     ("std/debate", include_str!("std/debate.rebis")),
     ("std/dialectic", include_str!("std/dialectic.rebis")),

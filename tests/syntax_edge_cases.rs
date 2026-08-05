@@ -457,12 +457,18 @@ fn the_flashback_sigil_parses_formats_and_round_trips() {
     ] {
         assert_round_trip(source);
     }
-    assert_eq!(format(&parse("(?  retry   queue )").unwrap()), "(? retry queue)");
+    assert_eq!(
+        format(&parse("(?  retry   queue )").unwrap()),
+        "(? retry queue)"
+    );
 }
 
 #[test]
 fn a_flashback_needs_a_topic_and_question_marks_break_words() {
-    assert!(parse("(?)").is_err(), "an empty flashback is a syntax error");
+    assert!(
+        parse("(?)").is_err(),
+        "an empty flashback is a syntax error"
+    );
     // `?` is structural now, so it terminates a bare word exactly like `$`.
     let kinds: Vec<TokenKind> = tokens("a?b").iter().map(|token| token.kind).collect();
     assert_eq!(

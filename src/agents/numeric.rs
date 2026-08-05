@@ -17,9 +17,9 @@
 //! `[calls]` counts — and a child can see what its parent keeps private.
 
 use super::{gematria, symbol_text, Engine, Functions};
-use crate::value::Value;
 use crate::number::{Number, NumberError};
 use crate::syntax::Expr;
+use crate::value::Value;
 
 impl Engine<'_> {
     /// Evaluate one form as a quantity — the numeric plane's whole reading.
@@ -29,7 +29,11 @@ impl Engine<'_> {
     /// many into one, so it folds; `^` is an involution, so it negates; `/`
     /// interprets under a regime, so it is the modulus. Nothing here fires a
     /// model, which is what makes the plane free.
-    pub(super) fn quantity(&mut self, expr: &Expr, functions: &Functions) -> Result<Number, NumberError> {
+    pub(super) fn quantity(
+        &mut self,
+        expr: &Expr,
+        functions: &Functions,
+    ) -> Result<Number, NumberError> {
         // The numeric plane has no trampoline: every nested form is a Rust
         // frame, and a recursive macro here descends one level per call. It is
         // the tightest of the three recursive paths and the one that sets the
@@ -84,8 +88,7 @@ impl Engine<'_> {
                 self.quantity(body, functions)?.modulo(regime)
             }
             // A lambda applied inside the numeric plane, same rule as outside.
-            Expr::Compose(items)
-                if matches!(items.first(), Some(Expr::Function { name, .. }) if name.is_empty()) =>
+            Expr::Compose(items) if matches!(items.first(), Some(Expr::Function { name, .. }) if name.is_empty()) =>
             {
                 let Some(Expr::Function { params, body, .. }) = items.first() else {
                     unreachable!("guarded above")
@@ -130,7 +133,9 @@ impl Engine<'_> {
             // the value is computed once, however often the name appears.
             Expr::Bind { name, value, body } => {
                 let bound = self.quantity(value, functions)?;
-                let previous = self.ports.insert(name.clone(), Value::text(bound.to_string()));
+                let previous = self
+                    .ports
+                    .insert(name.clone(), Value::text(bound.to_string()));
                 let result = self.quantity(body, functions);
                 match previous {
                     Some(prior) => self.ports.insert(name.clone(), prior),
@@ -366,5 +371,4 @@ impl Engine<'_> {
             other => Err(format!("`{other}` is not a numeric mediation")),
         }
     }
-
 }

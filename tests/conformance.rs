@@ -1000,8 +1000,10 @@ fn a_macro_can_take_the_model_it_routes_to() {
     let oracle = ScriptedOracle::new(&[Some("A"), Some("B")]);
     let mut record = empty_record();
     let run = orchestrate(
-        &parse(r#"((~ on (m w) '(/ ,m ,w)) (-> (on ollama:first "one") (on ollama:second "two")))"#)
-            .unwrap(),
+        &parse(
+            r#"((~ on (m w) '(/ ,m ,w)) (-> (on ollama:first "one") (on ollama:second "two")))"#,
+        )
+        .unwrap(),
         &mut record,
         &oracle,
     );
@@ -1067,7 +1069,10 @@ fn a_written_selector_still_reads_and_prints_as_written() {
     for source in [r#"(/ ollama:llama3.2 "q")"#, r#"(/ ,m "q")"#] {
         let parsed = parse(source).expect("parse");
         assert_eq!(rebis_lang::format(&parsed), source);
-        assert_eq!(parse(&rebis_lang::format(&parsed)).expect("reparse"), parsed);
+        assert_eq!(
+            parse(&rebis_lang::format(&parsed)).expect("reparse"),
+            parsed
+        );
     }
     assert!(parse(r#"(/ , "q")"#).is_err(), "`,` needs a name");
 }
@@ -1090,7 +1095,10 @@ fn a_host_can_refuse_a_model_a_run_chose() {
     }
 
     // Allowed: the run picks something the host is willing to pay for.
-    let cheap = Frugal(ScriptedOracle::new(&[Some("ollama:llama3.2"), Some("answered")]));
+    let cheap = Frugal(ScriptedOracle::new(&[
+        Some("ollama:llama3.2"),
+        Some("answered"),
+    ]));
     let mut record = empty_record();
     let run = orchestrate(
         &parse(r#"(= m ("which model?") (/ ,m "the question"))"#).unwrap(),

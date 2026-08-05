@@ -203,7 +203,9 @@ pub fn mandala(expr: &Expr) -> String {
             Expr::Source | Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } => {
                 vec![inline(expr)]
             }
-            Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner)
+            Expr::Quote(inner)
+            | Expr::Unquote(inner)
+            | Expr::Invert(inner)
             | Expr::Dream(inner) => {
                 let mut out = vec![inline(expr)];
                 out.extend(indented(block(inner), "└─ ", "   "));

@@ -41,7 +41,13 @@ fn with_list(expression: &str) -> Option<String> {
 /// conversion moved to `normalize`, which already did it for `(,op ,x)`.
 #[test]
 fn a_quoted_group_is_a_list_whatever_its_head_is() {
-    for source in ["'(1 2 3)", r#"'("a" "b")"#, "'(f x)", "'()", "'((1 2) (3 4))"] {
+    for source in [
+        "'(1 2 3)",
+        r#"'("a" "b")"#,
+        "'(f x)",
+        "'()",
+        "'((1 2) (3 4))",
+    ] {
         let parsed = parse(source).expect("parse");
         let printed = format(&parsed);
         assert_eq!(printed, source, "the shape must not change what prints");
@@ -60,7 +66,10 @@ fn a_quoted_group_is_a_list_whatever_its_head_is() {
 #[test]
 fn assembly_over_lists_is_append() {
     assert_eq!(with_list("($ '(1 2) '(3))").as_deref(), Some("(1 2 3)"));
-    assert_eq!(with_list("($ '(1) '(2) '(3 4))").as_deref(), Some("(1 2 3 4)"));
+    assert_eq!(
+        with_list("($ '(1) '(2) '(3 4))").as_deref(),
+        Some("(1 2 3 4)")
+    );
     assert_eq!(with_list("($ '() '(1 2))").as_deref(), Some("(1 2)"));
     assert_eq!(with_list("($ '(1 2) '())").as_deref(), Some("(1 2)"));
 }
@@ -110,7 +119,10 @@ fn framing_over_a_list_reaches_its_elements() {
 #[test]
 fn a_comma_gathers_where_a_name_is_bound_and_spreads_where_one_is_called() {
     // Gather.
-    assert_eq!(answer("((~ f (,xs) ,xs) (f 1 2 3))").as_deref(), Some("(1 2 3)"));
+    assert_eq!(
+        answer("((~ f (,xs) ,xs) (f 1 2 3))").as_deref(),
+        Some("(1 2 3)")
+    );
     assert_eq!(answer("((~ f (,xs) ,xs) (f))").as_deref(), Some("()"));
     // Spread, into a fold.
     assert_eq!(answer("|([sum] ,'(2 4 9))|").as_deref(), Some("15"));
@@ -128,7 +140,10 @@ fn a_gathering_parameter_makes_arity_a_floor() {
         answer("((~ f (a b ,rest) ,rest) (f 1 2 3 4))").as_deref(),
         Some("(3 4)")
     );
-    assert_eq!(answer("((~ f (a b ,rest) ,rest) (f 1 2))").as_deref(), Some("()"));
+    assert_eq!(
+        answer("((~ f (a b ,rest) ,rest) (f 1 2))").as_deref(),
+        Some("()")
+    );
     // Below the floor is still an error.
     let oracle = ScriptedOracle::answers(&[]);
     let mut record: Record = empty_record();
@@ -138,7 +153,9 @@ fn a_gathering_parameter_makes_arity_a_floor() {
         &oracle,
     );
     assert!(
-        run.diagnostics.iter().any(|d| d.to_string().contains("expected 2")),
+        run.diagnostics
+            .iter()
+            .any(|d| d.to_string().contains("expected 2")),
         "{:?}",
         run.diagnostics
     );
@@ -212,9 +229,15 @@ fn an_anonymous_macro_is_a_value_that_can_be_named_and_called() {
 #[test]
 fn a_lambda_applies_directly_in_both_planes() {
     // Written in operator position, which is how a Lisp calls one.
-    assert_eq!(answer("|((~ (n) |([product] ,n ,n)|) 5)|").as_deref(), Some("25"));
+    assert_eq!(
+        answer("|((~ (n) |([product] ,n ,n)|) 5)|").as_deref(),
+        Some("25")
+    );
     // And it gathers, like any other parameter list.
-    assert_eq!(answer("(= f (~ (,xs) ,xs) (f 1 2 3))").as_deref(), Some("(1 2 3)"));
+    assert_eq!(
+        answer("(= f (~ (,xs) ,xs) (f 1 2 3))").as_deref(),
+        Some("(1 2 3)")
+    );
 }
 
 #[test]
@@ -234,8 +257,14 @@ fn an_anonymous_macro_prints_without_a_name_and_reparses() {
 fn std_list_is_written_in_rebis_and_costs_nothing() {
     assert_eq!(with_list("|(std-length '(1 2 3))|").as_deref(), Some("3"));
     assert_eq!(with_list("|(std-empty '())|").as_deref(), Some("1"));
-    assert_eq!(with_list("(std-reversed '(1 2 3))").as_deref(), Some("(3 2 1)"));
-    assert_eq!(with_list("(std-joined '(1) '(2 3))").as_deref(), Some("(1 2 3)"));
+    assert_eq!(
+        with_list("(std-reversed '(1 2 3))").as_deref(),
+        Some("(3 2 1)")
+    );
+    assert_eq!(
+        with_list("(std-joined '(1) '(2 3))").as_deref(),
+        Some("(1 2 3)")
+    );
     assert_eq!(with_list("|(std-total '(2 4 9))|").as_deref(), Some("15"));
     assert_eq!(with_list("|(std-mean-of '(2 4 9))|").as_deref(), Some("5"));
     assert_eq!(with_list("|(std-largest '(2 9 4))|").as_deref(), Some("9"));

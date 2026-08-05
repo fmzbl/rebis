@@ -32,7 +32,11 @@ fn what_it_writes_is_what_runs() {
         &oracle,
     );
 
-    assert_eq!(oracle.prompts().len(), 2, "the generator, then what it wrote");
+    assert_eq!(
+        oracle.prompts().len(),
+        2,
+        "the generator, then what it wrote"
+    );
     assert_eq!(
         oracle.prompts()[1],
         "Answer the generated question",
@@ -47,11 +51,8 @@ fn a_generated_program_can_call_this_program_s_macros() {
     // Expansion is interleaved with execution rather than a pass that has
     // already finished, so what a generator writes runs in the LIVE definition
     // scope. Without that, generated code could only use bare forms.
-    let oracle = ScriptedOracle::answers(&[
-        Some(r#"(twice "shared")"#),
-        Some("first"),
-        Some("second"),
-    ]);
+    let oracle =
+        ScriptedOracle::answers(&[Some(r#"(twice "shared")"#), Some("first"), Some("second")]);
     let mut record = empty_record();
     let run = orchestrate(
         &parse(
@@ -193,7 +194,8 @@ fn a_program_can_write_and_run_a_new_version_of_itself() {
         "and what it read was this program's own source"
     );
     assert_eq!(
-        oracle.prompts()[1], "the improved prompt",
+        oracle.prompts()[1],
+        "the improved prompt",
         "the rewritten program is what ran"
     );
     assert_eq!(run.output.as_deref(), Some("the improved answer"));
@@ -205,10 +207,8 @@ fn a_rewrite_does_not_compound_within_one_run() {
     // program that reads `<>` reads the original — not the version it is.
     // Rewriting therefore proposes a successor; it does not become one, and a
     // chain of improvements has to cross a run boundary to accumulate.
-    let oracle = ScriptedOracle::answers(&[
-        Some(r#"($ "second generation saw: " <>)"#),
-        Some("done"),
-    ]);
+    let oracle =
+        ScriptedOracle::answers(&[Some(r#"($ "second generation saw: " <>)"#), Some("done")]);
     let mut record = empty_record();
     let run = orchestrate(
         &parse(r#"(>< "FIRST GENERATION")"#).unwrap(),

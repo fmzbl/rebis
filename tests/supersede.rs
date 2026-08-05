@@ -45,7 +45,10 @@ fn a_later_recall_returns_the_correction_and_not_what_it_replaced() {
 fn it_does_not_bury_its_own_correction() {
     // The correction's answer reaches the topic too. Burying it would be the
     // easy bug, and it would look exactly like the form doing nothing.
-    let oracle = ScriptedOracle::answers(&[Some("old belief about the parser"), Some("the parser is fine")]);
+    let oracle = ScriptedOracle::answers(&[
+        Some("old belief about the parser"),
+        Some("the parser is fine"),
+    ]);
     let mut record = empty_record();
     let _ = orchestrate(
         &parse(r#"("state it" (* "parser" "correct it"))"#).unwrap(),
@@ -100,7 +103,8 @@ fn a_correction_that_declines_buries_nothing() {
 #[test]
 fn what_was_buried_is_reported() {
     // The one operation that destroys reachability must say what it destroyed.
-    let oracle = ScriptedOracle::answers(&[Some("the parser is broken"), Some("the parser is fine")]);
+    let oracle =
+        ScriptedOracle::answers(&[Some("the parser is broken"), Some("the parser is fine")]);
     let mut record = empty_record();
     let mut events = Vec::new();
     let _ = rebis_lang::orchestrate_with_observer(
@@ -122,21 +126,27 @@ fn what_was_buried_is_reported() {
 fn burying_is_a_tombstone_so_the_trace_still_holds_it() {
     // Ids are indices and both Flashback and Concept carry them; deleting from
     // the middle would renumber everything after. The line stays, unreachable.
-    let oracle = ScriptedOracle::answers(&[Some("the parser is broken"), Some("the parser is fine")]);
+    let oracle =
+        ScriptedOracle::answers(&[Some("the parser is broken"), Some("the parser is fine")]);
     let mut record = empty_record();
     let _ = orchestrate(
         &parse(r#"("state it" (* "parser" "correct it"))"#).unwrap(),
         &mut record,
         &oracle,
     );
-    assert_eq!(record.len(), 2, "the buried line is still there, just unreachable");
+    assert_eq!(
+        record.len(),
+        2,
+        "the buried line is still there, just unreachable"
+    );
     assert_eq!(record.raw(0), Some("the parser is broken"));
 }
 
 #[test]
 fn inside_a_space_a_correction_is_discarded_with_everything_else() {
     // No rule needed: a space already runs against a clone.
-    let oracle = ScriptedOracle::answers(&[Some("the parser is broken"), Some("the parser is fine")]);
+    let oracle =
+        ScriptedOracle::answers(&[Some("the parser is broken"), Some("the parser is fine")]);
     let mut record = empty_record();
     let _ = orchestrate(
         &parse(r#"("state it" {(* "parser" "correct it") nothing})"#).unwrap(),

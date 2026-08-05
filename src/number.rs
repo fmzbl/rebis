@@ -51,9 +51,10 @@ fn nearer(
     two_den: i128,
 ) -> bool {
     let gap = |num: i128, den: i128| {
-        target_num
-            .checked_mul(den)
-            .and_then(|left| num.checked_mul(target_den).map(|right| (left - right).abs()))
+        target_num.checked_mul(den).and_then(|left| {
+            num.checked_mul(target_den)
+                .map(|right| (left - right).abs())
+        })
     };
     match (gap(one_num, one_den), gap(two_num, two_den)) {
         (Some(one), Some(two)) => match (one.checked_mul(two_den), two.checked_mul(one_den)) {
@@ -155,7 +156,12 @@ impl Number {
         let num = self
             .num
             .checked_mul(other.den)
-            .and_then(|left| other.num.checked_mul(self.den).and_then(|r| left.checked_add(r)))
+            .and_then(|left| {
+                other
+                    .num
+                    .checked_mul(self.den)
+                    .and_then(|r| left.checked_add(r))
+            })
             .ok_or_else(|| "quantity overflowed".to_string())?;
         let den = self
             .den
@@ -326,13 +332,29 @@ fn compare(mut a: i128, mut b: i128, mut c: i128, mut d: i128) -> Ordering {
         let (whole_left, whole_right) = (a.div_euclid(b), c.div_euclid(d));
         if whole_left != whole_right {
             let ordering = whole_left.cmp(&whole_right);
-            return if flipped { ordering.reverse() } else { ordering };
+            return if flipped {
+                ordering.reverse()
+            } else {
+                ordering
+            };
         }
         let (rest_left, rest_right) = (a.rem_euclid(b), c.rem_euclid(d));
         match (rest_left == 0, rest_right == 0) {
             (true, true) => return Ordering::Equal,
-            (true, false) => return if flipped { Ordering::Greater } else { Ordering::Less },
-            (false, true) => return if flipped { Ordering::Less } else { Ordering::Greater },
+            (true, false) => {
+                return if flipped {
+                    Ordering::Greater
+                } else {
+                    Ordering::Less
+                }
+            }
+            (false, true) => {
+                return if flipped {
+                    Ordering::Less
+                } else {
+                    Ordering::Greater
+                }
+            }
             (false, false) => {}
         }
         // Comparing the remainders means comparing their reciprocals, which
@@ -376,7 +398,11 @@ mod tests {
     #[test]
     fn negation_is_an_involution() {
         // The same law `^` obeys in the text plane.
-        for n in [Number::integer(7), Number::ratio(-3, 5).unwrap(), Number::ZERO] {
+        for n in [
+            Number::integer(7),
+            Number::ratio(-3, 5).unwrap(),
+            Number::ZERO,
+        ] {
             assert_eq!(n.negated().negated(), n);
         }
     }
@@ -403,10 +429,16 @@ mod tests {
     #[test]
     fn a_regime_reduces_the_way_a_digital_root_needs() {
         let nine = Number::integer(9);
-        assert_eq!(Number::integer(38).modulo(nine).unwrap(), Number::integer(2));
+        assert_eq!(
+            Number::integer(38).modulo(nine).unwrap(),
+            Number::integer(2)
+        );
         // Negative values still land inside the regime, which is what makes
         // reduction total rather than conditional on sign.
-        assert_eq!(Number::integer(-1).modulo(nine).unwrap(), Number::integer(8));
+        assert_eq!(
+            Number::integer(-1).modulo(nine).unwrap(),
+            Number::integer(8)
+        );
         // And a ratio has no agreed remainder, so it is refused.
         assert!(Number::ratio(1, 2).unwrap().modulo(nine).is_err());
     }
@@ -431,8 +463,14 @@ mod tests {
     #[test]
     fn an_iteration_that_blew_up_can_be_stepped_back_onto_a_coarse_grid() {
         let converged = Number::ratio(76_293_945_313, 25_431_315_104).unwrap();
-        assert_eq!(converged.nearest(Number::integer(100)).unwrap(), Number::integer(3));
-        assert_eq!(converged.nearest(Number::integer(1)).unwrap(), Number::integer(3));
+        assert_eq!(
+            converged.nearest(Number::integer(100)).unwrap(),
+            Number::integer(3)
+        );
+        assert_eq!(
+            converged.nearest(Number::integer(1)).unwrap(),
+            Number::integer(3)
+        );
     }
 
     #[test]
@@ -441,9 +479,18 @@ mod tests {
         // 355/113 the best under 16604 — the classic pair. A truncation that
         // ignored semiconvergents would miss 311/99.
         let pi = Number::ratio(314_159_265_359, 100_000_000_000).unwrap();
-        assert_eq!(pi.nearest(Number::integer(10)).unwrap(), Number::ratio(22, 7).unwrap());
-        assert_eq!(pi.nearest(Number::integer(99)).unwrap(), Number::ratio(311, 99).unwrap());
-        assert_eq!(pi.nearest(Number::integer(200)).unwrap(), Number::ratio(355, 113).unwrap());
+        assert_eq!(
+            pi.nearest(Number::integer(10)).unwrap(),
+            Number::ratio(22, 7).unwrap()
+        );
+        assert_eq!(
+            pi.nearest(Number::integer(99)).unwrap(),
+            Number::ratio(311, 99).unwrap()
+        );
+        assert_eq!(
+            pi.nearest(Number::integer(200)).unwrap(),
+            Number::ratio(355, 113).unwrap()
+        );
     }
 
     #[test]

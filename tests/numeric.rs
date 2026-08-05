@@ -43,7 +43,10 @@ fn zero_is_the_identity_of_the_assembly() {
     // mediator with no branches has nothing to mediate, and the parser refuses
     // it in both planes. Zero is the literal `0`, like every other numeral —
     // and it still behaves as the identity, which is the part that mattered.
-    assert!(parse("|([sum])|").is_err(), "an empty fold is still a fold of nothing");
+    assert!(
+        parse("|([sum])|").is_err(),
+        "an empty fold is still a fold of nothing"
+    );
     assert_eq!(quantity("|($ 5 0)|").as_deref(), Some("5"));
     assert_eq!(quantity("|($ 0 0)|").as_deref(), Some("0"));
 }
@@ -92,13 +95,22 @@ fn comparison_answers_the_protocol_the_gate_already_reads() {
     assert_eq!(quantity("|([less] 2 3)|").as_deref(), Some("1"));
     assert_eq!(quantity("|([less] 3 2)|").as_deref(), Some("0"));
     assert_eq!(quantity("|([same] 4 4)|").as_deref(), Some("1"));
-    assert_eq!(quantity("|(% ([less] 2 3) 100 200)|").as_deref(), Some("100"));
-    assert_eq!(quantity("|(% ([less] 3 2) 100 200)|").as_deref(), Some("200"));
+    assert_eq!(
+        quantity("|(% ([less] 2 3) 100 200)|").as_deref(),
+        Some("100")
+    );
+    assert_eq!(
+        quantity("|(% ([less] 3 2) 100 200)|").as_deref(),
+        Some("200")
+    );
 }
 
 #[test]
 fn a_name_bound_here_is_computed_once_and_used_by_name() {
-    assert_eq!(quantity("|(= n ($ 2 3) ([product] n n))|").as_deref(), Some("25"));
+    assert_eq!(
+        quantity("|(= n ($ 2 3) ([product] n n))|").as_deref(),
+        Some("25")
+    );
 }
 
 #[test]
@@ -175,7 +187,10 @@ fn a_reading_that_has_no_answer_is_reported_not_invented() {
     let mut record = empty_record();
     let run = orchestrate(&parse("|(/ 0 5)|").unwrap(), &mut record, &oracle);
     assert!(run.output.is_none());
-    assert!(!run.diagnostics.is_empty(), "a regime of zero must be reported");
+    assert!(
+        !run.diagnostics.is_empty(),
+        "a regime of zero must be reported"
+    );
 }
 
 #[test]
@@ -305,7 +320,10 @@ fn a_framing_shifts_what_is_written_not_what_a_name_stands_for() {
 
 #[test]
 fn a_framing_is_itself_a_quantity_and_may_be_computed() {
-    assert_eq!(quantity("|(+ ([sum] 1 2) ([sum] 1 1))|").as_deref(), Some("8"));
+    assert_eq!(
+        quantity("|(+ ([sum] 1 2) ([sum] 1 1))|").as_deref(),
+        Some("8")
+    );
     assert_eq!(quantity("|(+ (^ 1) ([sum] 5 5))|").as_deref(), Some("8"));
     // Centring a sample on its own mean — the shape statistics wanted and
     // could not write before this.
@@ -350,7 +368,10 @@ fn magnitude_is_a_crossing_rather_than_three_nested_forms() {
     assert_eq!(quantity("|([abs] 7)|").as_deref(), Some("7"));
     assert_eq!(quantity("|([abs] 0)|").as_deref(), Some("0"));
     // A deviation from a mean, which is what wanted it.
-    assert_eq!(quantity("|(= m 5 ([abs] ($ 2 (^ m))))|").as_deref(), Some("3"));
+    assert_eq!(
+        quantity("|(= m 5 ([abs] ($ 2 (^ m))))|").as_deref(),
+        Some("3")
+    );
 }
 
 /// Exactness compounds under iteration, and this is the way back down.
@@ -370,13 +391,25 @@ fn a_program_can_ask_for_a_coarser_grid_at_a_bound_it_names() {
     let newton = "|([round] ([product] 76293945313 ([reciprocal] 25431315104)) 100)|";
     assert_eq!(quantity(newton).as_deref(), Some("3"));
     // The grid is the caller's choice, and a value already on it is unmoved.
-    assert_eq!(quantity("|([round] ([product] 1 ([reciprocal] 3)) 3)|").as_deref(), Some("1/3"));
-    assert_eq!(quantity("|([round] ([product] 1 ([reciprocal] 3)) 1)|").as_deref(), Some("0"));
+    assert_eq!(
+        quantity("|([round] ([product] 1 ([reciprocal] 3)) 3)|").as_deref(),
+        Some("1/3")
+    );
+    assert_eq!(
+        quantity("|([round] ([product] 1 ([reciprocal] 3)) 1)|").as_deref(),
+        Some("0")
+    );
     // The best approximation on the grid, not merely a near one: 22/7 beats
     // 3 for pi under seven, and 311/99 is the one a naive truncation misses.
     let pi = "([product] 314159265359 ([reciprocal] 100000000000))";
-    assert_eq!(quantity(&format!("|([round] {pi} 10)|")).as_deref(), Some("22/7"));
-    assert_eq!(quantity(&format!("|([round] {pi} 99)|")).as_deref(), Some("311/99"));
+    assert_eq!(
+        quantity(&format!("|([round] {pi} 10)|")).as_deref(),
+        Some("22/7")
+    );
+    assert_eq!(
+        quantity(&format!("|([round] {pi} 99)|")).as_deref(),
+        Some("311/99")
+    );
 }
 
 /// The crossing back: a quantity written into a prompt.
@@ -408,7 +441,10 @@ fn a_reading_that_fails_leaves_the_text_alone_rather_than_stopping_the_run() {
     let source = r#"($ "count: " |($ "seven" 1)|)"#;
     let run = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
     assert_eq!(run.output.as_deref(), Some("noted"));
-    assert_eq!(oracle.prompts().first().map(String::as_str), Some("count: "));
+    assert_eq!(
+        oracle.prompts().first().map(String::as_str),
+        Some("count: ")
+    );
 }
 
 #[test]
@@ -472,7 +508,10 @@ fn a_numeral_can_be_bound_without_a_boundary_around_it() {
         &mut record,
         &oracle,
     );
-    assert!(!run.diagnostics.is_empty(), "a bare word should still decline");
+    assert!(
+        !run.diagnostics.is_empty(),
+        "a bare word should still decline"
+    );
 }
 
 /// Comparing two numerals as TEXT is refused, not answered.

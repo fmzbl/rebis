@@ -173,9 +173,9 @@ impl TryFrom<&str> for ModelSelector {
             None => ("", value),
         };
         let valid = !rest.is_empty()
-            && rest
-                .chars()
-                .all(|character| character.is_ascii_alphanumeric() || ".-_:/\\".contains(character));
+            && rest.chars().all(|character| {
+                character.is_ascii_alphanumeric() || ".-_:/\\".contains(character)
+            });
         let value = format!("{mark}{rest}");
         let value = value.as_str();
         valid
@@ -717,8 +717,27 @@ fn breaks_word(ch: char) -> bool {
     ch.is_whitespace()
         || matches!(
             ch,
-            '(' | ')' | '[' | ']' | '{' | '}' | '~' | '\'' | ',' | '$' | '?' | '!' | '=' | '&'
-                | '+' | '^' | '%' | '*' | '@' | '|' | '"' | ';'
+            '(' | ')'
+                | '['
+                | ']'
+                | '{'
+                | '}'
+                | '~'
+                | '\''
+                | ','
+                | '$'
+                | '?'
+                | '!'
+                | '='
+                | '&'
+                | '+'
+                | '^'
+                | '%'
+                | '*'
+                | '@'
+                | '|'
+                | '"'
+                | ';'
         )
 }
 
@@ -1400,10 +1419,7 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
         *pos += 1;
         return Ok(Expr::Concat(operands));
     }
-    if matches!(
-        toks.get(*pos).map(|token| &token.tok),
-        Some(Tok::Question)
-    ) {
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Question)) {
         *pos += 1;
         let operands = items_until(toks, pos, end, Closer::Paren)?;
         if operands.is_empty() {
@@ -1616,7 +1632,13 @@ fn unapply(expr: Expr) -> Expr {
 /// grew the frame enough to overflow the stack on the parser's own depth test.
 fn empty_group_at(toks: &[Spanned], pos: usize) -> bool {
     matches!(toks.get(pos), Some(Spanned { tok: Tok::Open, .. }))
-        && matches!(toks.get(pos + 1), Some(Spanned { tok: Tok::Close, .. }))
+        && matches!(
+            toks.get(pos + 1),
+            Some(Spanned {
+                tok: Tok::Close,
+                ..
+            })
+        )
 }
 
 fn parse_primary(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, Error> {
@@ -1645,7 +1667,9 @@ fn parse_primary(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, 
                 *pos += 2;
                 return Ok(Expr::Quote(Box::new(Expr::Compose(Vec::new()))));
             }
-            Ok(Expr::Quote(Box::new(unapply(parse_primary(toks, pos, end)?))))
+            Ok(Expr::Quote(Box::new(unapply(parse_primary(
+                toks, pos, end,
+            )?))))
         }
         Some(Spanned {
             tok: Tok::Unquote,
@@ -1668,8 +1692,7 @@ fn parse_primary(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, 
         // `@` is an atom, not a head: it takes no operands, because it names
         // something the runtime already holds rather than computing anything.
         Some(Spanned {
-            tok: Tok::Source,
-            ..
+            tok: Tok::Source, ..
         }) => {
             *pos += 1;
             Ok(Expr::Source)
@@ -1972,7 +1995,6 @@ pub fn format(expr: &Expr) -> String {
                 out.push_str(module.as_str());
                 out.push(')');
             }
-
         }
     }
     let mut out = String::new();
@@ -2184,7 +2206,6 @@ pub fn pretty_format(expr: &Expr) -> String {
                 out.push_str(module.as_str());
                 out.push(')');
             }
-
         }
     }
 

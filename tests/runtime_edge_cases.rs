@@ -550,7 +550,11 @@ fn a_dream_answers_its_body_and_marks_that_answer_to_be_kept() {
     // program's answer is the body's answer unchanged.
     let oracle = ScriptedOracle::answers(&[Some("the queue retries three times")]);
     let mut record = empty_record();
-    let run = orchestrate(&parse(r#"(! "study the queue")"#).unwrap(), &mut record, &oracle);
+    let run = orchestrate(
+        &parse(r#"(! "study the queue")"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
 
     assert_eq!(oracle.prompts().len(), 1, "a dream fired something itself");
     assert_eq!(run.output.as_deref(), Some("the queue retries three times"));
@@ -591,7 +595,6 @@ fn a_declined_answer_is_never_kept() {
     }
 }
 
-
 #[test]
 fn a_binding_fires_its_value_once_however_often_the_name_is_used() {
     // The whole feature. A macro parameter substitutes syntax, so a parameter
@@ -605,7 +608,11 @@ fn a_binding_fires_its_value_once_however_often_the_name_is_used() {
     );
 
     let prompts = oracle.prompts();
-    assert_eq!(prompts.len(), 2, "the value fired more than once: {prompts:?}");
+    assert_eq!(
+        prompts.len(),
+        2,
+        "the value fired more than once: {prompts:?}"
+    );
     assert_eq!(prompts[0], "write it");
     assert_eq!(
         prompts[1], "check the draft against the draft",
@@ -633,7 +640,10 @@ fn the_value_a_program_judges_is_the_value_it_returns() {
     );
     // Three answers were scripted; only two were needed, because `next` in the
     // accepted branch cost nothing.
-    assert_eq!(oracle.prompts(), vec!["step".to_string(), "judge".to_string()]);
+    assert_eq!(
+        oracle.prompts(),
+        vec!["step".to_string(), "judge".to_string()]
+    );
 }
 
 #[test]
@@ -653,9 +663,15 @@ fn a_binding_shadows_and_restores_like_a_port() {
     );
     let prompts = oracle.prompts();
     assert_eq!(prompts[0], "one", "{prompts:?}");
-    assert_eq!(prompts[1], "aouter", "the outer name did not stand for its answer");
+    assert_eq!(
+        prompts[1], "aouter",
+        "the outer name did not stand for its answer"
+    );
     assert_eq!(prompts[2], "two");
-    assert_eq!(prompts[3], "bx", "the inner binding did not shadow the outer");
+    assert_eq!(
+        prompts[3], "bx",
+        "the inner binding did not shadow the outer"
+    );
     // The inner binding is gone; the outer one is back.
     assert_eq!(
         prompts[4], "couter",
@@ -816,11 +832,22 @@ fn a_loaded_file_is_in_scope_for_the_block_that_frames_with_it() {
     let count = |prompt: &str| {
         seen.iter()
             .find(|(text, _)| text.contains(prompt))
-            .map_or_else(|| panic!("{prompt} never fired: {seen:?}"), |(_, files)| *files)
+            .map_or_else(
+                || panic!("{prompt} never fired: {seen:?}"),
+                |(_, files)| *files,
+            )
     };
-    assert_eq!(count("before"), 0, "a file was visible before it was loaded");
+    assert_eq!(
+        count("before"),
+        0,
+        "a file was visible before it was loaded"
+    );
     assert_eq!(count("inside"), 1);
-    assert_eq!(count("also inside"), 1, "only one prompt in the block could see it");
+    assert_eq!(
+        count("also inside"),
+        1,
+        "only one prompt in the block could see it"
+    );
     assert_eq!(count("after"), 0, "the file outlived its framing");
 }
 

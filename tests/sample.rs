@@ -51,7 +51,10 @@ fn a_mean_needs_the_count_a_fold_could_not_give_it() {
         Some("5")
     );
     // Any size, same call — which is what the arity-locked families cannot do.
-    assert_eq!(value("(std-mean ([sum] 1 2) ([count] 1 2))").as_deref(), Some("3/2"));
+    assert_eq!(
+        value("(std-mean ([sum] 1 2) ([count] 1 2))").as_deref(),
+        Some("3/2")
+    );
     assert_eq!(
         value("(std-mean ([sum] 4 4 4 4 4 4 4) ([count] 4 4 4 4 4 4 4))").as_deref(),
         Some("4")
@@ -65,7 +68,10 @@ fn a_mean_needs_the_count_a_fold_could_not_give_it() {
 #[test]
 fn a_statistic_stays_exact_until_someone_asks_for_a_coarser_grid() {
     assert_eq!(value("(std-portion 1 3)").as_deref(), Some("1/3"));
-    assert_eq!(value("(std-coarse (std-portion 1 3) 1)").as_deref(), Some("0"));
+    assert_eq!(
+        value("(std-coarse (std-portion 1 3) 1)").as_deref(),
+        Some("0")
+    );
     assert_eq!(value("(std-percent 1 3)").as_deref(), Some("33"));
     // Three exact thirds assemble back to one. This is the property a budget
     // split has to have and a float does not.
@@ -83,7 +89,10 @@ fn centre_and_spread() {
     assert_eq!(value("(std-spread 2 9)").as_deref(), Some("7"));
     assert_eq!(value("(std-deviation 2 5)").as_deref(), Some("3"));
     assert_eq!(value("(std-deviation 8 5)").as_deref(), Some("3"));
-    assert_eq!(value("(std-typical-gap ([sum] 3 1 4) ([count] 3 1 4))").as_deref(), Some("8/3"));
+    assert_eq!(
+        value("(std-typical-gap ([sum] 3 1 4) ([count] 3 1 4))").as_deref(),
+        Some("8/3")
+    );
 }
 
 /// Normalisation deliberately does not clamp. A value outside its range gives

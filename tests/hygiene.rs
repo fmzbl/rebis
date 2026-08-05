@@ -54,7 +54,9 @@ fn a_library_macro_no_longer_swallows_a_caller_s_binding() {
         "the macro's `before` captured the caller's: {prompts:?}"
     );
     assert!(
-        !prompts.iter().any(|p| p.starts_with("caller sees: ") && p.ends_with('1')),
+        !prompts
+            .iter()
+            .any(|p| p.starts_with("caller sees: ") && p.ends_with('1')),
         "still capturing: {prompts:?}"
     );
 }
@@ -108,10 +110,7 @@ fn renaming_holds_inside_an_imaginary_space() {
         r#"((~ m (w) '(= k ,w {($ "in " k)})) (= k "OUTER" (m "x")))"#,
         &["outer-val", "inner-val", "z", "y"],
     );
-    assert!(
-        prompts.iter().any(|p| p == "in inner-val"),
-        "{prompts:?}"
-    );
+    assert!(prompts.iter().any(|p| p == "in inner-val"), "{prompts:?}");
 }
 
 /// `it` is exempt, so a macro can deliberately hand a value to the expression
@@ -143,17 +142,17 @@ fn the_anaphor_is_exempt_so_a_macro_may_offer_a_name() {
 fn a_renamed_binding_is_invisible() {
     let source = r#"((~ hold (work) '(= kept "x" ,work)) (hold "y"))"#;
     let printed = format(&parse(source).expect("parse"));
-    assert!(!printed.contains('\u{1}'), "hygiene mark reached the page: {printed}");
+    assert!(
+        !printed.contains('\u{1}'),
+        "hygiene mark reached the page: {printed}"
+    );
     assert_eq!(printed, source, "the program prints as written");
 
     // And after a run, nothing in the record carries a mark either.
     let oracle = ScriptedOracle::answers(&[Some("a"), Some("b")]);
     let mut record: Record = empty_record();
     let _ = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
-    assert!(
-        !record.holds("\u{1}"),
-        "a hygiene mark reached the record"
-    );
+    assert!(!record.holds("\u{1}"), "a hygiene mark reached the record");
     for prompt in oracle.prompts() {
         assert!(!prompt.contains('\u{1}'), "mark in a prompt: {prompt}");
     }
@@ -183,8 +182,14 @@ fn the_mark_escapes_nowhere_a_person_can_read() {
     }
     for diagnostic in &run.diagnostics {
         let rendered = format!("{diagnostic}");
-        assert!(!rendered.contains('\u{1}'), "mark in a diagnostic: {rendered}");
-        assert!(!format!("{diagnostic:?}").contains('\u{1}'), "mark in a diagnostic");
+        assert!(
+            !rendered.contains('\u{1}'),
+            "mark in a diagnostic: {rendered}"
+        );
+        assert!(
+            !format!("{diagnostic:?}").contains('\u{1}'),
+            "mark in a diagnostic"
+        );
     }
     assert!(!record.holds("\u{1}"), "mark in the record");
     for prompt in oracle.prompts() {
@@ -221,7 +226,10 @@ fn each_expansion_gets_its_own_names() {
 /// matching a parameter IS the hole.
 #[test]
 fn a_parameter_name_is_never_renamed() {
-    let prompts = asked(r#"((~ plain (value) ($ "got " value)) (plain "it"))"#, &["z"]);
+    let prompts = asked(
+        r#"((~ plain (value) ($ "got " value)) (plain "it"))"#,
+        &["z"],
+    );
     assert_eq!(prompts, vec!["got it".to_string()], "{prompts:?}");
 }
 

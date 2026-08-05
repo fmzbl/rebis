@@ -11,11 +11,11 @@
 //! Cost bound: at most one model call per atom plus one per square — the
 //! node count of the program is a hard ceiling on model calls.
 
-use crate::eval::{eval, Attachment, ExecutionScope, Inlet, Oracle, Received};
+use crate::eval::{eval, Attachment, ExecutionScope, Inlet, Mediation, Oracle, Received};
 use crate::number::Number;
 use crate::record::{Concept, Record};
-use crate::value::Value;
 use crate::syntax::{invert_syntax, parse, Expr, ModelSelector, ModuleName};
+use crate::value::Value;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -270,20 +270,12 @@ fn freshen(body: &Expr, params: &[String], tag: u64) -> Expr {
             // names, and nothing here may touch it. This one line is what makes
             // hygiene correct and substitution keep working at the same time.
             Expr::Unquote(inner) if depth == 0 => Expr::Unquote(inner.clone()),
-            Expr::Unquote(inner) => Expr::Unquote(Box::new(walk(
-                inner,
-                renames,
-                params,
-                tag,
-                depth - 1,
-            ))),
-            Expr::Quote(inner) => Expr::Quote(Box::new(walk(
-                inner,
-                renames,
-                params,
-                tag,
-                depth + 1,
-            ))),
+            Expr::Unquote(inner) => {
+                Expr::Unquote(Box::new(walk(inner, renames, params, tag, depth - 1)))
+            }
+            Expr::Quote(inner) => {
+                Expr::Quote(Box::new(walk(inner, renames, params, tag, depth + 1)))
+            }
             Expr::Symbol(name) => match renames.get(name) {
                 Some(fresh) => Expr::Symbol(fresh.clone()),
                 None => expr.clone(),
@@ -415,9 +407,7 @@ fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
         Expr::Numeric(items) => {
             Expr::Numeric(items.iter().map(|e| substitute(e, bindings)).collect())
         }
-        Expr::Meta(items) => {
-            Expr::Meta(items.iter().map(|e| substitute(e, bindings)).collect())
-        }
+        Expr::Meta(items) => Expr::Meta(items.iter().map(|e| substitute(e, bindings)).collect()),
         Expr::Supersede { topic, body } => Expr::Supersede {
             topic: Box::new(substitute(topic, bindings)),
             body: Box::new(substitute(body, bindings)),
@@ -1017,6 +1007,20 @@ pub enum ExecutionEvent {
         /// `true` selects the first branch; `false` selects the second.
         decision: bool,
     },
+    /// A host-supplied mediator judged the square in the calculus's place.
+    ///
+    /// Emitted instead of [`ExecutionEvent::MediatorResolved`], never beside
+    /// it: a square is judged once, and a trace that showed both would not say
+    /// which one decided. No model fired either way.
+    MediatorHosted {
+        /// The mediator's symbols as written, joined by spaces.
+        name: String,
+        /// 1-based index of the winning accepted answer, in source order, or
+        /// `None` where the host refused every branch.
+        result: Option<usize>,
+        /// What the host said about a refusal. Empty on a choice.
+        why: String,
+    },
     /// A pure-symbol mediator judged its branches deterministically — no
     /// model call. The branch whose answer best round-trips onto the
     /// mediator's tokens becomes the square's result.
@@ -1110,7 +1114,8 @@ mod tests {
         // One prompt runs; the flashback that follows asks the record, not the
         // model. This is the property that makes `?` sound: it adds no calls, so
         // every other form keeps "one occurrence is one execution".
-        let oracle = Counting::new(&["The retry queue dropped messages after the third redelivery."]);
+        let oracle =
+            Counting::new(&["The retry queue dropped messages after the third redelivery."]);
         let expr = parse(r#"("Why did the retry queue fail?" (? "retry queue"))"#).unwrap();
         let mut record = Record::from_texts::<&str>(&[]);
         let out = orchestrate(&expr, &mut record, &oracle);
@@ -1157,10 +1162,7 @@ mod tests {
     fn a_flashback_interpolates_its_memory_into_a_surrounding_prompt() {
         // `$` is pure text construction and so is recall, so a prompt can be
         // written around what the run already learned.
-        let oracle = Counting::new(&[
-            "The parser mishandles nested quotes.",
-            "second answer",
-        ]);
+        let oracle = Counting::new(&["The parser mishandles nested quotes.", "second answer"]);
         let expr = parse(
             r#"("What is the bug?" ($ "Given what we found: " (? "parser quotes") " — propose a fix."))"#,
         )
@@ -1189,7 +1191,10 @@ mod tests {
         let expr = parse("(? queue)").unwrap();
         let out = orchestrate(&expr, &mut record, &oracle);
         let text = out.output.expect("the record holds the topic");
-        assert!(text.contains("stalled"), "direct evidence missing: {text:?}");
+        assert!(
+            text.contains("stalled"),
+            "direct evidence missing: {text:?}"
+        );
         assert!(
             text.contains("deadlock"),
             "association not reached: {text:?}"
@@ -1228,7 +1233,9 @@ mod tests {
                 oracle.calls.get()
             );
             assert!(
-                out.firings.iter().all(|firing| !firing.agent.contains("judge")),
+                out.firings
+                    .iter()
+                    .all(|firing| !firing.agent.contains("judge")),
                 "{source}: an arrow authored a judgement"
             );
         }
@@ -1525,12 +1532,10 @@ mod tests {
         // fixture can still script several distinct obtains by naming them
         // with `=`.
         fn ask(&self, label: Option<&str>) -> Option<Received> {
-            self.0
-                .get(label.unwrap_or_default())
-                .map(|text| Received {
-                    text: text.clone(),
-                    attachments: Vec::new(),
-                })
+            self.0.get(label.unwrap_or_default()).map(|text| Received {
+                text: text.clone(),
+                attachments: Vec::new(),
+            })
         }
         fn load(&self, source: &str) -> Option<Received> {
             self.0.get(source).map(|text| Received {
@@ -1583,11 +1588,7 @@ mod tests {
         // The obtained value flows straight into the arrow. Obtaining fires no
         // model, so only "lorem" reaches the oracle, with the value as its
         // INPUT section.
-        let _ = run_with_inlet(
-            "(-> (&) \"lorem\")",
-            &oracle,
-            &[("", "from another agent")],
-        );
+        let _ = run_with_inlet("(-> (&) \"lorem\")", &oracle, &[("", "from another agent")]);
         // The port value flows exactly like any other arrow result — labelled
         // `RESULT 1:` in the consumer's INPUT section — because `&` reuses the
         // arrow transport rather than inventing its own.
@@ -2188,7 +2189,6 @@ impl Engine<'_> {
         last
     }
 
-
     /// Non-`nothing` answers fired since `start`, individually, in source order.
     fn accepted_since(&self, start: usize) -> Vec<String> {
         self.trace[start..]
@@ -2197,6 +2197,56 @@ impl Engine<'_> {
             .filter(|answer| !answer.trim().eq_ignore_ascii_case("nothing"))
             .map(str::to_string)
             .collect()
+    }
+
+    /// Who decides a symbol mediator's square, and what they decided.
+    ///
+    /// The host is asked first, and for *every* symbol mediator rather than for
+    /// a reserved list of them: the language holds no table of mediator names,
+    /// and acquiring one here would make `[merger]` and `[judge]` mean
+    /// different things depending on who was running the program. A host that
+    /// owns no names declines — the default — and this costs one virtual call
+    /// and changes nothing, which is why the seam is additive.
+    fn judge(&mut self, mediator: &Expr, answers: &[String]) -> Option<String> {
+        match self
+            .oracle
+            .as_dyn()
+            .mediate(&symbol_text(mediator), answers)
+        {
+            Mediation::Declined => self.resolve_mediation(mediator, answers),
+            Mediation::Chose(index) if index < answers.len() => {
+                self.emit(ExecutionEvent::MediatorHosted {
+                    name: symbol_text(mediator),
+                    result: Some(index + 1),
+                    why: String::new(),
+                });
+                Some(answers[index].clone())
+            }
+            // A host that names a branch it was never shown has a bug, and
+            // silently taking the nearest one would hide it inside an answer.
+            Mediation::Chose(index) => {
+                self.diagnose(RuntimeDiagnostic::OracleFailure {
+                    message: format!(
+                        "mediator `{}` chose branch {index} of {} accepted answers",
+                        symbol_text(mediator),
+                        answers.len()
+                    ),
+                });
+                None
+            }
+            Mediation::Refused { why } => {
+                self.emit(ExecutionEvent::MediatorHosted {
+                    name: symbol_text(mediator),
+                    result: None,
+                    why,
+                });
+                None
+            }
+            Mediation::Failed { message } => {
+                self.diagnose(RuntimeDiagnostic::OracleFailure { message });
+                None
+            }
+        }
     }
 
     /// Deterministic mediation: judge accepted branch answers by round-trip
@@ -2375,7 +2425,7 @@ impl Engine<'_> {
         // the ordered RESULT blocks as its input.
         if pure_symbols(mediator) {
             let answers = self.accepted_since(start);
-            let output = self.resolve_mediation(mediator, &answers);
+            let output = self.judge(mediator, &answers);
             return NodeResult {
                 concept: eval(mediator, self.record),
                 output: output.map(Value::text),
@@ -2536,7 +2586,6 @@ impl Engine<'_> {
             self.module_cache.extend(outcome.module_cache);
         }
     }
-
 
     /// `(! A)` — run `A`, answer exactly what it answered, and mark that answer
     /// to outlive the run.
@@ -2701,11 +2750,10 @@ impl Engine<'_> {
             // As written, not as renamed. A port whose name came from a macro's
             // own binding carries a hygiene mark, and the mark is machinery —
             // it must not reach a trace someone is reading.
-            port: source
-                .as_deref()
-                .map_or_else(|| "input".to_string(), |name| {
-                    crate::syntax::source_name(name).to_string()
-                }),
+            port: source.as_deref().map_or_else(
+                || "input".to_string(),
+                |name| crate::syntax::source_name(name).to_string(),
+            ),
             value: received.text.clone(),
             attachments: received.attachments.len(),
         });
@@ -2731,7 +2779,6 @@ impl Engine<'_> {
         self.trace.push(firing);
         NodeResult::spoke(eval(&Expr::Ask, self.record), received.text)
     }
-
 
     /// Expand one macro call structurally: look it up, check arity, claim the
     /// expansion budget, and substitute its arguments. Returns the expanded body
@@ -2813,9 +2860,7 @@ impl Engine<'_> {
     ) -> Option<Expr> {
         // A gathering parameter — written `,rest` — collects everything left
         // over into a list, so arity becomes a floor rather than an equality.
-        let gathers = params
-            .last()
-            .is_some_and(|param| param.starts_with(','));
+        let gathers = params.last().is_some_and(|param| param.starts_with(','));
         // And it is itself the request to SPREAD: a macro that gathers is
         // asking for elements, so a list handed to one becomes its contents.
         //
@@ -2831,7 +2876,11 @@ impl Engine<'_> {
         } else {
             args
         };
-        let required = if gathers { params.len() - 1 } else { params.len() };
+        let required = if gathers {
+            params.len() - 1
+        } else {
+            params.len()
+        };
         if (gathers && args.len() < required) || (!gathers && params.len() != args.len()) {
             self.diagnose(RuntimeDiagnostic::ArityMismatch {
                 name: name.to_string(),
@@ -2884,7 +2933,6 @@ impl Engine<'_> {
         });
         Some(expanded)
     }
-
 
     fn run_invert(
         &mut self,
@@ -3314,14 +3362,12 @@ impl Engine<'_> {
                     // syntax has to still be syntax when the body reads it —
                     // otherwise `(= p '(…) (p))` binds a picture of a program
                     // and there is nothing left to run.
-                    let answer = bound
-                        .output
-                        .filter(|answer| match answer {
-                            Value::Text(text) => !text.trim().eq_ignore_ascii_case("nothing"),
-                            // Syntax never declines: a program is not an answer
-                            // that could have said `nothing`.
-                            Value::Syntax(_) => true,
-                        });
+                    let answer = bound.output.filter(|answer| match answer {
+                        Value::Text(text) => !text.trim().eq_ignore_ascii_case("nothing"),
+                        // Syntax never declines: a program is not an answer
+                        // that could have said `nothing`.
+                        Value::Syntax(_) => true,
+                    });
                     match &answer {
                         // Both carry the name AS WRITTEN. A binding that came
                         // from a macro's own body has a hygiene mark on it, and
@@ -3405,7 +3451,9 @@ impl Engine<'_> {
                 }
                 other => break self.run_form(other, depth, input, functions),
             }
-            current = here.as_ref().expect("a tail step always sets its successor");
+            current = here
+                .as_ref()
+                .expect("a tail step always sets its successor");
         };
         // Innermost first, so a name shadowed twice comes back to what it was.
         for (name, previous) in restores.into_iter().rev() {
@@ -3799,18 +3847,16 @@ impl Engine<'_> {
                 }
             }
             Expr::Dream(body) => self.run_dream(body, abstraction, input, functions),
-            Expr::Bind { name, value, body } => {
-                self.run_node(
-                    &Expr::Bind {
-                        name: name.clone(),
-                        value: value.clone(),
-                        body: body.clone(),
-                    },
-                    abstraction,
-                    input,
-                    functions,
-                )
-            }
+            Expr::Bind { name, value, body } => self.run_node(
+                &Expr::Bind {
+                    name: name.clone(),
+                    value: value.clone(),
+                    body: body.clone(),
+                },
+                abstraction,
+                input,
+                functions,
+            ),
             Expr::Conditional { .. } | Expr::Call { .. } => {
                 self.run_node(expr, abstraction, input, functions)
             }

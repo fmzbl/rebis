@@ -44,13 +44,13 @@ fn every_prompt_is_program_text_plus_transport_and_nothing_else() {
       |([sum] 2 3)|)"#;
 
     let oracle = ScriptedOracle::answers(&[
-        Some("one"),   // STAGE-ONE
-        Some("two"),   // STAGE-TWO
-        Some("1"),     // RULE-CHECK over the edge
-        Some("a"),     // BRANCH-A
-        Some("b"),     // BRANCH-B
-        Some("m"),     // MEDIATE
-        Some("c"),     // COMPOSED-TAIL
+        Some("one"), // STAGE-ONE
+        Some("two"), // STAGE-TWO
+        Some("1"),   // RULE-CHECK over the edge
+        Some("a"),   // BRANCH-A
+        Some("b"),   // BRANCH-B
+        Some("m"),   // MEDIATE
+        Some("c"),   // COMPOSED-TAIL
     ]);
     let mut record = empty_record();
     let run = orchestrate(&parse(source).unwrap(), &mut record, &oracle);

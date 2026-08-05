@@ -823,10 +823,7 @@ const WORKINGS: &str = r#"
 "#;
 
 fn run_memory(source: &str, answers: &[&str]) -> (Orchestration, Scripted) {
-    run(
-        &format!("((# std/memory){WORKINGS}{source})"),
-        answers,
-    )
+    run(&format!("((# std/memory){WORKINGS}{source})"), answers)
 }
 
 #[test]
@@ -1016,7 +1013,11 @@ fn correspondence_memo_pays_on_a_miss_and_not_on_a_hit() {
         "{:?}",
         miss.diagnostics
     );
-    assert_eq!(oracle.calls(), 2, "a miss should cost the judge and the work");
+    assert_eq!(
+        oracle.calls(),
+        2,
+        "a miss should cost the judge and the work"
+    );
     assert_eq!(
         miss.kept,
         vec!["the retries never back off".to_string()],
@@ -1079,7 +1080,15 @@ fn correspondence_through_lets_the_caller_stand_between_rounds() {
       (std-through note tighten done "draft"))"#;
     let (result, oracle) = run(
         source,
-        &["0", "round one", "carried one", "0", "round two", "carried two", "1"],
+        &[
+            "0",
+            "round one",
+            "carried one",
+            "0",
+            "round two",
+            "carried two",
+            "1",
+        ],
     );
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
     let prompts = oracle.prompts.borrow().clone();
@@ -1100,7 +1109,12 @@ fn correspondence_corresponds_measures_what_memory_changed() {
       (~ diagnose (topic) (-> topic "diagnose it"))
       (std-corresponds unchanged-by-memory the-queue diagnose))"#;
     let mut record = Record::from_texts(&["the retry queue never backs off"]);
-    let oracle = Scripted::new(&["bare topic", "bare reading", "grounded", "remembered reading"]);
+    let oracle = Scripted::new(&[
+        "bare topic",
+        "bare reading",
+        "grounded",
+        "remembered reading",
+    ]);
     let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
     // One reading saw the record and the other did not — which is the whole
@@ -1246,7 +1260,10 @@ fn std_explored_learns_from_an_attempt_it_does_not_remember() {
         "only the result is evidence — the attempt and the lesson are not"
     );
     assert_eq!(result.output.as_deref(), Some("final answer"));
-    assert!(result.kept.is_empty(), "a plane mark must not reach the run");
+    assert!(
+        result.kept.is_empty(),
+        "a plane mark must not reach the run"
+    );
 }
 
 /// std-noted is the primitive the rest are built from: it learns and leaves
@@ -1280,9 +1297,15 @@ fn std_until_re_enters_the_whole_program() {
                       (std-until done "attempt"))"#;
     // Two passes rejected, the third accepted.
     let oracle = Scripted::new(&[
-        "prelude one", "first try", "0",
-        "prelude two", "second try", "0",
-        "prelude three", "third try", "1",
+        "prelude one",
+        "first try",
+        "0",
+        "prelude two",
+        "second try",
+        "0",
+        "prelude three",
+        "third try",
+        "1",
     ]);
     let mut record = Record::from_texts::<&str>(&[]);
     let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
@@ -1294,7 +1317,8 @@ fn std_until_re_enters_the_whole_program() {
         .filter(|prompt| prompt.contains("prelude"))
         .count();
     assert_eq!(
-        preludes, 3,
+        preludes,
+        3,
         "the whole program should re-enter, prelude included: {:?}",
         oracle.prompts()
     );
@@ -1361,15 +1385,28 @@ fn std_rewritten_retries_without_remembering_the_attempts() {
                       (~ it-worked (v) (-> v "Good enough? Answer exactly 0 or 1."))
                       (std-rewritten it-worked "Write a program."))"#;
     let oracle = Scripted::new(&[
-        r#"("an intermediate step" "attempt one")"#, "intermediate", "PHLOGISTON was wrong", "0",
-        r#"("an intermediate step" "attempt two")"#, "intermediate", "COBALT was wrong", "0",
-        r#"("an intermediate step" "attempt three")"#, "intermediate", "the good answer", "1",
+        r#"("an intermediate step" "attempt one")"#,
+        "intermediate",
+        "PHLOGISTON was wrong",
+        "0",
+        r#"("an intermediate step" "attempt two")"#,
+        "intermediate",
+        "COBALT was wrong",
+        "0",
+        r#"("an intermediate step" "attempt three")"#,
+        "intermediate",
+        "the good answer",
+        "1",
     ]);
     let mut record = Record::from_texts::<&str>(&[]);
     let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
 
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
-    assert_eq!(oracle.calls(), 12, "three attempts of write, two steps, gate");
+    assert_eq!(
+        oracle.calls(),
+        12,
+        "three attempts of write, two steps, gate"
+    );
     assert_eq!(result.output.as_deref(), Some("the good answer"));
     assert!(result.kept.is_empty(), "nothing outlived the run");
     // Each attempt's ANSWER is evidence — a verdict has to be passed on
@@ -1444,7 +1481,10 @@ fn std_amended_replaces_a_belief_only_when_the_chain_held() {
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
     let recalled = record.recall("route", 8, 1597).text(&record);
     assert!(recalled.contains("index"), "{recalled}");
-    assert!(!recalled.contains("cache"), "the old belief survived: {recalled}");
+    assert!(
+        !recalled.contains("cache"),
+        "the old belief survived: {recalled}"
+    );
 
     // The chain is refused: nothing is buried, and the old belief stands.
     let oracle = Scripted::new(&[

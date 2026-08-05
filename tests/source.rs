@@ -60,7 +60,9 @@ fn self_application_at_the_default_budget_stops_the_run_not_the_process() {
         let mut record = empty_record();
         let run = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
         assert!(
-            run.diagnostics.iter().any(|d| d.to_string().contains("nesting limit")),
+            run.diagnostics
+                .iter()
+                .any(|d| d.to_string().contains("nesting limit")),
             "{source} did not report stopping itself: {:?}",
             run.diagnostics
         );

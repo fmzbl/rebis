@@ -87,10 +87,9 @@ pub use agents::{
 };
 pub use eval::{
     eval, holonomy, holonomy_reflected, parse_embedded, reflect, run, Attachment, ExecutionScope,
-    Inlet, Oracle, Received, FLASHBACK_CHARS, FLASHBACK_LINES,
+    Inlet, Mediation, Oracle, Received, FLASHBACK_CHARS, FLASHBACK_LINES,
 };
 pub use number::{Number, NumberError};
-pub use value::Value;
 pub use record::{
     content_tokens, content_tokens_with, Concept, Record, DEFAULT_STOPWORDS, MIN_TOKEN_CHARS,
 };
@@ -101,6 +100,7 @@ pub use syntax::{
     MAX_SYNTAX_DEPTH,
 };
 pub use tree::{mandala, tree, tree_scored};
+pub use value::Value;
 
 /// The visual identity of the language: two circles and the square between.
 pub const REBIS_SIGIL: &str = "o-[]-o";

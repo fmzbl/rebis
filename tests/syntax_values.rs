@@ -47,7 +47,10 @@ fn the_empty_list_is_the_one_place_an_empty_group_is_legal() {
     assert!(parse("'()").is_ok(), "the empty list must parse");
     assert!(parse("()").is_err(), "a bare empty group is still nothing");
     assert!(parse("($ )").is_err(), "an empty assembly is still nothing");
-    assert!(parse("([M])").is_err(), "an empty fold is still a fold of nothing");
+    assert!(
+        parse("([M])").is_err(),
+        "an empty fold is still a fold of nothing"
+    );
 }
 
 #[test]
@@ -152,7 +155,10 @@ fn text_never_becomes_structure() {
         literal.prompts
     );
     // An answer from a MODEL is text, and stays text.
-    let modelled = run(r#"(= answer ("What should I run?") (answer))"#, &[r#"("fire me")"#]);
+    let modelled = run(
+        r#"(= answer ("What should I run?") (answer))"#,
+        &[r#"("fire me")"#],
+    );
     assert!(
         !modelled.prompts.iter().any(|p| p == "fire me"),
         "a model's answer was executed: {:?}",

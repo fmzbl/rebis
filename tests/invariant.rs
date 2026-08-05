@@ -44,8 +44,16 @@ fn the_check_runs_at_every_arrow_and_sees_both_sides() {
         "the runtime authored a label of its own: {}",
         checks[0]
     );
-    assert!(checks[0].contains("first"), "the check saw what flowed in: {}", checks[0]);
-    assert!(checks[0].contains("second"), "and what the stage answered: {}", checks[0]);
+    assert!(
+        checks[0].contains("first"),
+        "the check saw what flowed in: {}",
+        checks[0]
+    );
+    assert!(
+        checks[0].contains("second"),
+        "and what the stage answered: {}",
+        checks[0]
+    );
     assert_eq!(run.output.as_deref(), Some("third"));
 }
 
@@ -56,7 +64,7 @@ fn a_violation_stops_the_chain_and_is_reported() {
     let oracle = ScriptedOracle::answers(&[
         Some("first"),
         Some("second"),
-        Some("0"),           // the first edge is refused
+        Some("0"), // the first edge is refused
         Some("never runs"),
     ]);
     let mut record = empty_record();
@@ -90,7 +98,10 @@ fn a_check_that_answers_neither_is_the_same_failure_a_gate_reports() {
         &oracle,
     );
     assert!(run.output.is_none());
-    assert!(!run.diagnostics.is_empty(), "prose from a rule decided nothing");
+    assert!(
+        !run.diagnostics.is_empty(),
+        "prose from a rule decided nothing"
+    );
 }
 
 #[test]

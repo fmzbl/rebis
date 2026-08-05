@@ -417,12 +417,8 @@ fn a_dream_inside_a_branch_survives_the_join() {
     // decided to KEEP has to come back the same way, or `!` would silently mean
     // nothing inside the one form the language runs in parallel.
     let expr = parse(r#"(["judge"] (! "alpha") (! "beta"))"#).expect("the fixture parses");
-    let oracle = KeyedOracle::new(&[
-        ("alpha", "left"),
-        ("beta", "right"),
-        ("judge", "decided"),
-    ])
-    .with_delays(&[("alpha", 40), ("beta", 1)]);
+    let oracle = KeyedOracle::new(&[("alpha", "left"), ("beta", "right"), ("judge", "decided")])
+        .with_delays(&[("alpha", 40), ("beta", 1)]);
     let mut record = Record::from_texts::<&str>(&[]);
     let run = orchestrate_parallel(
         &expr,

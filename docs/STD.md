@@ -1,6 +1,6 @@
 # The Rebis standard library
 
-The sources are the authority: thirty-one
+The sources are the authority: thirty-two
 definition-only modules at [`src/std/`](../src/std), embedded in the crate via
 `include_str!`, each documented inline with `;` comments — purpose, a contract
 for every parameter, a cost note, and an example per macro. The last two are
@@ -34,7 +34,7 @@ the resolution architecture, and what each module is for.
 - **The language stays closed.** No new syntax, no evaluator hooks. Each
   module is an ordinary definition-only module; `std/tournament` importing
   `std/spread` uses the same nested-import re-export as any hypersigil.
-- **Folder import.** `(# std)` imports all thirty-one modules in stable inventory
+- **Folder import.** `(# std)` imports all thirty-two modules in stable inventory
  order. It is ordinary nested-import expansion, so the usual cache, cycle,
  event, definition-shadowing, and module-budget rules still apply.
 
@@ -64,7 +64,7 @@ the resolution architecture, and what each module is for.
    often it fires. Enforced by test:
    `every_macro_documents_each_of_its_parameters`.
 
-## 3. The inventory — 31 modules, 175 macros, five tiers
+## 3. The inventory — 32 modules, 185 macros, five tiers
 
 | Tier | Module | Macros | For |
 |---|---|---|---|
@@ -74,6 +74,7 @@ the resolution architecture, and what each module is for.
 | kernel | `std/gate` | `std-gate` `std-or-else` `std-audit` | the holonomy triangle as control flow: on-topic guard, tie-break fallback, independent re-derivation |
 | kernel | `std/loops` | `std-loop` `std-stabilize` | judged iteration; convergence when refinement stops changing the answer |
 | kernel | `std/control` | `std-if` `std-when` `std-unless` `std-guard` | lazy flow-control vocabulary built on `%`; exact 0/1 protocol via `std/canon` |
+| kernel | `std/context` | `std-performed` `std-obtained` `std-forgotten` `std-once` `std-briefed` `std-compacted` `std-compacted-by` `std-narrowed` | the record as a budget: receipts kept out of evidence, exact values obtained rather than paraphrased, and accumulated memory compacted |
 | strategy | `std/evolve` | `std-evolve` `std-ascend` | judged hill-climbing — the self-improvement kernel, pure |
 | strategy | `std/debate` | `std-debate` `std-panel-three` `std-cross-examine` `std-red-team` | adversarial structures |
 | strategy | `std/dialectic` | `std-diamond` `std-reversible` `std-synthesis` `std-face` `std-anneal` | the reconciliation geometry; self-similar growth |

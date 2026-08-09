@@ -53,6 +53,45 @@ All notable changes to Rebis are documented here. The project follows
 
 ### std
 
+- **`std/context` — the record as a budget.** Three modules already owned the
+  operators (`std/memory` the flashback and the dream, `std/imaginary` the space,
+  `std/amend` the supersede); none owned the accounting. Every accepted answer
+  becomes evidence, a recall reads the record and a `+` framing puts it in scope,
+  so every line is paid for again by every later prompt — and the lines
+  responsible are usually not findings but RECEIPTS: an exit status, a diff, a
+  line of JSON, the word DONE.
+
+  `std-performed` is the shape that fixes it, and the idea the module is built
+  from: run the work inside a space and let the space answer a free `|1|`, so the
+  step is visibly done without its transcript becoming evidence. `std-obtained`
+  extends it to the measurement seam — press a button, then read the exact value
+  it wrote with `(&: …)`, because a firing that reports `the Sharpe was 1.78` has
+  put a figure through a paraphrase and the paraphrase is what gets compared.
+  `std-forgotten` keeps nothing at all, not even plane memory.
+
+  `std-once` is the only one that saves calls rather than lines: one firing asks
+  whether a finding is already known, and the work runs only if it is not.
+  `std-briefed` frames a multi-stage working with a recalled subject instead of
+  restating it per stage. `std-compacted` is the operation the module exists for —
+  recall a subject, reduce it, supersede what it held, and dream the replacement,
+  which needs all three memory operators at once and is easy to get wrong at a
+  call site. `std-compacted-by` is the same with a caller's own reduction, for a
+  subject whose value is in what the default wording would discard.
+  `std-narrowed` reduces what reaches one working without touching memory.
+
+  Two wordings were added to `std/canon`, which is where phrasings live:
+  `std-established` (conclusions and their falsifiers, explicitly discarding the
+  reasoning — a summary that keeps the steps has compacted nothing) and
+  `std-bearing-on` (the part of a memory that touches one question, quoted rather
+  than paraphrased).
+
+  Inventory: 31 modules / 175 macros → **32 modules / 185 macros**; the pinned
+  counts in `tests/std_library.rs` move with it. Eight new tests assert what
+  became EVIDENCE rather than what ran — `std-narrowed` shipped broken in a first
+  draft because it threaded the extract through an arrow's `it`, which a working
+  whose body begins with an arrow consumes as its own input, so the extract
+  arrived empty. It binds the extract and passes it as an argument now.
+
 - **`std/geometry` — figures: vertices, edges, and closure.** A mediator square
   is already a star whose points cannot see each other, and an arrow chain is
   already a path that never converges; this module names the figures that need

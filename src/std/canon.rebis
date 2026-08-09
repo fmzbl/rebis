@@ -149,4 +149,62 @@
         "contains substantive information, or 0 if it is empty, blank, or says "
         "nothing of substance. Do not explain.\n\n"
         ,text))
+
+  ; (std-established memory) — many accumulated lines, reduced to what is
+  ; actually known.
+  ;
+  ;   memory   text to reduce, normally a flashback. Interpolated, not fired.
+  ;
+  ; The wording std/context's compaction needs. It is here rather than there for
+  ; the reason every wording is here: a phrasing that decides what survives a
+  ; compaction is protocol, and a protocol wants one spelling.
+  ;
+  ; It asks for conclusions and for what would overturn them, and it explicitly
+  ; forbids keeping the steps. That last clause is the entire point — a summary
+  ; that preserves the reasoning has not compacted anything, and the reasoning is
+  ; what filled the record in the first place.
+  ;
+  ; Cost: one firing. The assembly is free.
+  ;
+  ; Example:
+  ;   (std-established (? "the retry queue"))
+  (~ std-established (memory)
+    '($ "Below is everything one run has recorded on a single subject, "
+        "accumulated in the order it was learned.\n\n"
+        "Replace it with what is now known. State the conclusions that still "
+        "stand and, for each, what observation would overturn it. Omit the "
+        "steps that led to them, anything a later line corrected, and anything "
+        "that turned out not to matter — a summary that keeps the reasoning has "
+        "compacted nothing. If two lines disagree, keep the later one and say "
+        "that it superseded an earlier belief.\n\n"
+        ,memory))
+
+  ; (std-bearing-on question memory) — the part of a memory that touches one
+  ; question.
+  ;
+  ;   question   what the extract has to serve. Interpolated, not fired.
+  ;   memory     text to narrow, normally a flashback. Interpolated, not fired.
+  ;
+  ; The wording std/context's narrowing needs, and the counterpart to
+  ; std-preface: that one puts a whole subject into a prompt, this one puts a
+  ; slice of it there.
+  ;
+  ; It asks for verbatim relevant material and for silence when there is none,
+  ; because the failure mode of a narrowing prompt is a model that would rather
+  ; produce a plausible paraphrase than report that the memory held nothing on
+  ; the point.
+  ;
+  ; Cost: one firing. The assembly is free.
+  ;
+  ; Example:
+  ;   (std-bearing-on "does it lose messages on restart" (? "the retry queue"))
+  (~ std-bearing-on (question memory)
+    '($ "A question and a body of recorded evidence are given.\n\nQuestion:\n"
+        ,question
+        "\n\nEvidence:\n" ,memory
+        "\n\nReturn only the parts of the evidence that bear on that question, "
+        "quoted as they are written. Do not summarise, do not add anything that "
+        "is not there, and do not include material that merely shares a subject "
+        "with it. If none of the evidence bears on the question, say exactly "
+        "that in one sentence and nothing else."))
 )

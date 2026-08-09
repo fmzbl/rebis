@@ -67,13 +67,13 @@ fn every_embedded_module_parses_and_imports_cleanly() {
 }
 
 #[test]
-fn the_inventory_is_thirty_one_modules_and_a_hundred_and_seventy_five_macros() {
-    assert_eq!(std_modules().len(), 31);
+fn the_inventory_is_thirty_two_modules_and_a_hundred_and_eighty_five_macros() {
+    assert_eq!(std_modules().len(), 32);
     let macros: usize = std_modules()
         .iter()
         .map(|(_, source)| source.matches("(~ ").count())
         .sum();
-    assert_eq!(macros, 175);
+    assert_eq!(macros, 185);
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn importing_std_loads_the_whole_standard_library_folder() {
     assert!(result.events.iter().any(|event| matches!(
         event,
         ExecutionEvent::ModuleLoaded { module, definitions }
-            if module.as_str() == "std" && *definitions == 175
+            if module.as_str() == "std" && *definitions == 185
     )));
 }
 
@@ -1520,4 +1520,205 @@ fn std_corrected_if_buries_nothing_when_its_judge_refuses() {
         3,
         "a refused correction buries nothing, so every line is still reachable"
     );
+}
+
+// ── std/context: the record as a budget ───────────────────────────
+//
+// Every assertion here is about what became EVIDENCE, not about what ran. The
+// module's whole claim is that a firing can happen without its answer costing
+// something at every later recall, so each test runs work whose answer is
+// deliberately distinctive and then asks the record whether it can be found.
+
+struct ScoreInlet;
+impl Inlet for ScoreInlet {
+    fn ask(&self, _label: Option<&str>) -> Option<rebis_lang::Received> {
+        None
+    }
+    fn load(&self, source: &str) -> Option<rebis_lang::Received> {
+        (source == "state/score/sharpe").then(|| rebis_lang::Received {
+            text: "17823/10000".to_string(),
+            attachments: Vec::new(),
+        })
+    }
+}
+
+fn with_inlet(source: &str, answers: &[&str]) -> (Orchestration, Scripted, Record) {
+    let oracle = Scripted::new(answers);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let result = orchestrate_with_inlet(
+        &parse(source).expect("parse"),
+        &mut record,
+        &oracle,
+        &NoModules,
+        &ScoreInlet,
+        RuntimeLimits::standard(),
+        &mut |_| {},
+    );
+    (result, oracle, record)
+}
+
+#[test]
+fn performed_runs_the_work_and_leaves_the_receipt_out_of_the_record() {
+    let source = r#"((# std/context) (std-performed "write the checkpoint"))"#;
+    let (result, oracle, record) = with_inlet(source, &["phlogiston exit status 0"]);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // The work happened.
+    assert_eq!(oracle.calls(), 1);
+    // What crossed out is the free acknowledgement, which `%` can read.
+    assert_eq!(result.output.as_deref(), Some("1"));
+    // And the receipt is not evidence, so no later recall pays for it.
+    assert!(
+        record.recall("phlogiston", 8, 1597).is_empty(),
+        "the receipt became evidence"
+    );
+}
+
+#[test]
+fn obtained_crosses_the_exact_value_and_not_the_sentence_about_it() {
+    let source = r#"((# std/context)
+                     (std-obtained "run the measurement" state/score/sharpe))"#;
+    let (result, oracle, record) = with_inlet(source, &["phlogiston: the sharpe was about 1.8"]);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(oracle.calls(), 1, "the obtain is free");
+    // The value itself, exactly, in a form the numeric plane can read.
+    assert_eq!(result.output.as_deref(), Some("17823/10000"));
+    assert!(
+        record.recall("phlogiston", 8, 1597).is_empty(),
+        "the paraphrase became evidence alongside the value"
+    );
+}
+
+#[test]
+fn an_obtained_measurement_is_comparable_for_free() {
+    // The reason the ratio form matters: a decimal cannot enter the numeric
+    // plane at all, so a measurement that arrives as prose cannot be compared
+    // without spending a call on a model to do arithmetic.
+    let source = r#"((# std/context)
+                     (= s (std-obtained "measure" state/score/sharpe)
+                        |([more] s 1/2)|))"#;
+    let (result, oracle, _) = with_inlet(source, &["a receipt"]);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(result.output.as_deref(), Some("1"));
+    assert_eq!(oracle.calls(), 1, "only the measurement fired");
+}
+
+#[test]
+fn forgotten_leaves_nothing_at_all() {
+    let source = r#"((# std/context) (std-forgotten "rotate the logs"))"#;
+    let (result, oracle, record) = with_inlet(source, &["phlogiston rotated four files"]);
+    assert_eq!(oracle.calls(), 1, "the work still runs");
+    assert_eq!(result.output.as_deref(), None, "nothing crosses out");
+    assert!(record.recall("phlogiston", 8, 1597).is_empty());
+    assert!(result.kept.is_empty(), "not even plane memory");
+}
+
+#[test]
+fn once_pays_for_a_finding_the_first_time_and_recalls_it_afterwards() {
+    let source = r#"((# std/context)
+                     (~ diagnose (t) (-> t "establish it"))
+                     (std-once the-retry-queue diagnose))"#;
+    // Nothing known: the gate answers 1 for substantive... so seed the record.
+    let oracle = Scripted::new(&["1", "should not fire"]);
+    let mut record = Record::from_texts(&["the retry queue drops messages on restart"]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // One firing: the gate. The work was never needed.
+    assert_eq!(
+        oracle.calls(),
+        1,
+        "the work fired despite the memory: {:?}",
+        oracle.prompts()
+    );
+    assert!(result.output.unwrap_or_default().contains("retry queue"));
+}
+
+#[test]
+fn once_does_the_work_when_nothing_is_known_and_keeps_it() {
+    let source = r#"((# std/context)
+                     (~ diagnose (t) (-> t "establish it"))
+                     (std-once the-retry-queue diagnose))"#;
+    // An empty record: the gate answers 0, so the work runs and is dreamed.
+    let (result, oracle) = run(source, &["0", "the queue drops on restart"]);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // Two: the gate, then the working. `(-> t "establish it")` is one firing —
+    // a symbol is not a firing form, so only the prompt fires.
+    assert_eq!(oracle.calls(), 2, "gate then work: {:?}", oracle.prompts());
+    assert_eq!(
+        result.kept,
+        vec!["the queue drops on restart".to_string()],
+        "a finding paid for once must outlive the run"
+    );
+}
+
+#[test]
+fn compacted_replaces_a_subject_with_one_line_and_buries_the_rest() {
+    let source = "((# std/context) (std-compacted the-retry-queue))";
+    let oracle = Scripted::new(&["the queue drops on restart; overturned by a clean failover"]);
+    let mut record = Record::from_texts(&[
+        "the retry queue was investigated",
+        "the retry queue might be fine",
+        "the retry queue drops messages on restart",
+    ]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // One firing to reduce; the recall, the supersede and the dream are free.
+    assert_eq!(oracle.calls(), 1);
+    // The reduction saw the accumulated lines.
+    assert!(
+        oracle.prompts()[0].contains("might be fine"),
+        "the reduction never read the memory: {:?}",
+        oracle.prompts()
+    );
+    // It outlives the run, which is what makes compaction worth doing.
+    assert_eq!(result.kept.len(), 1);
+    // And the superseded belief is no longer reachable.
+    let left = record.recall("the retry queue", 8, 1597).text(&record);
+    assert!(
+        !left.contains("might be fine"),
+        "the old belief survived the supersede: {left}"
+    );
+}
+
+#[test]
+fn narrowed_reduces_what_reaches_one_working_without_touching_memory() {
+    let source = r#"((# std/context)
+                     (~ repair (v) (-> v "fix it"))
+                     (std-narrowed the-retry-queue does-it-drop-on-restart repair))"#;
+    let oracle = Scripted::new(&["it drops on restart", "a fix"]);
+    let mut record = Record::from_texts(&[
+        "the retry queue drops messages on restart",
+        "the retry queue has an unrelated metrics label bug",
+    ]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(
+        oracle.calls(),
+        2,
+        "the narrowing and the working: {:?}",
+        oracle.prompts()
+    );
+    // The working received the extract, not the whole subject.
+    assert!(oracle.prompts()[1].contains("drops on restart"));
+    assert!(
+        !oracle.prompts()[1].contains("metrics label"),
+        "the narrowing did not narrow: {:?}",
+        oracle.prompts()[1]
+    );
+    // Memory is untouched: both original lines are still reachable.
+    let still = record.recall("the retry queue", 8, 1597).text(&record);
+    assert!(
+        still.contains("metrics label"),
+        "narrowing must not change the record: {still}"
+    );
+}
+
+#[test]
+fn every_context_macro_is_free_except_the_ones_that_judge() {
+    // The module's cost claim, checked rather than asserted in a comment:
+    // spaces, dreams, flashbacks, supersedes and quantities add no model call.
+    let (_, oracle) = run(
+        r#"((# std/context) (std-performed "a") (std-forgotten "b"))"#,
+        &["one", "two"],
+    );
+    assert_eq!(oracle.calls(), 2, "two workings, two calls, no overhead");
 }

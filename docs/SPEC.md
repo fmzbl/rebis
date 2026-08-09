@@ -687,7 +687,7 @@ because it must ask to have anything at all.
 | `->` | feed forward | composition; the stage reads `it` |
 | `?` `<>` `!` `{ }` `~` `#` `'` `,` | as written | the same meaning over quantities |
 
-Eight properties are normative:
+Nine properties are normative:
 
 1. **Quantities are integers and rationals; never floats.** A third added three
    times is exactly one. A language whose pitch is that a run can be audited
@@ -731,6 +731,66 @@ Eight properties are normative:
    rounding the runtime performed at a precision nobody chose would place an
    unstated assumption inside every answer, which is the same objection as (1)
    from the other side.
+9. **A quantity is a flat part and a turned part.** `^` is an involution, so it
+   is a half turn; `i` is the quantity whose square is `^1`, and a quantity is
+   therefore `flat + turn·i`. Every operator above extends to it in the one way
+   that keeps its laws, and what does not extend — order, a regime, an
+   irrational magnitude — is a diagnostic rather than an invented answer. See
+   below.
+
+### The quarter turn
+
+`^` negates, and negating twice is the original. That makes `^` a half turn of
+the plane, and asking what a *quarter* turn is gets no rational answer — so the
+plane holds one more kind of quantity. `i` squares to `^1`.
+
+It needs no operator of its own, because the operators it needs were already
+here: `$` assembles and `[product]` multiplies, so `($ 2 ([product] 3 i))` is
+`2+3i` out of glyphs nobody had to add. `i` is a numeral, exactly like `42` and
+`3/4`, which is the whole of the new syntax.
+
+```rebis
+|([product] i i)|                          -1     — the reason it exists
+|($ 2 ([product] 3 i))|                    2+3i
+|([product] ($ 2 ([product] 3 i)) i)|      -3+2i  — a quarter turn applied
+|([reciprocal] ($ 1 i))|                   1/2-1/2i
+|([conjugate] ($ 2 ([product] 3 i)))|      2-3i
+|([flat] ($ 2 ([product] 3 i)))|           2
+|([turned] ($ 2 ([product] 3 i)))|         3      — how far, as a flat quantity
+|([norm] ($ 3 ([product] 4 i)))|           25     — a² + b², always exact
+|([abs] ($ 3 ([product] 4 i)))|            5
+```
+
+Four rules are normative:
+
+1. **A flat quantity is unchanged in every respect.** The turn is invisible
+   until there is one: `|($ 1/3 1/3 1/3)|` still prints `1`, and a turned part
+   that cancels prints as a plain number rather than as one with `+0i` after it.
+   Every program written before the turn existed answers exactly what it did.
+2. **Exact or refused, as everywhere else in the plane.** Multiplication crosses
+   the parts over and division goes through the conjugate, so both stay exact —
+   a turned denominator becomes flat and never needs approximating. A magnitude
+   is the square root of the norm and is usually irrational; `[abs]` answers when
+   it is exact and otherwise refuses and names `[norm]`, which always is. This is
+   (8) again: the plane does not approximate at a precision nobody asked for.
+3. **What has no order says so.** There is no arrangement of the turned
+   quantities that multiplication respects, so `[less]`, `[more]`, `[max]` and
+   `[min]` are diagnostics on one, and `/` is too — a remainder needs a sign to
+   carry. Answering `0` would be a wrong answer in the shape of a right one, and
+   `%` reads `0`, so a branch would then be taken on it. `[same]` is structural
+   and needs no line to sit on, so it reads a turn as readily as a number.
+4. **A bound name still wins over the numeral.** `i` is looked up before it is
+   read, so a program with its own `i` — a loop counter, a macro parameter — is
+   unaffected. A word that merely ends in the unit is a word: `pi` and `std-i`
+   are names, because the coefficient is parsed rather than assumed.
+
+The written form `2+3i` is what a turned quantity crosses out as, and it reads
+back in — which is (3) holding for the two-part form. `+` is an operator in
+source, so a *literal* in a program is written with `$`; the joined form is what
+a quantity prints as, and therefore what a binding has to be able to re-read.
+
+This is not the imaginary *space* of `{ }`, which is a modality of memory and
+shares nothing with it but a word mathematics chose badly.
 
 ### Why this is enough for all of arithmetic
 

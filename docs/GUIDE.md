@@ -194,6 +194,22 @@ as prose from something with an interest in the outcome.
 Quantities are integers and rationals, never floats — a third added three times
 is exactly one.
 
+They also have a quarter turn. `^` negates, and negating twice is the original,
+so `^` is a *half* turn; `i` is the quantity whose square is it, and it needs no
+operator of its own because `$` and `[product]` were already here:
+
+```rebis
+|([product] i i)|              -1     the reason it exists
+|($ 2 ([product] 3 i))|        2+3i
+|([norm] ($ 3 ([product] 4 i)))|   25     a² + b², always exact
+```
+
+A flat quantity behaves exactly as it did — the turn is invisible until there is
+one — and what a turn has no answer for says so rather than guessing: there is no
+order on it, so `[less]` and `[max]` refuse, and a magnitude that would be
+irrational names `[norm]` instead. `[flat]`, `[turned]` and `[conjugate]` take one
+apart. This is not the imaginary *space* of `{ }`, which is about memory.
+
 A comparison answers `0` or `1`, which is what `%` already reads, so numbers
 steer ordinary programs with no new control flow:
 

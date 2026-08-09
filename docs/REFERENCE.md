@@ -744,7 +744,8 @@ so cost stays readable off the page.
 |---|---|
 | `$` | addition — the monoid operation of this plane |
 | `[M]` | fold: `[sum]` `[product]` `[max]` `[min]`, and the crossings |
-| `^` | negation, and still an involution |
+| `^` | negation, and still an involution — a half turn |
+| `i` | the quarter turn, whose square is `^1` |
 | `/` | the regime — modulus |
 | `+` | framing — the shift reaches every quantity written inside |
 | `%` | unchanged: a comparison answers `0` or `1` |
@@ -778,6 +779,51 @@ has to be written out.
 **Quantities are exact.** Integers and rationals, never floats — `|($ 1/3 1/3
 1/3)|` is `1`, not `0.9999999999999999`. Overflow and division by zero are
 diagnostics rather than silently wrong numbers.
+
+**`i` is the quarter turn.** `^` negates, and negating twice is the original — so
+`^` is a *half* turn of the plane, and `i` is the quantity whose square is it:
+
+```rebis
+|([product] i i)|                        -1       — the reason it exists
+|($ 2 ([product] 3 i))|                  2+3i
+|([product] ($ 2 ([product] 3 i)) i)|    -3+2i    — a quarter turn applied
+|([reciprocal] ($ 1 i))|                 1/2-1/2i — exact, through the conjugate
+|([conjugate] ($ 2 ([product] 3 i)))|    2-3i
+|([flat] ($ 2 ([product] 3 i)))|         2
+|([turned] ($ 2 ([product] 3 i)))|       3        — how far, as a flat quantity
+|([norm] ($ 3 ([product] 4 i)))|         25       — a² + b², always exact
+|([abs] ($ 3 ([product] 4 i)))|          5
+```
+
+There is no new operator, because the ones it needs were already here: `$`
+assembles and `[product]` multiplies, so `($ 2 ([product] 3 i))` is `2+3i` out of
+glyphs nobody had to add. `i` is a numeral like `42` and `3/4` — and a *bound*
+name is still looked up first, so a program with its own `i` is unaffected, and a
+word that merely ends in the unit (`pi`, `std-i`) is a word.
+
+Four things follow:
+
+- **A flat quantity is unchanged in every respect.** The turn is invisible until
+  there is one. A turned part that cancels prints as a plain number rather than
+  one with `+0i` after it, and every program written before the turn answers what
+  it always did.
+- **Exact or refused, as everywhere else here.** Division goes through the
+  conjugate, so a turned denominator becomes flat and nothing is approximated. A
+  magnitude is the square root of the norm and is usually irrational — `[abs]`
+  gives it when it is exact and otherwise names `[norm]`, which always is. Same
+  rule as `[round]`: no precision the caller did not ask for.
+- **What has no order says so.** No arrangement of the turned quantities
+  respects multiplication, so `[less]`, `[more]`, `[max]`, `[min]` and `/` are
+  diagnostics on one. Answering `0` would be a wrong answer in the shape of a
+  right one, and `%` reads `0` — a branch would be taken on it. `[same]` is
+  structural and reads a turn as readily as a number.
+- **`2+3i` is the crossing, not the source form.** `+` is an operator in a
+  program, so a literal is written with `$`; the joined form is what a quantity
+  prints as when it crosses into text, and it reads back in — which is what keeps
+  `(= z |($ 2 ([product] 3 i))| |([norm] z)|)` working.
+
+This is not the imaginary space of `{ }`, which is a modality of memory and
+shares nothing with it but a word mathematics chose badly.
 
 **Text becomes quantity only through a crossing**, and the crossing is a
 mediator because that is what `o-[]-o` says a crossing is:

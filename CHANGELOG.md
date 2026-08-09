@@ -5,6 +5,52 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### language
+
+- **`i` — the quarter turn in the numeric plane.** `^` negates and negating
+  twice is the original, so `^` is a *half* turn; the plane had nothing whose
+  square was it. Now it does, and a quantity is a flat part plus a turned one.
+  There is no new operator: `i` is a numeral like `42`, and `($ 2 ([product] 3
+  i))` is `2+3i` out of glyphs that were already there. Four readings a fold
+  cannot give are new mediations — `[flat]`, `[turned]`, `[conjugate]` and
+  `[norm]` — and each answers a flat quantity, so everything downstream of one
+  keeps working.
+
+  Nothing that did not have a turn behaves differently. A flat quantity prints,
+  compares, rounds and reduces exactly as before; a turned part that cancels
+  prints as a plain number rather than one with `+0i` after it. A *bound* `i` is
+  still looked up before the numeral is read, so a loop counter or macro
+  parameter called `i` is unaffected, and a word that merely ends in the unit
+  (`pi`, `std-i`) is still a word — the coefficient is parsed, not assumed.
+
+  Exactness is kept the way the plane keeps it everywhere else. Multiplication
+  crosses the parts over, and division goes through the conjugate so the
+  denominator becomes flat and nothing is approximated. A magnitude is the
+  square root of the norm and is usually irrational: `[abs]` answers when it is
+  exact (`3+4i` is `5`) and otherwise refuses and names `[norm]`, which always
+  is — the same rule as `[round]`, where the grid is asked for and never
+  assumed.
+
+  What a turn has no answer for is a diagnostic rather than an invented value.
+  There is no arrangement of the turned quantities that multiplication respects,
+  so `[less]`, `[more]`, `[max]`, `[min]` and `/` refuse one; answering `0`
+  would be a wrong answer in the shape of a right one, and `%` reads `0`, so a
+  branch would then be taken on it. `Number` accordingly has no `Ord` at all —
+  order is `Number::compare`, which returns a `Result`, because a `PartialOrd`
+  yielding `None` would make `<` silently false. `[same]` is structural and
+  reads a turn as readily as a number.
+
+  A turned quantity crosses into text as `2+3i` and reads back in, which is the
+  existing rule about the planes composing holding for the two-part form — and
+  it has to, because a binding stores what a quantity printed as. `+` is an
+  operator in source, so a literal in a program is written with `$`; the joined
+  form is a crossing, not a source form. Pinned by `tests/quarter_turn.rs`,
+  whose every case runs with no model available at all: the turn lives inside
+  `| |`, so it costs nothing.
+
+  This is unrelated to the imaginary *space* `{ }`, which is a modality of
+  memory and shares nothing with it but a word mathematics chose badly.
+
 ### std
 
 - **`std/geometry` — figures: vertices, edges, and closure.** A mediator square

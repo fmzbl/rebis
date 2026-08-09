@@ -6,6 +6,14 @@
 //! it adds; `[M]` converges many into one, so it folds; `^` is an involution,
 //! so it negates; `/` interprets under a regime, so it is the modulus.
 //!
+//! And because `^` is an involution it is a half turn, so the plane has the
+//! thing whose square is that: `i`, the quarter turn. It needs no operator of
+//! its own — `($ 2 ([product] 3 i))` is `2+3i` out of glyphs that were already
+//! here — only the readings a turn has that a fold cannot give: `[flat]`,
+//! `[turned]`, `[conjugate]`, `[norm]`. What a turn does not extend to says so
+//! rather than guessing: `[less]`, `[more]`, `[max]`, `[min]` and `/` all want a
+//! line to work on, and a turned quantity is off to one side of it.
+//!
 //! **Nothing here fires.** That is what keeps cost readable off the page: you
 //! can see the boundary, and you know what is inside it spends nothing. It is
 //! also why this is a separate file — the rule that the plane is free is a
@@ -15,6 +23,8 @@
 //! A child module rather than a sibling, because it works on [`Engine`]'s own
 //! state — the ports a name is bound in, the record a crossing reads, the trace
 //! `[calls]` counts — and a child can see what its parent keeps private.
+
+use std::cmp::Ordering;
 
 use super::{gematria, symbol_text, Engine, Functions};
 use crate::number::{Number, NumberError};
@@ -283,8 +293,14 @@ impl Engine<'_> {
                     let value = self.quantity(branch, functions)?;
                     let take = match best {
                         None => true,
-                        Some(current) if operation == "max" => value > current,
-                        Some(current) => value < current,
+                        // A turned quantity has no order, and `compare` refuses
+                        // rather than answering — so an extremum over one is a
+                        // diagnostic instead of whichever value happened to
+                        // arrive first.
+                        Some(current) if operation == "max" => {
+                            value.compare(current)? == Ordering::Greater
+                        }
+                        Some(current) => value.compare(current)? == Ordering::Less,
                     };
                     if take {
                         best = Some(value);
@@ -301,9 +317,12 @@ impl Engine<'_> {
                     self.quantity(left, functions)?,
                     self.quantity(right, functions)?,
                 );
+                // `same` is structural and needs no line to sit on, so it reads
+                // a turned quantity as readily as a flat one. `less` and `more`
+                // do need one, and refuse when there is none.
                 let holds = match operation {
-                    "less" => left < right,
-                    "more" => left > right,
+                    "less" => left.compare(right)? == Ordering::Less,
+                    "more" => left.compare(right)? == Ordering::Greater,
                     _ => left == right,
                 };
                 Ok(if holds { Number::ONE } else { Number::ZERO })
@@ -339,9 +358,39 @@ impl Engine<'_> {
             // Magnitude. Expressible as a macro through the trichotomy gate,
             // and here anyway because every deviation-from-the-mean wants it
             // and the macro spelling costs three nested forms per use.
-            "abs" => Ok(self
+            //
+            // Turned, it is the square root of the norm, which is usually
+            // irrational — `[abs]` gives it when it is exact and names `[norm]`
+            // when it is not, rather than rounding at a precision nobody chose.
+            "abs" => self
                 .quantity(branches.first().unwrap_or(&Expr::Ask), functions)?
-                .magnitude()),
+                .magnitude(),
+            // ── the quarter turn: the parts of a quantity, and its two sizes ──
+            //
+            // `^` is an involution, so it is a half turn; `i` is the thing whose
+            // square is that. A quantity is written `($ 2 ([product] 3 i))` —
+            // there is no second glyph, because `$` already assembles and
+            // `[product]` already multiplies, and a turn is not a new operation.
+            //
+            // These four are the readings a turn needs that no fold gives: the
+            // parts on their own, the reflection, and the size that is always
+            // exact. Each answers a FLAT quantity, so everything downstream —
+            // order, a regime, a grid — keeps working on what comes out.
+            "flat" => Ok(self
+                .quantity(branches.first().unwrap_or(&Expr::Ask), functions)?
+                .flat_part()),
+            "turned" => Ok(self
+                .quantity(branches.first().unwrap_or(&Expr::Ask), functions)?
+                .turn_part()),
+            "conjugate" => Ok(self
+                .quantity(branches.first().unwrap_or(&Expr::Ask), functions)?
+                .conjugate()),
+            // `a² + b²` — a quantity times its own conjugate. The one measure of
+            // size a turned quantity always has exactly, which is why `[abs]`
+            // points here when its own root is irrational.
+            "norm" => self
+                .quantity(branches.first().unwrap_or(&Expr::Ask), functions)?
+                .norm(),
             // The nearest quantity on a coarser grid: `([round] value limit)`
             // where `limit` bounds the denominator.
             //

@@ -7,6 +7,63 @@ All notable changes to Rebis are documented here. The project follows
 
 ### language
 
+- **`<->` and `>-<` — where a run's thinking goes.** Two wrappers over the same
+  glyphs the arrows and `<>` / `><` are already built from, so the language
+  gained a feature and no token. `(<-> A)` opens: deliberate, and keep the
+  deliberation in its own context rather than in the record. `(>-< A)` closes:
+  answer without deliberating at all.
+
+  A model's reasoning is not its answer. It is usually longer, it is about how
+  the answer was reached rather than about the subject, and a record that
+  swallows it answers every later flashback with deliberation instead of
+  findings — while discarding it is how a system becomes unable to explain
+  itself. `<->` keeps both and separates them. `>-<` is the other half: a
+  reasoning model shares one budget between thinking and answering, so a gate
+  that needs one token back should not spend three hundred deciding to say it.
+
+  Modalities over a subtree, exactly as `/` is for routing: the wrapper says
+  how, the body says what, and closing the body restores whatever held before
+  it. Both cost exactly what their body costs, like a dream and an imaginary
+  space and for the same reason — they change where thinking is kept, never how
+  much work is done, and the prompts a model receives are untouched.
+
+  The host learns of it through `Oracle::try_fire_thinking`, which defaults to
+  ignoring the modality. An adapter that has never heard of reasoning runs the
+  program unchanged and it means the same thing, which is what makes this a
+  wrapper and not a store.
+
+- **A `%` gate now reads its verdict out of the answer.** The rule was that a
+  condition's answer had to be exactly `0` or `1` ignoring whitespace. It is now
+  that the answer must *contain exactly one* `0`-or-`1` token. `The correct
+  result is 0.` decides; so do `0.`, `**1**`, and `` `0` ``. A local model told
+  to return one character returns the right verdict wearing a sentence about as
+  often as it returns the token, and the old rule spent two calls to decide
+  nothing.
+
+  **Uniqueness is the whole safety property**, and it is why this is not "find
+  the first digit". `I found 0 issues, so the answer is 1` carries two verdicts
+  and its leading digit is the wrong one; it decides nothing and reports the new
+  `AmbiguousCondition` diagnostic. A token is a whitespace-separated word with
+  non-alphanumerics trimmed from its ends and matched exactly, so `10`, `1.000`
+  and `0/1` are not verdicts — a scan for the characters would have swallowed
+  every one of them.
+
+  Two things it deliberately does not do. It does not read words, so `Yes` is
+  still `InvalidCondition`: matching English would be endless and untrue of the
+  next language. And no reading detects negation — `The answer is not 1.` holds
+  one token and decides `1`. A gate is the cheapest call in a program and so the
+  right place to spend a compliant model or a constrained sampler.
+
+  `InvalidCondition` now means specifically *no verdict token*, and the new
+  `AmbiguousCondition` means *several*. They are different authoring problems:
+  the first prompt got no answer, the second invited prose. The same reading
+  governs an invariant's verdict, which is a binary gate under another name, and
+  both sites now go through one function (`gate_answer`) rather than each
+  matching on trimmed text.
+
+  Every answer the old rule accepted is still accepted, so no working program
+  changes meaning.
+
 - **`i` — the quarter turn in the numeric plane.** `^` negates and negating
   twice is the original, so `^` is a *half* turn; the plane had nothing whose
   square was it. Now it does, and a quantity is a flat part plus a turned one.

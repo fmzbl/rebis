@@ -338,6 +338,8 @@ fn freshen(body: &Expr, params: &[String], tag: u64) -> Expr {
             },
             Expr::Invert(inner) => Expr::Invert(boxed(inner)),
             Expr::Dream(inner) => Expr::Dream(boxed(inner)),
+            Expr::Thought(inner) => Expr::Thought(boxed(inner)),
+            Expr::Unthought(inner) => Expr::Unthought(boxed(inner)),
             Expr::Load(path) => Expr::Load(boxed(path)),
             Expr::Model { selector, body } => Expr::Model {
                 selector: selector.clone(),
@@ -433,6 +435,8 @@ fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
         Expr::Unquote(inner) => substitute(inner, bindings),
         Expr::Invert(inner) => Expr::Invert(Box::new(substitute(inner, bindings))),
         Expr::Dream(inner) => Expr::Dream(Box::new(substitute(inner, bindings))),
+        Expr::Thought(inner) => Expr::Thought(Box::new(substitute(inner, bindings))),
+        Expr::Unthought(inner) => Expr::Unthought(Box::new(substitute(inner, bindings))),
         Expr::Compose(items) => {
             Expr::Compose(items.iter().map(|e| substitute(e, bindings)).collect())
         }
@@ -551,6 +555,8 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
         Expr::Quote(inner) => Expr::Quote(Box::new(expand_quoted(inner, bindings, depth + 1))),
         Expr::Invert(inner) => Expr::Invert(Box::new(expand_quoted(inner, bindings, depth))),
         Expr::Dream(inner) => Expr::Dream(Box::new(expand_quoted(inner, bindings, depth))),
+        Expr::Thought(inner) => Expr::Thought(Box::new(expand_quoted(inner, bindings, depth))),
+        Expr::Unthought(inner) => Expr::Unthought(Box::new(expand_quoted(inner, bindings, depth))),
         Expr::Bind { name, value, body } => Expr::Bind {
             name: name.clone(),
             value: Box::new(expand_quoted(value, bindings, depth)),
@@ -686,6 +692,8 @@ fn expand_macro(body: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
             Expr::Unquote(inner) => Expr::Unquote(Box::new(normalize(*inner))),
             Expr::Invert(inner) => Expr::Invert(Box::new(normalize(*inner))),
             Expr::Dream(inner) => Expr::Dream(Box::new(normalize(*inner))),
+            Expr::Thought(inner) => Expr::Thought(Box::new(normalize(*inner))),
+            Expr::Unthought(inner) => Expr::Unthought(Box::new(normalize(*inner))),
             Expr::Bind { name, value, body } => Expr::Bind {
                 name,
                 value: Box::new(normalize(*value)),
@@ -815,10 +823,24 @@ pub enum RuntimeDiagnostic {
         /// Configured maximum interpreter depth.
         limit: usize,
     },
-    /// A `%` binary gate returned neither `0` nor `1`.
+    /// A `%` binary gate's answer held no `0` and no `1`.
+    ///
+    /// The answer was about something other than the question — a refusal, a
+    /// restatement, or a word where a token was asked for.
     InvalidCondition {
         /// Returned text, or `None` when the condition declined to answer.
         value: Option<String>,
+    },
+    /// A `%` binary gate's answer held more than one `0`-or-`1` token.
+    ///
+    /// Distinct from [`RuntimeDiagnostic::InvalidCondition`], and a different
+    /// authoring problem: the model did answer, but the answer carries two
+    /// verdicts and picking one would be guessing. `"I found 0 issues, so the
+    /// answer is 1"` is the shape. It usually means the condition prompt is
+    /// inviting prose rather than a verdict.
+    AmbiguousCondition {
+        /// The returned text, which held several verdict tokens.
+        value: String,
     },
     /// The host model adapter failed before producing a response.
     OracleFailure {
@@ -910,11 +932,15 @@ impl fmt::Display for RuntimeDiagnostic {
             ),
             Self::InvalidCondition { value: Some(value) } => write!(
                 formatter,
-                "binary gate must return `0` or `1`, received {value:?}"
+                "binary gate found no `0` or `1` in {value:?}"
             ),
             Self::InvalidCondition { value: None } => {
                 formatter.write_str("binary gate must return `0` or `1`, but returned no value")
             }
+            Self::AmbiguousCondition { value } => write!(
+                formatter,
+                "binary gate found more than one `0` or `1` in {value:?}, so the answer decided nothing"
+            ),
             Self::OracleFailure { message } => write!(formatter, "oracle failure: {message}"),
             Self::ModuleNotFound { module } => write!(formatter, "module `{module}` was not found"),
             Self::ModuleLoadFailure { module, message } => {
@@ -1838,6 +1864,9 @@ struct Engine<'a> {
     /// Postfix model selector inherited by the current subtree. `None` asks
     /// the host to use its default model.
     model: Option<ModelSelector>,
+    /// Thought modality inherited by the current subtree — `<->` and `>-<`.
+    /// `Unsaid` leaves it to the host, exactly as before either wrapper existed.
+    thinking: crate::eval::Thinking,
     /// Prompt position local to `scope`, stable across branch scheduling.
     next_prompt: usize,
     /// Square occurrence local to `scope`, used to derive child scopes.
@@ -1993,10 +2022,11 @@ impl Engine<'_> {
         });
         let call = self.next_prompt;
         self.next_prompt += 1;
-        let answer = match self.oracle.as_dyn().try_fire_attached(
+        let answer = match self.oracle.as_dyn().try_fire_thinking(
             &prompt,
             &self.attached,
             self.model.as_ref().map(ModelSelector::as_str),
+            self.thinking,
             &self.scope,
             call,
         ) {
@@ -2498,6 +2528,7 @@ impl Engine<'_> {
                         let max_concurrency = self.max_concurrency;
                         let branch_scope = branch_scope.clone();
                         let branch_model = self.model.clone();
+                        let branch_thinking = self.thinking;
                         let inlet = self.inlet.shareable();
                         scope.spawn(move || {
                             let mut silent_observer = |_: &ExecutionEvent| {};
@@ -2512,6 +2543,7 @@ impl Engine<'_> {
                                     .map_or(InletRef::Shareable(&NO_INLET), InletRef::Shareable),
                                 scope: branch_scope,
                                 model: branch_model,
+                                thinking: branch_thinking,
                                 next_prompt: 0,
                                 next_square: 0,
                                 ports: branch_ports,
@@ -2689,9 +2721,12 @@ impl Engine<'_> {
         let mut ok = true;
         for check in &held {
             let verdict = self.run_node(check, abstraction + 1, Some(&pair), functions);
-            match verdict.text().as_deref().map(str::trim) {
-                Some("1") => {}
-                Some("0") => {
+            let answered = verdict.text();
+            // The same reading `%` uses, for the same reason and by the same
+            // function: an invariant is a binary gate wearing another name.
+            match answered.as_deref().map(crate::eval::gate_answer) {
+                Some(crate::eval::GateAnswer::One) => {}
+                Some(crate::eval::GateAnswer::Zero) => {
                     self.emit(ExecutionEvent::InvariantBroken {
                         before: before.to_string(),
                         after: after.to_string(),
@@ -2702,10 +2737,16 @@ impl Engine<'_> {
                 }
                 // Neither is the same failure `%` reports, and for the same
                 // reason: a rule that answered prose decided nothing.
-                other => {
-                    self.diagnose(RuntimeDiagnostic::InvalidCondition {
-                        value: other.map(str::to_string),
+                Some(crate::eval::GateAnswer::Ambiguous) => {
+                    self.diagnose(RuntimeDiagnostic::AmbiguousCondition {
+                        value: answered.unwrap_or_default(),
                     });
+                    self.broken = true;
+                    ok = false;
+                    break;
+                }
+                _ => {
+                    self.diagnose(RuntimeDiagnostic::InvalidCondition { value: answered });
                     self.broken = true;
                     ok = false;
                     break;
@@ -3322,11 +3363,19 @@ impl Engine<'_> {
                     when_no,
                 } => {
                     let answer = self.run_node(condition, depth + 1, input, functions);
-                    let decision = match answer.text().as_deref().map(str::trim) {
-                        Some("1") => true,
-                        Some("0") => false,
-                        // An answer that is neither is a diagnostic and runs
-                        // nothing, which the untrampolined arm still reports.
+                    // The gate READS a verdict out of the answer rather than
+                    // demanding the answer be nothing else — see
+                    // `crate::eval::gate_answer`. An answer that carries no
+                    // verdict, or two, is a diagnostic and runs nothing.
+                    let decision = match answer.text().as_deref().map(crate::eval::gate_answer) {
+                        Some(crate::eval::GateAnswer::One) => true,
+                        Some(crate::eval::GateAnswer::Zero) => false,
+                        Some(crate::eval::GateAnswer::Ambiguous) => {
+                            self.diagnose(RuntimeDiagnostic::AmbiguousCondition {
+                                value: answer.text().unwrap_or_default(),
+                            });
+                            break silent(eval(current, self.record));
+                        }
                         _ => {
                             self.diagnose(RuntimeDiagnostic::InvalidCondition {
                                 value: answer.text(),
@@ -3493,6 +3542,19 @@ impl Engine<'_> {
                 let previous = self.model.replace(chosen);
                 let result = self.run_node(body, abstraction, input, functions);
                 self.model = previous;
+                result
+            }
+            // The same shape as a route, for the same reason: a modality that
+            // holds over a subtree and is restored when the subtree closes.
+            Expr::Thought(body) | Expr::Unthought(body) => {
+                let wanted = if matches!(expr, Expr::Thought(_)) {
+                    crate::eval::Thinking::Kept
+                } else {
+                    crate::eval::Thinking::Closed
+                };
+                let previous = std::mem::replace(&mut self.thinking, wanted);
+                let result = self.run_node(body, abstraction, input, functions);
+                self.thinking = previous;
                 result
             }
             Expr::Prompt(word) => {
@@ -4111,6 +4173,7 @@ fn run_orchestration(
         oracle,
         modules,
         inlet,
+        thinking: crate::eval::Thinking::Unsaid,
         root: expr,
         broken: false,
         invariants: Vec::new(),

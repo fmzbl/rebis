@@ -86,8 +86,9 @@ pub use agents::{
     MAX_CONCURRENCY, MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS, MAX_MODULE_IMPORTS,
 };
 pub use eval::{
-    eval, holonomy, holonomy_reflected, parse_embedded, reflect, run, Attachment, ExecutionScope,
-    Inlet, Mediation, Oracle, Received, FLASHBACK_CHARS, FLASHBACK_LINES,
+    eval, gate_answer, holonomy, holonomy_reflected, parse_embedded, reflect, run, Attachment,
+    ExecutionScope, GateAnswer, Inlet, Mediation, Oracle, Received, Thinking, FLASHBACK_CHARS,
+    FLASHBACK_LINES,
 };
 pub use number::{Number, NumberError};
 pub use record::{

@@ -371,6 +371,36 @@ pub enum Expr {
     /// durable memory may ignore the mark, and the program still means the
     /// same thing — which is why this is a wrapper and not a store.
     Dream(Box<Expr>),
+    /// `(<-> A)` — think, and keep the thinking somewhere else.
+    ///
+    /// A model's reasoning is not its answer. It is usually longer than the
+    /// answer, it is about how the answer was reached rather than about the
+    /// subject, and a record that swallows it answers every later flashback
+    /// with deliberation instead of findings. But it is also the most
+    /// informative thing a run produces about WHY it did what it did, and
+    /// discarding it is how a system becomes unable to explain itself.
+    ///
+    /// So this keeps both: the reasoning inside `A` is asked for and retained
+    /// in its own context, and only the answer crosses into the record. The
+    /// separation is the whole point — a program that wants the thinking asks
+    /// for it, and one that wants the finding is not made to read around it.
+    ///
+    /// A wrapper, like a dream and an imaginary space and for the same reason:
+    /// `(<-> A)` costs exactly what `A` costs. What it changes is where the
+    /// thinking goes, never how much work is done.
+    Thought(Box<Expr>),
+    /// `(>-< A)` — answer without deliberating.
+    ///
+    /// The dual, and it closes rather than opens: no reasoning is asked for
+    /// inside `A`. A reasoning model shares one budget between thinking and
+    /// answering, so a gate that needs one token back should not spend three
+    /// hundred deciding to say it — and a `%` condition, a judge, a
+    /// classifier are exactly the places where deliberation buys nothing and
+    /// crowds out the reply.
+    ///
+    /// Also a wrapper, and the cheaper of the two: it can only reduce what a
+    /// call spends.
+    Unthought(Box<Expr>),
     /// `(? A B ...)`: a flashback — recall, not execution.
     ///
     /// The operands interpolate to a topic exactly as under `$`; the topic then
@@ -491,6 +521,11 @@ pub fn invert_syntax(expr: &Expr) -> Expr {
         // A dream marks an answer; it has no orientation of its own, and the
         // expression whose answer is kept dualizes like any other.
         Expr::Dream(body) => Expr::Dream(Box::new(invert_syntax(body))),
+        // Thought has no orientation to exchange — it is a modality of where
+        // reasoning is kept, not a direction anything flows — so like `$` these
+        // invert their body and stay themselves.
+        Expr::Thought(body) => Expr::Thought(Box::new(invert_syntax(body))),
+        Expr::Unthought(body) => Expr::Unthought(Box::new(invert_syntax(body))),
         Expr::Load(path) => Expr::Load(Box::new(invert_syntax(path))),
         Expr::Context { context, body } => Expr::Context {
             context: context.clone(),
@@ -575,6 +610,8 @@ enum Tok {
     CloseBrace,
     Source,
     Meta,
+    Thought,
+    Unthought,
     Star,
     At,
     Bar,
@@ -618,6 +655,10 @@ pub enum TokenKind {
     Source,
     /// `><` — meta: a prompt whose answer is Rebis.
     Meta,
+    /// `<->` — thought kept, in its own context.
+    Thought,
+    /// `>-<` — thought closed: answer without deliberating.
+    Unthought,
     /// `*` — supersede: correct what the record believes.
     Star,
     /// `@` — an invariant over every arrow in a subtree.
@@ -790,6 +831,14 @@ fn scan_word(chars: &[(usize, char)], start: usize) -> usize {
         let next = chars.get(i + 1).map(|x| x.1);
         if breaks_word(ch)
             || (ch == '-' && next == Some('>'))
+            // Only the WHOLE `>-<` ends a word. Breaking on `>-` alone was a
+            // hang: `>-<` is a token but `>-x` is not, so a word starting with
+            // one broke at its own first character, scanned nothing, and the
+            // tokenizer sat on a zero-length token forever. `->` needs no such
+            // care because the arrow is always a token.
+            || (ch == '>'
+                && next == Some('-')
+                && chars.get(i + 2).map(|x| x.1) == Some('<'))
             || (ch == '<' && next == Some('-'))
             || (ch == '<' && next == Some('>'))
             || (ch == '>' && next == Some('<'))
@@ -817,6 +866,13 @@ pub fn tokens(src: &str) -> Vec<Token> {
     let end_of = |idx: usize| chars.get(idx).map_or(bytes, |(at, _)| *at);
     let arrow_at = |i: usize, head: char, tail: char| {
         chars[i].1 == head && chars.get(i + 1).map(|x| x.1) == Some(tail)
+    };
+    // The thought pair is three characters over the same glyphs the arrows and
+    // `<>` / `><` are built from — the language adds no token for this.
+    let angle3_at = |i: usize, head: char, mid: char, tail: char| {
+        chars[i].1 == head
+            && chars.get(i + 1).map(|x| x.1) == Some(mid)
+            && chars.get(i + 2).map(|x| x.1) == Some(tail)
     };
     let mut out = Vec::new();
     let mut i = 0;
@@ -852,6 +908,12 @@ pub fn tokens(src: &str) -> Vec<Token> {
             // symbols — `std/loops` is one word — and lets an invalid module
             // path such as `/root` reach the module-name validator unchanged.
             (TokenKind::Model, i + 1)
+        // Three characters first: `<->` would otherwise lex as `<-` and a
+        // stray `>`, which is the arrow it is deliberately built out of.
+        } else if angle3_at(i, '<', '-', '>') {
+            (TokenKind::Thought, i + 3)
+        } else if angle3_at(i, '>', '-', '<') {
+            (TokenKind::Unthought, i + 3)
         } else if arrow_at(i, '-', '>') {
             (TokenKind::Forward, i + 2)
         } else if arrow_at(i, '<', '-') {
@@ -870,7 +932,12 @@ pub fn tokens(src: &str) -> Vec<Token> {
             start: at,
             end: end_of(next),
         });
-        i = next;
+        // Every arm must consume at least one character. One that does not
+        // leaves the cursor where it was and the loop never ends — a hang
+        // rather than a parse error, which is the worst way for a lexer to be
+        // wrong: nothing is reported and the process simply stops responding.
+        debug_assert!(next > i, "token rule consumed nothing at {i}");
+        i = next.max(i + 1);
     }
     out
 }
@@ -892,6 +959,8 @@ fn lex(src: &str) -> Result<Vec<Spanned>, Error> {
             TokenKind::Brace => Tok::CloseBrace,
             TokenKind::Source => Tok::Source,
             TokenKind::Meta => Tok::Meta,
+            TokenKind::Thought => Tok::Thought,
+            TokenKind::Unthought => Tok::Unthought,
             TokenKind::Star => Tok::Star,
             TokenKind::At => Tok::At,
             TokenKind::Bar => Tok::Bar,
@@ -1485,6 +1554,30 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
             operands.into_iter().next().expect("length checked"),
         )));
     }
+    for (tok, glyph) in [(Tok::Thought, "<->"), (Tok::Unthought, ">-<")] {
+        if toks.get(*pos).map(|token| &token.tok) == Some(&tok) {
+            *pos += 1;
+            let mut operands = items_until(toks, pos, end, Closer::Paren)?;
+            if operands.len() != 1 {
+                return Err(Error::at(
+                    if operands.is_empty() {
+                        "a thought wrapper needs an expression to wrap"
+                    } else {
+                        "a thought wrapper takes exactly one expression — group them with `( )`"
+                    },
+                    at,
+                ));
+            }
+            *pos += 1;
+            let body = Box::new(operands.pop().expect("exactly one operand"));
+            let _ = glyph;
+            return Ok(if tok == Tok::Thought {
+                Expr::Thought(body)
+            } else {
+                Expr::Unthought(body)
+            });
+        }
+    }
     if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Percent)) {
         *pos += 1;
         let operands = items_until(toks, pos, end, Closer::Paren)?;
@@ -1615,6 +1708,8 @@ fn unapply(expr: Expr) -> Expr {
         Expr::Unquote(inner) => Expr::Unquote(Box::new(unapply(*inner))),
         Expr::Invert(inner) => Expr::Invert(Box::new(unapply(*inner))),
         Expr::Dream(inner) => Expr::Dream(Box::new(unapply(*inner))),
+        Expr::Thought(inner) => Expr::Thought(Box::new(unapply(*inner))),
+        Expr::Unthought(inner) => Expr::Unthought(Box::new(unapply(*inner))),
         Expr::Load(path) => Expr::Load(Box::new(unapply(*path))),
         leaf @ (Expr::Symbol(_)
         | Expr::Prompt(_)
@@ -1907,6 +2002,16 @@ pub fn format(expr: &Expr) -> String {
                 write(body, out);
                 out.push(')');
             }
+            Expr::Thought(body) => {
+                out.push_str("(<-> ");
+                write(body, out);
+                out.push(')');
+            }
+            Expr::Unthought(body) => {
+                out.push_str("(>-< ");
+                write(body, out);
+                out.push(')');
+            }
             Expr::Bind { name, value, body } => {
                 out.push_str("(= ");
                 out.push_str(source_name(name));
@@ -2124,6 +2229,16 @@ pub fn pretty_format(expr: &Expr) -> String {
             }
             Expr::Dream(body) => {
                 out.push_str("(! ");
+                write(body, out, depth);
+                out.push(')');
+            }
+            Expr::Thought(body) => {
+                out.push_str("(<-> ");
+                write(body, out, depth);
+                out.push(')');
+            }
+            Expr::Unthought(body) => {
+                out.push_str("(>-< ");
                 write(body, out, depth);
                 out.push(')');
             }

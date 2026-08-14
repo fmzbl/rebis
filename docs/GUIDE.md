@@ -755,8 +755,9 @@ decides whether that call executes:
 ```
 
 `(% (stop current) one-branch zero-branch)` first expands and executes the
-condition. Its final answer must be exactly `1` or `0`, ignoring surrounding
-whitespace. Only the corresponding branch executes. This is what
+condition. Its final answer must contain exactly one `0`-or-`1` token, so a
+verdict wearing a sentence still decides. Only the corresponding branch
+executes. This is what
 prevents the recursive call from expanding before it is needed.
 The reference runtime caps each run at 256 macro expansions. Exhausting that
 budget produces an `ExpansionLimit` diagnostic instead of silently returning.

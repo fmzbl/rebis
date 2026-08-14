@@ -243,10 +243,11 @@ an ordinary call mediator. The trace reports the choice as a
 ### `(% condition when-one when-zero)` — the binary gate
 
 `%` is an explicit core form with exactly three operands. It evaluates the
-condition first; its final answer must be exactly `1` or `0` (surrounding
-whitespace ignored); only the selected branch then expands and executes. `1`
-selects the second operand and `0` selects the third. Any other or missing
-answer emits `InvalidCondition` and runs neither branch.
+condition first; its final answer must contain exactly one `0`-or-`1` token;
+only the selected branch then expands and executes. `1` selects the second
+operand and `0` selects the third. An answer carrying no verdict token emits
+`InvalidCondition`; one carrying several emits `AmbiguousCondition`. Both run
+neither branch. See `docs/SPEC.md` for what counts as a token.
 
 ```rebis
 (% (settled draft)
@@ -957,7 +958,8 @@ Renders as a circle wearing `*`.
 
 `(@ check A)` applies `check` to every arrow inside `A`. After each stage the
 check sees both sides as `RESULT 1` and `RESULT 2` — the same transport a
-square uses — and must answer exactly `0` or `1`.
+square uses — and must answer with exactly one `0`-or-`1` token, the same
+reading `%` uses.
 
 ```rebis
 (@ balanced (-> molecule (add-group) (protect) (couple)))
@@ -1415,7 +1417,7 @@ diagnostics as they happen.
 - **A group is not a pipeline.** Sibling prompts in a group run independently;
   routing requires an arrow.
 - **`%` is the binary gate.** It always has one condition and two explicit
-  continuations. The condition's answer must be exactly `1` or `0`.
+  continuations. The condition's answer must hold exactly one `0`-or-`1` token.
 - **`[]` is always eager mediation.** Even a call-shaped mediator does not
   turn a square into control flow; all branches run before mediation.
 - **Multi-word bracket heads are calls, not symbol lists.** `[(parser

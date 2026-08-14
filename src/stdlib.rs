@@ -35,6 +35,8 @@ const STD_MODULES: &[(&str, &str)] = &[
     ("std/flow", include_str!("std/flow.rebis")),
     ("std/gate", include_str!("std/gate.rebis")),
     ("std/geometry", include_str!("std/geometry.rebis")),
+    ("std/group", include_str!("std/group.rebis")),
+    ("std/harness", include_str!("std/harness.rebis")),
     ("std/imaginary", include_str!("std/imaginary.rebis")),
     ("std/list", include_str!("std/list.rebis")),
     ("std/loops", include_str!("std/loops.rebis")),

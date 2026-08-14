@@ -6,6 +6,32 @@ use std::collections::BTreeSet;
 use crate::record::{content_tokens, Concept, Record};
 use crate::syntax::{invert_syntax, parse, Error, Expr};
 
+/// Where a call's reasoning goes, set by `<->` and `>-<` over a subtree.
+///
+/// Not part of [`ExecutionScope`], deliberately: a scope is a branch's identity
+/// and hosts key branch-local resources off it, so two calls in one branch that
+/// differ only in how they think must remain the SAME scope. This rides beside
+/// the model selector instead, which is the other thing a lexical wrapper sets
+/// over a subtree.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Thinking {
+    /// No wrapper is in scope: the host decides, as it always did.
+    #[default]
+    Unsaid,
+    /// `(<-> A)` — deliberate, and keep the deliberation out of the answer.
+    ///
+    /// The host is asked to retain the reasoning somewhere a program can look
+    /// at it later, and to hand back only the answer. A host with nowhere to
+    /// put it may drop it; the program still means the same thing, which is
+    /// why this is a wrapper and not a store.
+    Kept,
+    /// `(>-< A)` — do not deliberate.
+    ///
+    /// A reasoning model shares one budget between thinking and answering, so
+    /// this is what leaves room for the reply at a gate that needs one token.
+    Closed,
+}
+
 /// How many evidence lines one flashback recalls.
 ///
 /// A fib bound, like every other budget in the language: enough that a topic
@@ -128,6 +154,8 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         Expr::Quote(inner)
         | Expr::Unquote(inner)
         | Expr::Dream(inner)
+        | Expr::Thought(inner)
+        | Expr::Unthought(inner)
         | Expr::Context { body: inner, .. }
         | Expr::Supersede { body: inner, .. }
         | Expr::Invariant { body: inner, .. } => eval(inner, record),
@@ -463,6 +491,33 @@ pub trait Oracle {
         self.try_fire_routed(prompt, model, scope, call)
     }
 
+    /// Answer a prompt under a thought modality the program asked for.
+    ///
+    /// The default ignores `thinking` and behaves exactly as before, so every
+    /// existing adapter keeps working and a program using `<->` or `>-<` on a
+    /// host that has no notion of reasoning still means what it says — the
+    /// wrappers change where thinking is kept, never what is computed.
+    ///
+    /// A host with reasoning levels should override this: `Closed` is worth
+    /// honouring on any gate, and `Kept` is the one that needs somewhere to put
+    /// what it keeps.
+    ///
+    /// # Errors
+    ///
+    /// Returns a host-defined message when the provider cannot complete the call.
+    fn try_fire_thinking(
+        &self,
+        prompt: &str,
+        attached: &[Attachment],
+        model: Option<&str>,
+        thinking: Thinking,
+        scope: &ExecutionScope,
+        call: usize,
+    ) -> Result<Option<String>, String> {
+        let _ = thinking;
+        self.try_fire_attached(prompt, attached, model, scope, call)
+    }
+
     /// May a run route itself to this model?
     ///
     /// Asked only for a selector the RUN chose — `(/ ,name …)` — never for one
@@ -678,6 +733,66 @@ pub fn parse_embedded(text: &str) -> Option<Expr> {
         }
     }
     None
+}
+
+/// What a `%` binary gate read out of an answer.
+///
+/// See [`gate_answer`] for the reading itself and for why it is a reading
+/// rather than an equality test.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GateAnswer {
+    /// Exactly one verdict token, and it was `1`.
+    One,
+    /// Exactly one verdict token, and it was `0`.
+    Zero,
+    /// No `0` and no `1` anywhere. The answer was about something else.
+    Absent,
+    /// More than one verdict token, so the answer decided nothing.
+    Ambiguous,
+}
+
+/// Read a `%` gate's verdict out of a model's answer.
+///
+/// The gate accepts an answer **containing exactly one** `0`-or-`1` token,
+/// rather than an answer that is nothing else. A model told to return one
+/// character routinely returns `"The correct result is 0."`, which is the right
+/// verdict wearing a sentence; refusing it spends two calls to decide nothing.
+///
+/// Uniqueness is the whole safety property, and it is why this is not "find the
+/// first digit". `"I found 0 issues, so the answer is 1"` holds both tokens and
+/// its leading digit is the wrong one — that answer is [`GateAnswer::Ambiguous`]
+/// and still runs neither branch.
+///
+/// A token is a whitespace-separated word with non-alphanumerics trimmed from
+/// its ends, matched exactly. Trimming only the ends is what keeps `1.000` and
+/// `10` out: both survive as themselves, neither equals `0` or `1`, and both are
+/// ignored. `"**1**"`, `"`0`"`, and `"0."` are the same token wearing markup.
+///
+/// What this deliberately does NOT do is read words. `"Yes"` is [`GateAnswer::Absent`],
+/// because matching English would be both endless and untrue of the next
+/// language. And no reading catches negation: `"The answer is not 1."` holds one
+/// token and reads as one. A gate is a place to spend a compliant model or a
+/// constrained sampler, and this reading is what makes the common case free.
+#[must_use]
+pub fn gate_answer(answer: &str) -> GateAnswer {
+    let mut seen: Option<bool> = None;
+    for word in answer.split_whitespace() {
+        let token = word.trim_matches(|character: char| !character.is_ascii_alphanumeric());
+        let verdict = match token {
+            "0" => false,
+            "1" => true,
+            _ => continue,
+        };
+        if seen.is_some() {
+            return GateAnswer::Ambiguous;
+        }
+        seen = Some(verdict);
+    }
+    match seen {
+        Some(true) => GateAnswer::One,
+        Some(false) => GateAnswer::Zero,
+        None => GateAnswer::Absent,
+    }
 }
 
 /// Round-trip holonomy of an echo against a task, evaluated on the record —

@@ -29,6 +29,8 @@ fn glyph(expr: &Expr) -> (&'static str, String) {
         Expr::Concat(_) => ("$", "composition".to_string()),
         Expr::Flashback(_) => ("?", "flashback".to_string()),
         Expr::Dream(_) => ("!", "dream".to_string()),
+        Expr::Thought(_) => ("<->", "thought kept apart".to_string()),
+        Expr::Unthought(_) => (">-<", "no deliberation".to_string()),
         Expr::Bind { name, .. } => ("=", format!("bind {name}")),
         Expr::Square { .. } => ("□", "mediator square".to_string()),
         Expr::Conditional { .. } => ("%", "binary gate".to_string()),
@@ -77,7 +79,9 @@ fn children(expr: &Expr) -> Vec<&Expr> {
             out.extend(branches.iter());
             out
         }
-        Expr::Dream(body) | Expr::Load(body) => vec![body.as_ref()],
+        Expr::Dream(body) | Expr::Load(body) | Expr::Thought(body) | Expr::Unthought(body) => {
+            vec![body.as_ref()]
+        }
         Expr::Bind { value, body, .. } => vec![value.as_ref(), body.as_ref()],
         Expr::Conditional {
             condition,
@@ -188,6 +192,8 @@ pub fn mandala(expr: &Expr) -> String {
             Expr::Concat(_) => "$ composition".to_string(),
             Expr::Flashback(_) => "? flashback".to_string(),
             Expr::Dream(_) => "! dream".to_string(),
+            Expr::Thought(_) => "<-> thought kept apart".to_string(),
+            Expr::Unthought(_) => ">-< no deliberation".to_string(),
             Expr::Bind { name, .. } => format!("=[{name}]"),
         }
     }
@@ -206,7 +212,9 @@ pub fn mandala(expr: &Expr) -> String {
             Expr::Quote(inner)
             | Expr::Unquote(inner)
             | Expr::Invert(inner)
-            | Expr::Dream(inner) => {
+            | Expr::Dream(inner)
+            | Expr::Thought(inner)
+            | Expr::Unthought(inner) => {
                 let mut out = vec![inline(expr)];
                 out.extend(indented(block(inner), "└─ ", "   "));
                 out

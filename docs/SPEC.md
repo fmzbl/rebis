@@ -15,6 +15,7 @@ form    := '~' symbol '(' symbol* ')' expr
          | '@' expr expr+
          | '&' symbol expr+
          | '^' expr
+         | '<->' expr | '>-<' expr
          | '%' expr expr expr
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
@@ -861,7 +862,8 @@ the burial is discarded with everything else when the boundary closes.
 `(@ check A)` holds a rule across every arrow inside `A`. After each stage the
 check runs with the pair as `INPUT:`, carried by the same `RESULT n:`
 transport a square uses — `RESULT 1` is what flowed in, `RESULT 2` is what the
-stage answered — and must answer exactly `0` or `1`, the same protocol `%` uses.
+stage answered — and must answer with exactly one `0`-or-`1` token, read
+exactly as `%` reads a condition.
 
 The labels are the documented transport rather than any of this form's own: an
 edge handed to a check is structurally what a square hands a mediator, two
@@ -1147,13 +1149,35 @@ when its budget is exhausted.
 (% condition when-one when-zero)
 ```
 
-The condition runs first. Its final model answer must be exactly `1` or `0`
-(ignoring surrounding whitespace). `1` selects `when-one`; `0` selects
-`when-zero`. Only the selected branch is
-executed. A non-boolean or missing answer selects neither branch and emits an
-`InvalidCondition` diagnostic. The form always has exactly three operands, so
-the branches are explicit continuations rather than an overloaded square
-shape.
+The condition runs first. Its final model answer must **contain exactly one**
+`0`-or-`1` token. `1` selects `when-one`; `0` selects `when-zero`. Only the
+selected branch is executed. The form always has exactly three operands, so the
+branches are explicit continuations rather than an overloaded square shape.
+
+A token is a whitespace-separated word with non-alphanumeric characters trimmed
+from its ends, matched exactly. So `0`, ` 1 `, `0.`, `**1**`, and
+`The correct result is 0.` all decide, and `10`, `1.000`, and `0/1` do not —
+trimming only the ends leaves those as themselves, and none of them equals `0`
+or `1`.
+
+The gate reads a verdict out of the answer rather than requiring the answer to
+be nothing else, because a model told to return one character routinely returns
+the right verdict wearing a sentence, and refusing it spends two calls to decide
+nothing. **Uniqueness is what keeps the reading honest**: `I found 0 issues, so
+the answer is 1` holds two verdict tokens and its leading digit is the wrong
+one, so it decides nothing and emits an `AmbiguousCondition` diagnostic. An
+answer holding no verdict token at all, or none at all, emits
+`InvalidCondition`. Both run neither branch.
+
+Two things the reading deliberately does not do. It does not read words, so
+`Yes` is `InvalidCondition` — matching English would be endless and untrue of
+the next language. And no reading detects negation: `The answer is not 1.`
+holds one token and decides `1`. A gate is the cheapest call in a program and
+therefore the right place to spend a compliant model or a constrained sampler;
+this reading is what makes the ordinary case cost nothing.
+
+The same reading governs an invariant's verdict, which is a binary gate under
+another name.
 
 `[]` is only the eager mediator square. Its branches run first, then the
 mediator receives their ordered results, even when the mediator is a macro

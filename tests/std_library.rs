@@ -67,19 +67,23 @@ fn every_embedded_module_parses_and_imports_cleanly() {
 }
 
 #[test]
-fn the_inventory_is_thirty_five_modules_and_two_hundred_and_ten_macros() {
-    assert_eq!(std_modules().len(), 35);
+fn the_inventory_is_thirty_six_modules_and_two_hundred_and_twenty_two_macros() {
+    assert_eq!(std_modules().len(), 36);
     let macros: usize = std_modules()
         .iter()
         .map(|(_, source)| source.matches("(~ ").count())
         .sum();
-    assert_eq!(macros, 210);
+    assert_eq!(macros, 222);
 }
 
 #[test]
 fn structural_modules_contain_no_prompt_text() {
     for (name, source) in std_modules() {
-        if matches!(*name, "std/canon" | "std/shape") {
+        // Three phrasal modules now. `std/genesis` carries the drafting
+        // instruction, which is protocol in the same sense the other two are:
+        // it is the wording every generated program is written against, it is
+        // changelogged when it moves, and no caller supplies it.
+        if matches!(*name, "std/canon" | "std/shape" | "std/genesis") {
             continue;
         }
         assert!(
@@ -130,7 +134,7 @@ fn importing_std_loads_the_whole_standard_library_folder() {
     assert!(result.events.iter().any(|event| matches!(
         event,
         ExecutionEvent::ModuleLoaded { module, definitions }
-            if module.as_str() == "std" && *definitions == 209
+            if module.as_str() == "std" && *definitions == 219
     )));
 }
 

@@ -34,6 +34,28 @@ All notable changes to Rebis are documented here. The project follows
 
 ### std
 
+- **`std/genesis` — a fixed seed that evolves while it runs.** A program that
+  writes a program, with a person in the loop. The seed is compiled into the
+  crate and is the same bytes on every run; what changes is the generator it
+  becomes mid-session, and it changes without a byte being written anywhere.
+
+  `{ }` forgets a round — the asking, the drafting, the corrections — so an
+  afternoon of work does not make every later prompt read an afternoon of
+  transcript. That looks like it should make evolution impossible, and the way
+  through is that a DREAM INSIDE A SPACE joins the imaginary plane, which every
+  later space reads. `!` is the channel: a round keeps one sentence, drops the
+  rest, and the next draft is written knowing it.
+
+  A draft is TEXT, not `><`. `(>< …)` fires and runs what comes back, and there
+  is deliberately no way to obtain generated source without running it — which
+  is the right operator for a program that should simply happen and the wrong
+  one for a draft nobody has read. So `std-drafted` answers with source, the
+  person reads and corrects it through `&`, and only `std-executed` hands the
+  approved text to `><`. That gap is the module.
+
+  `std-drafted-only` stops before running, for a host that wants to offer
+  `execute` as a choice rather than a consequence.
+
 - **`std/thought` — deliberation, and where it is kept.** The vocabulary for the
   two operators, so a program says what it means rather than which glyph it
   wants: `std-terse` and `std-decided` close deliberation at a gate,

@@ -32,6 +32,21 @@ All notable changes to Rebis are documented here. The project follows
   program unchanged and it means the same thing, which is what makes this a
   wrapper and not a store.
 
+### std
+
+- **`std/thought` — deliberation, and where it is kept.** The vocabulary for the
+  two operators, so a program says what it means rather than which glyph it
+  wants: `std-terse` and `std-decided` close deliberation at a gate,
+  `std-reasoned` and `std-accountable` keep it where someone will later ask why,
+  and `std-considered` is the composition the pair exists for — think on the
+  work, not on the protocol that reads its answer.
+
+- **`std/canon`'s gates close their own deliberation.** `std-binary` and
+  `std-agreed` wrap their protocol prompt in `>-<`. Both ask for exactly one
+  token, and a reasoning model shares one budget between deliberating and
+  replying, so a page of thought before a digit is a page the reply did not get.
+  Every gate in the library routes through those two, so every gate inherits it.
+
 - **A `%` gate now reads its verdict out of the answer.** The rule was that a
   condition's answer had to be exactly `0` or `1` ignoring whitespace. It is now
   that the answer must *contain exactly one* `0`-or-`1` token. `The correct

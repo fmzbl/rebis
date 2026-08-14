@@ -727,3 +727,32 @@ intentional and are called out above and inline in the source. Before running
 recursive macros, set expansion, model-call, and concurrency limits in the
 host. A deterministic judge can remove a model call, but it cannot replace
 tests, compilers, or other mechanical evidence.
+
+### std/thought
+
+Deliberation, and where it is kept. `<->` and `>-<` are the operators; this is
+the vocabulary so a program says what it means rather than which glyph it wants.
+
+| Macro | Shape | Cost |
+| --- | --- | --- |
+| `(std-terse work)` | run without deliberating | what `work` costs |
+| `(std-decided question)` | a 0/1 verdict, deliberation closed | two firings |
+| `(std-sorted judge left right)` | a comparison, deliberation closed | two firings + mediation |
+| `(std-reasoned work)` | run, and keep the reasoning | what `work` costs |
+| `(std-accountable work)` | a decision that must be explainable later | what `work` costs |
+| `(std-considered work gate)` | think on the work, not on the gate | two firings |
+| `(std-panel judge a b c)` | three considered readings, one terse verdict | three firings + mediation |
+
+**Closed** belongs wherever the answer is a token rather than a judgement: a `%`
+condition, a classifier, a comparator, a format normalisation. A reasoning model
+shares one budget between deliberating and replying, and `std/canon`'s protocol
+asks for exactly one character back — so `std-binary` and `std-agreed` now close
+deliberation themselves, and every gate in the library inherits it.
+
+**Kept** belongs wherever a person will later ask why: adopting a candidate,
+rewriting the system's own code, refusing to start. A self-rewriting system that
+cannot say why it changed something is one nobody can audit.
+
+`std-considered` is the composition the pair exists for — `(<-> (-> work (>-<
+gate)))` — where the thinking goes where the thinking is and stops where the
+protocol begins.

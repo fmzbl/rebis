@@ -28,11 +28,17 @@
   ;
   ; Example:
   ;   (std-binary (ready the-patch))
+  ;
+  ; The protocol prompt is `>-<`: it asks for ONE TOKEN, and a reasoning model
+  ; shares a single budget between deliberating and replying, so three hundred
+  ; tokens spent deciding to say `1` are three hundred the reply does not get.
+  ; The question itself is left alone — whether IT is worth thinking about is
+  ; the caller's business, and this wraps only the normalisation.
   (~ std-binary (question)
     '(-> ,question
-         ($ "Return exactly one token: 0 or 1. "
-            "Use 1 for true or accepted and 0 for false or rejected; "
-            "do not add an explanation.")))
+         (>-< ($ "Return exactly one token: 0 or 1. "
+                 "Use 1 for true or accepted and 0 for false or rejected; "
+                 "do not add an explanation."))))
 
   ; (std-agreed left right) — the canonical two-argument comparator.
   ;
@@ -47,9 +53,12 @@
   ;
   ; Example:
   ;   (std-agreed sum-from-ledger sum-from-invoices)
+  ;
+  ; The comparison is `>-<` for the reason `std-binary` is: the mediator's whole
+  ; job is to emit one digit about two answers it has already been handed.
   (~ std-agreed (left right)
-    '(["Do the two results agree in substance? Answer exactly 0 or 1. Return only 1 for agreement or 0 for disagreement."]
-      ,left ,right))
+    '(>-< (["Do the two results agree in substance? Answer exactly 0 or 1. Return only 1 for agreement or 0 for disagreement."]
+           ,left ,right)))
 
   ; (std-reconciled left right) — merge two accounts into one.
   ;

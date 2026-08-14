@@ -54,6 +54,7 @@ const STD_MODULES: &[(&str, &str)] = &[
     ("std/spiral", include_str!("std/spiral.rebis")),
     ("std/source", include_str!("std/source.rebis")),
     ("std/spread", include_str!("std/spread.rebis")),
+    ("std/thought", include_str!("std/thought.rebis")),
     ("std/tournament", include_str!("std/tournament.rebis")),
 ];
 

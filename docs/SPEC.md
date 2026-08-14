@@ -1179,6 +1179,32 @@ this reading is what makes the ordinary case cost nothing.
 The same reading governs an invariant's verdict, which is a binary gate under
 another name.
 
+## Thought
+
+`(<-> A)` and `(>-< A)` are wrappers that set a **thought modality** over their
+body. `<->` asks that reasoning be produced and **kept in a context separate
+from the record**, so only the answer becomes evidence. `>-<` asks that no
+reasoning be produced at all.
+
+Both are lexical over the subtree, exactly as a `/` route is: an inner wrapper
+overrides the enclosing one, and completing that inner expression restores its
+parent modality. A program that writes neither says nothing, and the host uses
+whatever default it would have used.
+
+Each takes **exactly one** expression; several are grouped with `( )`, as under
+`!`. Both are fixed points of orientation inversion — thought has no direction
+to exchange — so `^` inverts the body and leaves the wrapper as it is.
+
+Neither changes what is computed. `(<-> A)` and `(>-< A)` fire exactly what `A`
+fires, in the same order, with byte-identical prompts: the runtime authors no
+text for either, and `tests/purity.rs` covers them with every other form. What
+they change is where deliberation goes, which is why they are wrappers rather
+than stores.
+
+The host learns of the modality through `Oracle::try_fire_thinking`, whose
+default implementation ignores it. An adapter with no notion of reasoning
+therefore runs the program unchanged and it means the same thing.
+
 `[]` is only the eager mediator square. Its branches run first, then the
 mediator receives their ordered results, even when the mediator is a macro
 call. This keeps mediation and control flow independent.

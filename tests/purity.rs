@@ -41,6 +41,8 @@ fn every_prompt_is_program_text_plus_transport_and_nothing_else() {
          (-> "STAGE-ONE" "STAGE-TWO"))
       (["MEDIATE"] "BRANCH-A" "BRANCH-B")
       ($ "COMPOSED-" "TAIL")
+      (<-> "THOUGHT-KEPT")
+      (>-< "THOUGHT-CLOSED")
       |([sum] 2 3)|)"#;
 
     let oracle = ScriptedOracle::answers(&[
@@ -51,6 +53,8 @@ fn every_prompt_is_program_text_plus_transport_and_nothing_else() {
         Some("b"),   // BRANCH-B
         Some("m"),   // MEDIATE
         Some("c"),   // COMPOSED-TAIL
+        Some("k"),   // THOUGHT-KEPT
+        Some("x"),   // THOUGHT-CLOSED
     ]);
     let mut record = empty_record();
     let run = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
@@ -65,10 +69,15 @@ fn every_prompt_is_program_text_plus_transport_and_nothing_else() {
         "BRANCH-A",
         "BRANCH-B",
         "COMPOSED-TAIL",
+        // Both thought wrappers, which must reach the model as the bare prompt
+        // they wrap. A modality that added a word would be the runtime writing
+        // prompt text, which is the one thing this file exists to forbid.
+        "THOUGHT-KEPT",
+        "THOUGHT-CLOSED",
     ];
 
     let prompts = oracle.prompts();
-    assert_eq!(prompts.len(), 7, "the numeric plane fired: {prompts:?}");
+    assert_eq!(prompts.len(), 9, "the numeric plane fired: {prompts:?}");
 
     for prompt in &prompts {
         let (head, routed) = split(prompt);

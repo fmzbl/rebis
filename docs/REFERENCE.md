@@ -1400,6 +1400,8 @@ silent return.
 | `'` | `'` | quoted syntax |
 | `,` | `,` | unquote |
 | `^` | `^` | syntax inverter |
+| `<->` | `<->` | thought kept apart |
+| `>-<` | `>-<` | thought closed |
 
 `/tree` shows the structural AST; `/mandala` the whiteboard projection; the
 firing trace shows prompts, routed values, expansions, branch selections, and

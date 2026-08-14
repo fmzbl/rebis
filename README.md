@@ -191,6 +191,44 @@ the port itself. The core stays pure: the value is fixed for the run. A host may
 language's *"stop until it receives input"* — the building block for one agent
 feeding another and for long-lived, supervised agents.
 
+## Thought
+
+A model call answers two things and only one of them was asked for: the
+**answer**, and the **reasoning** that produced it. They want opposite
+treatment. Reasoning is longer than the answer and is about how the answer was
+reached rather than about the subject, so a record that keeps it answers every
+later flashback with deliberation instead of findings — while discarding it is
+how a system stops being able to say why it did what it did.
+
+Two wrappers say which:
+
+```rebis
+(<-> (audit the-patch))          ; deliberate, and keep the deliberation apart
+(>-< (std-binary (ready? work))) ; a gate wants one token, not a page
+```
+
+`(<-> A)` asks for reasoning and keeps it in its own context: the answer
+crosses into the record as it always would, the thinking is kept beside it
+where a later question can find it and a later prompt does not pay for it.
+`(>-< A)` closes deliberation — a reasoning model shares one budget between
+thinking and answering, so three hundred tokens spent deciding to say `1` are
+three hundred the reply did not get.
+
+Both are modalities over a subtree, exactly as `/` is for routing: the wrapper
+says how, the body says what, and closing the body restores whatever held
+before it. An inner wrapper overrides an outer one, which is what lets the
+thinking stop precisely where a protocol begins:
+
+```rebis
+(<-> (-> (research the-failure) (>-< (still-broken?))))
+```
+
+Both cost exactly what their body costs — like a dream and an imaginary space,
+they change where thinking is kept, never how much work is done, and the
+prompts a model receives are untouched. A host with no notion of reasoning runs
+the program unchanged; that is what makes these wrappers rather than stores.
+`std/thought` names the common shapes.
+
 ## Syntax inversion
 
 `(^ E)` takes the orientation dual of Rebis syntax without calling a model. It

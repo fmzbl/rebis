@@ -7,11 +7,11 @@ For a concise visual introduction, use the
 [25-slide presentation](../presentation/rebis-philosophy.pdf).
 
 To see the language used rather than described, read
-[Rebis by Example](rebis-by-example.pdf): 73 pages, twenty full-page figures,
-and thirteen complete systems from a single model call to a 1,017-line on-call
-responder for a production service. Every listing is parser-checked as part of
-the build, and the responder is also in `examples/` under the run-time checks
-that cover every shipped example.
+[Rebis by Example](rebis-by-example.pdf): 116 pages, twenty-two full-page
+figures, and fourteen complete systems from a single model call to a 2,471-line
+lineage that trains and compresses a model continuously. Every listing is
+parser-checked as part of the build, and the two largest are also in `examples/`
+under the run-time checks that cover every shipped example.
 
 The comprehensive treatment is
 [Rebis: Semantics, Expansion, and Large Agent Systems](rebis-systems-paper.pdf),
@@ -79,11 +79,13 @@ WEASYPRINT=/path/to/weasyprint ./paper/build.sh
 - `assets/29_recurring_moves.svg` — six decisions that appear in every listing.
 - `assets/30_invariant.svg` — a rule stated once and checked at every step.
 - `assets/31_oracle_system.svg` — the whole on-call responder on one page.
+- `assets/32_co_optimization.svg` — what the model and the compression exchange.
+- `assets/33_ouroboros_system.svg` — the whole self-compressing lineage.
 - `examples-paper.md` — twelve systems, escalating, with their explanations.
 - `examples-paper.css` — the same page design without appendix rules.
 - `build-examples-paper.py` — assembles the examples paper.
 - `mdpaper.py` — the markdown subset both papers are written in.
-- `rebis-by-example.pdf` — generated 73-page examples paper.
+- `rebis-by-example.pdf` — generated 116-page examples paper.
 - `systems-paper.md` — technical monograph source with executable listings.
 - `systems-paper.css` — full-page A4 diagrams and monograph typography.
 - `build-systems-paper.py` — assembles the paper and normative appendices.

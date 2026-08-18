@@ -44,6 +44,25 @@ All notable changes to Rebis are documented here. The project follows
   stopping macro written with no parameter, which parses and expands and fails
   only at run time.
 
+  The fourteenth is 2,471 lines and is the paper's closing argument: a lineage
+  that trains and compresses a model continuously, in which the two objectives
+  are each other's instrument. The model reads its own failures and names what
+  compression must not remove — a preservation set no profiler can produce,
+  because ranking parameters by magnitude does not know what a capability is.
+  The compression removes everything else, and what breaks first is the sharpest
+  available map of where the model was thin, so those failures become the next
+  curriculum. Smaller comes from one side and better from the other, and a
+  capability that vanishes at eight bits and returns at sixteen was
+  memorization.
+
+  Three loops at three rates, a Pareto gate with five guards against candidates
+  that look better and are worse, a ratchet that makes the sequence monotone, a
+  weekly re-measurement of an archived generation to catch the evaluation
+  harness drifting under the lineage, and a section that measures the system's
+  own premise and reports whether its ledger supports it. What it may not edit —
+  the suite, the holdout, the measurement code, the contamination check, the
+  floors, the ledger — is the whole safety argument, and the program says so.
+
   This replaces the 25-page *Rebis in Brief*, which explained the language a
   second time.
 

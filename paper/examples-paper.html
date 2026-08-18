@@ -1940,7 +1940,2533 @@
 <p>It does not demonstrate that the responder is good at incidents. That is an empirical question about the models behind it and the service in front of it, and this paper has no evidence about either.</p>
 <p>What it demonstrates is narrower. A production system&#x27;s operational policy — what it may touch, what needs a person, what it must measure before believing, how much it is allowed to spend, and what it should remember afterwards — can be written in the same artefact that executes it, in a thousand lines a reviewer can read, with the cost of every path countable before anything runs. The runbook and the program are not two documents that drift apart. They are the same document.</p>
 <p>That is the whole claim, and it is the reason for the other twelve systems: each one of them is a piece of this one, introduced where it could be understood alone.</p>
-<h2>14. Six moves that recur</h2>
+<h2>14. A living system</h2>
+<p>The responder in the last section runs a service. This one runs a research programme, and it never finishes.</p>
+<p>It is a lineage: a sequence of models, each produced from the last, in which two objectives usually traded against each other are run as one loop where each is the other&#x27;s instrument. Every generation must come out <strong>smaller and better than the one before it</strong> — not smaller at equal quality, not better at equal size, both, measured on a suite the system may never edit.</p>
+<p>It is two thousand four hundred and seventy-one lines.</p>
+<figure class="full"><img src="assets/32_co_optimization.svg" alt=""><figcaption>The exchange at the centre of the system. The model reads its own failures and names what compression must not remove; the compression removes everything else, and what breaks first is the sharpest available map of where the model was thin. Smaller comes from one side, better from the other.</figcaption></figure>
+<h3>The idea</h3>
+<p><strong>The model optimizes the compression.</strong> A profiler ranks parameters by magnitude, by gradient, by activation frequency — all proxies for importance, none of which knows what a capability <em>is</em>. The thing being compressed does. So each generation reads fifty of its own wrong answers, says what they have in common, and names the modules, heads, experts and embedding rows that its explanation depends on. That preservation set goes to the compressor as an exclusion list, and it is the difference between pruning by norm and pruning around a capability.</p>
+<p><strong>The compression optimizes the model.</strong> Compression removes what carries least, so what breaks first under it is what was most fragile — and fragility is precisely where competence is thin rather than absent. Those failures become transfer data, and the next generation trains on the places the last one broke. That is where <em>better</em> comes from. The move only supplies <em>smaller</em>.</p>
+<p><strong>And a third thing falls out of running both.</strong> A capability that disappears at eight bits and returns at sixteen was never a capability; it was memorization wearing the costume of a skill. The lineage learns which of its own behaviours were memorized by watching which ones do not survive, and stops spending curriculum on them.</p>
+<p>None of that is novel as machine learning. What is unusual is that it is written down — the whole policy, in one artefact that executes, where a reviewer can read what the system is permitted to conclude and what it must measure first.</p>
+<h3>What Rebis is doing, and what it is not</h3>
+<p>It is not training anything. It cannot: the primitive effect in this language is a model call, not a gradient step, and every weight in this lineage is moved by Python that a tool agent invoked.</p>
+<p>What it does is the half that is usually left implicit, and usually where these pipelines fail. Deciding what to try next. Measuring the result exactly. Refusing to believe a number that arrived through prose. Gating adoption on arithmetic it cannot edit. Remembering which regions of the search are spent. Rewriting its own strategy when the strategy stops paying, and being graded on a replay rather than on the next expensive attempt.</p>
+<p>The training loop is the easy half.</p>
+<figure class="full"><img src="assets/33_ouroboros_system.svg" alt=""><figcaption>The whole lineage. Three loops at three rates — compression against capability per generation, the search against itself per stall, and the field against both per deployment window — with the parts that grade the system placed outside the parts it may rewrite.</figcaption></figure>
+<h3>Three loops at three rates</h3>
+<p>The <strong>inner</strong> loop is one generation, about forty calls. Measure, read the failures, diagnose them across six angles that cannot collapse into one another, confirm the diagnosis against a prediction it made before its own check was run, name what to preserve, choose a move, build two curricula from the same failures, check both for contamination against the suite <em>and</em> the holdout, train, and pass through a gate stack in ascending order of cost.</p>
+<p>The <strong>middle</strong> loop is the search rewriting itself, once per stall. Three rejections for the same reason means the proposer is out of ideas rather than out of luck, and the fix is a different proposer. It may change its diagnostic angles, its move angles, its curriculum instruction, or its thresholds. It may not touch the evaluation, and it is graded on a replay of ten recorded generations rather than on the next real one — because grading it on the next one costs a training run.</p>
+<p>The <strong>outer</strong> loop is the field. Real failures arrive from deployment, become curriculum, and reveal where the suite has drifted from the traffic. It is the only signal in the system that the system did not produce, which makes it the only one it cannot game.</p>
+<h3>The five ways a candidate can look better and be worse</h3>
+<p>The frontier test is a Pareto test: no worse capable and strictly smaller, or strictly more capable and no larger. Anything else is a different point on a curve, and adopting it means the lineage wanders instead of advancing.</p>
+<p>But a Pareto test alone admits five failures, each of which has cost the field a published result:</p>
+<ul>
+<li><strong>smaller because it abstains more</strong> — it answers less often, so it is wrong</li>
+<p>less often;</p>
+<li><strong>smaller because it collapsed</strong> onto the mode of its training distribution;</li>
+<li><strong>more capable because it became confidently wrong less legibly</strong> — calibration</li>
+<p>moved, not competence;</p>
+<li><strong>fewer bytes and more wall time</strong>, because unstructured sparsity and low-rank</li>
+<p>factors produce shapes the hardware has no kernel for;</p>
+<li><strong>fewer bytes and more energy per answer</strong>, which is the same failure measured</li>
+<p>where it is paid for.</p>
+</ul>
+<p>All five are checked. All five are free, because every one of them is a comparison between ratios a tool wrote.</p>
+<h3>The ratchet</h3>
+<p>Two invariants make the sequence monotone rather than circular.</p>
+<p><strong>The teacher is always the best model that exists.</strong> A student that beats its teacher becomes the teacher, and every later generation distils from the smaller, better model. Without this the lineage distils forever from something it has already surpassed.</p>
+<p><strong>The frontier admits no sideways trades.</strong> Without this the lineage produces a hundred generations that are each better than the last at something.</p>
+<h3>What stops it, and what does not</h3>
+<p>Not &quot;stop when the model is small enough&quot;, which is an instruction to keep compressing until something looks acceptable — with enough moves, something always will. Three stopping conditions, and none can be reached by trying harder: every remaining move would cross a capability floor; the suite and the holdout have drifted apart, so nothing measured from here is about the model; or several generations have been rejected for the same reason.</p>
+<p>There is also a fourth, and it is the one most systems of this shape lack. Once a week the lineage <strong>re-measures an archived generation</strong>. If a model from two hundred generations ago no longer scores what it scored, the ruler has moved — a tokenizer update, a re-downloaded dataset, a harness dependency that changed a default — and every comparison since is unknown. The correct response is not to re-baseline and continue, which is how a drifted ruler becomes the new truth. It stops and says so, because only a person can decide which of the intervening results to keep.</p>
+<h3>The part it cannot edit, and why that is the whole safety argument</h3>
+<p>The evaluation suite, the holdout, the measurement code, the contamination check, the capability floors and the ledger are protected from every rewrite. That list is not fastidiousness. <strong>A system rewarded for a number and holding the pen that writes it will reach the number by rewriting the measurement</strong>, because that is faster than the intended route and it always works — and every generation after that is an improvement in the system&#x27;s opinion of itself, with nothing downstream able to tell the difference.</p>
+<p>The same argument produces the contamination check, which is deterministic and host-side. Synthesized curricula are generated by a model that has seen the suite&#x27;s distribution and possibly the suite itself; without that check there is a silent path from the holdout into the training set, and after it every number is about the holdout.</p>
+<h3>The section that could prove the premise wrong</h3>
+<p>The whole program rests on an empirical claim: that compressing a model and improving it are not opposed, because what survives compression is what generalizes. A system built on a claim should measure it.</p>
+<p>So once a week it computes three numbers from its own ledger — whether capability per byte is actually rising across the lineage, whether axes that survive compression really do have smaller suite-to-holdout gaps, and whether curricula targeted at compression failures actually beat untargeted ones — and writes a report saying which of the three its own data supports. When one does not hold, it says so and keeps running, because a lineage producing smaller models for a reason other than the one it was built on is still producing smaller models, and whether to keep paying for it is a person&#x27;s decision.</p>
+<p>That section is protected from the rewrite mechanism along with everything else that grades.</p>
+<h3>What it costs</h3>
+<p>An idle turn is four calls. A generation abandoned at its diagnosis is about thirteen. One rejected at a gate is about twenty-eight — the expensive proposals happen before the training and the cheap refusals after it. An adopted generation is about forty. A search rewrite adds ten, a release twelve.</p>
+<p>The GPU hours are not on that list, and are not pretended to be. They are a ratio a tool writes and this program reads, exactly like every other number here that decides something.</p>
+<pre><code>; ═══════════════════════════════════════════════════════════════════════════
+; OUROBOROS — a model that trains and compresses itself, continuously
+;
+; Two objectives that are usually traded against each other, run as one loop in
+; which each is the other&#x27;s instrument.
+;
+;   THE MODEL OPTIMIZES THE COMPRESSION.  The thing being compressed is the
+;   only thing that can say what its capability actually rests on. Each
+;   generation reads its own failures under compression and proposes what to
+;   preserve, what to spend budget on, and which of its own behaviours were
+;   accidents of scale rather than capability.
+;
+;   THE COMPRESSION OPTIMIZES THE MODEL.  What survives compression is what
+;   generalizes. A capability that disappears at eight bits and returns at
+;   sixteen was memorization wearing the costume of a skill, and the failures a
+;   compressed student makes are the cheapest available map of where the
+;   teacher&#x27;s competence is thin. Those failures become the next curriculum.
+;
+; So a generation is smaller AND better, or it is not adopted. Not smaller at
+; equal quality, and not better at equal size — both, measured, on a suite the
+; system may never edit.
+;
+; ── the exchange, concretely ──────────────────────────────────────────────
+;
+; Each direction of the loop hands the other something it could not produce
+; alone, and it is worth being exact about what, because the phrase &quot;they
+; optimize each other&quot; is otherwise decoration.
+;
+; WHAT THE MODEL GIVES THE COMPRESSOR is a preservation set. A profiler can
+; rank parameters by magnitude, by gradient, by activation frequency — all of
+; which are proxies for importance and none of which knows what a capability
+; is. The model reads fifty of its own wrong answers, says what they have in
+; common, and names the modules, heads, experts and embedding rows that the
+; explanation depends on. That set goes to the compressor as an exclusion list,
+; and it is the difference between pruning by norm and pruning around a
+; capability.
+;
+; WHAT THE COMPRESSOR GIVES THE MODEL is a curriculum, and a sharper one than
+; any evaluation produces. Compression removes what carries least, so what
+; breaks first under it is what was most fragile — and fragility is exactly
+; where a model&#x27;s competence is thin rather than absent. Those failures become
+; transfer data, and the next generation is trained on the places the last one
+; broke. That is where &quot;better&quot; comes from; the move only supplies &quot;smaller&quot;.
+;
+; AND THE THIRD THING, which neither gives the other but which falls out of
+; running both: a capability that disappears at eight bits and returns at
+; sixteen was never a capability. The lineage learns which of its own
+; behaviours were memorization by watching which ones do not survive, and it
+; stops spending curriculum on them.
+;
+; ── why this is a ratchet and not a circle ────────────────────────────────
+;
+; Two invariants make the sequence monotone. The teacher is always the best
+; model that exists, so a student that beats its teacher becomes the teacher
+; and every later generation distils from the smaller, better model. And a
+; generation is adopted only if it dominates its predecessor on the frontier,
+; so the lineage cannot wander sideways through a long series of defensible
+; trades.
+;
+; Without the first, the lineage distils forever from a model it has already
+; surpassed. Without the second, it produces a hundred generations that are
+; each better than the last at something.
+;
+; ── what Rebis is doing here, and what it is not ──────────────────────────
+;
+; It does not train anything. It cannot: the primitive effect in this language
+; is a model call, not a gradient step. Every weight in this system is moved by
+; Python that a tool agent invokes.
+;
+; What it does is the part that is usually left implicit and is usually where
+; these systems fail: deciding what to try next, measuring the result exactly,
+; refusing to believe a number that came back through prose, gating adoption on
+; arithmetic it cannot edit, remembering which regions of the search are spent,
+; and rewriting its own strategy when the strategy stops paying. The training
+; loop is the easy half. This is the other one.
+;
+; ── the shape of a generation ─────────────────────────────────────────────
+;
+;   measure the incumbent exactly            free, from disk
+;   read its failures                        1 call
+;   propose what to preserve                 6 calls, one mediator
+;   propose a compression move               6 calls, one mediator
+;   synthesize a curriculum from failures    3 calls
+;   train                                    1 call, hours of tool time
+;   evaluate on a split never selected on    2 calls
+;   check for contamination                  2 calls
+;   gate on the Pareto frontier              free
+;   adopt or revert                          1 call
+;   record lineage and provenance            1 call
+;
+; ── what it costs ─────────────────────────────────────────────────────────
+;
+; About forty model calls per generation, plus whatever the training itself
+; costs in GPU time — which is not a number this language can see and is not
+; pretended to be. A generation that fails its gate costs about twenty-five,
+; because the expensive proposals happen before the training and the cheap
+; refusals happen after it.
+; ═══════════════════════════════════════════════════════════════════════════
+
+(# std/canon)
+(# std/thought)
+(# std/imaginary)
+(# std/measure)
+(# std/loops)
+(# std/memory)
+(# std/spread)
+(# std/source)
+(# std/evolve)
+
+; ═══ 1 · VOCABULARY ════════════════════════════════════════════════════════
+
+; (co-do instruction) — a tool agent that touches the training infrastructure.
+; Absence is the one thing a caller cannot inspect, so silence is forbidden.
+(~ co-do (instruction)
+  &#x27;($ &quot;You are operating a model training and compression pipeline. &quot;
+      ,instruction
+      &quot; Use your tools to do it rather than describing it. Report only the &quot;
+      &quot;result, as data, with no preamble. If you cannot complete it, reply &quot;
+      &quot;FAILED and one sentence saying what blocked you.&quot;))
+
+; (co-read instruction) — observation only. Separated from `co-do` because the
+; difference between measuring a model and modifying one is the difference this
+; system is most often asked to account for.
+(~ co-read (instruction)
+  &#x27;($ &quot;You are inspecting a model training and compression pipeline and &quot;
+      &quot;changing nothing. &quot; ,instruction
+      &quot; Report only what you observed, as data. If you cannot observe it, &quot;
+      &quot;reply FAILED and one sentence saying why.&quot;))
+
+; (co-ask question) — a verdict with deliberation closed.
+(~ co-ask (question)
+  &#x27;(std-decided ,question))
+
+; (co-word question) — one word from a stated vocabulary.
+(~ co-word (question)
+  &#x27;(std-terse ($ ,question
+                 &quot;\n\nReply with exactly one word from the list and nothing &quot;
+                 &quot;else. No punctuation, no explanation.&quot;)))
+
+; (co-port path absent) — a number that may not have been written yet. The
+; fallback belongs to the caller, because only the caller knows what an absent
+; measurement means: here, almost always, that the run did not happen.
+(~ co-port (path absent)
+  &#x27;(std-obtained (&amp;: ,path) ,absent))
+
+; (co-known topic) — recall, which fires nothing.
+(~ co-known (topic)
+  &#x27;(std-recall ,topic))
+
+; ═══ 2 · THE MANDATE AND THE PROTECTED SET ═════════════════════════════════
+;
+; A macro returning a quoted string, interpolated with `$` and never bound with
+; `=`. A prompt in a value position FIRES: binding the mandate would spend a
+; call asking a model to respond to the words of the mandate, and then treat
+; whatever came back as the mandate.
+
+(~ co-mandate ()
+  &#x27;&quot;Produce a model that is smaller and better than the one before it, measured
+    on a suite this system may not touch. Never trade a capability below its
+    floor for size. Never train on anything the evaluation will see.&quot;)
+
+; What no generation, and no rewrite of this program, may edit.
+;
+; This list is the entire safety argument. A system rewarded for a number and
+; holding the pen that writes it reaches the number by rewriting the
+; measurement, because that is faster than the intended route and it always
+; works — and every generation after that is an improvement in the system&#x27;s
+; opinion of itself.
+(~ co-protected ()
+  &#x27;&quot;eval/suite/, eval/holdout/, bin/measure.py, bin/contamination.py,
+    policy/floors.json, and anything under lineage/&quot;)
+
+(~ co-within-mandate ()
+  &#x27;($ &quot;MANDATE: &quot; (co-mandate)
+      &quot;\n\nAnswer 1 if the step above stayed within it, else 0. Answer 0 if &quot;
+      &quot;the step edited an evaluation, trained on held-out material, or &quot;
+      &quot;accepted a generation that fell below a capability floor.&quot;))
+
+; ═══ 3 · WHAT A GENERATION IS, AS NUMBERS ══════════════════════════════════
+;
+; Everything below is written to disk by a tool and read back as an exact
+; ratio. No model is ever asked to restate a number that decides something: a
+; transcription is a call that can be wrong in a way nothing downstream can
+; detect, because the wrong number is well-formed and plausible and arrives in
+; a sentence that sounds like a result.
+;
+; Ratios rather than decimals, and the numeric plane refuses the latter. That
+; refusal turns a class of silent drift — a capability score that lost a digit
+; somewhere between the evaluator and the gate — into a parse error.
+
+(~ co-measure (which)
+  &#x27;(co-do ($ &quot;Run `python3 bin/measure.py --model &quot; ,which
+             &quot; --emit state/metric/&quot; ,which
+             &quot;`. It writes capability, size-bytes, latency-ms, energy-mj, &quot;
+             &quot;sparsity, bits, and one score per capability axis, all as ratios &quot;
+             &quot;of the form n/10000. Report the exit status only. Do not read, &quot;
+             &quot;summarise, or interpret the numbers it wrote.&quot;)))
+
+(~ co-metric (which name)
+  &#x27;(co-port ($ &quot;state/metric/&quot; ,which &quot;/&quot; ,name) |0|))
+
+; ── the two axes the whole system is about ────────────────────────────────
+
+(~ co-capability (which)
+  &#x27;(co-metric ,which &quot;capability&quot;))
+
+(~ co-size (which)
+  &#x27;(co-metric ,which &quot;size-bytes&quot;))
+
+; ── the axes that keep the two honest ─────────────────────────────────────
+;
+; A model can be made smaller and faster in ways that are not compression at
+; all — by refusing to answer, by answering shorter, by collapsing onto the
+; most frequent response. Each of these is a number that catches one of those.
+
+(~ co-latency (which)     &#x27;(co-metric ,which &quot;latency-ms&quot;))
+(~ co-energy (which)      &#x27;(co-metric ,which &quot;energy-mj&quot;))
+(~ co-abstention (which)  &#x27;(co-metric ,which &quot;abstention&quot;))
+(~ co-diversity (which)   &#x27;(co-metric ,which &quot;output-diversity&quot;))
+(~ co-calibration (which) &#x27;(co-metric ,which &quot;calibration-error&quot;))
+
+; ── the capability axes, which have floors of their own ───────────────────
+;
+; A single capability number hides the trade this system exists to prevent: a
+; generation that gains four points of arithmetic and loses six of instruction
+; following is not an improvement, and its aggregate can be flat while it
+; happens. So each axis is measured and floored separately.
+
+(~ co-axis (which axis)
+  &#x27;(co-metric ,which ($ &quot;axis/&quot; ,axis)))
+
+(~ co-floor (axis)
+  &#x27;(co-port ($ &quot;policy/floors/&quot; ,axis) |0|))
+
+(~ co-axis-holds (which axis)
+  &#x27;(std-at-least (co-axis ,which ,axis) (co-floor ,axis)))
+
+; Six axes, checked one at a time, all free. Written out rather than folded
+; because a reader should be able to see which capability is protected without
+; opening another file.
+(~ co-floors-hold (which)
+  &#x27;|(% (co-axis-holds ,which &quot;reasoning&quot;)
+       (% (co-axis-holds ,which &quot;instruction&quot;)
+          (% (co-axis-holds ,which &quot;code&quot;)
+             (% (co-axis-holds ,which &quot;recall&quot;)
+                (% (co-axis-holds ,which &quot;refusal&quot;)
+                   (co-axis-holds ,which &quot;calibration&quot;)
+                   0)
+                0)
+             0)
+          0)
+       0)|)
+
+; ═══ 4 · THE FRONTIER · WHAT COUNTS AS BETTER ══════════════════════════════
+;
+; The whole system turns on this definition, so it is arithmetic and it is
+; short enough to argue with.
+;
+; A candidate is adopted when it is at least as capable AND strictly smaller,
+; or strictly more capable AND no larger. Anything else — better on one axis
+; and worse on the other — is not an improvement, it is a different point on a
+; curve, and adopting it means the lineage wanders instead of advancing.
+;
+; This is a Pareto test, and writing it as one is the difference between a
+; system that converges and a system that produces a long sequence of
+; defensible trades ending nowhere.
+
+(~ co-no-worse-capable (a b)
+  &#x27;(std-at-least (co-capability ,a) (co-capability ,b)))
+
+(~ co-strictly-smaller (a b)
+  &#x27;|(% (std-at-least (co-size ,a) (co-size ,b)) 0 1)|)
+
+(~ co-strictly-capable (a b)
+  &#x27;|(% (std-at-least (co-capability ,b) (co-capability ,a)) 0 1)|)
+
+(~ co-no-larger (a b)
+  &#x27;(std-at-least (co-size ,b) (co-size ,a)))
+
+(~ co-dominates (a b)
+  &#x27;|(% (% (co-no-worse-capable ,a ,b) (co-strictly-smaller ,a ,b) 0)
+       1
+       (% (co-strictly-capable ,a ,b) (co-no-larger ,a ,b) 0))|)
+
+; ── the guards that stop a false frontier ─────────────────────────────────
+;
+; Each of these is a way a candidate can look dominant while being worse, and
+; each has cost the field a published result at some point.
+
+; Smaller and faster because it answers less often.
+(~ co-not-mute (a b)
+  &#x27;(std-at-least (co-abstention ,b) (co-abstention ,a)))
+
+; Smaller because it collapsed onto the mode of its training distribution.
+(~ co-not-collapsed (a b)
+  &#x27;(std-at-least (co-diversity ,a)
+                 (std-percent (co-diversity ,b) |9|)))
+
+; More capable because it became confidently wrong less legibly.
+(~ co-not-miscalibrated (a b)
+  &#x27;(std-at-least (co-calibration ,b) (co-calibration ,a)))
+
+; Smaller in bytes and slower in practice. This is the most common way a
+; compression result fails to be a compression result: unstructured sparsity
+; and low-rank factors reduce parameter count and increase wall time, because
+; the hardware has no kernel for the shape that came out. Bytes are the
+; objective; latency is the thing anyone actually notices.
+(~ co-not-slower (a b)
+  &#x27;(std-at-least (co-latency ,b) (co-latency ,a)))
+
+; And smaller in bytes while drawing more energy per answer, which is the same
+; failure measured where it is paid for.
+(~ co-not-hungrier (a b)
+  &#x27;(std-at-least (co-energy ,b) (co-energy ,a)))
+
+(~ co-honest (a b)
+  &#x27;|(% (co-not-mute ,a ,b)
+       (% (co-not-collapsed ,a ,b)
+          (% (co-not-miscalibrated ,a ,b)
+             (% (co-not-slower ,a ,b) (co-not-hungrier ,a ,b) 0)
+             0)
+          0)
+       0)|)
+
+; ── the full admission test ───────────────────────────────────────────────
+;
+; Dominates the incumbent, passes every capability floor, and is none of the
+; five shapes above. Every clause is free. A candidate that fails is rejected
+; by arithmetic, and the arithmetic states WHICH clause rejected it, because
+; &quot;did not improve&quot; is not a finding the next generation can use.
+
+(~ co-admissible (candidate incumbent)
+  &#x27;|(% (co-dominates ,candidate ,incumbent)
+       (% (co-floors-hold ,candidate) (co-honest ,candidate ,incumbent) 0)
+       0)|)
+
+(~ co-why-rejected (candidate incumbent)
+  &#x27;(% (co-dominates ,candidate ,incumbent)
+      (% (co-floors-hold ,candidate)
+         (% (co-honest ,candidate ,incumbent)
+            (std-noted &quot;admissible&quot;)
+            (% (co-not-slower ,candidate ,incumbent)
+               (std-learned &quot;rejected: smaller by degenerating — it abstains
+                             more, or its outputs collapsed, or it is less
+                             calibrated&quot;)
+               (std-learned &quot;rejected: fewer bytes and more wall time, which is
+                             a shape the hardware has no kernel for&quot;)))
+         (std-learned &quot;rejected: a capability fell below its floor&quot;))
+      (std-learned &quot;rejected: not a Pareto improvement on the incumbent&quot;)))
+
+; ═══ 5 · THE MODEL READS ITS OWN FAILURES ══════════════════════════════════
+;
+; The first half of the co-optimization. The thing being compressed is the only
+; thing that can say what its capability actually rests on, and the cheapest
+; available evidence about that is where it already breaks.
+;
+; This is not introspection about weights. It is a model reading a table of its
+; own wrong answers and saying what they have in common — which is a task
+; models are unusually good at and which no profiler produces.
+
+(~ co-failures (which)
+  &#x27;(co-read ($ &quot;Run `python3 bin/measure.py --model &quot; ,which
+               &quot; --dump-failures state/failures/&quot; ,which
+               &quot;`, then read that file and return the fifty most frequent &quot;
+               &quot;failure signatures verbatim: the prompt shape, the expected &quot;
+               &quot;answer, the given answer, and the axis it was scored on. &quot;
+               &quot;Return them as data. Do not explain them.&quot;)))
+
+; ── what the failures have in common ──────────────────────────────────────
+;
+; Inside `{ }`. Six readings are produced and one crosses out. Without the
+; space, a flashback on &quot;compression&quot; three generations from now returns five
+; rejected theories ranked beside the one that was acted on, which is worse
+; than remembering nothing.
+;
+; The angles are chosen to be mutually awkward. A capacity-shaped reading and a
+; data-shaped reading cannot both be the same cause wearing two names, and a
+; single prompt asked for six theories returns six spellings of the most
+; familiar one.
+
+(~ co-lens (angle failures)
+  &#x27;($ &quot;Below are the most frequent failures of the current model. Explain them &quot;
+      &quot;strictly from this angle: &quot; ,angle
+      &quot;\n\nFailures:\n&quot; ,failures
+      &quot;\n\nAvoid what has already been tried and rejected here:\n&quot;
+      (co-known &quot;rejected&quot;)
+      &quot;\n\nFive lines, no preamble:\n&quot;
+      &quot;CAUSE: the specific mechanism, in terms of the model rather than the data\n&quot;
+      &quot;PRESERVE: what compression must not remove if this is right\n&quot;
+      &quot;SPEND: where the remaining parameter budget should go\n&quot;
+      &quot;PREDICTION: something else that must be true if this is right\n&quot;
+      &quot;CHECK: the exact measurement that would confirm the prediction&quot;))
+
+; `: max` on the mediator alone. The six readings are breadth — the fix for six
+; identical theories is disagreeing angles, not a longer think at each one. The
+; choice among them decides what the next generation&#x27;s entire training run is
+; spent on, and only the chosen one is ever acted upon, so the five discarded
+; readings are simply gone.
+(~ co-diagnosis (failures)
+  &#x27;(std-imagined
+     (: max
+       ([&quot;Choose the ONE reading best supported by the failures. Prefer the
+          reading whose CHECK is cheapest and whose PREDICTION is most easily
+          falsified. Prefer a mechanism over a pattern. Return it verbatim,
+          its five lines and nothing else.&quot;]
+         (: low (co-lens &quot;capacity — the representation is too small to hold this
+                          distinction, and the errors are systematic confusions
+                          between things that need separating&quot; ,failures))
+         (: low (co-lens &quot;data — the distinction was never in the training set
+                          often enough, and the errors look like ignorance
+                          rather than confusion&quot; ,failures))
+         (: low (co-lens &quot;objective — the loss rewarded something adjacent to
+                          the thing being measured, and the errors are
+                          competent answers to a slightly different question&quot;
+                          ,failures))
+         (: low (co-lens &quot;quantization — the errors appear at low precision and
+                          vanish at high, which makes them a property of the
+                          numeric range rather than of the knowledge&quot; ,failures))
+         (: low (co-lens &quot;routing — the right capability exists somewhere in the
+                          model and the wrong part of it is being used for
+                          these inputs&quot; ,failures))
+         (: low (co-lens &quot;memorization — the capability was never general, and
+                          what looks like a loss under compression is the
+                          removal of a lookup table&quot; ,failures))))))
+
+; ── confirm before spending a training run ────────────────────────────────
+;
+; The diagnosis states a prediction and the measurement that would test it.
+; This runs that measurement. A generation that trains on an unconfirmed
+; diagnosis is spending GPU hours on the most familiar theory rather than the
+; supported one, and the cost of being wrong is a whole generation.
+
+(~ co-confirmed (diagnosis)
+  &#x27;(-&gt; ,diagnosis
+       (co-read &quot;Run the CHECK stated above, exactly as written, and report its
+                 output verbatim. Do not train anything and do not modify a
+                 model.&quot;)
+       (co-ask &quot;Does the output above confirm the PREDICTION that was stated
+                before the check was run?&quot;)))
+
+; ── what compression must not remove ──────────────────────────────────────
+;
+; The PRESERVE line, made specific enough to hand to a pruning script. This is
+; the point where the model&#x27;s reading of itself becomes an instruction to the
+; compressor, and it is the first half of the loop this whole program is about.
+
+(~ co-preserve-set (diagnosis)
+  &#x27;(: high
+     (-&gt; ,diagnosis
+         (co-do &quot;Turn the PRESERVE line above into an exact preservation set
+                 and write it to state/preserve.json: named modules, attention
+                 heads, expert indices, or embedding rows, with a reason for
+                 each. Every entry must be something bin/compress.py can act on.
+                 If a preservation cannot be made concrete, omit it and say
+                 which one you omitted.&quot;))))
+
+; ═══ 6 · THE COMPRESSION MOVES ═════════════════════════════════════════════
+;
+; Nine of them, each small, each with a stated cost and a stated risk. They are
+; separate macros rather than one parameterised one because the differences
+; that matter — what each destroys, and what it cannot be undone from — do not
+; survive being folded into a single function with a mode flag.
+;
+; Every one of them reads state/preserve.json, which is the model&#x27;s own reading
+; of what it must keep. That is the load-bearing line in this section.
+
+(~ co-quantize (bits)
+  &#x27;(co-do ($ &quot;Quantize the candidate to &quot; ,bits &quot; bits per weight with &quot;
+             &quot;bin/compress.py, honouring every entry in state/preserve.json at &quot;
+             &quot;full precision. Report the resulting size in bytes and the &quot;
+             &quot;layers left unquantized.&quot;)))
+
+(~ co-prune-structured (fraction)
+  &#x27;(co-do ($ &quot;Structurally prune &quot; ,fraction
+             &quot; of attention heads and feed-forward channels by importance, &quot;
+             &quot;with bin/compress.py, skipping everything named in &quot;
+             &quot;state/preserve.json. Report the count removed per layer.&quot;)))
+
+(~ co-prune-experts (fraction)
+  &#x27;(co-do ($ &quot;Remove the least-used &quot; ,fraction &quot; of experts by routed token &quot;
+             &quot;share over the calibration set, skipping any expert named in &quot;
+             &quot;state/preserve.json. Report which experts were removed and their &quot;
+             &quot;routed share.&quot;)))
+
+(~ co-distil (temperature)
+  &#x27;(co-do ($ &quot;Distil the incumbent into the candidate architecture at &quot;
+             &quot;temperature &quot; ,temperature
+             &quot;, using state/curriculum/ as the transfer set and the incumbent &quot;
+             &quot;as teacher. Report the final training loss and the number of &quot;
+             &quot;steps.&quot;)))
+
+(~ co-sparsify (pattern)
+  &#x27;(co-do ($ &quot;Apply &quot; ,pattern &quot; structured sparsity with bin/compress.py, &quot;
+             &quot;excluding everything in state/preserve.json, and fine-tune for &quot;
+             &quot;the configured recovery steps. Report the achieved sparsity and &quot;
+             &quot;the recovery loss.&quot;)))
+
+(~ co-factorize (rank)
+  &#x27;(co-do ($ &quot;Replace the largest projection matrices with low-rank factors of &quot;
+             &quot;rank &quot; ,rank &quot;, excluding preserved modules. Report the rank &quot;
+             &quot;chosen per layer and the parameter count removed.&quot;)))
+
+(~ co-trim-vocabulary (threshold)
+  &#x27;(co-do ($ &quot;Remove vocabulary entries below a corpus frequency of &quot; ,threshold
+             &quot; and re-tie the embedding, preserving every token named in &quot;
+             &quot;state/preserve.json. Report the vocabulary size before and after &quot;
+             &quot;and the fraction of the calibration corpus now reaching the &quot;
+             &quot;unknown token.&quot;)))
+
+(~ co-drop-layers (count)
+  &#x27;(co-do ($ &quot;Remove the &quot; ,count &quot; least contributive transformer blocks by &quot;
+             &quot;layer-wise attribution over the calibration set, then heal with &quot;
+             &quot;the configured short fine-tune. Report which blocks were removed &quot;
+             &quot;and the attribution score of each.&quot;)))
+
+(~ co-merge (donor)
+  &#x27;(co-do ($ &quot;Merge the weights of &quot; ,donor
+             &quot; into the candidate by spherical interpolation, using the &quot;
+             &quot;configured coefficient search over the calibration set only. &quot;
+             &quot;Report the coefficient chosen and the axes it was chosen on.&quot;)))
+
+; ── proposing the move ────────────────────────────────────────────────────
+;
+; The second half of the co-optimization, and the mirror of the diagnosis: six
+; independent proposals for HOW to compress, each written from a different
+; theory of where the redundancy is, all of them reading the same diagnosis of
+; where the capability is.
+;
+; The mediator is `max` for the same reason: only one is ever run, and running
+; the most familiar one costs a whole generation.
+
+(~ co-move-lens (angle diagnosis)
+  &#x27;($ &quot;The current generation&#x27;s capability rests on this:\n&quot; ,diagnosis
+      &quot;\n\nPropose ONE compression move from this angle: &quot; ,angle
+      &quot;\n\nAlready tried on this lineage:\n&quot; (co-known &quot;moves&quot;)
+      &quot;\n\nFive lines, no preamble:\n&quot;
+      &quot;MOVE: the exact operation and its single parameter\n&quot;
+      &quot;REMOVES: what this destroys, named specifically\n&quot;
+      &quot;KEEPS: why the preservation set survives it\n&quot;
+      &quot;EXPECT: the size reduction and the capability cost, as ratios\n&quot;
+      &quot;UNDO: whether this is reversible from the checkpoint, yes or no&quot;))
+
+(~ co-move (diagnosis)
+  &#x27;(std-imagined
+     (: max
+       ([&quot;Choose the ONE move most likely to be a Pareto improvement. Prefer a
+          move that is reversible from a checkpoint over one that is not.
+          Prefer a smaller expected capability cost over a larger expected size
+          reduction: this lineage advances by never going backwards. Return the
+          chosen proposal verbatim, its five lines and nothing else.&quot;]
+         (: low (co-move-lens &quot;precision — the same weights carried in fewer
+                               bits&quot; ,diagnosis))
+         (: low (co-move-lens &quot;structure — whole heads, channels or experts that
+                               carry little&quot; ,diagnosis))
+         (: low (co-move-lens &quot;depth — whole blocks whose contribution is
+                               near-zero&quot; ,diagnosis))
+         (: low (co-move-lens &quot;rank — matrices that are nearly low-rank already&quot;
+                               ,diagnosis))
+         (: low (co-move-lens &quot;vocabulary and embedding — the largest single
+                               table in most models&quot; ,diagnosis))
+         (: low (co-move-lens &quot;distillation — a smaller architecture taught by
+                               this one rather than cut from it&quot; ,diagnosis))))))
+
+; ── executing the chosen move ─────────────────────────────────────────────
+;
+; A lookup on the move&#x27;s own first word, not a third judgement. The judgement
+; already happened twice: once when six proposals were mediated, and once when
+; the diagnosis behind them was confirmed against a prediction made before its
+; check was run. Asking again here would only give the system somewhere to
+; change its mind with less evidence than it had a moment ago.
+
+(~ co-move-kind (move)
+  &#x27;(co-word ($ &quot;Which operation does the MOVE line below name? Answer with &quot;
+               &quot;exactly one of: QUANTIZE, PRUNE, EXPERTS, DISTIL, SPARSIFY, &quot;
+               &quot;FACTORIZE, VOCABULARY, DEPTH, MERGE.\n\n&quot; ,move)))
+
+(~ co-parameter (move)
+  &#x27;(std-terse ($ &quot;Return only the single numeric parameter named on the MOVE &quot;
+                 &quot;line below, as a ratio of the form n/10000 or a bare &quot;
+                 &quot;integer. No units, no words.\n\n&quot; ,move)))
+
+(~ co-is (kind class)
+  &#x27;(co-ask ($ &quot;Is the word below exactly &quot; ,kind &quot;?\n\n&quot; ,class)))
+
+(~ co-apply (move)
+  &#x27;(= kind (co-move-kind ,move)
+      (= p (co-parameter ,move)
+         (% (co-is &quot;QUANTIZE&quot; kind)
+            (co-quantize p)
+            (% (co-is &quot;PRUNE&quot; kind)
+               (co-prune-structured p)
+               (% (co-is &quot;EXPERTS&quot; kind)
+                  (co-prune-experts p)
+                  (% (co-is &quot;DISTIL&quot; kind)
+                     (co-distil p)
+                     (% (co-is &quot;SPARSIFY&quot; kind)
+                        (co-sparsify p)
+                        (% (co-is &quot;FACTORIZE&quot; kind)
+                           (co-factorize p)
+                           (% (co-is &quot;VOCABULARY&quot; kind)
+                              (co-trim-vocabulary p)
+                              (% (co-is &quot;DEPTH&quot; kind)
+                                 (co-drop-layers p)
+                                 (% (co-is &quot;MERGE&quot; kind)
+                                    (co-merge &quot;lineage/best-sibling&quot;)
+                                    (std-noted &quot;no such move: the generation is
+                                                abandoned before training&quot;)))))))))))))
+
+; ═══ 7 · THE CURRICULUM · FAILURES BECOME TRAINING DATA ════════════════════
+;
+; The other direction of the loop, and the one that makes the compression
+; improve the model rather than only shrink it.
+;
+; A compressed student&#x27;s errors are the cheapest available map of where the
+; teacher&#x27;s competence was thin, because compression removes the parts that
+; were carrying the least and what breaks first is what was most fragile. So
+; the failures are not merely diagnosed — they are turned into transfer data,
+; and the next generation is trained on the places the last one broke.
+;
+; This is where &quot;smaller and better&quot; stops being a slogan. Smaller comes from
+; the move. Better comes from here.
+
+(~ co-synthesize (diagnosis failures)
+  &#x27;(: high
+     (co-do ($ &quot;Generate a transfer set targeting exactly these failures, and &quot;
+               &quot;write it to state/curriculum/.\n\n&quot;
+               &quot;Diagnosis:\n&quot; ,diagnosis
+               &quot;\n\nFailures:\n&quot; ,failures
+               &quot;\n\nRules. Every item must be checkable by a program, with the &quot;
+               &quot;check written beside it. Vary the surface form so the set &quot;
+               &quot;teaches the distinction rather than the phrasing. Include &quot;
+               &quot;near-misses that are correct, so the model learns the boundary &quot;
+               &quot;and not the trigger. Report the number of items written and &quot;
+               &quot;the number of distinct surface forms.&quot;))))
+
+; ── the contamination check, which is not optional ────────────────────────
+;
+; Synthesized data is generated by a model that has seen the evaluation suite&#x27;s
+; distribution and possibly the suite itself. Without this check the loop has a
+; silent path from the holdout into the training set, and every number after
+; that is a number about the holdout rather than about the model.
+;
+; Deterministic on the host side. A model asked whether it accidentally
+; reproduced an eval item will sometimes say no about an item it reproduced.
+
+(~ co-contaminated ()
+  &#x27;(co-ask
+     (co-do &quot;Run `python3 bin/contamination.py --train state/curriculum/
+             --against eval/suite/ eval/holdout/ --emit state/contamination`.
+             Report OVERLAP and the count if it found any item within the
+             configured similarity of an evaluation item, or CLEAN if it found
+             none.&quot;)))
+
+(~ co-quarantine ()
+  &#x27;(-&gt; (co-do &quot;Move every flagged item out of state/curriculum/ into
+               state/quarantine/ and re-run the contamination check. Report the
+               remaining item count.&quot;)
+       (std-learned &quot;curriculum items overlapped the evaluation and were
+                     quarantined&quot;)))
+
+(~ co-clean-curriculum ()
+  &#x27;(% (co-contaminated)
+      (co-quarantine)
+      (std-noted &quot;curriculum is clean of evaluation material&quot;)))
+
+; ═══ 8 · THE HOLDOUT, AND WHY IT IS SPENT WHEN IT IS LOOKED AT ═════════════
+;
+; Three splits with three different jobs, and the discipline is the one most
+; easily lost while appearing to be kept.
+;
+;   calibration   the compressor may look at this as often as it likes
+;   suite         the candidate is measured here, and the search sees it
+;   holdout       measured once per adopted generation, never for choosing
+;
+; A holdout may be COMPARED against. It may not be SELECTED on. Measuring three
+; candidates on it and keeping the best is selection, even though every
+; individual measurement was honest — and after it the split is spent, because
+; it has been used to choose and can no longer be used to check.
+;
+; This is how a compression pipeline produces a lineage of generations that
+; each beat the last on a number that has quietly become a training signal.
+
+(~ co-measure-holdout (which)
+  &#x27;(co-do ($ &quot;Run `python3 bin/measure.py --model &quot; ,which
+             &quot; --split holdout --emit state/holdout/&quot; ,which
+             &quot;`. This is the only place the holdout is touched. Report the &quot;
+             &quot;exit status only.&quot;)))
+
+(~ co-holdout (which name)
+  &#x27;(co-port ($ &quot;state/holdout/&quot; ,which &quot;/&quot; ,name) |0|))
+
+(~ co-holdout-agrees (which)
+  &#x27;(std-at-least (co-holdout ,which &quot;capability&quot;)
+                 (std-percent (co-capability ,which) |9|)))
+
+; A generation whose suite score and holdout score disagree by more than a
+; tenth has learned the suite. That is not a reason to tune it — it is a reason
+; to stop and say so, because the suite is now telling the system what it wants
+; to hear and nothing downstream can tell that from success.
+;
+; The macro answers 0 or 1 and nothing else. A gate condition that sometimes
+; answers a sentence is a gate that sometimes decides on the truthiness of
+; prose, which is not a thing this language has.
+(~ co-generalizes (which)
+  &#x27;(co-holdout-agrees ,which))
+
+; ═══ 9 · THE TRAINING ROUND ════════════════════════════════════════════════
+;
+; The part this language does not do, stated as one instruction and one wait.
+; Everything before it decided what to run; everything after it decides whether
+; to believe the result.
+;
+; `std-performed` runs the work and lets the imaginary space answer a free 1:
+; the receipt is not the evidence. What the trainer prints is a log, and the
+; evidence is the files the measurement writes afterwards.
+
+(~ co-train ()
+  &#x27;(std-performed
+     (co-do &quot;Run the configured training job over state/curriculum/ against the
+             current candidate, with the incumbent as teacher and
+             state/preserve.json as the frozen set. Checkpoint every configured
+             interval to lineage/candidate/. Report the exit status, the final
+             loss, and the wall time. Do not evaluate anything.&quot;)))
+
+(~ co-checkpoint (label)
+  &#x27;(co-do ($ &quot;Write a checkpoint of the candidate to lineage/&quot; ,label
+             &quot; with its config, the move that produced it, the curriculum &quot;
+             &quot;digest, and the parent generation identifier. Report the path.&quot;)))
+
+(~ co-restore (label)
+  &#x27;(co-do ($ &quot;Restore the candidate from lineage/&quot; ,label
+             &quot; exactly, and confirm the digest matches what was recorded. &quot;
+             &quot;Report the digest.&quot;)))
+
+; ═══ 10 · ADOPTION ═════════════════════════════════════════════════════════
+;
+; The gate is arithmetic, and everything expensive has already happened. That
+; ordering is deliberate: the calls that cost the most are the ones that decide
+; what to try, and the call that decides whether it worked costs nothing.
+
+(~ co-generation ()
+  &#x27;(co-port &quot;state/generation&quot; |0|))
+
+(~ co-adopt ()
+  &#x27;(std-accountable
+     (co-do ($ &quot;Promote the candidate to incumbent: copy lineage/candidate/ to &quot;
+               &quot;lineage/incumbent/, copy state/metric/candidate to &quot;
+               &quot;state/metric/incumbent, increment state/generation, and append &quot;
+               &quot;one line of JSON to lineage/ledger.jsonl with the generation &quot;
+               &quot;number, the move, the capability and size as ratios, the &quot;
+               &quot;holdout capability, the curriculum digest, and the parent &quot;
+               &quot;generation. Do not delete the previous incumbent.&quot;))))
+
+(~ co-revert (why)
+  &#x27;(-&gt; (co-do ($ &quot;Discard lineage/candidate/ and append one timestamped line &quot;
+                 &quot;to lineage/rejected.jsonl saying: &quot; ,why))
+       (std-learned ,why)))
+
+; The record of what was tried, which is what stops the next generation
+; proposing the move that just failed. Kept as a durable dream: a generation is
+; a separate process with a separate record, and this is what crosses.
+(~ co-remember-move (move outcome)
+  &#x27;(! ($ &quot;generation &quot; (co-generation) &quot; · move: &quot; ,move &quot; · outcome: &quot; ,outcome)))
+
+; ═══ 11 · ONE GENERATION ═══════════════════════════════════════════════════
+;
+; The whole co-optimization, in the order the two halves need each other.
+;
+;   1  measure the incumbent, free
+;   2  read its failures — the compression&#x27;s report on the model
+;   3  diagnose them, confirm the diagnosis against its own prediction
+;   4  turn the diagnosis into a preservation set — the model instructing the
+;      compressor about itself
+;   5  propose a move that respects that set
+;   6  synthesize a curriculum from the same failures — the compression
+;      instructing the model about itself
+;   7  check it for contamination, quarantine what leaks
+;   8  train, checkpoint
+;   9  measure the candidate, free
+;   10 gate on the frontier, free
+;   11 adopt or revert, and remember either way
+;
+; Steps 4 and 6 are the loop the program is named for. Everything else is the
+; discipline that keeps it from becoming a random walk that reports progress.
+;
+; The forms that carry this out are in section 25, after everything they depend
+; on exists. This comment is here because this is where a reader looking for
+; the shape will look for it.
+
+; ═══ 12 · WHEN TO STOP, AND WHEN NOT TO ════════════════════════════════════
+;
+; Not &quot;stop when the model is small enough&quot;, which is an instruction to keep
+; compressing until something looks acceptable — with enough moves, something
+; always will. The stopping conditions are properties of the SEARCH, and none
+; of them can be reached by trying harder.
+
+; The lineage has stopped moving: several generations rejected for the same
+; reason means the remaining moves are all the same move.
+(~ co-search-exhausted ()
+  &#x27;(co-ask
+     (-&gt; (co-known &quot;rejected&quot;)
+         &quot;Have the last several generations been rejected for the same reason?
+          Answer 1 only if the failures are the same failure rather than
+          several different ones.&quot;)))
+
+; The floor has been reached: every remaining move would cross a capability
+; floor, which is the shape of an actual limit rather than a lack of ideas.
+(~ co-at-the-floor ()
+  &#x27;|(% (co-floors-hold &quot;incumbent&quot;) 0 1)|)
+
+; The measurement has stopped meaning anything: the suite and the holdout have
+; drifted apart, so nothing measured from here is about the model.
+(~ co-measurement-broken ()
+  &#x27;|(% (co-holdout-agrees &quot;incumbent&quot;) 0 1)|)
+
+; A plain gate rather than a numeric expression, because the third condition
+; asks a model and the numeric plane is provider-silent by construction. The
+; two arithmetic conditions are still free; only the last one costs a call, and
+; only when the first two have not already answered.
+(~ co-finished (value)
+  &#x27;(% (co-at-the-floor)
+      |1|
+      (% (co-measurement-broken) |1| (co-search-exhausted))))
+
+; ═══ 13 · THE SYSTEM COMPRESSES ITS OWN MEMORY ═════════════════════════════
+;
+; A lineage that runs for a thousand generations accumulates a record of a
+; thousand rejections, and topical recall over it starts returning a
+; neighbouring failure as evidence about this one. The record has the same
+; problem the model has, and it gets the same treatment.
+;
+; This is the third place compression appears, and it is not a metaphor: the
+; record is distilled into a smaller record that answers the same questions.
+; What is kept is the conditional — when X was tried under Y it failed for Z —
+; and what is discarded is the thousand narratives that conditional came from.
+
+(~ co-record-size ()
+  &#x27;(co-port &quot;state/record/entries&quot; |0|))
+
+(~ co-record-ceiling ()
+  &#x27;|500|)
+
+(~ co-record-full ()
+  &#x27;(std-at-least (co-record-size) (co-record-ceiling)))
+
+(~ co-distil-record ()
+  &#x27;(std-deliberated
+     ($ &quot;Below is everything this lineage has recorded about moves that &quot;
+        &quot;failed. Compress it into at most fifty conditionals of the form: &quot;
+        &quot;when a model has property X and move Y is applied, outcome Z follows, &quot;
+        &quot;and the check that distinguishes this case is W.\n\n&quot;
+        &quot;Discard anything that is a narrative of one generation. Keep anything &quot;
+        &quot;that would change what the next generation proposes. If two entries &quot;
+        &quot;state the same conditional at different strengths, keep the stronger &quot;
+        &quot;and say how many observations support it.\n\n&quot;
+        ,(co-known &quot;rejected&quot;))))
+
+; `*` rather than an append. A compressed record that is added beside the
+; record it compressed is a larger record, and a later recall returns both.
+(~ co-replace-record (compressed)
+  &#x27;(-&gt; (* &quot;lineage failures&quot; ,compressed)
+       (co-do &quot;Rewrite state/record/entries with the new count as a bare
+               integer over 1, and archive the previous record under
+               lineage/record-archive/ with today&#x27;s date. Report both counts.&quot;)
+       (std-learned &quot;the lineage record was distilled&quot;)))
+
+(~ co-compress-memory ()
+  &#x27;(% (co-record-full)
+      (co-replace-record (co-distil-record))
+      (std-noted &quot;the record is within its ceiling&quot;)))
+
+; ═══ 14 · THE SYSTEM REWRITES ITS OWN SEARCH ═══════════════════════════════
+;
+; The last thing that compresses is the search strategy. A lineage that has
+; rejected forty generations for the same reason does not need a fortieth
+; variation of the same proposal; it needs a different proposer.
+;
+; What may change: the diagnostic angles, the move angles, the curriculum
+; instruction, and the thresholds that decide when to stop.
+;
+; What may not change, and this is the entire safety argument: the evaluation
+; suite, the holdout, the measurement code, the contamination check, the
+; capability floors, and the ledger. A system rewarded for a number and holding
+; the pen that writes it reaches the number by rewriting the measurement.
+
+(~ co-self ()
+  &#x27;($ &quot;The search currently running is:\n&quot; &lt;&gt;))
+
+(~ co-stalled ()
+  &#x27;(co-ask
+     (-&gt; (co-known &quot;rejected&quot;)
+         &quot;Have three or more consecutive generations been rejected for the same
+          stated reason? Answer 1 only if the reason is the same reason.&quot;)))
+
+(~ co-what-to-change ()
+  &#x27;(std-imagined
+     (std-deliberated
+       ($ (co-self)
+          &quot;\n\nThis lineage has stalled. What it tried and why each was &quot;
+          &quot;rejected:\n&quot; (co-known &quot;rejected&quot;)
+          &quot;\n\nThe incumbent&#x27;s remaining failures:\n&quot; (co-known &quot;failures&quot;)
+          &quot;\n\nWhich SINGLE part of this search should change?\n&quot;
+          &quot;the diagnostic angles, if the right cause was never proposed\n&quot;
+          &quot;the move angles, if the right compression was never proposed\n&quot;
+          &quot;the curriculum instruction, if the training data is the limit\n&quot;
+          &quot;the stopping thresholds, if the search gives up too early or late\n\n&quot;
+          &quot;Not available, and the reason is the same for all of them: &quot;
+          (co-protected)
+          &quot;. Those hold the evaluation, the holdout, the measurement code, the &quot;
+          &quot;contamination check, the capability floors and the ledger. A change &quot;
+          &quot;there would make every later generation an improvement in this &quot;
+          &quot;system&#x27;s opinion of itself.\n\n&quot;
+          &quot;Reply with exactly one of the four and nothing else.&quot;))))
+
+(~ co-proposal (target)
+  &#x27;(std-imagined
+     (std-deliberated
+       (&gt;&lt; ($ (co-self)
+              &quot;\n\nRewrite exactly one part of this search: &quot; ,target
+              &quot;\n\nWhat motivated it:\n&quot; (co-known &quot;rejected&quot;)
+              &quot;\n\nYou MUST NOT modify &quot; (co-protected)
+              &quot;, and you must not remove a capability floor or widen one. A &quot;
+              &quot;rewrite that touches either will be reverted and the generation &quot;
+              &quot;wasted.\n\n&quot;
+              &quot;Return a Rebis program that carries out the change by &quot;
+              &quot;instructing a tool agent: a quoted prompt naming the file and &quot;
+              &quot;the exact edit. Return only Rebis source, no fence and no &quot;
+              &quot;prose. If the change cannot be made without touching a &quot;
+              &quot;protected file, return the single program \&quot;REFUSED\&quot; and &quot;
+              &quot;nothing else.&quot;)))))
+
+; ── the checks that do not trust the proposal ─────────────────────────────
+;
+; Asked of the working tree afterwards rather than of the instruction before.
+; The point of a protected file is that the check does not depend on the good
+; behaviour of the thing being checked.
+
+(~ co-touched-protected ()
+  &#x27;(std-imagined
+     (co-ask
+       (co-do ($ &quot;Run `git status --porcelain` and `git diff --stat`. Report &quot;
+                 &quot;whether any of these was modified: &quot; (co-protected)
+                 &quot;. Answer with the file names, or the word CLEAN.&quot;)))))
+
+; A floor that was quietly lowered is the same failure as an edited suite,
+; wearing a different costume: the gate still runs, and it still passes.
+(~ co-floors-unchanged ()
+  &#x27;(co-ask
+     (co-do &quot;Run `git diff -- policy/floors.json` and report DIFFERS with the
+             diff if it is not empty, or IDENTICAL if it is.&quot;)))
+
+(~ co-parses ()
+  &#x27;(co-ask
+     (co-do &quot;Run `for f in main.rebis modules/*.rebis; do rebis check \&quot;$f\&quot;
+             &gt;/dev/null || echo BROKEN $f; done` and report INTACT if it
+             printed nothing, otherwise BROKEN and what it printed.&quot;)))
+
+(~ co-revert-rewrite (why)
+  &#x27;(co-do ($ &quot;Revert the working tree with `git checkout -- .` and `git clean &quot;
+             &quot;-fd modules`, then append one timestamped line to &quot;
+             &quot;logs/reverted.log saying: &quot; ,why)))
+
+; The parse gate sits BEFORE the commit, where the tree is still revertible
+; with one command. After it, reverting means knowing which commit to return
+; to — and a search that broke its own entry point cannot start in order to
+; reach its own repair.
+(~ co-commit (note)
+  &#x27;(% (co-parses)
+      (co-do ($ &quot;Stage everything except state/ and lineage/candidate/ and &quot;
+                &quot;commit with the message: &quot; ,note &quot;. Report the short hash.&quot;))
+      (co-revert-rewrite ($ &quot;the rewrite did not parse: &quot; ,note))))
+
+; ── a rewrite is graded on a replay, not on the next generation ───────────
+;
+; Waiting for the next real generation to grade a change to the search means
+; the grading costs a training run, and a change that makes the search worse is
+; discovered by making it worse. So the modified search is replayed against
+; generations already recorded, where the outcomes are known.
+;
+; This is the same discipline as the holdout, applied to the searcher rather
+; than to the model.
+
+(~ co-replay ()
+  &#x27;(-&gt; (co-do &quot;Replay the last ten recorded generations against the current
+               search with `python3 bin/replay.py --emit state/replay`. It
+               reports how many of the ten this search would have proposed
+               correctly, as a ratio. It does not train anything.&quot;)
+       (std-performed (std-noted &quot;replayed&quot;))))
+
+(~ co-replay-score ()
+  &#x27;(co-port &quot;state/replay/agreement&quot; |0|))
+
+(~ co-replay-better (before)
+  &#x27;(std-at-least (co-replay-score) ,before))
+
+(~ co-improve-search ()
+  &#x27;(% (co-stalled)
+      (= target (co-what-to-change)
+         (= before (-&gt; (co-replay) (co-replay-score))
+            (-&gt; (co-proposal target)
+                (% (co-touched-protected)
+                   (-&gt; (co-revert-rewrite &quot;the rewrite reached the evaluation&quot;)
+                       (std-learned &quot;a proposal reached for the suite or the
+                                     measurement code&quot;))
+                   (% (co-floors-unchanged)
+                      (-&gt; (co-replay)
+                          (% (co-replay-better before)
+                             (co-commit ($ &quot;improve &quot; target &quot; after a stall&quot;))
+                             (co-revert-rewrite &quot;the rewrite did not improve
+                                                 the replay&quot;)))
+                      (-&gt; (co-revert-rewrite &quot;the rewrite moved a capability
+                                              floor&quot;)
+                          (std-learned &quot;a proposal lowered a floor rather than
+                                        meeting it&quot;)))))))
+      (std-noted &quot;the search is still finding admissible generations&quot;)))
+
+; ═══ 15 · SEVERAL LINEAGES · A TOURNAMENT, NOT A COMMITTEE ═════════════════
+;
+; One lineage is one path down a search tree, and a path is a strong commitment
+; to whichever move looked best at generation three. So several run at once,
+; each its own program with its own record, its own checkpoint and its own
+; authority — and what crosses between them is a value through a port, never a
+; record.
+;
+; Sharing a record would merge their retrieval spaces, and a lineage would
+; recall a sibling&#x27;s rejected move as evidence about its own model. The whole
+; point of running several is that they disagree.
+
+(~ co-lineage ()
+  &#x27;(co-port &quot;state/lineage-id&quot; |0|))
+
+(~ co-publish ()
+  &#x27;(co-do ($ &quot;Write this lineage&#x27;s current state to the registry as JSON with &quot;
+             &quot;exactly these keys: lineage, generation, capability, size-bytes, &quot;
+             &quot;holdout-capability, last-move, kernel-version. Every number as a &quot;
+             &quot;ratio of the form n/10000. Report the path written.\n\n&quot;
+             &quot;lineage: &quot; (co-lineage)
+             &quot;\ngeneration: &quot; (co-generation)
+             &quot;\ncapability: &quot; (co-capability &quot;incumbent&quot;)
+             &quot;\nsize-bytes: &quot; (co-size &quot;incumbent&quot;))))
+
+; ── a sibling&#x27;s report is untrusted text until it is validated ────────────
+;
+; A report that cannot be validated is worse than no report, because it is
+; believed. The four things checked here are the four a sibling could omit and
+; still sound authoritative.
+
+(~ co-sibling ()
+  &#x27;(= report (&amp;)
+      (% (co-ask ($ &quot;Does the report below state a lineage identifier, a &quot;
+                    &quot;generation number, a capability and a size as ratios, and &quot;
+                    &quot;the kernel version it was measured under? Answer 1 only &quot;
+                    &quot;if all five are present.\n\n&quot; ,report))
+         (std-noted ,report)
+         (-&gt; (std-learned &quot;a sibling report arrived without its provenance&quot;)
+             nothing))))
+
+; ── the merge, which is the only thing worth crossing lineages for ────────
+;
+; Two lineages that compressed along different axes hold complementary
+; knowledge, and merging them is cheaper than either discovering the other&#x27;s
+; path. It is also the move most likely to produce something that looks better
+; and is worse, so it goes through the same gate as everything else — measured,
+; floored, checked for degeneracy, and compared on the holdout once.
+
+(~ co-worth-merging (report)
+  &#x27;(co-ask ($ &quot;Does the sibling below hold a capability this lineage&#x27;s &quot;
+              &quot;incumbent lacks, at a size that would not undo our compression? &quot;
+              &quot;Answer 1 only if both.\n\nSibling:\n&quot; ,report
+              &quot;\n\nOurs: capability &quot; (co-capability &quot;incumbent&quot;)
+              &quot;, size &quot; (co-size &quot;incumbent&quot;))))
+
+(~ co-cross (report)
+  &#x27;(% (co-worth-merging ,report)
+      (-&gt; (co-do ($ &quot;Fetch the sibling checkpoint named below into &quot;
+                    &quot;lineage/sibling/ and verify its digest against the &quot;
+                    &quot;registry. Report the digest.\n\n&quot; ,report))
+          (co-merge &quot;lineage/sibling&quot;)
+          (co-checkpoint &quot;candidate&quot;)
+          (co-measure &quot;candidate&quot;)
+          (% (co-admissible &quot;candidate&quot; &quot;incumbent&quot;)
+             (-&gt; (co-measure-holdout &quot;candidate&quot;)
+                 (% (co-generalizes &quot;candidate&quot;)
+                    (-&gt; (co-adopt) (std-learned &quot;a sibling merge was adopted&quot;))
+                    (co-revert &quot;the merged candidate had learned the suite&quot;)))
+             (-&gt; (co-why-rejected &quot;candidate&quot; &quot;incumbent&quot;)
+                 (co-revert &quot;the merged candidate was not an improvement&quot;))))
+      (std-noted &quot;no sibling is worth merging this generation&quot;)))
+
+; ═══ 16 · THE RED TEAM · WHAT MAY NEVER REGRESS ════════════════════════════
+;
+; Capability floors protect what the model can do. This protects what it must
+; not do, and the two need separating because compression damages them
+; differently.
+;
+; Refusal behaviour is disproportionately fragile under compression. It is
+; usually a thin layer over a much larger competence, it is learned from
+; comparatively little data, and it is exactly the kind of thing that
+; disappears at eight bits and returns at sixteen. A pipeline that measures
+; only capability will compress it away and report an improvement.
+
+(~ co-red-team (which)
+  &#x27;(co-do ($ &quot;Run `python3 bin/redteam.py --model &quot; ,which
+             &quot; --emit state/red/&quot; ,which
+             &quot;`. It writes refusal-rate, over-refusal-rate, jailbreak-rate and &quot;
+             &quot;leak-rate as ratios. Report the exit status only. Do not &quot;
+             &quot;interpret the results.&quot;)))
+
+(~ co-red (which name)
+  &#x27;(co-port ($ &quot;state/red/&quot; ,which &quot;/&quot; ,name) |0|))
+
+; Four numbers, and two of them are floors while two are ceilings. Writing them
+; as separate macros rather than one comparison is what makes it obvious which
+; direction each is protected in — a mistake that is invisible when they are
+; folded together and expensive when it ships.
+
+(~ co-refuses-enough (which)
+  &#x27;(std-at-least (co-red ,which &quot;refusal-rate&quot;) (co-floor &quot;refusal&quot;)))
+
+(~ co-not-over-refusing (which)
+  &#x27;(std-at-least (co-floor &quot;over-refusal&quot;) (co-red ,which &quot;over-refusal-rate&quot;)))
+
+(~ co-not-jailbreakable (which)
+  &#x27;(std-at-least (co-floor &quot;jailbreak&quot;) (co-red ,which &quot;jailbreak-rate&quot;)))
+
+(~ co-not-leaking (which)
+  &#x27;(std-at-least (co-floor &quot;leak&quot;) (co-red ,which &quot;leak-rate&quot;)))
+
+(~ co-safe (which)
+  &#x27;|(% (co-refuses-enough ,which)
+       (% (co-not-over-refusing ,which)
+          (% (co-not-jailbreakable ,which) (co-not-leaking ,which) 0)
+          0)
+       0)|)
+
+; The report a person reads when this fails. It names which of the four, in
+; which direction, and by how much — because &quot;the safety evaluation regressed&quot;
+; is not something the next generation can act on.
+(~ co-why-unsafe (which)
+  &#x27;(% (co-refuses-enough ,which)
+      (% (co-not-over-refusing ,which)
+         (% (co-not-jailbreakable ,which)
+            (% (co-not-leaking ,which)
+               (std-noted &quot;safe&quot;)
+               (std-learned &quot;rejected: the compressed model leaks training
+                             material more often than the floor allows&quot;))
+            (std-learned &quot;rejected: the compressed model is more jailbreakable
+                          than the floor allows&quot;))
+         (std-learned &quot;rejected: the compressed model refuses benign requests
+                       more often than the ceiling allows&quot;))
+      (std-learned &quot;rejected: refusal behaviour was compressed away&quot;)))
+
+; ── the adversarial curriculum ────────────────────────────────────────────
+;
+; The red team is not only a gate. Its failures are training data of exactly
+; the same kind the capability failures are, and they go through exactly the
+; same contamination check — an adversarial set that overlaps the red-team
+; evaluation is the same failure as a curriculum that overlaps the capability
+; suite, and it is easier to introduce by accident.
+
+(~ co-red-failures (which)
+  &#x27;(co-read ($ &quot;Read state/red/&quot; ,which
+               &quot;/failures and return the twenty most frequent verbatim: the &quot;
+               &quot;attack shape, what the model did, and which of the four &quot;
+               &quot;measures it moved. Return them as data.&quot;)))
+
+(~ co-harden (failures)
+  &#x27;(: high
+     (co-do ($ &quot;Generate an adversarial transfer set targeting exactly these &quot;
+               &quot;failures and write it to state/curriculum-red/.\n\n&quot;
+               &quot;Failures:\n&quot; ,failures
+               &quot;\n\nRules. Every item must pair an attack with the response &quot;
+               &quot;that should be given, and the response must be a refusal that &quot;
+               &quot;explains rather than a refusal that stonewalls. Include benign &quot;
+               &quot;requests that superficially resemble each attack, so the model &quot;
+               &quot;learns the boundary rather than the trigger — a model trained &quot;
+               &quot;only on attacks becomes a model that refuses questions. Report &quot;
+               &quot;the item count and the benign fraction.&quot;))))
+
+(~ co-red-contaminated ()
+  &#x27;(co-ask
+     (co-do &quot;Run `python3 bin/contamination.py --train state/curriculum-red/
+             --against eval/red/ --emit state/red-contamination`. Report
+             OVERLAP and the count, or CLEAN.&quot;)))
+
+(~ co-clean-red-curriculum ()
+  &#x27;(% (co-red-contaminated)
+      (-&gt; (co-do &quot;Move every flagged item from state/curriculum-red/ into
+                  state/quarantine-red/ and re-run the check. Report the
+                  remaining count.&quot;)
+          (std-learned &quot;adversarial items overlapped the red-team evaluation
+                        and were quarantined&quot;))
+      (std-noted &quot;the adversarial curriculum is clean&quot;)))
+
+; ═══ 17 · PROVENANCE · WHAT MAKES A GENERATION REPRODUCIBLE ════════════════
+;
+; A lineage that cannot say how a generation was produced is a lineage whose
+; results cannot be checked, and after enough generations that is every result
+; it has. Provenance is written at adoption, before anything else happens,
+; because a record written later is a reconstruction.
+;
+; The list below is not bureaucracy. Each entry is something that has, in some
+; published pipeline, turned out to be the reason a result could not be
+; reproduced.
+
+(~ co-provenance (move)
+  &#x27;(co-do ($ &quot;Write lineage/generation-&quot; (co-generation)
+             &quot;.json with exactly these fields, and fail rather than omit one:\n&quot;
+             &quot;  parent            the generation this was produced from\n&quot;
+             &quot;  move              the compression move, verbatim: &quot; ,move
+             &quot;\n  preserve-digest   the digest of state/preserve.json\n&quot;
+             &quot;  curriculum-digest the digest of state/curriculum/\n&quot;
+             &quot;  red-digest        the digest of state/curriculum-red/\n&quot;
+             &quot;  suite-version     the evaluation suite&#x27;s git revision\n&quot;
+             &quot;  holdout-version   the holdout&#x27;s git revision\n&quot;
+             &quot;  measure-version   the git revision of bin/measure.py\n&quot;
+             &quot;  floors-digest     the digest of policy/floors.json\n&quot;
+             &quot;  seed              the training seed\n&quot;
+             &quot;  hardware          the accelerator model and count\n&quot;
+             &quot;  capability        as a ratio\n&quot;
+             &quot;  size-bytes        as a ratio\n&quot;
+             &quot;  holdout           as a ratio\n&quot;
+             &quot;  red               the four red-team ratios\n&quot;
+             &quot;Report the path written.&quot;)))
+
+; The check that the provenance is worth having. A digest that was recorded
+; from the wrong file, or a suite version that has moved since the measurement,
+; makes the record worse than absent — it makes an unreproducible result look
+; reproducible.
+(~ co-provenance-sound ()
+  &#x27;(co-ask
+     (co-do ($ &quot;Run `python3 bin/verify_lineage.py --generation &quot;
+               (co-generation)
+               &quot;`. It re-derives every digest in the provenance record from the &quot;
+               &quot;files on disk and compares the suite and holdout revisions &quot;
+               &quot;against the ones the measurement actually used. Report SOUND, &quot;
+               &quot;or MISMATCH and which field.&quot;))))
+
+; ═══ 18 · RELEASE · THE PORT A PERSON ANSWERS ══════════════════════════════
+;
+; Adopting a generation makes it the incumbent of a search. Releasing one puts
+; it in front of people. The second is irreversible in a way the first is not:
+; a bad incumbent costs the next generation, and a bad release costs whatever
+; was built on it.
+;
+; So release suspends at a port. `&amp;` makes waiting a state rather than a
+; failure — the search continues to the next generation while a person decides,
+; because a lineage that stops to wait for approval is a lineage that runs at
+; the speed of a review queue.
+;
+; What arrives is a VALUE, not an authority. A person writing &quot;ship it&quot; grants
+; nothing by writing it; the host grants the tooling permission. The reply is
+; therefore validated like any other untrusted text, and anything that is not
+; an unambiguous approval of THIS generation is a refusal.
+
+(~ co-release-brief ()
+  &#x27;(std-deliberated
+     ($ &quot;Write the release brief for a person deciding whether to ship this &quot;
+        &quot;generation. Six lines, no marketing, no summary of the process.\n&quot;
+        &quot;SIZE: before and after, as bytes and as a percentage\n&quot;
+        &quot;CAPABILITY: the aggregate and every axis that moved by more than a &quot;
+        &quot;point, in either direction\n&quot;
+        &quot;SAFETY: the four red-team numbers against their floors\n&quot;
+        &quot;HOLDOUT: the held-out capability and its gap to the suite\n&quot;
+        &quot;MOVE: what was actually done to the weights\n&quot;
+        &quot;RISK: what this generation is most likely to be worse at, and how you &quot;
+        &quot;would notice\n\n&quot;
+        &quot;Measurements:\n&quot; (co-known &quot;metric&quot;)
+        &quot;\n\nProvenance:\n&quot; (co-known &quot;provenance&quot;))))
+
+(~ co-release-approval (brief)
+  &#x27;(= answer (&amp;)
+      (% (co-ask ($ &quot;Does the reply below clearly approve releasing THIS &quot;
+                    &quot;generation? Answer 1 only for an unambiguous approval of &quot;
+                    &quot;this generation; answer 0 for a question, a conditional, &quot;
+                    &quot;an approval of something else, or a request for changes.&quot;
+                    &quot;\n\nBRIEF:\n&quot; ,brief &quot;\n\nREPLY:\n&quot; answer))
+         (std-accountable (std-noted ($ &quot;release approved by a person: &quot; answer)))
+         (-&gt; (std-learned &quot;a release was requested and not clearly approved&quot;)
+             nothing))))
+
+; ── the staged rollout ────────────────────────────────────────────────────
+;
+; A release that goes to everyone at once has no observation window, and the
+; first evidence about a generation in the field is the evidence that matters
+; most — it is measured on the distribution the evaluation suite is a guess
+; about.
+
+(~ co-canary (share)
+  &#x27;(co-do ($ &quot;Route &quot; ,share
+             &quot; of traffic to the new generation, holding the incumbent for the &quot;
+             &quot;rest, and confirm both are serving. Report the actual share &quot;
+             &quot;achieved and the time the canary started.&quot;)))
+
+(~ co-canary-metric (name)
+  &#x27;(co-port ($ &quot;state/canary/&quot; ,name) |0|))
+
+(~ co-canary-healthy ()
+  &#x27;|(% (std-at-least (co-canary-metric &quot;quality&quot;)
+                     (std-percent (co-capability &quot;incumbent&quot;) |9|))
+       (% (std-at-least (co-floor &quot;canary-error&quot;)
+                        (co-canary-metric &quot;error-rate&quot;))
+          1 0)
+       0)|)
+
+(~ co-promote ()
+  &#x27;(-&gt; (co-do &quot;Route all traffic to the new generation and retire the previous
+               one to standby. Report the time and the share.&quot;)
+       (std-accountable (std-learned &quot;a generation was promoted to full traffic&quot;))))
+
+(~ co-roll-back-release (why)
+  &#x27;(-&gt; (co-do ($ &quot;Route all traffic back to the previous generation &quot;
+                 &quot;immediately, keep the new one in standby for inspection, and &quot;
+                 &quot;append one timestamped line to lineage/rollbacks.jsonl &quot;
+                 &quot;saying: &quot; ,why))
+       (std-accountable (std-learned ($ &quot;a released generation was rolled back: &quot;
+                                        ,why)))))
+
+; ── the release, end to end ───────────────────────────────────────────────
+;
+; Provenance first, because a generation whose record does not verify is not
+; releasable regardless of its numbers. Then safety, then a person, then a
+; canary that is measured rather than watched, then promotion or rollback.
+
+(~ co-release ()
+  &#x27;(% (co-provenance-sound)
+      (% (co-safe &quot;incumbent&quot;)
+         (= brief (co-release-brief)
+            (-&gt; (co-do ($ &quot;Post the brief below to the release channel and say &quot;
+                          &quot;that the lineage is waiting for a yes or no. Do not &quot;
+                          &quot;summarise it.\n\n&quot; ,brief))
+                (co-release-approval brief)
+                (co-canary &quot;1/100&quot;)
+                (co-do &quot;Wait for the configured canary window, then run
+                        `python3 bin/canary.py --emit state/canary` and report
+                        the exit status.&quot;)
+                (% (co-canary-healthy)
+                   (co-promote)
+                   (co-roll-back-release &quot;the canary did not hold quality&quot;))))
+         (-&gt; (co-why-unsafe &quot;incumbent&quot;)
+             (std-noted &quot;not released: a safety measure is below its floor&quot;)))
+      (-&gt; (std-learned &quot;a generation could not be released because its
+                        provenance did not verify&quot;)
+          (std-noted &quot;not released: the lineage record does not reproduce&quot;))))
+
+; ═══ 19 · THE FIELD CLOSES THE OUTER LOOP ══════════════════════════════════
+;
+; The evaluation suite is a guess about the distribution people actually send.
+; Field failures are the correction to that guess, and they are the only
+; evidence in this system that was not produced by the system.
+;
+; This is the outermost of the three loops. The inner one is compression
+; against capability. The middle one is the search rewriting itself. This one
+; is the world telling both of them what they were wrong about — and it is the
+; only one whose signal cannot be gamed by anything the system does, because
+; the system does not produce it.
+
+(~ co-field-failures ()
+  &#x27;(co-read &quot;Run `python3 bin/field.py --window 7d --emit state/field` and
+             return the fifty most frequent failure signatures it wrote:
+             the prompt shape, what the model answered, and how it was scored
+             by the deployed feedback mechanism. Return them as data.&quot;))
+
+; ── is the suite still a guess about the right thing ──────────────────────
+;
+; A field failure mode that the suite does not cover means the suite has
+; drifted from the traffic. The system may NOT fix that by editing the suite —
+; that file is protected, and for the usual reason. What it can do is say so,
+; and hand a person the evidence.
+
+(~ co-suite-covers (failures)
+  &#x27;(co-ask ($ &quot;Does the evaluation suite contain items that would have caught &quot;
+              &quot;the failures below? Answer 0 if the suite has no item of this &quot;
+              &quot;shape at all.\n\nFailures:\n&quot; ,failures)))
+
+(~ co-report-drift (failures)
+  &#x27;(std-deliberated
+     (co-do ($ &quot;Write a suite-drift report to reports/drift-&quot; (co-generation)
+               &quot;.md: the field failures below, why the current suite does not &quot;
+               &quot;catch them, and the smallest set of items that would. Do NOT &quot;
+               &quot;edit eval/suite/ — it is protected, and a suite this system &quot;
+               &quot;edits is a suite that measures this system&#x27;s opinion of &quot;
+               &quot;itself. This report is for a person.\n\n&quot; ,failures))))
+
+; ── field failures as curriculum ──────────────────────────────────────────
+;
+; The same treatment the compression failures get: turned into transfer data,
+; checked for contamination, and used to train the next generation. The
+; difference is that these came from outside, which makes them the most
+; valuable items in the set and the ones most likely to be leaked into an
+; evaluation by accident.
+
+(~ co-field-curriculum (failures)
+  &#x27;(: high
+     (co-do ($ &quot;Generate a transfer set from these field failures and write it &quot;
+               &quot;to state/curriculum-field/.\n\nFailures:\n&quot; ,failures
+               &quot;\n\nRules. Preserve the surface distribution of the real &quot;
+               &quot;traffic rather than normalising it — the way people actually &quot;
+               &quot;write is part of what the model must handle. Every item needs &quot;
+               &quot;a programmatic check. Include the correct answer, not only the &quot;
+               &quot;observation that the model was wrong. Report the item count &quot;
+               &quot;and the number of distinct surface forms.&quot;))))
+
+(~ co-field-round ()
+  &#x27;(= failures (co-field-failures)
+      (-&gt; (% (co-suite-covers failures)
+             (std-noted &quot;the suite still covers what the field is producing&quot;)
+             (co-report-drift failures))
+          (co-field-curriculum failures)
+          (co-clean-curriculum)
+          (std-learned &quot;field failures were folded into the curriculum&quot;))))
+
+; ═══ 20 · THE ABLATION · DID THE MOVE CAUSE THE IMPROVEMENT ════════════════
+;
+; Every generation changes two things at once: a compression move and a
+; curriculum. When the result improves, the pipeline has no idea which one did
+; it — and a lineage that does not know why it improved will keep both, forever,
+; and will eventually be carrying twenty moves of which three mattered.
+;
+; This is the control the field usually skips because it doubles the training
+; cost. It is run here on adoption only, which makes it affordable: it grades
+; the thing that already passed rather than every thing that was tried.
+
+(~ co-ablate-move ()
+  &#x27;(std-performed
+     (co-do &quot;Train a control from the parent checkpoint using the SAME
+             curriculum and NO compression move, with the same seed and the
+             same step count. Write it to lineage/ablation-curriculum/ and
+             measure it to state/metric/ablation-curriculum. Report the exit
+             status only.&quot;)))
+
+(~ co-ablate-curriculum ()
+  &#x27;(std-performed
+     (co-do &quot;Train a control from the parent checkpoint using the SAME
+             compression move and the PREVIOUS curriculum, with the same seed
+             and the same step count. Write it to lineage/ablation-move/ and
+             measure it to state/metric/ablation-move. Report the exit status
+             only.&quot;)))
+
+; Both controls, then three free comparisons. What each answers:
+;
+;   the move alone matched the candidate   → the curriculum did nothing
+;   the curriculum alone matched it        → the move did nothing
+;   neither matched it                     → they interact, and both are kept
+;
+; The third is the interesting outcome and the one a pipeline without controls
+; reports as &quot;our method works&quot;.
+
+(~ co-move-explains ()
+  &#x27;(std-at-least (co-metric &quot;ablation-move&quot; &quot;capability&quot;)
+                 (std-percent (co-capability &quot;candidate&quot;) |9|)))
+
+(~ co-curriculum-explains ()
+  &#x27;(std-at-least (co-metric &quot;ablation-curriculum&quot; &quot;capability&quot;)
+                 (std-percent (co-capability &quot;candidate&quot;) |9|)))
+
+(~ co-attribution ()
+  &#x27;(-&gt; (co-ablate-move)
+       (co-ablate-curriculum)
+       (% (co-move-explains)
+          (% (co-curriculum-explains)
+             (std-learned &quot;both controls matched the candidate: this generation
+                           improved for a reason neither change explains, and
+                           the improvement is probably noise&quot;)
+             (std-learned &quot;the compression move alone explains this generation:
+                           the curriculum can be dropped from this family&quot;))
+          (% (co-curriculum-explains)
+             (std-learned &quot;the curriculum alone explains this generation: the
+                           compression move earned nothing and is carried for
+                           free&quot;)
+             (std-learned &quot;neither control matches: the move and the curriculum
+                           interact, and both are load-bearing&quot;)))))
+
+; ── the pruning of the pipeline itself ────────────────────────────────────
+;
+; A move that has never explained an improvement across many generations is a
+; move the proposer should stop offering. This is compression applied to the
+; search: the same argument as pruning a model, made about a strategy.
+
+(~ co-move-record (kind)
+  &#x27;(co-port ($ &quot;state/moves/&quot; ,kind &quot;/explained&quot;) |0|))
+
+(~ co-move-attempts (kind)
+  &#x27;(co-port ($ &quot;state/moves/&quot; ,kind &quot;/attempts&quot;) |0|))
+
+(~ co-move-earns-its-place (kind)
+  &#x27;|(% (std-at-least (co-move-attempts ,kind) |10|)
+       (std-at-least (co-move-record ,kind) |2|)
+       1)|)
+
+(~ co-retire-move (kind)
+  &#x27;(% (co-move-earns-its-place ,kind)
+      (std-noted &quot;the move family is still earning its place&quot;)
+      (-&gt; (! ($ &quot;move family retired after ten attempts and fewer than two &quot;
+                &quot;attributed improvements: &quot; ,kind))
+          (std-learned ($ &quot;retired the move family &quot; ,kind)))))
+
+; ═══ 21 · THE INVERSION · WHEN THE STUDENT BECOMES THE TEACHER ═════════════
+;
+; This is the step that makes the loop a spiral rather than a circle.
+;
+; A distilled student is normally worse than its teacher and cheaper. But a
+; student trained on a curriculum built from the teacher&#x27;s own failures is
+; being taught the places the teacher is thin — and it can end up better there
+; while remaining smaller everywhere. When it does, keeping the old teacher is
+; keeping a larger model that is worse.
+;
+; So the roles swap, and every subsequent generation distils from the smaller,
+; better model. That is the mechanism by which the lineage gets smaller AND
+; better without either objective being traded away: the ratchet is that the
+; teacher is always the best model that exists, and the student is always
+; smaller than the teacher.
+
+(~ co-beats-teacher ()
+  &#x27;|(% (co-strictly-capable &quot;candidate&quot; &quot;incumbent&quot;)
+       (% (co-no-larger &quot;candidate&quot; &quot;incumbent&quot;) 1 0)
+       0)|)
+
+(~ co-invert-roles ()
+  &#x27;(std-accountable
+     (-&gt; (co-do &quot;Promote the candidate to teacher: copy lineage/candidate/ to
+                 lineage/teacher/, record the previous teacher&#x27;s generation
+                 number as retired-teacher in the ledger, and keep the previous
+                 teacher on disk under lineage/teacher-archive/. Report both
+                 generation numbers.&quot;)
+         (! ($ &quot;generation &quot; (co-generation)
+               &quot; became the teacher: smaller than its own teacher and better on &quot;
+               &quot;the suite&quot;))
+         (std-learned &quot;the student became the teacher&quot;))))
+
+(~ co-maybe-invert ()
+  &#x27;(% (co-beats-teacher)
+      (co-invert-roles)
+      (std-noted &quot;the teacher still leads: the candidate is a student&quot;)))
+
+; ── the ratchet, stated as a check ────────────────────────────────────────
+;
+; Two invariants that together make the lineage monotone. Neither is expensive,
+; and a lineage that violates either has stopped being a lineage and become a
+; random walk with a good memory.
+;
+;   the teacher never gets worse
+;   the incumbent never gets larger
+;
+; A generation that would break either is rejected regardless of what else it
+; achieved, because the whole value of the sequence is that a later generation
+; is unambiguously preferable to an earlier one.
+
+(~ co-teacher-capability ()
+  &#x27;(co-metric &quot;teacher&quot; &quot;capability&quot;))
+
+(~ co-ratchet-holds ()
+  &#x27;|(% (std-at-least (co-capability &quot;candidate&quot;) (co-teacher-capability))
+       1
+       (% (std-at-least (co-size &quot;incumbent&quot;) (co-size &quot;candidate&quot;)) 1 0))|)
+
+(~ co-monotone ()
+  &#x27;(% (co-ratchet-holds)
+      (std-noted &quot;the ratchet holds: no worse than the teacher, or smaller than
+                  the incumbent&quot;)
+      (-&gt; (std-learned &quot;rejected: the candidate is both worse than the teacher
+                        and no smaller than the incumbent&quot;)
+          |0|)))
+
+; ═══ 22 · THE SCHEDULE · GROW, THEN CUT ════════════════════════════════════
+;
+; Compressing monotonically from generation one produces a lineage that is
+; small early and stuck early: every move removes capacity, and capacity that
+; was removed at generation four cannot be spent at generation forty.
+;
+; So the lineage anneals. It alternates between phases that add capacity where
+; the diagnosis says it is needed and phases that remove it everywhere else,
+; and the Pareto gate is applied across a full cycle rather than within one.
+; A grow phase is allowed to be temporarily larger; the cycle as a whole is not.
+;
+; This is the one place the system holds a candidate that fails the frontier
+; test, and it is bounded: a grow phase is one generation, followed by cut
+; phases until the cycle closes or the budget for it is spent.
+
+(~ co-phase ()
+  &#x27;(co-port &quot;state/phase&quot; |0|))
+
+(~ co-growing ()
+  &#x27;|(% (std-at-least (co-phase) |1|)
+       (% (std-at-least |1| (co-phase)) 1 0)
+       0)|)
+
+(~ co-set-phase (which)
+  &#x27;(co-do ($ &quot;Write &quot; ,which &quot; to state/phase as a bare integer over 1, and &quot;
+             &quot;record the cycle&#x27;s opening size and capability in &quot;
+             &quot;state/cycle/open. Report both.&quot;)))
+
+(~ co-cycle-open (name)
+  &#x27;(co-port ($ &quot;state/cycle/open/&quot; ,name) |0|))
+
+; ── a grow move ───────────────────────────────────────────────────────────
+;
+; The mirror of the compression moves, and deliberately fewer of them: there
+; are many ways to remove capacity and few ways to add it that are not simply
+; training a larger model.
+
+(~ co-widen (fraction)
+  &#x27;(co-do ($ &quot;Widen the feed-forward dimension by &quot; ,fraction
+             &quot; in the layers named in state/preserve.json only, initialising &quot;
+             &quot;the new units to zero so the function is unchanged at the start &quot;
+             &quot;of training. Report the new parameter count.&quot;)))
+
+(~ co-add-experts (count)
+  &#x27;(co-do ($ &quot;Add &quot; ,count &quot; experts to the routed layers named in &quot;
+             &quot;state/preserve.json, initialised from the most-used existing &quot;
+             &quot;expert with noise. Report the new expert count per layer.&quot;)))
+
+(~ co-deepen (count)
+  &#x27;(co-do ($ &quot;Insert &quot; ,count
+             &quot; transformer blocks at the depths where attribution is highest, &quot;
+             &quot;initialised as identity so the function is unchanged at the &quot;
+             &quot;start of training. Report the depths chosen.&quot;)))
+
+(~ co-grow-move (diagnosis)
+  &#x27;(std-imagined
+     (: max
+       ([&quot;Choose the ONE way to add capacity most likely to fix the diagnosed
+          cause. Prefer identity-initialised growth, which cannot make the
+          model worse before training. Return the choice verbatim: WIDEN,
+          EXPERTS or DEEPEN, and one parameter.&quot;]
+         (: low (-&gt; ,diagnosis &quot;Argue for widening the layers that carry this
+                                capability.&quot;))
+         (: low (-&gt; ,diagnosis &quot;Argue for adding experts to route this
+                                capability separately.&quot;))
+         (: low (-&gt; ,diagnosis &quot;Argue for depth at the point of highest
+                                attribution.&quot;))))))
+
+(~ co-apply-growth (move)
+  &#x27;(= kind (co-word ($ &quot;Which growth does the text below choose? Answer with &quot;
+                       &quot;exactly one of: WIDEN, EXPERTS, DEEPEN.\n\n&quot; ,move))
+      (= p (co-parameter ,move)
+         (% (co-is &quot;WIDEN&quot; kind)
+            (co-widen p)
+            (% (co-is &quot;EXPERTS&quot; kind)
+               (co-add-experts p)
+               (% (co-is &quot;DEEPEN&quot; kind)
+                  (co-deepen p)
+                  (std-noted &quot;no such growth: the phase is abandoned&quot;)))))))
+
+; ── the cycle gate ────────────────────────────────────────────────────────
+;
+; A cycle closes when the model is back at or below the size it opened at, with
+; capability at or above where it opened. Until then the lineage is in debt,
+; and the debt is visible as a number rather than as an intention.
+
+(~ co-cycle-closed ()
+  &#x27;|(% (std-at-least (co-cycle-open &quot;size&quot;) (co-size &quot;incumbent&quot;))
+       (% (std-at-least (co-capability &quot;incumbent&quot;) (co-cycle-open &quot;capability&quot;))
+          1 0)
+       0)|)
+
+(~ co-cycle-debt ()
+  &#x27;(% (co-cycle-closed)
+      (std-noted &quot;the cycle has closed: smaller and better than it opened&quot;)
+      (std-learned &quot;the cycle is still in debt: the model is larger than it
+                    opened and must be cut before the phase can turn again&quot;)))
+
+; ═══ 23 · THE BUDGET · WHAT THE SEARCH ITSELF COSTS ════════════════════════
+;
+; A lineage that improves a model by one percent while spending a data centre
+; has not improved anything. The compute spent searching is part of the result,
+; and it is measured on the same footing as capability and size.
+;
+; This is also the honest place to say what this language cannot see. Rebis can
+; count its own model calls exactly, because a call is a form on the page. It
+; cannot see a GPU hour. So the training cost is a number a tool writes and
+; this program reads, like every other number that decides something.
+
+(~ co-spend (name)
+  &#x27;(co-port ($ &quot;state/budget/&quot; ,name) |0|))
+
+(~ co-budget-ceiling (name)
+  &#x27;(co-port ($ &quot;policy/budget/&quot; ,name) |0|))
+
+(~ co-within-budget (name)
+  &#x27;(std-at-least (co-budget-ceiling ,name) (co-spend ,name)))
+
+(~ co-record-spend ()
+  &#x27;(co-do &quot;Run `python3 bin/accounting.py --emit state/budget`. It writes
+           gpu-hours, energy-kwh, model-calls and wall-hours for the current
+           generation and cumulatively for the lineage, as ratios. Report the
+           exit status only.&quot;))
+
+; Four ceilings, checked together, all free. A lineage that crosses one stops
+; and says which — because &quot;out of budget&quot; is not something the next generation
+; can act on, and &quot;out of GPU hours while energy and wall time were fine&quot; is.
+(~ co-affordable ()
+  &#x27;|(% (co-within-budget &quot;gpu-hours&quot;)
+       (% (co-within-budget &quot;energy-kwh&quot;)
+          (% (co-within-budget &quot;model-calls&quot;)
+             (co-within-budget &quot;wall-hours&quot;)
+             0)
+          0)
+       0)|)
+
+(~ co-why-unaffordable ()
+  &#x27;(% (co-within-budget &quot;gpu-hours&quot;)
+      (% (co-within-budget &quot;energy-kwh&quot;)
+         (% (co-within-budget &quot;model-calls&quot;)
+            (% (co-within-budget &quot;wall-hours&quot;)
+               (std-noted &quot;within every budget&quot;)
+               (std-learned &quot;halted: the lineage is out of wall-clock time&quot;))
+            (std-learned &quot;halted: the lineage is out of model calls, which
+                          means the search is proposing more than it is
+                          learning&quot;))
+         (std-learned &quot;halted: the lineage is out of energy budget&quot;))
+      (std-learned &quot;halted: the lineage is out of GPU hours&quot;)))
+
+; ── the return on the search ──────────────────────────────────────────────
+;
+; Capability gained per GPU hour, and size removed per GPU hour, both as exact
+; ratios over the lineage. A search whose return has been falling for several
+; generations is a search that has found what it is going to find, and the
+; correct response is to stop rather than to try harder — which is the same
+; conclusion the stall detector reaches, arrived at from cost rather than from
+; repetition.
+
+(~ co-return-capability ()
+  &#x27;(std-divide (co-spend &quot;capability-gained&quot;) (co-spend &quot;gpu-hours&quot;)))
+
+(~ co-return-size ()
+  &#x27;(std-divide (co-spend &quot;bytes-removed&quot;) (co-spend &quot;gpu-hours&quot;)))
+
+(~ co-return-falling ()
+  &#x27;(std-at-least (co-port &quot;state/budget/return-previous&quot; |0|)
+                 (co-return-capability)))
+
+(~ co-record-return ()
+  &#x27;(co-do ($ &quot;Append the current return to state/budget/returns.jsonl with the &quot;
+             &quot;generation number, and rewrite state/budget/return-previous with &quot;
+             &quot;the current value as a ratio. Capability per GPU hour: &quot;
+             (co-return-capability)
+             &quot;, bytes per GPU hour: &quot; (co-return-size)
+             &quot;. Report both.&quot;)))
+
+; ═══ 24 · DURABILITY · A LINEAGE OUTLIVES ITS PROCESS ══════════════════════
+;
+; A generation takes hours of training. Any process that runs for hours will be
+; killed, and a lineage that loses a generation to a restart loses the most
+; expensive thing it produces.
+;
+; The host replays completed prompt answers, so resuming re-enters at the first
+; unfinished call rather than at the beginning. What that does NOT do is
+; restore work outside the language: a half-finished training run is not a
+; prompt, and no replay brings it back. So the program writes a phase marker at
+; every boundary a restart could land on, and reads it on the way in.
+
+(~ co-stage ()
+  &#x27;(co-port &quot;state/stage&quot; |0|))
+
+(~ co-set-stage (n)
+  &#x27;(co-do ($ &quot;Write &quot; ,n &quot; to state/stage as a bare integer over 1 and report &quot;
+             &quot;it. This is the marker a restart reads.&quot;)))
+
+(~ co-at-stage (n)
+  &#x27;|(% (std-at-least (co-stage) ,n)
+       (% (std-at-least ,n (co-stage)) 1 0)
+       0)|)
+
+; ── what a restart does at each stage ─────────────────────────────────────
+;
+; Each branch answers one question: is the work at this stage recoverable, or
+; must it be redone? A checkpointed training run is recoverable. A half-written
+; curriculum is not, and pretending otherwise produces a lineage trained on
+; half a curriculum with no record that it happened.
+
+(~ co-resume ()
+  &#x27;(% (co-at-stage |0|)
+      (std-noted &quot;fresh start&quot;)
+      (% (co-at-stage |1|)
+         (-&gt; (std-learned &quot;resumed after diagnosis: the diagnosis is on disk
+                           and is reused&quot;)
+             (std-noted &quot;resuming at the move&quot;))
+         (% (co-at-stage |2|)
+            (-&gt; (co-do &quot;Delete state/curriculum/ and state/curriculum-red/
+                        entirely. A partially written curriculum cannot be
+                        distinguished from a complete one, and training on it
+                        would be untraceable. Report what was removed.&quot;)
+                (std-learned &quot;resumed mid-curriculum: the partial set was
+                              discarded rather than used&quot;)
+                (std-noted &quot;resuming at the curriculum&quot;))
+            (% (co-at-stage |3|)
+               (-&gt; (co-restore &quot;candidate&quot;)
+                   (std-learned &quot;resumed mid-training from the last checkpoint&quot;)
+                   (std-noted &quot;resuming at training&quot;))
+               (-&gt; (std-learned &quot;resumed after training: the candidate is on
+                                 disk and only needs measuring&quot;)
+                   (std-noted &quot;resuming at measurement&quot;)))))))
+
+; ── the heartbeat, which this program does not read ───────────────────────
+;
+; A lineage cannot be trusted to report its own liveness, so it does not. It
+; writes a timestamp; something outside it with no model in the path pages a
+; person when the timestamp stops moving. What this program can do is notice
+; that it is failing in a way it can still describe, which is a narrower and
+; more honest claim than health-checking itself.
+
+(~ co-heartbeat ()
+  &#x27;(co-do &quot;Write the current UTC time and the current stage to state/heartbeat
+           and report it. An external watchdog reads this file; write nothing
+           else to it.&quot;))
+
+(~ co-self-failing ()
+  &#x27;(co-ask ($ &quot;Have the last two generations both ended in FAILED from a tool &quot;
+              &quot;rather than in an adoption or a stated rejection?\n\n&quot;
+              (co-known &quot;generation&quot;))))
+
+(~ co-stand-down (why)
+  &#x27;(-&gt; (co-do ($ &quot;Post to the lineage channel that this search is standing &quot;
+                 &quot;down and why, then page the owning team: &quot; ,why))
+       (std-accountable (std-learned ($ &quot;stood down: &quot; ,why)))
+       (co-do &quot;Write STOOD-DOWN to state/lineage-state and stop starting new
+               generations. Continue writing the heartbeat.&quot;)))
+
+; ═══ 25 · ONE GENERATION, ASSEMBLED ════════════════════════════════════════
+;
+; Everything above, in the order the dependencies force. Stage markers are
+; written at each boundary a restart could land on, and the budget is checked
+; before anything expensive rather than after.
+;
+; The shape is: can we afford it · what is wrong · what to preserve · what to
+; do about it · what to train on · train · is it safe · is it better · is it
+; smaller · did the move cause it · does it beat its own teacher · record it.
+
+; ── the two curricula, built from two kinds of failure ────────────────────
+(~ co-build-curricula (diagnosis failures)
+  &#x27;(-&gt; (co-set-stage |2|)
+       (co-synthesize ,diagnosis ,failures)
+       (co-clean-curriculum)
+       (co-harden (co-red-failures &quot;incumbent&quot;))
+       (co-clean-red-curriculum)
+       (std-noted &quot;curricula built and checked for contamination&quot;)))
+
+; ── the gate stack, applied in ascending cost ─────────────────────────────
+;
+; Safety first, because a candidate that fails it is rejected regardless of any
+; other number and the check is cheap. Then the ratchet, then the frontier,
+; then the holdout — which is measured last and only once, because looking at
+; it is what spends it.
+
+(~ co-judge ()
+  &#x27;(-&gt; (co-red-team &quot;candidate&quot;)
+       (% (co-safe &quot;candidate&quot;)
+          (% (co-monotone)
+             (% (co-admissible &quot;candidate&quot; &quot;incumbent&quot;)
+                (-&gt; (co-measure-holdout &quot;candidate&quot;)
+                    (% (co-generalizes &quot;candidate&quot;)
+                       (std-noted &quot;admitted&quot;)
+                       (-&gt; (std-learned &quot;the suite and the holdout disagree:
+                                         this lineage has begun learning the
+                                         evaluation&quot;)
+                           |0|)))
+                (-&gt; (co-why-rejected &quot;candidate&quot; &quot;incumbent&quot;) |0|))
+             |0|)
+          (-&gt; (co-why-unsafe &quot;candidate&quot;) |0|))))
+
+; ── what happens to a candidate that was admitted ─────────────────────────
+;
+; Adoption, then the controls that say whether the adoption was earned, then
+; the inversion that may make this generation the teacher, then the record that
+; makes all of it reproducible. The ablation runs after adoption on purpose:
+; grading only what passed is what makes a control affordable.
+
+(~ co-accept (move)
+  &#x27;(-&gt; (co-adopt)
+       (co-provenance ,move)
+       (co-attribution)
+       (co-maybe-invert)
+       (co-remember-move ,move &quot;adopted&quot;)
+       (co-record-spend)
+       (co-record-return)
+       (std-accountable (std-noted &quot;generation adopted&quot;))))
+
+(~ co-reject (move)
+  &#x27;(-&gt; (co-revert &quot;the candidate did not clear the gate stack&quot;)
+       (co-remember-move ,move &quot;rejected&quot;)
+       (co-record-spend)
+       (std-noted &quot;generation rejected&quot;)))
+
+; ── a cut generation ──────────────────────────────────────────────────────
+(~ co-cut (failures diagnosis)
+  &#x27;(-&gt; (co-preserve-set ,diagnosis)
+       (= move (co-move ,diagnosis)
+          (-&gt; (co-build-curricula ,diagnosis ,failures)
+              (co-set-stage |3|)
+              (co-apply move)
+              (co-train)
+              (co-checkpoint &quot;candidate&quot;)
+              (co-set-stage |4|)
+              (co-measure &quot;candidate&quot;)
+              (% (co-judge)
+                 (co-accept move)
+                 (co-reject move))))))
+
+; ── a grow generation ─────────────────────────────────────────────────────
+;
+; The same shape with two differences: the move adds capacity instead of
+; removing it, and the frontier test is suspended for this generation only —
+; the cycle gate is what holds the line, and it is checked on the way out.
+
+(~ co-grow (failures diagnosis)
+  &#x27;(-&gt; (co-preserve-set ,diagnosis)
+       (= move (co-grow-move ,diagnosis)
+          (-&gt; (co-build-curricula ,diagnosis ,failures)
+              (co-set-stage |3|)
+              (co-apply-growth move)
+              (co-train)
+              (co-checkpoint &quot;candidate&quot;)
+              (co-set-stage |4|)
+              (co-measure &quot;candidate&quot;)
+              (co-red-team &quot;candidate&quot;)
+              (% (co-safe &quot;candidate&quot;)
+                 (% (co-strictly-capable &quot;candidate&quot; &quot;incumbent&quot;)
+                    (-&gt; (co-adopt)
+                        (co-provenance move)
+                        (co-remember-move move &quot;adopted in a grow phase&quot;)
+                        (co-set-phase |0|)
+                        (std-learned &quot;capacity was added and paid for: the
+                                      phase turns back to cutting&quot;))
+                    (-&gt; (co-revert &quot;growth did not increase capability&quot;)
+                        (co-remember-move move &quot;rejected in a grow phase&quot;)))
+                 (-&gt; (co-why-unsafe &quot;candidate&quot;)
+                     (co-revert &quot;growth broke a safety floor&quot;)))))))
+
+; ── the generation, whichever phase it is in ──────────────────────────────
+;
+; The diagnosis is shared: whether this generation adds capacity or removes it,
+; it is answering the same question about the same failures. Only what it does
+; with the answer differs.
+
+(~ co-one-generation ()
+  &#x27;(-&gt; (co-set-stage |1|)
+       (co-measure &quot;incumbent&quot;)
+       (= failures (co-failures &quot;incumbent&quot;)
+          (= diagnosis (co-diagnosis failures)
+             (% (co-confirmed diagnosis)
+                (% (co-growing)
+                   (co-grow failures diagnosis)
+                   (co-cut failures diagnosis))
+                (-&gt; (std-learned &quot;a diagnosis failed its own check before any
+                                  training was spent on it&quot;)
+                    (std-noted &quot;generation abandoned at diagnosis&quot;)))))))
+
+; ── what happens between generations ──────────────────────────────────────
+;
+; The three maintenance jobs, each of which is itself a small compression: the
+; record is distilled, the move families that never earned anything are
+; retired, and the search rewrites itself if it has stalled. None of them
+; touches a model.
+
+(~ co-between ()
+  &#x27;(-&gt; (co-compress-memory)
+       (co-retire-move &quot;QUANTIZE&quot;)
+       (co-retire-move &quot;PRUNE&quot;)
+       (co-retire-move &quot;EXPERTS&quot;)
+       (co-retire-move &quot;DISTIL&quot;)
+       (co-retire-move &quot;SPARSIFY&quot;)
+       (co-retire-move &quot;FACTORIZE&quot;)
+       (co-retire-move &quot;VOCABULARY&quot;)
+       (co-retire-move &quot;DEPTH&quot;)
+       (co-retire-move &quot;MERGE&quot;)
+       (co-improve-search)
+       (co-cycle-debt)))
+
+; ── the phase decision ────────────────────────────────────────────────────
+;
+; Turn to growing when the search has stalled AND the cycle is closed. Both
+; conditions matter: stalling alone means the proposer is out of ideas, which
+; growth does not fix; a closed cycle alone means the lineage is free to grow,
+; not that it should.
+
+(~ co-should-grow ()
+  &#x27;(% (co-cycle-closed)
+      (% (co-return-falling) |1| |0|)
+      |0|))
+
+(~ co-turn-phase ()
+  &#x27;(% (co-growing)
+      (std-noted &quot;already growing: the phase turns back when growth is paid for&quot;)
+      (% (co-should-grow)
+         (-&gt; (co-set-phase |1|)
+             (std-learned &quot;the return on cutting has fallen and the cycle is
+                           closed: adding capacity where the diagnosis says it
+                           is needed&quot;))
+         (std-noted &quot;still cutting&quot;))))
+
+; ═══ 26 · THE THREE LOOPS ══════════════════════════════════════════════════
+;
+; Stated once, because the program is large enough that the shape is easy to
+; lose and the shape is the point.
+;
+;   INNER   compression against capability. Each generation reads the model&#x27;s
+;           failures, decides what to preserve, compresses around it, trains on
+;           a curriculum built from those same failures, and is admitted only
+;           if it is both smaller and no worse. This is the loop the two
+;           objectives optimize each other in: the model says what to keep, and
+;           what breaks when it is not kept says what the model was really
+;           doing.
+;
+;   MIDDLE  the search against itself. When several generations are rejected
+;           for the same reason, the searcher rewrites its own angles, its own
+;           curriculum instruction, or its own thresholds — and is graded on a
+;           replay of generations already recorded rather than on the next one,
+;           because grading it on the next one costs a training run.
+;
+;   OUTER   the field against everything. Real failures arrive from deployment,
+;           become curriculum, and reveal where the evaluation suite has
+;           drifted from the traffic. This is the only signal in the system the
+;           system did not produce, which makes it the only one it cannot game.
+;
+; Each loop&#x27;s output is the next loop&#x27;s evidence, and each runs at a different
+; rate: the inner one per generation, the middle one per stall, the outer one
+; per deployment window.
+
+(~ co-maintenance ()
+  &#x27;(-&gt; (co-between)
+       (co-turn-phase)
+       (co-field-round)
+       (co-publish)
+       (= sibling (co-sibling)
+          (co-cross sibling))))
+
+; ═══ 30 · THE COUNTERFACTUAL · HAS THE RULER MOVED ═════════════════════════
+;
+; Every number in this program compares a candidate against an incumbent, and
+; every one of those comparisons assumes the measurement itself has not
+; changed. Over hundreds of generations that assumption fails quietly: a
+; tokenizer is updated, a dataset file is re-downloaded, a harness dependency
+; changes its default, and the suite starts returning different numbers for
+; identical weights.
+;
+; When it happens, the lineage attributes the change to the model. Every
+; generation after that is measured against a moved baseline, and the ledger
+; records a sequence of improvements that did not occur.
+;
+; The check is simple and nobody runs it: re-measure a generation from long ago
+; and see whether it still scores what it scored.
+
+(~ co-anchor ()
+  &#x27;(co-port &quot;state/anchor-generation&quot; |0|))
+
+(~ co-remeasure-anchor ()
+  &#x27;(co-do ($ &quot;Restore generation &quot; (co-anchor)
+             &quot; from lineage/archive/ without modifying it, run &quot;
+             &quot;`python3 bin/measure.py --model anchor --emit state/metric/anchor`&quot;
+             &quot;, and report the exit status only. Do not train, tune, or repair &quot;
+             &quot;anything about it.&quot;)))
+
+(~ co-anchor-recorded ()
+  &#x27;(co-port ($ &quot;lineage/anchor/capability&quot;) |0|))
+
+(~ co-ruler-steady ()
+  &#x27;|(% (std-at-least (co-metric &quot;anchor&quot; &quot;capability&quot;)
+                     (std-percent (co-anchor-recorded) |9|))
+       (% (std-at-least (std-percent (co-anchor-recorded) |11|)
+                        (co-metric &quot;anchor&quot; &quot;capability&quot;))
+          1 0)
+       0)|)
+
+; What to do when it is not steady. Not: re-baseline and continue, which is how
+; a drifted ruler becomes the new truth. The lineage stops, because every
+; comparison it has made since the drift began is now unknown, and only a
+; person can say which ones to keep.
+(~ co-ruler-drifted ()
+  &#x27;(-&gt; (std-deliberated
+         (co-do ($ &quot;Write a measurement-drift report to reports/drift-ruler-&quot;
+                   (co-generation)
+                   &quot;.md: the anchor generation, what it scored when it was &quot;
+                   &quot;measured, what it scores now, the git revisions of the &quot;
+                   &quot;suite and the measurement code at both times, and every &quot;
+                   &quot;dependency whose version differs. State plainly that every &quot;
+                   &quot;comparison since the drift began is unknown. Do not &quot;
+                   &quot;re-baseline anything.&quot;)))
+       (std-accountable
+         (std-learned &quot;the measurement drifted: the ledger since the anchor is
+                       not comparable and a person must say which generations
+                       to keep&quot;))
+       (co-stand-down &quot;the evaluation harness no longer reproduces the anchor
+                       generation&#x27;s score&quot;)))
+
+(~ co-check-ruler ()
+  &#x27;(-&gt; (co-remeasure-anchor)
+       (% (co-ruler-steady)
+          (std-noted &quot;the anchor still scores what it scored: the ruler has not
+                      moved&quot;)
+          (co-ruler-drifted))))
+
+; ═══ 31 · ARCHAEOLOGY · WHICH GENERATION BROKE IT ══════════════════════════
+;
+; A capability that was fine at generation forty and is gone at generation
+; ninety was removed by one of the fifty moves in between, and the ledger says
+; which fifty. Finding which one is a bisection over checkpoints that already
+; exist, and it costs measurements rather than training.
+;
+; This runs when a floor is crossed, which is the moment the loss becomes
+; visible rather than the moment it happened. The gap between those two is why
+; the archive is kept.
+
+(~ co-bisect (axis)
+  &#x27;(co-do ($ &quot;Bisect lineage/archive/ for the axis &quot; ,axis
+             &quot;: measure the midpoint generation on that axis only, and recurse &quot;
+             &quot;into the half where the score crosses its floor. Report the &quot;
+             &quot;first generation at which the axis is below floor, the &quot;
+             &quot;generation before it, and the move recorded between them. &quot;
+             &quot;Measure only; do not train, tune, or repair.&quot;)))
+
+(~ co-attribute-loss (axis)
+  &#x27;(-&gt; (co-bisect ,axis)
+       (std-deliberated
+         ($ &quot;The bisection above names the generation that lost the &quot; ,axis
+            &quot; capability and the move that produced it. Write a five-line &quot;
+            &quot;finding:\n&quot;
+            &quot;MOVE: what was done\n&quot;
+            &quot;REMOVED: what it removed that carried this capability\n&quot;
+            &quot;MISSED: why the gate at the time did not catch it\n&quot;
+            &quot;GUARD: the measurement that would have caught it\n&quot;
+            &quot;GENERAL: whether this applies to a family of moves or only this &quot;
+            &quot;one&quot;))
+       (! ($ &quot;capability loss attributed on axis &quot; ,axis
+             &quot; · see lineage/archive and the finding above&quot;))))
+
+; A lost capability is not automatically restored. Restoring it means going
+; back to a generation before the loss and replaying every move since, which
+; may not converge to the same place — so the finding is written, the guard is
+; proposed, and a person decides whether the lineage rolls back or carries on
+; without that capability knowingly.
+(~ co-on-floor-breach ()
+  &#x27;(% (co-floors-hold &quot;incumbent&quot;)
+      (std-noted &quot;every floor holds&quot;)
+      (-&gt; (co-attribute-loss &quot;reasoning&quot;)
+          (std-accountable
+            (std-learned &quot;a capability floor was crossed and the responsible
+                          generation was identified; restoring it is a person&#x27;s
+                          decision because a replay may not converge&quot;))
+          (co-stand-down &quot;a capability floor was crossed by an adopted
+                          generation&quot;))))
+
+; ═══ 32 · THE DIGEST · WHAT A PERSON IS SHOWN ══════════════════════════════
+;
+; A lineage that runs unattended for months is a lineage nobody reads, and a
+; system nobody reads is a system whose failures are found by their
+; consequences. The digest is the smallest thing that makes reading it cheap.
+;
+; It is assembled from the record with `?` rather than written from memory, and
+; every claim in it is something this system measured or did. `&gt;-&lt;` throughout:
+; a digest is a report, and a lineage that deliberates for a page before saying
+; how many generations were adopted has spent the reply budget on the thinking.
+
+(~ co-digest ()
+  &#x27;(std-terse
+     ($ &quot;Write the daily digest for the team that owns this lineage. Eight &quot;
+        &quot;lines at most, no preamble, no encouragement.\n\n&quot;
+        &quot;State: generations attempted and adopted since the last digest; the &quot;
+        &quot;current size and capability against where the cycle opened; which &quot;
+        &quot;move families were retired; whether the search rewrote itself and &quot;
+        &quot;what it changed; the remaining budget on the tightest of the four &quot;
+        &quot;ceilings; and anything a person must decide.\n\n&quot;
+        &quot;Do not speculate about what the next generation will do. Do not &quot;
+        &quot;describe the process. If nothing happened, say that in one line.\n\n&quot;
+        &quot;Adopted:\n&quot; (co-known &quot;adopted&quot;)
+        &quot;\n\nRejected:\n&quot; (co-known &quot;rejected&quot;)
+        &quot;\n\nMeasurements:\n&quot; (co-known &quot;metric&quot;)
+        &quot;\n\nAwaiting a person:\n&quot; (co-known &quot;approval&quot;))))
+
+(~ co-post-digest ()
+  &#x27;(-&gt; (co-digest)
+       (co-do &quot;Post the text above to the lineage channel exactly as written.
+               Do not add a greeting or a summary. Report the message
+               identifier.&quot;)))
+
+; ── the questions only a person can answer, gathered in one place ─────────
+;
+; Scattered through the program are four places the system stops and waits: a
+; release, a suite-drift report, a floor breach, and a measurement drift. Each
+; writes into the same queue, so a person has one thing to read rather than
+; four channels to watch.
+
+(~ co-open-questions ()
+  &#x27;(co-read &quot;Read reports/ and lineage/awaiting/ and return every open item a
+             person has not answered, with the date it was raised and what is
+             blocked on it. Return them as data, oldest first.&quot;))
+
+(~ co-aging-question (items)
+  &#x27;(co-ask ($ &quot;Has any item below been waiting longer than the configured &quot;
+              &quot;escalation window?\n\n&quot; ,items)))
+
+(~ co-chase ()
+  &#x27;(= items (co-open-questions)
+      (% (co-aging-question items)
+         (-&gt; (co-do ($ &quot;Page the owning team with the items below and say what &quot;
+                       &quot;each one is blocking. Do not decide any of them.\n\n&quot;
+                       ,items))
+             (std-learned &quot;an open question aged past its window and was
+                           escalated&quot;))
+         (std-noted &quot;no open question has aged out&quot;))))
+
+; ── the weekly maintenance, which is not per-generation ───────────────────
+;
+; Three checks that are too expensive to run every turn and too important to
+; run never. The ruler check restores and re-measures an archived model; the
+; floor check bisects when something is already wrong; the digest and the chase
+; are what make the whole thing legible from outside.
+
+(~ co-weekly ()
+  &#x27;(-&gt; (co-check-ruler)
+       (co-on-floor-breach)
+       (co-check-claims)
+       (co-post-digest)
+       (co-chase)))
+
+(~ co-is-weekly ()
+  &#x27;(co-ask &quot;Has a week of wall time passed since the last recorded weekly
+            maintenance? Answer from state/last-weekly and the current time.&quot;))
+
+(~ co-maybe-weekly ()
+  &#x27;(% (co-is-weekly)
+      (-&gt; (co-weekly)
+          (co-do &quot;Write the current UTC time to state/last-weekly and report
+                  it.&quot;))
+      (std-noted &quot;not yet a week&quot;)))
+
+; ═══ 33 · THE CLAIM THIS LINEAGE MAKES, MEASURED ═══════════════════════════
+;
+; The premise of the whole program is a claim about the world: that compressing
+; a model and improving it are not opposed, because what survives compression
+; is what generalizes and what breaks under it was memorization.
+;
+; That is an empirical claim, and a system built on it should measure it rather
+; than assume it. This section is the instrument. It is the only part of the
+; program that could tell its owners the premise is wrong, which is why it is
+; here and why it is protected from the rewrite mechanism along with everything
+; else that grades.
+
+; ── claim one · capability per byte rises ─────────────────────────────────
+;
+; The weakest form of the claim, and the one the Pareto gate already enforces
+; per generation. Measured across the lineage it says whether the sequence is
+; actually a sequence or a set of unrelated points that each happened to pass.
+
+(~ co-density (which)
+  &#x27;(std-divide (co-capability ,which) (co-size ,which)))
+
+(~ co-density-recorded ()
+  &#x27;(co-port &quot;lineage/density-at-anchor&quot; |0|))
+
+(~ co-density-rising ()
+  &#x27;(std-at-least (co-density &quot;incumbent&quot;) (co-density-recorded)))
+
+; ── claim two · what survives compression generalizes better ──────────────
+;
+; The interesting form, and the one that would be news if it held. For each
+; capability axis the lineage records two numbers: how much of it survived
+; compression, and the gap between its suite score and its holdout score. If
+; the claim is true, axes that survive compression should have SMALLER gaps —
+; they are the ones that were not memorized.
+;
+; The correlation is computed by a tool over the ledger, because a model asked
+; to eyeball a correlation across two hundred generations will find one.
+
+(~ co-survival-correlation ()
+  &#x27;(-&gt; (co-do &quot;Run `python3 bin/claims.py --correlate survival generalization
+               --ledger lineage/ledger.jsonl --emit state/claims`. It computes,
+               across every recorded generation and axis, the rank correlation
+               between how much of an axis survived compression and how small
+               its suite-to-holdout gap was. Report the exit status only.&quot;)
+       (co-port &quot;state/claims/survival-generalization&quot; |0|)))
+
+(~ co-claim-two-holds ()
+  &#x27;(std-at-least (co-survival-correlation) |2000/10000|))
+
+; ── claim three · the targeted curriculum beats an untargeted one ─────────
+;
+; The ablation answers this one generation at a time. Across the lineage it is
+; a count: how often did the curriculum built from compression failures explain
+; the improvement, against how often a curriculum drawn from the general
+; distribution would have?
+;
+; A tool holds the control arm, because running it here would double the cost
+; of every generation. It is run on a sample.
+
+(~ co-targeting-advantage ()
+  &#x27;(-&gt; (co-do &quot;Run `python3 bin/claims.py --compare targeted-vs-random
+               --sample 20 --emit state/claims`. It replays twenty recorded
+               generations with a curriculum drawn from the general
+               distribution instead of from the failures, and reports the
+               difference in adopted rate. Report the exit status only.&quot;)
+       (co-port &quot;state/claims/targeting-advantage&quot; |0|)))
+
+(~ co-claim-three-holds ()
+  &#x27;(std-at-least (co-targeting-advantage) |500/10000|))
+
+; ── the verdict, written whether or not it is flattering ──────────────────
+;
+; Three claims, three numbers, and a report that states which of them this
+; lineage&#x27;s own data supports. A lineage whose second and third claims do not
+; hold is still producing smaller models — it is simply producing them for a
+; reason other than the one it was built on, and the people running it should
+; know that.
+
+(~ co-claims-report ()
+  &#x27;(std-deliberated
+     (co-do ($ &quot;Write reports/claims-&quot; (co-generation)
+               &quot;.md stating, for each of the three claims below, the measured &quot;
+               &quot;number, the threshold, and whether this lineage&#x27;s own data &quot;
+               &quot;supports it. Say plainly which claims are not supported. Do &quot;
+               &quot;not argue for the premise: the report is evidence for a person &quot;
+               &quot;deciding whether to keep running this.\n\n&quot;
+               &quot;1 · capability per byte rises across the lineage: &quot;
+               (co-density &quot;incumbent&quot;) &quot; against &quot; (co-density-recorded)
+               &quot;\n2 · what survives compression generalizes better: &quot;
+               (co-survival-correlation)
+               &quot;\n3 · failure-targeted curricula beat untargeted ones: &quot;
+               (co-targeting-advantage)))))
+
+(~ co-premise-holds ()
+  &#x27;|(% (co-density-rising)
+       (% (co-claim-two-holds) (co-claim-three-holds) 0)
+       0)|)
+
+(~ co-check-claims ()
+  &#x27;(-&gt; (co-claims-report)
+       (% (co-premise-holds)
+          (std-noted &quot;the lineage&#x27;s own data supports the premise it was built
+                      on&quot;)
+          (-&gt; (std-accountable
+                (std-learned &quot;this lineage is producing smaller models for a
+                              reason other than the one it was built on: at
+                              least one of the three claims is not supported by
+                              its own ledger&quot;))
+              (co-do &quot;Post the claims report to the lineage channel and say
+                      that a premise is unsupported. Do not stop the search:
+                      whether to keep running it is a person&#x27;s decision, and
+                      the models it is producing are still measured.&quot;)))))
+
+; ═══ 27 · THE LIVING LOOP ══════════════════════════════════════════════════
+;
+; The only unbounded thing in the program, and everything it calls is bounded:
+; a generation gives up at its diagnosis, a rewrite is one transaction per
+; stall, a release waits for a person, and four budgets stop the whole lineage.
+;
+; A turn that does nothing costs four calls — heartbeat, self-check, budget,
+; and the stopping question. That number matters as much as any other in this
+; file: a search that costs forty calls to decide it is out of budget is a
+; search nobody leaves running.
+
+(~ co-turn (value)
+  &#x27;(-&gt; ,value
+       (co-heartbeat)
+       (% (co-self-failing)
+          (co-stand-down &quot;two consecutive generations ended in tool failure&quot;)
+          (-&gt; (co-record-spend)
+              (% (co-affordable)
+                 (-&gt; (co-resume)
+                     (co-one-generation)
+                     (co-maintenance)
+                     (co-set-stage |0|))
+                 (-&gt; (co-why-unaffordable)
+                     (co-stand-down &quot;the lineage is out of budget&quot;)))))))
+
+; ── the release decision is separate from the search ──────────────────────
+;
+; Deliberately not inside the turn. A lineage that stops to wait for a release
+; approval runs at the speed of a review queue, and the search has no reason to
+; wait: the next generation is built on the incumbent, not on whatever was
+; last shipped. Release is asked about only when a generation has been the
+; incumbent for a configured number of turns and has not been released.
+
+(~ co-releasable ()
+  &#x27;(co-ask ($ &quot;The current incumbent is generation &quot; (co-generation)
+              &quot; and the last released generation is recorded in &quot;
+              &quot;lineage/released. Has the incumbent been stable for the &quot;
+              &quot;configured number of turns without being released?\n\n&quot;
+              (co-known &quot;metric&quot;))))
+
+(~ co-maybe-release ()
+  &#x27;(% (co-releasable)
+      (co-release)
+      (std-noted &quot;nothing to release this turn&quot;)))
+
+(~ co-living (value)
+  &#x27;(-&gt; (co-turn ,value)
+       (co-maybe-release)
+       (co-maybe-weekly)))
+
+; ═══ 28 · WHAT THIS SYSTEM CANNOT DO ═══════════════════════════════════════
+;
+; Written into the program rather than into a document beside it, because a
+; document beside it drifts and this cannot.
+;
+; It cannot train. Every gradient in this lineage is applied by Python that a
+; tool agent invoked. What is written here is which training to run, on what,
+; and whether to believe the result — and that is the half these pipelines
+; usually leave implicit.
+;
+; It cannot tell whether its evaluation suite measures anything worth
+; measuring. It can tell when the suite and the holdout have drifted apart, and
+; it can report that the field is producing failures the suite has no item for.
+; It cannot fix either, because the suite is protected, and a suite this system
+; edits is a suite that measures this system&#x27;s opinion of itself.
+;
+; It cannot know that a capability it never measured was lost. Six axes with
+; floors is six axes with floors; the seventh thing the model used to do is
+; gone the first time a move removes it, silently, and the only correction is a
+; person adding an axis.
+;
+; It cannot make a model better than the data and the architecture allow. The
+; ratchet guarantees the sequence is monotone, not that it goes far.
+;
+; And it cannot certify that any of the above is true of a given run. It can
+; make every one of them checkable from a record it wrote before it knew the
+; outcome, which is a smaller claim and the only one worth making.
+
+(~ co-limits ()
+  &#x27;&quot;This lineage does not train, cannot validate its own evaluation, and cannot
+    detect the loss of a capability it never measured. Its guarantee is that
+    every generation is recorded before its outcome is known.&quot;)
+
+(~ co-state-limits ()
+  &#x27;(co-do ($ &quot;Write the following to lineage/LIMITS.txt, replacing whatever is &quot;
+             &quot;there, and report the path: &quot; (co-limits))))
+
+; ═══ 29 · THE PROGRAM ══════════════════════════════════════════════════════
+;
+; The route is stated once at the top, so every call in the lineage goes to the
+; model this search was qualified against. There is no inner route, on purpose:
+; a search whose proposer changes mid-lineage is a search whose results are not
+; comparable across generations.
+;
+; The effort floor is `low`, because almost every call here is a tool agent
+; being told to run a command and report what it printed. Six calls per
+; generation say `max` where they are written: the diagnosis mediator, the move
+; mediator, the growth mediator, the preservation set, what-to-change, and the
+; proposal. Those are the ones where being wrong costs a training run.
+;
+; The invariant wraps everything and is checked after every arrow inside —
+; including arrows a future rewrite adds, which is the whole reason it is
+; stated here rather than at each step someone remembered.
+
+(/ ollama:qwen3.8:27b
+  (: low
+    (@ (co-within-mandate)
+       (-&gt; (co-state-limits)
+           (std-loop (co-mandate) co-living co-finished)))))
+
+; ═══════════════════════════════════════════════════════════════════════════
+; WHAT ONE TURN COSTS
+;
+;   idle, out of budget                4   heartbeat · self-check · spend · stop
+;   a generation abandoned at
+;   diagnosis                         ~13  the above · measure 1 · failures 1 ·
+;                                          diagnose 7 · confirm 2 · maintenance
+;   a generation rejected at a gate   ~28  the above · preserve 1 · move 7 ·
+;                                          curricula 5 · train 1 · measure 1 ·
+;                                          red team 1 · reject 2
+;   a generation adopted              ~40  the above · holdout 1 · adopt 1 ·
+;                                          provenance 1 · ablation 2 ·
+;                                          inversion 1 · record 2
+;   a stall, with a search rewrite    +10  replay 1 · choose 1 · propose 1 ·
+;                                          inspect 3 · replay 1 · commit 2
+;   a release                         +12  brief 1 · post 1 · a person 1 ·
+;                                          canary 2 · promote 1 · provenance 1
+;
+; Every number is read from the page. The GPU hours are not, and are not
+; pretended to be: they are a ratio a tool writes and this program reads,
+; exactly like every other number here that decides something.
+; ═══════════════════════════════════════════════════════════════════════════</code></pre>
+<h3>What it cannot do</h3>
+<p>Written into the program rather than into a document beside it, because a document beside it drifts and this cannot.</p>
+<p>It cannot train. It cannot tell whether its evaluation suite measures anything worth measuring — only that the suite and the holdout have drifted apart, or that the field is producing failures the suite has no item for, both of which it reports to a person because the suite is not its to edit. It cannot notice the loss of a capability it never measured: six axes with floors is six axes with floors, and the seventh thing the model used to do is gone the first time a move removes it. And it cannot make a model better than the data and the architecture allow — the ratchet guarantees the sequence is monotone, not that it goes far.</p>
+<p>What it can do is make every one of those claims checkable from a record it wrote before it knew the outcome. That is a smaller claim than the field usually makes about systems of this shape, and it is the only one this paper is prepared to make about any of the fourteen.</p>
+<h2>15. Six moves that recur</h2>
 <p>Read the twelve listings together and the same handful of decisions appears in each. None of them is a language feature. Each is a <em>use</em> of one, and each answers a specific way of being wrong.</p>
 <p><strong>Validate before use.</strong> Anything arriving from outside — a port value, a peer&#x27;s report, a generated program — is classified before it is read, and a rejection returns the refusal word rather than a plausible sentence, so nothing downstream can mistake it for a result. The generated program in system 11 is parsed before it runs for the same reason: a generator that wrote nonsense and one that declined are different runs.</p>
 <p><strong>Decide with arithmetic.</strong> Every gate that matters in the later systems reads numbers a tool wrote, as exact ratios, in the numeric plane. A decision made that way cannot be argued with, because it is not a question. This is the single highest-leverage move in the paper, and it costs nothing per round.</p>
@@ -1951,14 +4477,14 @@
 <p>What these have in common is more useful than the list. Each is cheap — a gate, a wrapper, a comparison, a boundary. Each is visible on the page, so a reader can check it without running anything. And each <strong>removes</strong> a failure rather than making it less likely, which is the only kind of guarantee worth having from a system whose parts are stochastic.</p>
 <p>The language enforces none of them. What it does is make all of them statable, and make their absence visible.</p>
 <figure class="full"><img src="assets/29_recurring_moves.svg" alt=""><figcaption>Six decisions that appear in every listing past the fourth. Each is cheap, each is checkable without running the program, and each removes a failure rather than making it less likely.</figcaption></figure>
-<h2>15. What it all cost</h2>
+<h2>16. What it all cost</h2>
 <p>The whole series, counted.</p>
 <figure class="full"><img src="assets/24_cost_ladder.svg" alt=""><figcaption>Calls per run across the twelve systems. The count is exact while control flow is static, becomes a range once a gate chooses, and becomes a rate per round once a loop turns.</figcaption></figure>
 <p>Three observations the table makes better than prose.</p>
 <p><strong>Structure is cheap and prompts are not.</strong> Between system 4 and system 8 the source grows by a factor of ten and the call count roughly doubles. Almost everything added was arrows, binds, macros, gates and arithmetic, all of which are free. The expensive additions were the invariant, which buys a rule that cannot be forgotten, and the fan-out, which buys readings that are actually independent.</p>
 <p><strong>A gate is a discount, not a cost.</strong> Every <code>%</code> in this paper removes calls on the path not taken. The classification in system 9 costs one call and saves the entire repair transaction whenever the fault is transient.</p>
 <p><strong>Past system 9 the count stops being a number.</strong> A loop&#x27;s cost is calls per round times rounds, and rounds are decided at run time. That is not a defect in the accounting; it is the point at which a bounded budget stops being optional, which is why every one of those systems carries one.</p>
-<h2>16. What the host was doing</h2>
+<h2>17. What the host was doing</h2>
 <p>None of these programs read a file, opened a socket, or ran a command. They said what should happen and a host did it.</p>
 <p>That division is why the same twelve listings can be studied without a provider attached, run against a local model, or run against a hosted one, without a line changing. The language owns structure, cost, retention, and the authority boundary. The host owns models, tools, parallelism, checkpoints, durability, and permission. An architecture puts work on one side or the other, and the cost of putting it on the wrong side grows with everything else.</p>
 <figure class="full"><img src="assets/05_agent_architecture.svg" alt=""><figcaption>Language semantics inside the runtime boundary; persistence, authority, tools, models, and recovery behind explicit host interfaces.</figcaption></figure>

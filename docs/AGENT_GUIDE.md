@@ -42,7 +42,7 @@ Choose the smallest graph that makes those facts visible.
 (~ f (x...) body)     define a structural macro
 (# module)            import definitions
 'expr and ,name       quote a macro template and splice caller syntax
-(& port body...)      wait for host input and bind it
+&                     receive host input; bind it with `(= port (&) body)`
 <>                    the current program as canonical syntax
 (>< prompt...)        generate Rebis, parse it, and execute it
 (^ expr)              invert arrow orientation without a model call
@@ -152,6 +152,24 @@ specification.
 recursively or generating unbounded `><` programs consumes expansion limits;
 make progress and termination visible.
 
+### Producing subsystems and healing them
+
+A parent may expand a known child with a macro, open explicit nested Rebis, or
+generate an unknown specialist with `><`. State each child’s ports, returned
+value, model/tool authority, resource budget, validation, lineage, persistence,
+and retirement rule. Parse and dry-run generated source; bound generation depth.
+
+Self-healing is an evidence pipeline: detect, classify, contain, diagnose,
+propose, validate in isolation, adopt atomically, observe. Retry only transient
+failures. Preserve the last accepted state. One unchanged fault needs bounded
+attempts before backoff, rollback, quarantine, or supervisor escalation.
+
+A self-rewrite is a transaction over versioned source. Generate away from
+accepted state, parse and expand under limits, test on regression and held-out
+cases, compare quality and cost, then let an independent gate adopt it. Keep
+parsing, budgets, checkpoint integrity, authority, and adoption in an immutable
+or independently supervised trust base.
+
 ## Final review
 
 1. Parse with `rebis check FILE` or the host parser and format the source.
@@ -172,6 +190,6 @@ the objective, confusing topical `?` with the previous value, polluting memory
 with discarded candidates, and using unbounded `><`. The obsolete
 `expr/model` postfix routing is not current Rebis; use `(/ model body)`.
 
-Excellent Rebis is economical, inspectable agency: the source states who works,
-what each call knows, how evidence moves, where disagreement is resolved, what
-is remembered, and what must be true before the result may leave.
+A complete Rebis program makes its execution inspectable: the source states who
+works, what each call knows, how evidence moves, where disagreement is resolved,
+what is remembered, and what must be true before the result may leave.

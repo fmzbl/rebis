@@ -373,15 +373,14 @@ instructions in prompts.
 
 ### Input ports
 
-`(& port body)` receives an external input under the name `port`, then runs
-`body` with that name bound to the value the host supplies:
+`&` receives an external input. Bind it with `=` when later forms need a name:
 
 ```rebis
-(& input
+(= input (&)
   (-> input "Summarize this"))
 ```
 
-The port names a value the *host* wires in — a prior run's answer, another
+The binding names a value the *host* wires in — a prior run's answer, another
 running agent's output, a line typed at a terminal. Inside `body`, using the
 port name where a value flows (an arrow's producer, a `$` operand) yields that
 value; no model fires for the port itself. It reuses the arrow transport, so

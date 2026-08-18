@@ -15,7 +15,7 @@ form    := '~' symbol '(' symbol* ')' expr
          | '@' expr expr+
          | '!' expr
          | '=' symbol expr expr+
-         | '&' symbol expr+
+         | '&'
          | '&:' expr
          | '+' expr expr+
          | '/' model expr+

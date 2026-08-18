@@ -6,6 +6,11 @@ design argument; it is not the normative syntax reference.
 For a concise visual introduction, use the
 [25-slide presentation](../presentation/rebis-philosophy.pdf).
 
+The comprehensive treatment is
+[Rebis: Semantics, Expansion, and Large Agent Systems](rebis-systems-paper.pdf),
+a generated technical monograph with parser-checked worked systems and the
+normative language, host, library, API, and authoring appendices.
+
 This directory is the editable, reproducible source for the Rebis paper.
 Everything is local and code-native: semantic HTML, print CSS, and SVG figures.
 No rasterized whiteboard image or remote web asset is required to build it.
@@ -16,6 +21,7 @@ From the repository root:
 
 ```bash
 ./paper/build.sh
+./paper/build-systems-paper.sh
 ```
 
 The default output is `paper/paper.pdf`. To write elsewhere:
@@ -41,6 +47,14 @@ WEASYPRINT=/path/to/weasyprint ./paper/build.sh
 - `paper.css` — screen and A4 print styles, running headings, and page layout.
 - `assets/05_agent_architecture.svg` — scouts, mediator, and arrow judge.
 - `assets/06_mandala_editor.svg` — integrated editor and mandala projection.
+- `assets/07_subsystem_mandala.svg` — recursive production and authority rings.
+- `assets/08_healing_cycle.svg` — bounded fault recovery state machine.
+- `assets/09_rewrite_transaction.svg` — isolated rewrite and adoption boundary.
+- `systems-paper.md` — technical monograph source with executable listings.
+- `systems-paper.css` — full-page A4 diagrams and monograph typography.
+- `build-systems-paper.py` — assembles the paper and normative appendices.
+- `check-systems-examples.py` — checks every fenced Rebis listing.
+- `rebis-systems-paper.pdf` — generated 74-page technical monograph.
 - `paper.pdf` — derived print artifact; regenerate after source changes.
 
 ## Claim discipline

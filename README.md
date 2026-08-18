@@ -21,6 +21,9 @@ executable mediator code.
   expanding, and self-rewriting programs for humans and agents.
 - [25-slide philosophy presentation](presentation/rebis-philosophy.pdf) — the
   language and one program expanded into its visible agent graph.
+- [Large systems technical paper](paper/rebis-systems-paper.pdf) — semantics,
+  generated subsystems, self-healing, transactional rewriting, code, and
+  normative appendices.
 - [Guide](docs/GUIDE.md) — tutorial from first prompt to advanced forms.
 - [Specification](docs/SPEC.md) and [form reference](docs/REFERENCE.md).
 - [Standard library](docs/STD.md), [API index](docs/STD_API.md), and
@@ -187,11 +190,10 @@ in as `INPUT:`); `$` builds text, `->` carries results.
 
 ## Input ports
 
-`(& port body)` receives an external input under the name `port`, then runs
-`body` with that name bound to whatever the host supplies:
+`&` receives an external input. Bind it with `=` when later forms need a name:
 
 ```rebis
-(& input (-> input "Summarize this"))
+(= input (&) (-> input "Summarize this"))
 ; `input` yields the host value and flows into the prompt as its INPUT:
 ```
 

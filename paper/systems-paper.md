@@ -1,0 +1,620 @@
+# Rebis: Semantics, Expansion, and Large Agent Systems
+
+## Abstract
+
+Rebis is a small S-expression language for specifying systems whose primitive
+effect is a language-model call. Its purpose is not to make a single call more
+intelligent. It makes the organization around calls explicit: sequential value
+flow, independent branches, mediation, lazy control, lexical model and thought
+modalities, exact arithmetic, memory boundaries, external input, invariants,
+structural abstraction, and generated programs. A Rebis program is therefore
+both executable syntax and a static description of part of its own cost and
+authority structure.
+
+This paper defines the language model, explains expansion and evaluation, and
+then examines how the same small calculus scales to long-lived and
+self-modifying systems. It separates three layers that are often conflated:
+the dependency-free language, the host that supplies model and environmental
+effects, and application architectures built from both. Large systems are not
+obtained by hiding more behavior inside an agent. They are obtained by
+composing visible subgraphs, modules, records, ports, gates, checkpoints, and
+generated subprograms under explicit resource and authority limits.
+
+The paper makes no empirical claim that graph structure alone improves model
+quality. It states software guarantees, derives call costs where they are
+statically visible, identifies sources of nondeterminism, and proposes an
+evaluation method for comparing architectures. The appendices include the
+current normative specification, host contract, standard-library architecture,
+API inventory, and practical authoring rules directly from the checked-in
+language documentation.
+
+## 1. Scope and claim boundary
+
+Rebis addresses orchestration, not model capability. If a provider cannot solve
+a task from the information supplied, the language does not manufacture the
+missing capability. It can arrange independent attempts, route evidence,
+request verification, preserve or correct memory, and stop execution when a
+condition fails. These operations can improve an experimental system only when
+they add useful information or reduce a known failure mode. They also consume
+time, tokens, tools, and provider calls.
+
+The following are language or implementation properties and are testable
+without assuming model intelligence:
+
+- quoted prompts are the only primitive provider effects;
+- arrows route returned values in a defined order;
+- mediator squares evaluate branches before their mediator;
+- percent gates evaluate only the selected continuation;
+- macro expansion is structural and bounded;
+- the numeric plane is exact and provider-silent;
+- record recall, supersession, imaginary spaces, and dreams have distinct
+  retention boundaries;
+- model routes and thought modalities are lexical;
+- generated source must parse before it executes;
+- runtime budgets produce diagnostics rather than silent success;
+- a conforming host receives stable scope identities and ordered events.
+
+The following are host properties, not properties of the pure language:
+parallel execution, filesystem or browser access, model availability,
+checkpoint persistence, process survival, retries, user interfaces, and
+permission decisions. Kaos implements these facilities, but another host may
+provide different ones while preserving Rebis semantics.
+
+Claims such as “a panel is more accurate,” “self-rewriting improves returns,”
+or “a verifier prevents bad output” require empirical evaluation. A verifier is
+itself a fallible computation unless it is a deterministic host predicate. The
+language makes the verifier and its position visible; it does not prove that
+the verifier is correct.
+
+[[FIGURE:05_agent_architecture.svg|Large-system decomposition: language semantics remain inside the runtime boundary; persistence, authority, tools, models, and recovery belong to explicit host interfaces.]]
+
+## 2. Computational model
+
+The primitive value is text. A prompt expression sends its exact source text,
+plus defined transport data from its context, to the host oracle. The oracle
+returns text, refusal, or failure. Accepted text can become the program value
+and evidence in the run record. Structural expressions transform evaluation
+order and transport without secretly creating provider calls.
+
+The central distinction is between syntax and computed text. A macro parameter
+contains syntax and substitution can duplicate executable work. A binding made
+with `=` contains one computed value and can be reused without recomputation.
+`$` constructs one prompt from inert textual operands. An arrow transports an
+answer already computed by its left side. Confusing these levels is the most
+common source of accidental calls and incorrect programs.
+
+The runtime maintains lexical definitions, an evidence record, an optional
+imaginary store, current model and thought modalities, execution scope, source,
+and resource counters. Evaluation emits events for starts, finishes, routing,
+diagnostics, recall, supersession, invariant checks, and other observable
+transitions. A host may stream these events while the final result does not yet
+exist.
+
+[[FIGURE:06_mandala_editor.svg|A Rebis program as a navigable semantic mandala: the same graph is source, executable structure, observable trace, and material for controlled revision.]]
+
+### 2.1 Static and dynamic cost
+
+For a program without generated execution, recursion, or data-dependent gates,
+the number of provider calls can be read from executed prompt positions plus
+model-backed mediators and invariant checks. Arrows, groups, imports, syntax
+inversion, bindings, framing, recall, and numeric evaluation add no primitive
+call by themselves. Squares add the costs of all branches and the mediator.
+Gates add the condition and exactly one continuation.
+
+Dynamic forms limit static accounting. A macro may duplicate an argument. A
+loop may repeat according to a model decision. `><` generates a program whose
+cost is not present in the generator’s source. `<>` can re-enter the entire
+program. For these cases, resource limits are part of semantics rather than
+operational decoration: model-call, macro-expansion, module, syntax-depth,
+concurrency, and host timeout limits bound the evaluation.
+
+## 3. Composition as dependency declaration
+
+An arrow should exist when a later stage requires an earlier value. A square
+should exist when branches may begin from the same incoming context. A gate
+should exist when only one continuation is valid. These forms encode different
+dependency graphs and are not interchangeable stylistic choices.
+
+Consider an implementation task. Inspection must precede repair because the
+repair depends on observed code and reproduced behavior. Validation must follow
+repair because it evaluates the changed state. This is a pipeline. Independent
+static analysis and runtime reproduction can instead be branches, provided
+their mediator receives the original objective and both reports. A square that
+runs three paraphrases of the same method increases cost without establishing
+independence.
+
+Mediation is executable. A prompt mediator is another model call. A
+deterministic mediator can be a host-owned judge or a numeric fold. The branch
+results are labeled in source order, so a mediator can reason about provenance
+without relying on completion timing. Parallel hosts may overlap eligible
+branches, but rejoin their public events and values deterministically.
+
+## 4. Abstraction and expansion
+
+Rebis has one structural abstraction mechanism: macros. A definition binds
+parameters to unevaluated syntax, and a call performs hygienic substitution.
+Quoted templates with unquote can construct new syntax while retaining the
+same grammar. Modules contain definitions and imports, not arbitrary startup
+effects. This makes library expansion inspectable and keeps the core language
+small.
+
+Expansion is not merely textual convenience. A macro can accept another macro,
+construct a pipeline, wrap a subtree in an invariant, or create a family of
+parallel branches. The standard library uses this mechanism for assurance,
+search, tournaments, loops, memory, correspondence, geometry, and meta-level
+patterns. After expansion, the result is ordinary Rebis; the host does not need
+a separate execution engine for each pattern.
+
+Two meta forms extend expansion to runtime. `<>` denotes canonical current
+source. In an inert context it contributes syntax text; in executable position
+it re-enters the program. `><` constructs a prompt, calls a model, parses the
+answer as Rebis, and evaluates the resulting syntax in the live definition
+scope. This permits generation of a specialist subgraph based on runtime
+information. It also changes the authority boundary: model output becomes code.
+Therefore parsing is necessary but insufficient. A serious host also applies
+resource, model-route, tool, permission, and environmental-effect policies.
+
+## 5. Memory and temporal systems
+
+Large systems require more than a growing transcript. Rebis separates several
+memory regimes. The record contains accepted evidence from the current run.
+`?` performs topical recall without another model call. `*` supersedes older
+evidence on a subject while preserving tombstones and trace identity. `!`
+marks an accepted answer for host-level dream persistence. An imaginary space
+executes normally but exposes only its final answer to the surrounding record;
+its internal dead ends remain traceable without contaminating ordinary recall.
+
+These distinctions support iterative systems. An optimizer can explore
+candidates in an imaginary space, preserve a compact account of rejected
+regions in the imaginary store, and expose only the selected candidate and
+measurement. A research process can correct a stale claim rather than append a
+contradiction. A recurring process can seed a new run with previous accepted
+findings while keeping the new run’s record independently auditable.
+
+Memory is not truth. Recall is a deterministic retrieval operation over stored
+text. Durable dreams preserve what a previous run accepted, including mistakes.
+Systems that evolve over time require provenance, correction rules, held-out
+checks, and explicit policies for when old evidence expires.
+
+## 6. Large-system architectures
+
+### 6.1 Hierarchical decomposition
+
+A large program should be decomposed by stable interfaces rather than by the
+number of agents desired. Modules define reusable graph constructors. Ports
+define external value boundaries. Mediators define convergence contracts.
+Records define what a run can recall. Host scopes define isolation and resource
+ownership. A parent agent may open a nested Rebis run, but the child remains a
+named program with its own source, trace, checkpoint, and result.
+
+Hierarchies remain understandable when each layer returns a narrow value. A
+market-data subsystem should return validated observations, not its entire tool
+transcript. A strategy generator should return candidate source and declared
+assumptions. A backtester should return measurements with fees, sampling period,
+and data provenance. A risk mediator should receive those values plus the
+mandate it enforces. The system is then a composition of contracts rather than
+a conversation among vaguely defined personas.
+
+### 6.2 Continuous research and optimization
+
+A never-ending research system is not one unbounded interpreter call. It is a
+sequence of resumable, bounded cycles. Each cycle reads durable state, obtains
+new observations, generates candidates, evaluates them, updates knowledge, and
+commits a checkpoint. Failure between checkpoints loses at most the current
+unfinished unit. Transient provider errors may be retried by the host without
+altering completed prompt answers.
+
+For optimization, the objective must be explicit and resistant to selection
+bias. Training, validation, and held-out data must have different roles. Fees,
+slippage, latency, missing data, and multiple-comparison effects belong in the
+measurement boundary, not in a final prose reminder. Candidate generation may
+be open-ended; adoption must remain gated by deterministic tests or carefully
+evaluated judgments. The language can express this organization but cannot
+make a weak experimental design sound.
+
+### 6.3 Multi-model systems
+
+Lexical model routes let one graph allocate different subtrees to different
+providers or models. This can reduce cost or create methodological diversity,
+but model names are host resources and may be unavailable. A route adds no call
+and changes no value. An inner route overrides its parent for one subtree and
+then restores the parent.
+
+Dynamic routes chosen by a run require an allow policy because they can select
+an expensive or externally hosted model. Reproducibility also requires recording
+the effective selector, provider configuration, sampling controls, and model
+version where available. Identical source does not imply identical stochastic
+answers.
+
+### 6.4 Supervised and inter-agent systems
+
+`&` is the explicit input seam. A program may await a person, another process,
+or another agent. Suspension is distinct from failure. This supports approval
+boundaries, correspondence between running agents, and services whose next
+value arrives after the current process starts.
+
+Ports should carry values, not implicit authority. Receiving text that says
+“deploy” does not by itself grant deployment permission. The host owns tool and
+environmental authority. This separation permits the same program to run in a
+read-only research environment and a more capable controlled environment
+without changing language semantics.
+
+### 6.5 Systems that produce subsystems
+
+A Rebis system can produce another subsystem in three ways. A macro expands a
+known structural pattern. A parent can open a nested run from explicit source.
+A meta expression can ask a model to generate source whose structure was not
+known in advance. These mechanisms have different trust levels.
+
+A subsystem factory needs an interface specification: input ports, returned
+value, permitted model routes, tool authority, resource budget, persistence,
+validation, and retirement. Generated children should be parsed, statically
+inspected, and dry-run before receiving environmental authority. Their output
+is data until an adoption gate accepts it.
+
+Factories permit specialization. A research controller may create one collector
+per source, a schema reconciler, and a claim verifier. A software controller may
+generate a migration analyzer, a package-specific test subsystem, and a repair
+subsystem after reproduction. The parent retains authority policy.
+
+Recursive production requires a generation-depth bound. Each child needs stable
+lineage, attributable events, and provenance recording its parent, generation
+prompt, generated source, validation, effective models, and adopted version.
+
+[[FIGURE:07_subsystem_mandala.svg|Recursive subsystem production. Every generated child remains inside an authority ring and carries a contract, generation depth, trace, and lineage back to an accepted parent.]]
+
+### 6.6 Self-healing systems
+
+Self-healing is restoration of a declared invariant after a detected fault. It
+is not indefinite retry or silent mutation. A healing loop performs detection,
+classification, containment, diagnosis, repair proposal, validation, adoption,
+and observation. Failed validation returns to diagnosis or escalates.
+
+Failures require different actions. A transient timeout may use Fibonacci
+backoff. A dead process may restart from a prompt checkpoint. Invalid credentials
+require authority. Syntax errors require source correction. Failed deterministic
+tests require diagnosis. Violated risk invariants require containment. Treating
+all failures as server issues creates loops that never address their cause.
+
+A healer operates on a recoverable unit, preserves the last accepted state,
+isolates its repair, runs regression gates, and commits atomically. If it changes
+itself, an outer supervisor or immutable bootstrap validates adoption. A service
+loop may be unbounded, but one unchanged fault episode needs bounded attempts
+before longer backoff, alternate method, rollback, quarantine, or escalation.
+
+[[FIGURE:08_healing_cycle.svg|The healing mandala is a state machine, not an infinite retry loop. Validation closes the cycle; bounded recurrence leaves through rollback, quarantine, or escalation.]]
+
+## 7. Becoming and self-modification
+
+Self-modification combines generation, evaluation, selection, and persistence.
+Each part requires a separate contract. Generation proposes syntax. Parsing
+establishes grammatical validity. Static checks establish route and resource
+policy. Evaluation runs in an isolated or reversible environment. Selection
+compares a declared measurement. Persistence commits an accepted version and
+its evidence. Rollback preserves the previous accepted state.
+
+A robust self-modifying cycle has at least these properties:
+
+1. a measurable objective and explicit non-goals;
+2. data unavailable to the generator for final evaluation;
+3. bounded candidate and call budgets per cycle;
+4. checkpoints before mutation;
+5. isolation for generated tools or code;
+6. an invariant or deterministic adoption gate;
+7. correction of superseded beliefs;
+8. a stop, await, or escalation condition;
+9. provenance for source, model, data, fees, and measurements;
+10. recovery that resumes the first unfinished unit rather than repeating all
+    accepted work.
+
+Without these properties, “becoming” is simply repeated stochastic rewriting.
+It can consume resources indefinitely and select noise. Rebis makes the cycle
+expressible; the host and experimental design determine whether it is safe and
+informative.
+
+### 7.1 Self-rewriting as a transaction
+
+The system freezes accepted source and checkpoint, generates a candidate in an
+isolated scope, parses and formats it, expands it under a bounded budget, and
+inspects routes and effects. Regression and held-out tests evaluate the
+candidate. Only an adoption gate replaces accepted source. Failure leaves the
+previous version runnable.
+
+Source growth is not improvement. More calls, branches, and modules are costs.
+Adoption should compare success, false acceptance, latency, provider cost, and
+recovery at matched budgets. A candidate that improves one metric by violating
+a mandate is rejected.
+
+[[FIGURE:09_rewrite_transaction.svg|Transactional self-rewrite. Candidate production is separated from acceptance by parsing, policy inspection, isolated execution, and held-out evaluation.]]
+
+### 7.2 Evolution across generations
+
+An evolutionary system retains candidate graphs, measurements, and lineage.
+Mutation can change prompts, topology, library composition, model routes, or
+subsystem boundaries. Selection uses data separated from mutation. Durable
+knowledge records successes and informative failures to avoid repeated invalid
+regions. Rebis supplies manipulable syntax and control; the host supplies
+isolation and storage; the application supplies fitness. None alone proves
+useful evolution.
+
+### 7.3 Irreducible trust base
+
+A self-rewriting system cannot eliminate trust; it can only move it. Parsing,
+resource enforcement, checkpoint integrity, authority policy, and adoption must
+remain outside the source they validate or be supervised by another layer.
+Practical systems use a small, slowly changing kernel beneath faster evolution.
+
+## 8. Worked executable systems
+
+The following programs use core forms rather than pseudocode. Each listing is
+parser-checked as part of the paper build. The explanations distinguish the
+source graph, provider calls, record effects, and host responsibilities.
+
+### 8.1 Diagnose, repair, and verify
+
+```rebis
+(= observation
+   "Inspect the running system. Reproduce the fault and return concrete evidence."
+   (% (>-<
+        (-> observation
+            "Answer exactly 1 if the evidence shows the system is healthy; otherwise 0."))
+      observation
+      (-> observation
+          "Classify the fault as transient transport, configuration, syntax, data,
+           deterministic regression, or violated invariant. Return evidence."
+          "Propose the smallest repair. Preserve the last accepted state and checkpoint."
+          "Apply the repair in isolation, run the relevant regression checks, and
+           return exactly the validated result or nothing.")))
+```
+
+`observation` fires once and binds its accepted answer. The gate condition is a
+two-stage subtree: the bound value itself is provider-silent, then the terse
+classifier fires once. If it answers `1`, percent returns `observation` and the
+repair branch is never expanded. If it answers `0`, three sequential calls
+classify, propose, and validate. The healthy path therefore costs two calls;
+the repair path costs five. The binding prevents reproduction from being paid
+for twice.
+
+This is a repair decision, not yet a complete autonomous healer. The prompt can
+request isolation, but isolation is a host resource. A Kaos tool agent may
+create or use a worktree and run tests; the pure runtime cannot. Adoption also
+belongs after deterministic host validation when the repaired object carries
+real authority. The final prompt returns `nothing` on failed validation so an
+arrow or parent run does not mistake a failed candidate for an accepted value.
+
+### 8.2 A bounded subsystem factory
+
+```rebis
+(= objective (&)
+  (% (>-<
+       ($ "Answer exactly 1 if this objective needs a specialized multi-stage
+           subsystem rather than one direct worker: " objective))
+     {(>< ($ "Generate one complete Rebis subsystem for this objective: " objective
+             ". Use only documented forms. State work as visible prompts. Include
+              validation, bounded control, and a final returned value."))}
+     ($ "Complete this objective directly and return its result: " objective)))
+```
+
+The port suspends until the host provides `objective`. The condition composes
+one classifier prompt and fires once under `>-<`. Only one continuation runs.
+The direct branch fires once. The specialist branch executes inside an
+imaginary space: `><` composes one generation prompt, fires it, parses the
+answer, and evaluates the generated program. The generated program may call
+definitions already in lexical scope. Its internal evidence is confined by the
+space; only its final answer crosses into the parent record.
+
+The static source exposes one classifier and one generator, but cannot expose
+the generated program’s call count. The runtime macro/model limits are therefore
+part of the factory contract. A host should additionally restrict route choice,
+tool authority, generation depth, and wall time. Parsing proves only that the
+child is Rebis. It does not prove that the child is useful or safe.
+
+### 8.3 Independent acquisition with accountable convergence
+
+```rebis
+(= question (&)
+  ([($ "Using the original question and the labeled reports, reconcile dates,
+        provenance, and contradictions. Distinguish observation from inference.
+        Return one sourced answer. ORIGINAL QUESTION: " question)]
+    ($ "Research the question using primary sources and record URLs and dates: " question)
+    ($ "Research the same question independently. Try to falsify the likely answer
+        and identify stale or circular sources: " question)
+    ($ "Build a constraint checklist for the question, then test every candidate
+        claim against it: " question)))
+```
+
+All three branches depend only on `question`, so a parallel host may overlap
+them. Source order still determines `RESULT 1`, `RESULT 2`, and `RESULT 3` at
+the mediator. The mediator prompt includes the original question; without it,
+the mediator could compare prose quality while losing the actual constraints.
+The program costs four calls. Adding more branches increases cost linearly and
+is justified only if they introduce independent evidence or a distinct error
+model.
+
+For a persistent research service, this program becomes one bounded cycle. The
+host supplies a new question or observation through the port, records source
+material and effective dates, checkpoints the completed prompts, and starts the
+next cycle. `!` may preserve an accepted synthesis for later runs; `*` should
+supersede it when newer evidence corrects the claim. Continuous operation is a
+host loop around resumable cycles, not infinite recursion inside one prompt.
+
+### 8.4 An invariant-protected implementation pipeline
+
+```rebis
+(@ (>-<
+     "Given RESULT 1 and RESULT 2, answer exactly 1 only if the transition
+      preserves the stated mandate, changes no unrelated behavior, and retains
+      a recoverable previous state; otherwise 0.")
+   (-> "Inspect the repository and reproduce the defect. Do not edit."
+       "Implement the smallest complete correction in an isolated workspace."
+       "Run focused tests and the relevant regression suite. Repair failures."
+       "Return the verified change, evidence, and remaining limitations."))
+```
+
+There are four work prompts and three arrow edges. The invariant check executes
+after every edge, so the maximum visible cost is seven calls. If the first
+check returns `0`, the remaining work and checks are skipped. The check receives
+both sides of each transition through the same labeled result transport used by
+a square. It does not recursively check itself.
+
+The natural-language invariant is fallible. For high-impact effects, replace
+or supplement it with deterministic host checks: clean diff constraints,
+specific tests, schema validation, permission policy, or a risk engine. The
+value of `@` is structural coverage—future arrows inserted inside the scope are
+checked automatically—not proof that a model judge is sound.
+
+### 8.5 Self-rewrite with measured adoption
+
+```rebis
+(= baseline
+   (-> ($ "Execute the current program on the fixed regression task. PROGRAM: " <>)
+       "Return only the measured result, call count, and observed failures.")
+   {(% (>-<
+        (-> baseline
+            "Answer exactly 1 if a rewrite experiment is justified; otherwise 0."))
+      (>< ($ "Write one complete replacement Rebis program. Improve the measured
+              failure while preserving the original objective. Keep calls bounded.
+              Include a validation stage. CURRENT PROGRAM: " <>))
+      baseline)})
+```
+
+This listing demonstrates in-language generation, not a complete transactional
+deployment. The baseline pipeline costs two calls. The gate costs one. If
+selected, `><` costs one generation call plus every call in the generated
+program. The imaginary space prevents intermediate generated work from entering
+the parent record, but it does not prevent tools or other host effects.
+
+Critically, `><` generates and executes in one operation. The parent cannot
+inspect the generated syntax between parsing and execution. A serious
+self-rewriting service therefore splits the transaction at the host boundary:
+an ordinary prompt proposes source as text; the host parses, formats, performs
+static route/effect checks, stores a candidate version, and runs it in a child
+environment; deterministic and held-out measurements feed an independent
+adoption gate; only then does an atomic rename or version pointer replace the
+accepted source. Rebis expresses the candidate and evaluation graphs, while the
+host owns versioning and authority.
+
+### 8.6 Parent and child contracts
+
+```rebis
+(~ supervised-child (objective)
+  '(= supervisor (&)
+     (@ (>-< "Answer exactly 1 only if the transition stays within the objective
+               and supervisor directive; otherwise 0.")
+        (-> ($ "Perform this bounded objective: " ,objective)
+            supervisor
+            "Reconcile the work with the supervisor value. Validate and return
+             one final child result."))))
+
+(supervised-child "analyze one data partition")
+```
+
+Macro expansion produces a port followed by an invariant-protected three-stage
+pipeline. The macro is a subsystem schema: callers supply syntax for the
+objective, while the host supplies the later supervisor value. In a parent
+system, each child should also receive a stable lineage identifier, separate
+checkpoint/log paths, a concurrency allowance, and a declared result schema.
+Those are host metadata and do not need new language forms.
+
+This pattern can be instantiated per market, repository package, dataset
+partition, source domain, or experimental arm. The parent mediates returned
+child values rather than merging their private transcripts. A child may produce
+another child only under a lower remaining generation depth; otherwise the
+subsystem tree has no finite resource bound.
+
+## 9. Host execution and durability
+
+The core runtime is dependency-free and does not read files, call networks, or
+launch processes. The Oracle and module/input seams define host interaction.
+Kaos supplies model providers, scoped tool agents, web and browser tools,
+parallel branch resources, durable run records, prompt checkpoints, background
+processes, and terminal/visual frontends.
+
+Durable resume is based on completed prompt answers. A checkpoint records the
+prefix already accepted. To resume, the interpreter rebuilds deterministically
+from source and replays that prefix without paying for the provider calls, then
+retries the first unfinished prompt. This is stronger than restarting a process
+and weaker than serializing arbitrary machine state. Source, module versions,
+initial record, inputs, model routing, and host behavior must remain compatible
+for replay to represent the same computation.
+
+Background survival and provider retry solve different failures. A detached
+process can survive a closed interface. Fibonacci backoff can survive transient
+transport errors. Neither resolves invalid credentials, malformed requests,
+semantic refusal, corrupted data, or a logically nonterminating program. Those
+conditions require diagnosis, correction, authority, or explicit limits.
+
+## 10. Failure model and safety analysis
+
+Failures occur at syntax, expansion, routing, provider, tool, transport,
+measurement, and policy boundaries. A serious system preserves these
+distinctions. Syntax errors must not appear as model refusal. A missing model
+must not appear as an empty answer. A failed invariant must identify its edge.
+A canceled run must retain its checkpoint without claiming completion.
+
+Prompt injection remains possible whenever untrusted text reaches a model.
+Rebis structure does not make a model distinguish data from instructions.
+Hosts should frame external content, constrain tools, isolate workspaces, and
+prefer deterministic parsing and mediation for security-sensitive decisions.
+String matching for elevated commands is a guardrail, not a sandbox.
+
+Generated code, shell access, browser sessions, credentials, and trading or
+deployment endpoints are authority-bearing resources. They require host policy
+independent of the natural-language plan. An agent’s recommendation is data;
+permission is a separate capability.
+
+## 11. Evaluation methodology
+
+Architectures should be compared at matched budgets. Report provider/model,
+sampling, context, output cap, tool set, wall time, calls, tokens where known,
+and failure/retry policy. Use task-level deterministic checkers when possible.
+Separate development tasks from held-out tasks. For stochastic systems, report
+multiple seeds and paired outcomes rather than one favorable run.
+
+An ablation should compare the complete graph with meaningful removals: one
+direct call, pipeline without independent branches, branches without mediator,
+model verifier versus deterministic verifier, memory versus no memory, and
+generated specialist versus fixed module. Measurements should include task
+success, false acceptance, abstention, cost, latency, and recovery behavior.
+
+Self-modifying systems require longitudinal evaluation. Record every proposed
+and adopted source, the selection metric, held-out result, regression set, and
+rollback. Improvement on the selection metric alone is not evidence of general
+improvement.
+
+## 12. Limits and open questions
+
+Rebis is text-centered. Structured values exist as syntax and exact quantities,
+but most provider results are text and require host or model interpretation.
+The record uses topical retrieval rather than a typed database. Concurrency is
+limited to host-eligible square branches. There is no distributed consensus,
+transaction protocol, cryptographic capability system, or proof checker in the
+language core.
+
+Static cost inference is incomplete in the presence of recursion, generated
+programs, dynamic routing, and data-dependent control. Model calls are
+nondeterministic unless a provider and sampling configuration supply stronger
+guarantees. Natural-language invariants can fail. Durable replay depends on
+stable source and host inputs. Standard-library patterns are tested for runtime
+behavior, not universally superior strategies.
+
+Open work includes typed host crossings, richer provenance, formal effect
+summaries for generated programs, static upper bounds for larger recursive
+subsets, content-addressed module/version replay, distributed run ownership,
+and empirical comparison of orchestration patterns under matched budgets.
+
+## 13. Conclusion
+
+Rebis treats agent organization as executable data. The core language is small
+because large systems arise from structural expansion, modules, explicit
+memory regimes, host seams, and generated subprograms—not from an ever-growing
+set of privileged orchestration commands. This gives a system a readable graph
+and a testable runtime contract while leaving model quality, environmental
+authority, experimental validity, and operational safety visible as separate
+problems.
+
+The design supports systems that run for long periods, interact through ports,
+recover from checkpoints, allocate work across models, retain and correct
+knowledge, and generate new Rebis at runtime. Those capabilities are not a
+claim of autonomy without limits. They are mechanisms for constructing bounded,
+observable processes whose expansion and authority can be inspected.

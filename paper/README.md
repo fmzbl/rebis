@@ -6,6 +6,10 @@ design argument; it is not the normative syntax reference.
 For a concise visual introduction, use the
 [25-slide presentation](../presentation/rebis-philosophy.pdf).
 
+For the language itself in one sitting, read
+[Rebis in Brief](rebis-in-brief.pdf): 25 pages, ten full-page figures, the
+complete alphabet, the cost model, and the boundaries — no appendices.
+
 The comprehensive treatment is
 [Rebis: Semantics, Expansion, and Large Agent Systems](rebis-systems-paper.pdf),
 a generated technical monograph with parser-checked worked systems and the
@@ -21,6 +25,7 @@ From the repository root:
 
 ```bash
 ./paper/build.sh
+./paper/build-mini-paper.sh
 ./paper/build-systems-paper.sh
 ```
 
@@ -51,10 +56,21 @@ WEASYPRINT=/path/to/weasyprint ./paper/build.sh
 - `assets/08_healing_cycle.svg` — bounded fault recovery state machine.
 - `assets/09_rewrite_transaction.svg` — isolated rewrite and adoption boundary.
 - `assets/10_federation.svg` — programs past the size one program can hold.
+- `assets/11_alphabet.svg` — every written form on one page.
+- `assets/12_cost_from_the_page.svg` — which forms add calls and which are free.
+- `assets/13_modalities.svg` — route, thought placement, and effort as three axes.
+- `assets/14_four_marks.svg` — the four shapes the notation is built from.
+- `assets/15_purity_contract.svg` — exactly what a model receives.
+- `assets/16_two_readings.svg` — the calculus and the execution over one syntax.
+- `mini-paper.md` — the short paper: the language, compressed, figure-first.
+- `mini-paper.css` — the same page design without appendix rules.
+- `build-mini-paper.py` — assembles the short paper.
+- `mdpaper.py` — the markdown subset both papers are written in.
+- `rebis-in-brief.pdf` — generated 25-page short paper.
 - `systems-paper.md` — technical monograph source with executable listings.
 - `systems-paper.css` — full-page A4 diagrams and monograph typography.
 - `build-systems-paper.py` — assembles the paper and normative appendices.
-- `check-systems-examples.py` — checks every fenced Rebis listing.
+- `check-listings.py` — checks every fenced Rebis listing in both papers.
 - `rebis-systems-paper.pdf` — generated 81-page technical monograph.
 - `paper.pdf` — derived print artifact; regenerate after source changes.
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 paper_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 output="${1:-$paper_dir/rebis-systems-paper.pdf}"
-python3 "$paper_dir/check-systems-examples.py"
+python3 "$paper_dir/check-listings.py"
 python3 "$paper_dir/build-systems-paper.py" "$paper_dir/systems-paper.html" >/dev/null
 browser="${CHROMIUM:-$(find "$HOME/.kaos/browser" -type f \( -name chromium -o -name chrome-headless-shell \) -perm -111 2>/dev/null | head -1 || true)}"
 if [[ -z "$browser" ]]; then echo "systems paper: set CHROMIUM=/path/to/chromium" >&2; exit 1; fi

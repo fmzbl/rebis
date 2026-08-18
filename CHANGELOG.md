@@ -7,6 +7,36 @@ All notable changes to Rebis are documented here. The project follows
 
 ### paper
 
+- **A 25-page short paper, *Rebis in Brief*.** The monograph is 81 pages and
+  carries five normative appendices; the older language paper predates most of
+  the current language. Neither answers "what is this language" in one sitting.
+  This one does: the alphabet, the cost model, the purity contract, the memory
+  boundaries, the three modalities, and the claim boundary, in ten full-page
+  figures and about four and a half thousand words.
+
+  Six new figures were drawn for it, because three of the existing ones could
+  not be reused honestly. `01_four_primitives` names the four marks as forward,
+  mediate, backflow and group; `03_provenance_trust_boundary` and
+  `04_evaluation_execution_flow` describe a hypothesis-and-admission model with
+  gaps, a proposal ledger and `~` as a mediator. That was an earlier design.
+  Those three still belong to `paper.html`, which is of the same vintage, but
+  putting them beside current prose would have contradicted it.
+
+  So the short paper has `14_four_marks` (a prompt, a boundary, an arrow, a
+  square — matching what the text actually claims), `15_purity_contract` (what
+  a model receives, and the three properties that depend on it),
+  `16_two_readings` (the calculus and the execution over one expression),
+  `11_alphabet` (every written form on one page), `12_cost_from_the_page`
+  (which forms add calls, which are free, and the three that move the count off
+  the page), and `13_modalities` (route, thought placement, and effort as
+  independent axes).
+
+  `mdpaper.py` now holds the markdown subset both papers are written in, so the
+  two builders cannot drift into different dialects of the same notation — the
+  systems paper's HTML is byte-identical across the extraction.
+  `check-systems-examples.py` becomes `check-listings.py` and checks both
+  papers: 7 listings in the monograph, 8 in the short paper.
+
 - **Section 8, architectures that outgrow one program.** Every architecture the
   systems paper described was one program — one source, one record, one trace,
   one checkpoint, one authority policy. The new section covers the scale past

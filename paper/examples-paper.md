@@ -587,6 +587,11 @@ more work than its prompts.
 (~ port (path absent)
   '(std-obtained (&: ,path) ,absent))
 
+; (share n d x) — n/d of x, exactly. The library's percentage macro answers the
+; reciprocal question and rounds; a tolerance wants neither.
+(~ share (n d x)
+  '|([product] ,n ,x ([reciprocal] ,d))|)
+
 (~ objective ()
   '"Find a ranking rule that retrieves the right document more often than the
     incumbent, measured on queries it was never tuned against.")
@@ -663,7 +668,7 @@ more work than its prompts.
 
 (~ held-up ()
   '(std-at-least (score "test" "hit-rate")
-                 (std-percent (score "train" "hit-rate") |2|)))
+                 (share |9| |10| (score "train" "hit-rate"))))
 
 (~ beat-incumbent ()
   '(std-at-least (score "test" "hit-rate") (score "accepted" "hit-rate")))
@@ -998,6 +1003,9 @@ the coordinator.
 (~ score (where metric)
   '(port ($ "state/" ,where "/" ,metric) |0|))
 
+(~ share (n d x)
+  '|([product] ,n ,x ([reciprocal] ,d))|)
+
 (~ mandate ()
   '"Improve retrieval on held-out queries. Never edit the scorer, and never
     adopt a peer result that did not arrive with its own provenance.")
@@ -1067,7 +1075,7 @@ the coordinator.
 
 (~ held-up ()
   '(std-at-least (score "local" "hit-rate")
-                 (std-percent (score "local" "train-hit-rate") |2|)))
+                 (share |9| |10| (score "local" "train-hit-rate"))))
 
 (~ beats-incumbent ()
   '(std-at-least (score "local" "hit-rate") (score "accepted" "hit-rate")))
@@ -2458,7 +2466,7 @@ the other's instrument. Every generation must come out **smaller and better than
 the one before it** — not smaller at equal quality, not better at equal size,
 both, measured on a suite the system may never edit.
 
-It is two thousand four hundred and seventy-one lines.
+It is two thousand four hundred and eighty-four lines.
 
 [[FIGURE:32_co_optimization.svg|The exchange at the centre of the system. The model reads its own failures and names what compression must not remove; the compression removes everything else, and what breaks first is the sharpest available map of where the model was thin. Smaller comes from one side, better from the other.]]
 
@@ -2775,6 +2783,16 @@ decides something.
 (~ co-known (topic)
   '(std-recall ,topic))
 
+; (co-share n d x) — n/d of x, exactly.
+;
+; Written out because the obvious library call is the wrong one. The library's
+; percentage macro answers "what share of the whole is this part", which is the
+; reciprocal of what a tolerance wants, and it rounds to a whole number. This
+; scales `x` by a rational in the numeric plane with no rounding — which is
+; what every tolerance below needs, and what a float would quietly not give.
+(~ co-share (n d x)
+  '|([product] ,n ,x ([reciprocal] ,d))|)
+
 ; ═══ 2 · THE MANDATE AND THE PROTECTED SET ═════════════════════════════════
 ;
 ; A macro returning a quoted string, interpolated with `$` and never bound with
@@ -2922,7 +2940,7 @@ decides something.
 ; Smaller because it collapsed onto the mode of its training distribution.
 (~ co-not-collapsed (a b)
   '(std-at-least (co-diversity ,a)
-                 (std-percent (co-diversity ,b) |9|)))
+                 (co-share |9| |10| (co-diversity ,b))))
 
 ; More capable because it became confidently wrong less legibly.
 (~ co-not-miscalibrated (a b)
@@ -3319,7 +3337,7 @@ decides something.
 
 (~ co-holdout-agrees (which)
   '(std-at-least (co-holdout ,which "capability")
-                 (std-percent (co-capability ,which) |9|)))
+                 (co-share |9| |10| (co-capability ,which))))
 
 ; A generation whose suite score and holdout score disagree by more than a
 ; tenth has learned the suite. That is not a reason to tune it — it is a reason
@@ -3925,7 +3943,7 @@ decides something.
 
 (~ co-canary-healthy ()
   '|(% (std-at-least (co-canary-metric "quality")
-                     (std-percent (co-capability "incumbent") |9|))
+                     (co-share |9| |10| (co-capability "incumbent")))
        (% (std-at-least (co-floor "canary-error")
                         (co-canary-metric "error-rate"))
           1 0)
@@ -4076,11 +4094,11 @@ decides something.
 
 (~ co-move-explains ()
   '(std-at-least (co-metric "ablation-move" "capability")
-                 (std-percent (co-capability "candidate") |9|)))
+                 (co-share |99| |100| (co-capability "candidate"))))
 
 (~ co-curriculum-explains ()
   '(std-at-least (co-metric "ablation-curriculum" "capability")
-                 (std-percent (co-capability "candidate") |9|)))
+                 (co-share |99| |100| (co-capability "candidate"))))
 
 (~ co-attribution ()
   '(-> (co-ablate-move)
@@ -4682,10 +4700,13 @@ decides something.
 (~ co-anchor-recorded ()
   '(co-port ($ "lineage/anchor/capability") |0|))
 
+; Within a hundredth in BOTH directions. A harness that drifted upward is as
+; much a problem as one that drifted down: the lineage would read it as every
+; generation improving at once, and adopt on it.
 (~ co-ruler-steady ()
   '|(% (std-at-least (co-metric "anchor" "capability")
-                     (std-percent (co-anchor-recorded) |9|))
-       (% (std-at-least (std-percent (co-anchor-recorded) |11|)
+                     (co-share |99| |100| (co-anchor-recorded)))
+       (% (std-at-least (co-share |101| |100| (co-anchor-recorded))
                         (co-metric "anchor" "capability"))
           1 0)
        0)|)

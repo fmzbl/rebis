@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1720">
 <defs><style>text{font-family:Menlo,monospace;fill:#201c17}.t{font-size:22px}.g{font-size:15px;fill:#93650b;letter-spacing:.07em}.m{font-size:16px}.s{font-size:13.5px;fill:#665d52}.c{font-size:13px;fill:#8a3328}.node{fill:#fffdfa;stroke:#29231d;stroke-width:2.5}.tint{fill:#f6efe2;stroke:#93650b;stroke-width:2.5}.lock{fill:#f2e4de;stroke:#8a3328;stroke-width:2.5}.free{fill:#fffdfa;stroke:#b9aa91;stroke-width:2}.edge{fill:none;stroke:#93650b;stroke-width:2.5}.band{fill:none;stroke:#cec7bb;stroke-width:1.5;stroke-dasharray:7 6}</style><marker id="a" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6Z" fill="#93650b"/></marker></defs>
 <rect width="1200" height="1720" fill="#fffdfa"/>
-<text x="45" y="48" class="t">OUROBOROS · A LINEAGE THAT TRAINS AND COMPRESSES ITSELF, 2471 LINES</text>
+<text x="45" y="48" class="t">OUROBOROS · A LINEAGE THAT TRAINS AND COMPRESSES ITSELF, 2484 LINES</text>
 <text x="45" y="74" class="s">three loops at three rates · every number that decides is a ratio a tool wrote and no model restated</text>
 
 <rect x="35" y="92" width="1130" height="120" rx="10" class="lock"/>

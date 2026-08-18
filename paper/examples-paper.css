@@ -22,5 +22,5 @@ figure.full img { display:block; width:100%; max-height:222mm; object-fit:contai
 figure.full figcaption { margin:5mm auto 0; max-width:150mm; color:var(--muted); font:8.5pt/1.45 monospace; text-align:center; }
 a { color:inherit; text-decoration-color:var(--gold); }
 article > h1:first-of-type + h2 { margin-top:5mm; }
-article > h1:first-of-type::after { content:'The language, its guarantees, and what they cost'; display:block; margin-top:5mm; color:var(--muted); font:10pt/1.4 monospace; letter-spacing:.04em; }
+article > h1:first-of-type::after { content:'Twelve systems, from one call to a federation'; display:block; margin-top:5mm; color:var(--muted); font:10pt/1.4 monospace; letter-spacing:.04em; }
 @media print { html,body { background:transparent; } body { width:auto; margin:0; } article { padding:0; } }

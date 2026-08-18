@@ -7,35 +7,34 @@ All notable changes to Rebis are documented here. The project follows
 
 ### paper
 
-- **A 25-page short paper, *Rebis in Brief*.** The monograph is 81 pages and
-  carries five normative appendices; the older language paper predates most of
-  the current language. Neither answers "what is this language" in one sitting.
-  This one does: the alphabet, the cost model, the purity contract, the memory
-  boundaries, the three modalities, and the claim boundary, in ten full-page
-  figures and about four and a half thousand words.
+- **A 52-page examples paper, *Rebis by Example*.** The monograph explains the
+  language and the specification defines it. Neither shows it used, and a
+  language whose whole claim is that structure should be visible is best argued
+  for by showing structure.
 
-  Six new figures were drawn for it, because three of the existing ones could
-  not be reused honestly. `01_four_primitives` names the four marks as forward,
-  mediate, backflow and group; `03_provenance_trust_boundary` and
-  `04_evaluation_execution_flow` describe a hypothesis-and-admission model with
-  gaps, a proposal ledger and `~` as a mediator. That was an earlier design.
-  Those three still belong to `paper.html`, which is of the same vintage, but
-  putting them beside current prose would have contradicted it.
+  Twelve complete systems, each larger than the last: one call, a pipeline, a
+  fan-out with a mediator, a gate, a vocabulary of macros, a measurement that
+  never passes through a model, a system with a memory boundary, one with an
+  invariant, a service that repairs itself in a hundred and fourteen lines, a
+  research system that measures before it believes, that same system given the
+  ability to rewrite itself, and a federation coordinator at two hundred and
+  sixty-two. Every form in the language appears where a system could not be
+  built without it, and is explained there.
 
-  So the short paper has `14_four_marks` (a prompt, a boundary, an arrow, a
-  square — matching what the text actually claims), `15_purity_contract` (what
-  a model receives, and the three properties that depend on it),
-  `16_two_readings` (the calculus and the execution over one expression),
-  `11_alphabet` (every written form on one page), `12_cost_from_the_page`
-  (which forms add calls, which are free, and the three that move the count off
-  the page), and `13_modalities` (route, thought placement, and effort as
-  independent axes).
+  All twelve listings parse as part of the build, and their costs are counted
+  rather than estimated — exactly while control flow is static, as a range once
+  a gate chooses, and as a rate per round once a loop turns.
 
-  `mdpaper.py` now holds the markdown subset both papers are written in, so the
-  two builders cannot drift into different dialects of the same notation — the
-  systems paper's HTML is byte-identical across the extraction.
-  `check-systems-examples.py` becomes `check-listings.py` and checks both
-  papers: 7 listings in the monograph, 8 in the short paper.
+  Nineteen full-page figures, thirteen of them new: the escalation map, the
+  first three systems drawn, the gate and what depends on it, what crosses out
+  of an imaginary space, where a number that decides comes from, the invariant
+  checking a stage nobody remembered to check, the protected set, why three
+  readings must not see each other, five faults with five different right
+  answers, the split that is spent when it is selected on, the three bounds that
+  end one program, six moves that recur, and the cost ladder.
+
+  This replaces the 25-page *Rebis in Brief*, which explained the language a
+  second time.
 
 - **Section 8, architectures that outgrow one program.** Every architecture the
   systems paper described was one program — one source, one record, one trace,

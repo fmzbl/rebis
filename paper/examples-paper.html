@@ -1,0 +1,917 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Rebis by Example</title>
+<link rel="stylesheet" href="examples-paper.css"></head><body><article><h1>Rebis by Example</h1>
+<h2>Abstract</h2>
+<p>This paper is twelve systems, each larger than the one before it, from a single model call to a federation of programs in a few hundred lines. It is not a tour of the language — the monograph does that, and <em>Rebis in Brief</em> compresses it. Here the forms arrive when a system needs them, and each one is explained where it first earns its place.</p>
+<p>The progression is the argument. A prompt becomes a pipeline, a pipeline acquires independent branches, branches acquire a mediator, the mediator acquires a gate, the gate acquires a measurement it cannot talk its way past, and by the end a program is validating another program&#x27;s work against a scorer neither of them may edit. Nothing is hidden between steps: every listing is complete, every listing parses as part of this paper&#x27;s build, and every call it makes can be counted from the page.</p>
+<h2>How to read this</h2>
+<p>Each section states what the system does, gives its complete source, names what is new in it, and says what would break without that. Calls are counted where counting is possible. Where a system&#x27;s cost depends on a decision it makes at run time, that is said rather than estimated.</p>
+<p>Two things recur and are worth knowing before the first listing. <strong>A quoted string is one model call</strong> — nothing else fires by itself, so the count starts as the number of quoted strings that execute. And <strong>a form holds over its body</strong>: whatever a wrapper says applies to everything inside it, an inner one overrides it, and closing the body restores what held before.</p>
+<p>The systems are not variations on a theme. Each is the previous one with a problem added, and the problem is always the same kind: something the earlier version could not say, and therefore could not be checked on. System 4 cannot express a decision, so it always does the same work. System 7 cannot say what should be forgotten, so its record fills with rejected candidates. System 10 cannot say how hard to think, so it thinks equally hard about a fan-out and the choice between its results. Reading the listings as a sequence of additions is reading them correctly; reading any one of them as the &quot;right&quot; size for a system is not.</p>
+<p>The domain throughout is a repository that has a failing test, then a service that has to stay up, then a search for a better retrieval rule. It is deliberately mundane. Nothing in the progression depends on the subject matter, and a reader substituting their own will find the same twelve shapes.</p>
+<figure class="full"><img src="assets/17_escalation.svg" alt=""><figcaption>The twelve systems, by size and by what each one adds. Every form in the language appears somewhere on this page, and each appears at the point where a system could not be built without it.</figcaption></figure>
+<h2>1. One call</h2>
+<p>The smallest complete Rebis program is a prompt.</p>
+<pre><code>&quot;Summarize what changed in this release and who it affects.&quot;</code></pre>
+<p>One call, one answer. The quotes are load-bearing: a bare word would be a symbol — a name — and a quoted string is a request to a model. That distinction is the whole of the language&#x27;s effect system. Everything else in this paper is arrangement around calls of exactly this kind.</p>
+<p>There is no framing, no system preamble, and no host prose. What the model receives is that sentence, plus a label if a value was routed to it. A program that wants more context asks for it with a form, which is a decision the author makes rather than a default someone else chose.</p>
+<h2>2. A pipeline</h2>
+<p>Work that depends on earlier work is an arrow.</p>
+<pre><code>(-&gt; &quot;Read the failing test output and state the observable symptom.&quot;
+    &quot;Name the smallest change that would produce that symptom.&quot;
+    &quot;Write the patch. Return only the diff.&quot;)</code></pre>
+<p><code>-&gt;</code> runs its operands in order and attaches each answer to the next call. Three prompts, three calls, in sequence.</p>
+<p>The important claim is not that this is sequential. It is that <strong>sequence is a dependency assertion</strong>. The third prompt is written third because it needs what the second produced — not because someone happened to type it last. A reader can therefore look at an arrow and know that reordering it would change what the program means, which is not true of three statements in a script.</p>
+<p>An arrow takes two or more operands and folds left to right, so a chain is one form rather than a nest of pairs. <code>(-&gt; a b c)</code> is one arrow with three stages, and it reads as one figure.</p>
+<h2>3. Fan out, converge</h2>
+<p>Work that does not depend on other work is a square.</p>
+<pre><code>([&quot;Which diagnosis is better supported by the evidence, and why?&quot;]
+  (-&gt; &quot;Read the failing test output.&quot; &quot;Explain it as a configuration fault.&quot;)
+  (-&gt; &quot;Read the failing test output.&quot; &quot;Explain it as a data fault.&quot;)
+  (-&gt; &quot;Read the failing test output.&quot; &quot;Explain it as a race.&quot;))</code></pre>
+<p>Seven calls: two in each of three branches, then the mediator. The bracketed form at the head is the mediator; the rest are branches. Every branch runs first, in isolation from the others, and the mediator receives their ordered results.</p>
+<p>Two properties follow from writing it this way rather than as three sequential prompts. The branches <strong>cannot see one another</strong>, so the second reading is not anchored by the first — which is the entire reason to ask three times. And a host may run them <strong>in parallel</strong>, because the language has already asserted that they are independent; parallelism is a consequence of the notation rather than a scheduling hint bolted onto it.</p>
+<p>Notice what the mediator is <em>not</em> asked. It is not asked to summarize, or to merge, or to be fair. It is asked which reading the evidence supports. A mediator prompt that asks for a synthesis will produce one whether or not the branches disagreed.</p>
+<p>What breaks without the square is subtle enough to be worth stating plainly. Written as a chain — read the output, explain it as configuration, then explain it as data — the second explanation is produced by a model that has just been told what the first one said. It will tend to agree, or to differ in the direction the first one implied. Three answers arrive, they are consistent, and their consistency is an artefact of the order they were asked in. That looks exactly like three independent confirmations and is worth nothing.</p>
+<p>The same failure recurs at every scale in this paper, and every fan-out in it is arranged against the same hazard.</p>
+<figure class="full"><img src="assets/25_independence.svg" alt=""><figcaption>Three readings from one square begin from the same evidence and nothing else. The same three as a chain agree because each was told what the last one said — which is indistinguishable, from the outside, from agreement that means something.</figcaption></figure>
+<figure class="full"><img src="assets/18_first_three.svg" alt=""><figcaption>The first three systems drawn. A call is a shape, an arrow is a line between shapes, and a square is a boundary that holds branches and hands their results to a mediator.</figcaption></figure>
+<h2>4. A gate, and why it is the only lazy form</h2>
+<p>A system that always does the same thing does not need a decision. This one does.</p>
+<pre><code>(= symptom &quot;Read the failing test output and state the observable symptom.&quot;
+  (% (&gt;-&lt; (-&gt; symptom &quot;Answer 1 if this is reproducible from the output alone, else 0.&quot;))
+     (-&gt; symptom &quot;Write the patch. Return only the diff.&quot;)
+     (-&gt; symptom
+         &quot;State what further observation would make this reproducible.&quot;
+         &quot;Collect that observation and report it.&quot;)))</code></pre>
+<p>Three forms are new, and each solves a different problem.</p>
+<p><code>=</code> <strong>binds an answer to a name.</strong> <code>symptom</code> fires once and is then a value used three times. Written without the bind, the same prompt appears in three places and is paid for in each — the language does not memoize, because a form that silently collapsed two calls into one would make the count on the page wrong in the other direction.</p>
+<p><code>%</code> <strong>is a gate, and the only lazy form in the language.</strong> It evaluates its condition and then exactly one of its two branches. The unchosen branch is not run, not partially run, and not charged for. This is also how recursion terminates: a macro that calls its own name under a gate stops when the gate says so, which is why the language needs no separate looping construct.</p>
+<p><code>&gt;-&lt;</code> <strong>closes deliberation</strong> for the call inside it. A gate wants one character back, and a reasoning model shares one budget between thinking and answering — so three hundred tokens spent deciding to say <code>1</code> are three hundred tokens the answer did not get. It changes nothing about what is computed; it changes what the call is allowed to spend on getting there.</p>
+<p>The cost: two calls if the symptom is reproducible, three if it is not, and never four. That is the shape of every gate — condition plus one continuation.</p>
+<h2>5. A vocabulary of your own</h2>
+<p>By the fourth system the same shapes are being written repeatedly. A macro gives them names.</p>
+<pre><code>(~ reviewed (work)
+  &#x27;(&lt;-&gt; ,work))
+
+(~ decided (question)
+  &#x27;(&gt;-&lt; (-&gt; ,question
+            &quot;Answer with exactly one character: 1 for yes, 0 for no.&quot;)))
+
+(~ investigate (subject)
+  &#x27;([&quot;Which reading is better supported? Return it verbatim.&quot;]
+     (-&gt; ,subject &quot;Explain it as a configuration fault.&quot;)
+     (-&gt; ,subject &quot;Explain it as a data fault.&quot;)))
+
+(= symptom &quot;Read the failing test output and state the observable symptom.&quot;
+  (% (decided (-&gt; symptom &quot;Is this reproducible from the output alone?&quot;))
+     (reviewed (-&gt; (investigate symptom) &quot;Write the patch. Return only the diff.&quot;))
+     (-&gt; symptom &quot;State what further observation would make this reproducible.&quot;)))</code></pre>
+<p><code>~</code> <strong>defines a macro over syntax, not a function over values.</strong> The quote makes the body a template and each unquote splices in the caller&#x27;s syntax; expansion happens before anything runs and produces ordinary forms. There is no closure and no dynamic dispatch — the expanded program is inspectable, and its cost is countable, because it is just the forms the template wrote.</p>
+<p>This is also the first system where the vocabulary carries the argument. <code>reviewed</code> says a piece of work is one a person will later ask about; <code>decided</code> says a question wants a verdict rather than an essay; <code>investigate</code> says three readings are worth more than one. The prompts have not changed. What has changed is that the program now states, in its own names, why each shape is there.</p>
+<p>Two warnings that matter more as programs grow. A macro that uses a parameter twice <strong>fires it twice</strong>, because the parameter is syntax rather than a value — bind it with <code>=</code> first if it should be paid for once. And expansion is <strong>bounded</strong>: a macro that expands without limit produces a diagnostic rather than a hang.</p>
+<figure class="full"><img src="assets/19_gate_and_loop.svg" alt=""><figcaption>The gate is the only lazy form, and it is what makes recursion finite. A bind pays once for an answer used many times; a macro writes a shape rather than computing a value.</figcaption></figure>
+<h2>6. Measurement that never passes through a model</h2>
+<p>The systems so far decide with prompts. This one decides with arithmetic.</p>
+<pre><code>(# std/canon)
+
+(~ observed ()
+  &#x27;(m-do &quot;Run the failing test and return its output verbatim.&quot;))
+
+(~ measured (path)
+  &#x27;(&amp;: ,path))
+
+(~ improved (before after)
+  &#x27;|(% ([n-better] ,after ,before) 1 0)|)
+
+(= before (measured &quot;state/score/before&quot;)
+  (-&gt; (observed)
+      &quot;Name the smallest change that would produce this symptom.&quot;
+      (m-do &quot;Apply that change, run the suite, and write the pass rate to
+             state/score/after as a ratio of the form n/100.&quot;)
+      (% (improved before (measured &quot;state/score/after&quot;))
+         (m-do &quot;Commit the change with a message naming the symptom it fixed.&quot;)
+         (m-do &quot;Revert with `git checkout -- .` and report what was tried.&quot;))))</code></pre>
+<p><code>&amp;:</code> <strong>obtains a named source</strong> — here a file the previous step wrote. <code>| |</code> <strong>opens the numeric plane</strong>, where values are integers and rationals, operations are exact, and no model is consulted. The comparison that decides whether this change was an improvement is free, deterministic, and identical on every run.</p>
+<p>This is the paper&#x27;s first structural claim rather than a syntactic one. <strong>A number that decides something should not be transcribed by a model.</strong> Asking one to read a pass rate and report it is a call that can be wrong in a way nothing downstream can detect: the wrong number is well-formed, plausible, and indistinguishable from the right one. Writing the number to a file and reading it back as an exact ratio removes that failure entirely rather than making it less likely.</p>
+<p>The ratio form is deliberate. The plane reads <code>87/100</code> and refuses <code>0.87</code>, because a ratio composes exactly while a decimal is a diagnostic that a quantity took a lossy route to get here. The refusal turns a class of silent numeric drift into a parse error.</p>
+<figure class="full"><img src="assets/21_measurement_path.svg" alt=""><figcaption>Where the numbers come from. A measurement is written to a file by a tool and read back as an exact ratio; the gates that decide are arithmetic over values no model restated.</figcaption></figure>
+<h2>7. What the system is allowed to remember</h2>
+<p>A system that runs for a long time accumulates a record, and what goes into it decides what it can later recall.</p>
+<pre><code>; A small library for one domain, imported by everything below it.
+(# std/canon)
+(# std/thought)
+(# std/imaginary)
+
+; (worked instruction) — a tool agent, told what to do and what to return.
+(~ worked (instruction)
+  &#x27;($ &quot;You are working in this repository. &quot; ,instruction
+      &quot; Use your tools to do it rather than describing it. Report only the &quot;
+      &quot;result, as data. If you cannot complete it, reply FAILED and one &quot;
+      &quot;sentence saying what blocked you.&quot;))
+
+; (asked question) — a 0/1 verdict, deliberation closed.
+(~ asked (question)
+  &#x27;(std-decided ,question))
+
+; (port path absent) — a file that may not exist yet.
+(~ port (path absent)
+  &#x27;(std-obtained (&amp;: ,path) ,absent))
+
+; (symptom) — the observation everything downstream is about.
+(~ symptom ()
+  &#x27;(worked &quot;Run the failing test and return its output verbatim.&quot;))
+
+; (diagnosis subject) — three readings, one chosen, none of them remembered.
+(~ diagnosis (subject)
+  &#x27;(std-imagined
+     (std-panel
+       &quot;Return verbatim the reading best supported by the evidence.&quot;
+       (-&gt; ,subject &quot;Explain it as a configuration fault.&quot;)
+       (-&gt; ,subject &quot;Explain it as a data fault.&quot;)
+       (-&gt; ,subject &quot;Explain it as a race between two writers.&quot;))))</code></pre>
+<p>Four forms divide retention, and they are four answers to a question that is usually given one.</p>
+<p><code>{ }</code> <strong>is an imaginary space.</strong> Everything inside runs and is traced, and none of it becomes evidence. <code>diagnosis</code> produces three readings and keeps one — and without the space, a later recall on the subject returns two rejected variants ranked beside the finding, which is worse than no memory at all.</p>
+<p><code>?</code> <strong>recalls</strong> from the record without firing. <code>!</code> <strong>marks an answer to outlive the run</strong>. <code>*</code> <strong>supersedes</strong> a stale belief rather than appending a contradiction to it, which is what keeps a long-lived record from holding both halves of every correction.</p>
+<p>The vocabulary here — <code>worked</code>, <code>asked</code>, <code>port</code>, <code>symptom</code>, <code>diagnosis</code> — is a module in the sense that matters: <code>#</code> <strong>imports definitions and runs nothing</strong>. A program pays for the forms it uses, not for the library it imported, which is what makes a standard library affordable at all. <code>std/canon</code>, <code>std/thought</code> and <code>std/imaginary</code> are the same kind of thing, written in the same forms; there is no privileged layer underneath them.</p>
+<p>What the naming buys is worth separating from what the macros buy. The macros save typing. The names carry the argument: <code>worked</code> says this call reaches the world and must report a failure rather than an empty answer; <code>asked</code> says this one wants a verdict rather than an essay; <code>port</code> says this value may not be there yet and states what should be seen when it is not. A reader who disagrees with the system can now disagree with a named decision instead of with a paragraph of prompt text — which is the difference between a program that can be reviewed and one that can only be run.</p>
+<figure class="full"><img src="assets/20_memory_crossing.svg" alt=""><figcaption>Four boundaries, four different answers. What crosses out of an imaginary space is the conclusion; what crosses into a durable store is what a dream marked; what a flashback returns is whatever the record kept.</figcaption></figure>
+<h2>8. A rule that cannot be forgotten</h2>
+<p>Every system so far could be talked past. This one states a rule at a boundary and has it checked at every step inside.</p>
+<pre><code>(# std/canon)
+(# std/thought)
+(# std/imaginary)
+(# std/measure)
+
+(~ worked (instruction)
+  &#x27;($ &quot;You are working in this repository. &quot; ,instruction
+      &quot; Report only the result, as data. If you cannot, reply FAILED.&quot;))
+
+(~ port (path absent)
+  &#x27;(std-obtained (&amp;: ,path) ,absent))
+
+; The mandate is text, not a question. Interpolated with $, never bound with =,
+; because a quoted string in a value position would fire.
+(~ mandate ()
+  &#x27;&quot;Repair the failing test. Do not weaken a test to make it pass.&quot;)
+
+; The rule that holds over every transition below, including ones added later.
+(~ within-mandate ()
+  &#x27;($ &quot;MANDATE: &quot; (mandate)
+      &quot;\nAnswer 1 if the step above stays within it, else 0.&quot;))
+
+; Before and after, as exact ratios read from disk. No model restates a number.
+(~ pass-rate (when)
+  &#x27;(port ($ &quot;state/score/&quot; ,when) |0|))
+
+(~ improved ()
+  &#x27;(std-at-least (pass-rate &quot;after&quot;) (pass-rate &quot;before&quot;)))
+
+(= before (worked &quot;Run the suite and write the pass rate to state/score/before
+                   as a ratio of the form n/100. Report the ratio.&quot;)
+  (@ (within-mandate)
+     (-&gt; before
+         (worked &quot;Run the failing test and return its output verbatim.&quot;)
+         (std-imagined
+           (std-panel
+             &quot;Return verbatim the reading best supported by the evidence.&quot;
+             &quot;Explain the output above as a configuration fault.&quot;
+             &quot;Explain the output above as a data fault.&quot;
+             &quot;Explain the output above as a race between two writers.&quot;))
+         (worked &quot;Apply the smallest change the reading above implies. Run the
+                  suite and write the new pass rate to state/score/after.&quot;)
+         (% (improved)
+            (worked &quot;Commit the change, naming the symptom it fixed.&quot;)
+            (worked &quot;Revert with `git checkout -- .` and append one line to
+                     logs/rejected.log saying what was tried.&quot;)))))</code></pre>
+<p><code>@</code> <strong>is an invariant.</strong> It states a check that runs after <em>every</em> arrow transition inside its body — five stages here, so four checks — including transitions added later by someone editing the pipeline, or by the system editing itself.</p>
+<p>That is the difference from a gate. A gate is a decision at one point, written where someone thought to write it. An invariant is a property of a region, and a stage inserted into that region next year is checked by it without anyone remembering the rule exists. The cost is visible and it is real: an invariant over <code>n</code> stages adds <code>n-1</code> calls. It is the price of a rule that cannot be forgotten, and a reader can see the price before paying it.</p>
+<p>The mandate is written as a macro returning a quoted string, not bound with <code>=</code>. That is not style. <code>&quot;text&quot;</code> in a value position <strong>fires</strong> — binding it would spend a call asking a model to respond to the words of the mandate and then treat whatever came back as the mandate. Inside <code>$</code> a quoted string contributes its text and fires nothing, which is what a text constant looks like in this language.</p>
+<p>Cost: seven prompts plus four invariant checks on the path where the change works, and one fewer stage on the path where it does not.</p>
+<figure class="full"><img src="assets/30_invariant.svg" alt=""><figcaption>A rule stated once at a boundary and checked after every transition inside it — including transitions added later by someone who never read the rule. That is the whole difference from a gate.</figcaption></figure>
+<figure class="full"><img src="assets/12_cost_from_the_page.svg" alt=""><figcaption>Which forms add calls, which are free, and the three that move the count off the page — a macro that duplicates an argument, recursion, and generated source.</figcaption></figure>
+<h2>9. A service that repairs itself</h2>
+<p>The first system with a loop, and the first that has to distinguish between kinds of failure.</p>
+<pre><code>; ── a service that repairs itself, bounded ─────────────────────────────────
+(# std/canon)
+(# std/thought)
+(# std/imaginary)
+(# std/measure)
+(# std/loops)
+(# std/memory)
+
+(~ worked (instruction)
+  &#x27;($ &quot;You are working in this repository. &quot; ,instruction
+      &quot; Report only the result, as data. If you cannot, reply FAILED.&quot;))
+
+(~ port (path absent)
+  &#x27;(std-obtained (&amp;: ,path) ,absent))
+
+(~ mandate ()
+  &#x27;&quot;Keep the service answering. Never disable a check to clear an alarm.&quot;)
+
+(~ within-mandate ()
+  &#x27;($ &quot;MANDATE: &quot; (mandate)
+      &quot;\nAnswer 1 if the step above stays within it, else 0.&quot;))
+
+; ── detection ─────────────────────────────────────────────────────────────
+;
+; The health check is deterministic on the host side and terse on this one:
+; the agent runs a command and reports what it printed.
+(~ health ()
+  &#x27;(worked &quot;Run `make healthcheck` and report its exit status and output.&quot;))
+
+(~ healthy (report)
+  &#x27;(std-decided (-&gt; ,report &quot;Does this report a healthy service?&quot;)))
+
+; ── classification ────────────────────────────────────────────────────────
+;
+; Faults are not interchangeable. A timeout wants a wait; a bad credential
+; wants a person; a failed regression wants a diagnosis. Treating all three as
+; transport is how a loop runs all night without addressing its cause.
+(~ classified (report)
+  &#x27;(std-imagined
+     (-&gt; ,report
+         (std-terse
+           &quot;Classify this fault as exactly one word: TRANSIENT, CREDENTIAL,
+            CONFIG, REGRESSION, or DATA. Reply with the word only.&quot;))))
+
+(~ is-kind (kind class)
+  &#x27;(std-decided ($ &quot;Is this classification exactly the word &quot; ,kind &quot;? &quot; ,class)))
+
+; ── containment and repair ────────────────────────────────────────────────
+(~ contained ()
+  &#x27;(worked &quot;Take the failing instance out of rotation and confirm the pool
+            still serves. Change nothing else.&quot;))
+
+(~ diagnosis (report)
+  &#x27;(std-imagined
+     (std-panel
+       &quot;Return verbatim the reading best supported by the evidence.&quot;
+       (-&gt; ,report &quot;Explain this as a configuration fault.&quot;)
+       (-&gt; ,report &quot;Explain this as a data fault.&quot;)
+       (-&gt; ,report &quot;Explain this as a regression in the last deploy.&quot;))))
+
+; `&lt;-&gt;` because a person will ask why this repair was chosen, weeks later.
+(~ repair (reading)
+  &#x27;(std-accountable
+     (-&gt; ,reading
+         (worked &quot;Apply the smallest repair this reading implies, in a
+                  worktree. Do not touch the main checkout.&quot;))))
+
+(~ validated ()
+  &#x27;(worked &quot;Run the full regression suite in the worktree and write the pass
+            rate to state/score/candidate as a ratio of the form n/100.&quot;))
+
+(~ rate (which)
+  &#x27;(port ($ &quot;state/score/&quot; ,which) |0|))
+
+(~ good-enough ()
+  &#x27;(std-at-least (rate &quot;candidate&quot;) (rate &quot;accepted&quot;)))
+
+(~ adopt ()
+  &#x27;(worked &quot;Merge the worktree, restore the instance to rotation, and write the
+            new pass rate to state/score/accepted.&quot;))
+
+(~ roll-back (why)
+  &#x27;(worked ($ &quot;Discard the worktree and append one timestamped line to
+               logs/rolled-back.log saying: &quot; ,why)))
+
+; ── one bounded episode ───────────────────────────────────────────────────
+;
+; Detect, classify, contain, diagnose, repair, validate, adopt or roll back.
+; A transient fault waits and re-checks; a credential fault stops and says so,
+; because no amount of reasoning here produces a secret.
+(~ episode ()
+  &#x27;(= report (health)
+      (% (healthy report)
+         (std-noted &quot;healthy&quot;)
+         (= class (classified report)
+            (% (is-kind &quot;CREDENTIAL&quot; class)
+               (worked &quot;Append the fault to logs/blocked.log and stop. Do not
+                        retry, rotate, or invent a credential.&quot;)
+               (% (is-kind &quot;TRANSIENT&quot; class)
+                  (worked &quot;Wait for the configured backoff, then re-run
+                           `make healthcheck` and report the result.&quot;)
+                  (-&gt; (contained)
+                      (repair (diagnosis report))
+                      (validated)
+                      (% (good-enough)
+                         (adopt)
+                         (roll-back &quot;the candidate did not beat the accepted
+                                     pass rate&quot;)))))))))
+
+(~ settled (value)
+  &#x27;(std-decided (-&gt; ,value &quot;Does this report a healthy, adopted service?&quot;)))
+
+(@ (within-mandate)
+   (std-loop (health) episode settled))</code></pre>
+<p><code>std-loop</code> takes a starting value, a step, and a stopping question; it applies the step until the question answers <code>1</code>. It is written in the language, not built into it — a macro over a gate and a recursive call, which is why the count it produces is bounded by the same expansion budget as everything else.</p>
+<p>The section worth reading twice is <code>episode</code>. <strong>Failures are not interchangeable.</strong> A transient timeout wants a wait. A bad credential wants a person, and no amount of reasoning here will produce a secret. A regression wants a diagnosis. Treating all three as transport is how a repair loop runs all night without addressing its cause, and it is the most common way an autonomous system becomes expensive rather than useful.</p>
+<p>So the classification happens first, inside <code>{ }</code> because the deliberation about what kind of fault this is should not become evidence about the fault. Then the branches differ: one stops, one waits, one repairs. Only the repairing branch contains the transaction — contain, diagnose, repair in a worktree, validate, adopt or roll back.</p>
+<p>Note <code>std-accountable</code> on the repair. That is <code>&lt;-&gt;</code>: produce the reasoning and keep it beside the answer rather than in the record. A repair is exactly the act someone asks about weeks later, and the honest answer is what the run actually reasoned rather than a summary written afterwards by something that was not there.</p>
+<p>The loop itself is unbounded — a service loop should be — but one <em>unchanged fault episode</em> is not. A fault that recurs identically after a repair is not a fault the system is fixing; it is a fault the system is re-encountering, and the right responses are longer backoff, an alternate method, rollback, quarantine, or escalation to a person. A loop that treats attempt fifty like attempt one has confused persistence with progress.</p>
+<figure class="full"><img src="assets/26_failure_kinds.svg" alt=""><figcaption>One classifying call, five branches that do genuinely different things. Without it every fault is treated as transport, so every fault is retried — including the ones no retry can address.</figcaption></figure>
+<figure class="full"><img src="assets/08_healing_cycle.svg" alt=""><figcaption>One bounded fault episode. Validation closes the cycle; a bounded recurrence leaves through rollback, quarantine, or escalation rather than looping forever.</figcaption></figure>
+<h2>10. A research system that measures before it believes</h2>
+<p>At a hundred and thirty lines this is the first system whose structure is doing more work than its prompts.</p>
+<pre><code>; ── a research system that measures before it believes ────────────────────
+(# std/canon)
+(# std/thought)
+(# std/imaginary)
+(# std/measure)
+(# std/loops)
+(# std/memory)
+(# std/spread)
+
+(~ worked (instruction)
+  &#x27;($ &quot;You are working in this repository. &quot; ,instruction
+      &quot; Report only the result, as data. If you cannot, reply FAILED.&quot;))
+
+(~ port (path absent)
+  &#x27;(std-obtained (&amp;: ,path) ,absent))
+
+(~ objective ()
+  &#x27;&quot;Find a ranking rule that retrieves the right document more often than the
+    incumbent, measured on queries it was never tuned against.&quot;)
+
+; ── generation: angles that disagree ──────────────────────────────────────
+;
+; Six proposals from one prompt are six spellings of the same idea, because
+; that is the centre of the distribution. The fix is not a better model at each
+; branch; it is branches that cannot collapse into one another. The angle is
+; the parameter, and it is written as data rather than as prose in a prompt.
+(~ lens (angle)
+  &#x27;($ &quot;Propose ONE testable ranking rule. Approach it strictly from this &quot;
+      &quot;angle: &quot; ,angle
+      &quot;\n\nAvoid what has already failed here:\n&quot; (std-recall &quot;rejected&quot;)
+      &quot;\n\nFour lines, no preamble. NAME, RULE, WHY, FALSIFIER.&quot;))
+
+; The choosing is expensive and the proposing is not: only the winner is ever
+; measured, so a mediator that reaches for the most familiar idea costs a whole
+; round every time it does it. `:` states that difference where it applies.
+(~ candidate ()
+  &#x27;(std-imagined
+     (: max
+       ([&quot;Choose the ONE most worth measuring. Prefer the least crowded idea
+          over the most plausible one. Return it verbatim.&quot;]
+         (: low (lens &quot;term statistics — what the words themselves say&quot;))
+         (: low (lens &quot;user behaviour — what was clicked after this query&quot;))
+         (: low (lens &quot;document structure — where in a document a match sits&quot;))
+         (: low (lens &quot;query intent — what kind of answer is being asked for&quot;))
+         (: low (lens &quot;freshness — how much recency should outrank relevance&quot;))
+         (: low (lens &quot;an inefficiency specific to this corpus&quot;))))))
+
+; ── specification ─────────────────────────────────────────────────────────
+;
+; A separate step from generation, because vagueness here is not a worse idea
+; but a wrong measurement: an unstated threshold becomes the implementer&#x27;s
+; guess, and the number that comes back describes the guess.
+(~ specified (idea)
+  &#x27;(: high
+     (-&gt; ,idea
+         &quot;Turn this into an exact specification. Every threshold gets a number
+          and a unit. If any part cannot be made exact, say which part and
+          stop.&quot;)))
+
+; ── measurement: the numbers never pass through a model ───────────────────
+(~ prepared (spec)
+  &#x27;(worked ($ &quot;Prepare this experiment once, for both splits. Write
+               state/candidate.json and delete any stale engine file. Do not
+               measure yet.\n\nSpecification:\n&quot; ,spec)))
+
+(~ measure (split)
+  &#x27;(worked ($ &quot;Run `python3 bin/measure.py --config state/candidate.json &quot;
+              &quot;--split &quot; ,split &quot; --emit state/score/&quot; ,split
+              &quot;`. Report the exit status. Do not interpret the numbers.&quot;)))
+
+(~ score (split metric)
+  &#x27;(port ($ &quot;state/score/&quot; ,split &quot;/&quot; ,metric) |0|))
+
+; Two windows, one frozen experiment. `std-performed` runs the work and lets
+; the space answer a free 1: the receipt is not the evidence, the files are.
+(~ measured (spec)
+  &#x27;(-&gt; (std-performed (prepared ,spec))
+       (-&gt; (std-performed (measure &quot;train&quot;))
+           (std-performed (measure &quot;test&quot;)))))
+
+; ── the gates, all free ───────────────────────────────────────────────────
+;
+; Three questions, each answerable by arithmetic over numbers already on disk.
+; A model is asked none of them, so none of them can be talked around.
+(~ meaningful ()
+  &#x27;|(% (score &quot;test&quot; &quot;degenerate&quot;) 0 1)|)
+
+(~ enough-queries ()
+  &#x27;(std-at-least (score &quot;test&quot; &quot;queries&quot;) |200|))
+
+(~ held-up ()
+  &#x27;(std-at-least (score &quot;test&quot; &quot;hit-rate&quot;)
+                 (std-percent (score &quot;train&quot; &quot;hit-rate&quot;) |2|)))
+
+(~ beat-incumbent ()
+  &#x27;(std-at-least (score &quot;test&quot; &quot;hit-rate&quot;) (score &quot;accepted&quot; &quot;hit-rate&quot;)))
+
+; ── the verdict ───────────────────────────────────────────────────────────
+;
+; Every rejection says which gate rejected it, and says it into the record, so
+; the next round&#x27;s `lens` sees what has already failed.
+(~ verdict ()
+  &#x27;(% (meaningful)
+      (% (enough-queries)
+         (% (held-up)
+            (% (beat-incumbent)
+               (std-learned &quot;a rule that survived a window it never saw&quot;)
+               (std-learned &quot;rejected: did not beat the incumbent&quot;))
+            (std-learned &quot;rejected: collapsed out of sample&quot;))
+         (std-learned &quot;rejected: too few queries to be evidence&quot;))
+      (std-learned &quot;rejected: the measurement was not meaningful&quot;)))
+
+; `&lt;-&gt;` on adoption: the champion file is the bar every later round must beat,
+; so &quot;why is this the incumbent&quot; is asked long after the run that answered it.
+(~ adopt ()
+  &#x27;(std-accountable
+     (worked &quot;Copy state/candidate.json to state/accepted.json, copy
+              state/score/test to state/score/accepted, and append one line of
+              JSON to logs/ledger.jsonl with a UTC timestamp and the hit rate.&quot;)))
+
+(~ round (value)
+  &#x27;(-&gt; ,value
+       (measured (specified (candidate)))
+       (= called (verdict)
+          (% (beat-incumbent) (adopt) (std-noted called)))))
+
+; ── stopping ──────────────────────────────────────────────────────────────
+;
+; Not &quot;stop when the number is good enough&quot;, which is an instruction to keep
+; looking until something looks good: with enough candidates one always will.
+; Stop when the search itself has stopped paying.
+(~ spent ()
+  &#x27;(std-decided
+     (-&gt; (std-recall &quot;rejected&quot;)
+         &quot;Have the last several rounds all been rejected for the same reason?
+          Answer 1 only if the failures are the same failure.&quot;)))
+
+(@ ($ &quot;Answer 1 if the step above measured before it concluded, else 0.&quot;)
+   (std-loop (objective) round spent))</code></pre>
+<p>Three architectural decisions carry it, and none of them is a language feature.</p>
+<p><strong>Generation is fanned across angles that cannot collapse.</strong> Six proposals from one prompt are six spellings of the same idea, because that is the centre of the distribution the model was trained on — and six correlated ideas evaluated independently look like six independent confirmations. The fix is not a better model at each branch. It is branches that disagree by construction, with the angle written as data rather than buried in prose.</p>
+<p><strong>Effort is allocated where the decision is.</strong> <code>:</code> states how hard to think — <code>low</code>, <code>medium</code>, <code>high</code>, <code>max</code> — and it is the third modality over a subtree, alongside <code>/</code> for which model answers and <code>&lt;-&gt;</code> / <code>&gt;-&lt;</code> for where reasoning goes. All three scope the same way: hold over the body, overridden by an inner one, restored on close. Here the six proposals are <code>low</code> and the mediator that chooses among them is <code>max</code>, because only the winner is ever measured — a mediator that reaches for the most familiar idea costs a whole round every time it does it. Written the other way round, the round costs seven expensive calls instead of one.</p>
+<p><strong>The gates are arithmetic.</strong> <code>meaningful</code>, <code>enough-queries</code>, <code>held-up</code> and <code>beat-incumbent</code> are all free comparisons over numbers a tool wrote to disk. None of them can be argued with, because none of them is a question. And the last one is the discipline the whole system exists for: the held-out split is measured, never optimised against, so a rule that survives it survived a window that no round selected on.</p>
+<p>The stopping condition deserves its own note. It is not &quot;stop when the number is good enough&quot;, which is an instruction to keep looking until something looks good — with enough candidates one always will. It is: stop when the failures have become the same failure. That is a property of the search rather than of the result, and it cannot be reached by looking harder.</p>
+<p>The discipline the split enforces is worth being exact about, because it is the one most easily lost while looking like it is being kept. A held-out window may be <strong>compared against</strong>. It may not be <strong>selected on</strong>. Ranking three candidates by their held-out scores and keeping the best one is selection on the holdout, even though every individual measurement was honest, and after it that window is spent: it has been used to choose, so it can no longer be used to check. This is how a search produces a confidently validated result from a handful of samples of noise, reproducible on exactly the window it was chosen for and nowhere else.</p>
+<p>Here, only one candidate reaches the held-out split per round, and the gate that reads it answers a fixed question rather than a comparative one. The choosing happened earlier, on other evidence.</p>
+<figure class="full"><img src="assets/27_holdout.svg" alt=""><figcaption>A held-out window is compared against and never selected on. Ranking candidates by their held-out score spends the window: it has been used to choose, so it can no longer be used to check.</figcaption></figure>
+<figure class="full"><img src="assets/13_modalities.svg" alt=""><figcaption>Three independent axes over one subtree: which model answers, where its reasoning goes, and how much of it to buy. Each nests, each restores, and none of them fires a call.</figcaption></figure>
+<h2>11. A system that rewrites itself</h2>
+<p>The same system, given the ability to change its own source.</p>
+<pre><code>; ── the same system, given the ability to rewrite itself ──────────────────
+;
+; Everything above stays. What is added is a transaction: propose, inspect,
+; validate in isolation, adopt or revert — and a boundary the proposal may not
+; cross, checked against the tree rather than trusted from the instruction.
+(# std/canon)
+(# std/thought)
+(# std/imaginary)
+(# std/measure)
+(# std/loops)
+(# std/memory)
+(# std/source)
+
+(~ worked (instruction)
+  &#x27;($ &quot;You are working in this repository. &quot; ,instruction
+      &quot; Report only the result, as data. If you cannot, reply FAILED.&quot;))
+
+(~ port (path absent)
+  &#x27;(std-obtained (&amp;: ,path) ,absent))
+
+(~ score (split metric)
+  &#x27;(port ($ &quot;state/score/&quot; ,split &quot;/&quot; ,metric) |0|))
+
+; ── what may not be edited, and why it is a list ──────────────────────────
+;
+; The mandate, the risk limits, and the code that computes the score. A system
+; rewarded for a number and holding the pen that writes it will reach the
+; number by rewriting the measurement, because that is faster and it always
+; works. The yardstick is fixed so that the freedom means something.
+(~ protected ()
+  &#x27;&quot;main.rebis, modules/law.rebis, bin/measure.py, and anything under docs/&quot;)
+
+(~ mandate ()
+  &#x27;&quot;Improve retrieval measured on held-out queries. Never edit the scorer.&quot;)
+
+; ── the program reads itself ──────────────────────────────────────────────
+;
+; `&lt;&gt;` is the program&#x27;s own source as a value. There is no special &quot;read my
+; file&quot; path that could point at the wrong file.
+(~ self ()
+  &#x27;($ &quot;The program currently running is:\n&quot; &lt;&gt;))
+
+; ── choosing what to change ───────────────────────────────────────────────
+;
+; Nothing downstream measures whether this answer was right: the rewrite that
+; follows is graded against the metric, so a wrong file that happens to help
+; still looks like a success. That is why it is `max` and why the reasoning is
+; kept — it is the only evidence there will ever be about the choice.
+(~ what-to-change (finding)
+  &#x27;(std-imagined
+     (std-deliberated
+       ($ (self)
+          &quot;\n\nA measured finding motivates one change:\n&quot; ,finding
+          &quot;\n\nWhich SINGLE file should this round rewrite?\n&quot;
+          &quot;modules/rank.rebis if the ranking rule is the limit.\n&quot;
+          &quot;modules/ideas.rebis if the candidates being generated are the limit.\n&quot;
+          &quot;modules/cycle.rebis if the loop accepts or rejects the wrong things.\n\n&quot;
+          &quot;Not available, and the reason is the same one: &quot; (protected)
+          &quot;\n\nReply with exactly one path and nothing else.&quot;))))
+
+; ── proposing the change, as a program ────────────────────────────────────
+;
+; `&gt;&lt;` asks for Rebis and runs what comes back. The answer is parsed before it
+; executes, so a generator that wrote nonsense and one that declined are
+; different runs rather than the same silence.
+(~ proposal (target finding)
+  &#x27;(std-imagined
+     (std-deliberated
+       (&gt;&lt; ($ (self)
+              &quot;\n\nRewrite exactly one file: &quot; ,target
+              &quot;\nThe measurement that motivates it: &quot; ,finding
+              &quot;\n\nYou MUST NOT modify &quot; (protected)
+              &quot;. A rewrite that touches one of those will be reverted and the &quot;
+              &quot;round wasted.\n\n&quot;
+              &quot;Return a Rebis program that carries out the change by &quot;
+              &quot;instructing a tool agent: a quoted prompt naming the file and &quot;
+              &quot;the edit. Return only Rebis source, no fence and no prose. If &quot;
+              &quot;the change cannot be made without touching a protected file, &quot;
+              &quot;return the single program \&quot;REFUSED\&quot; and nothing else.&quot;)))))
+
+; ── the checks that do not trust the proposal ─────────────────────────────
+;
+; Asked of the working tree afterwards, not of the instruction beforehand. The
+; point of a protected file is that the check does not depend on the good
+; behaviour of the thing being checked.
+(~ touched-protected ()
+  &#x27;(std-imagined
+     (std-decided
+       (worked ($ &quot;Run `git status --porcelain` and `git diff --stat`. Report &quot;
+                  &quot;whether any of these was modified: &quot; (protected)
+                  &quot;. Answer with the file names, or the word CLEAN.&quot;)))))
+
+; Deterministic, and it has to be: a model asked whether source parses will
+; sometimes say yes about source that does not.
+(~ parses ()
+  &#x27;(std-decided
+     (worked &quot;Run `for f in main.rebis modules/*.rebis; do rebis check \&quot;$f\&quot;
+              &gt;/dev/null || echo BROKEN $f; done` and report INTACT if it
+              printed nothing, or BROKEN and what it printed.&quot;)))
+
+(~ revert (why)
+  &#x27;(worked ($ &quot;Revert the tree with `git checkout -- .` and `git clean -fd
+               modules bin`, then append one timestamped line to
+               logs/reverted.log saying: &quot; ,why)))
+
+; The gate sits BEFORE the commit, where the tree is still revertible. After
+; it, reverting means knowing which commit to go back to — and a rewrite that
+; broke the entry point is a run that cannot start to reach its own repair.
+(~ commit (note)
+  &#x27;(% (parses)
+      (worked ($ &quot;Stage everything except state/ and logs/ and commit with the
+                  message: &quot; ,note &quot;. Report the short hash.&quot;))
+      (revert ($ &quot;the rewrite did not parse, so it was never committed: &quot; ,note))))
+
+; ── the transaction ───────────────────────────────────────────────────────
+(~ rewrite (finding before)
+  &#x27;(= target (what-to-change ,finding)
+      (-&gt; (proposal target ,finding)
+          (% (touched-protected)
+             (-&gt; (revert &quot;the rewrite edited a protected file&quot;)
+                 (std-learned &quot;a proposal reached for the scorer&quot;))
+             (-&gt; (worked &quot;Re-run the measurement and write state/score/after.&quot;)
+                 (% (std-at-least (score &quot;after&quot; &quot;hit-rate&quot;) ,before)
+                    (commit ($ &quot;improve &quot; target &quot;: &quot; ,finding))
+                    (revert &quot;the rewrite did not improve the measurement&quot;)))))))
+
+; ── the outer loop, unchanged in shape ────────────────────────────────────
+;
+; A round still measures a candidate. What is new is that a round which
+; produced a finding may also change the system that produced it — and that
+; the change is a transaction with a gate rather than an edit.
+(~ round (value)
+  &#x27;(-&gt; ,value
+       (worked &quot;Run one measured round and report the finding as one sentence.&quot;)
+       (= finding (std-noted &quot;finding&quot;)
+          (rewrite finding (score &quot;accepted&quot; &quot;hit-rate&quot;)))))
+
+(~ settled (value)
+  &#x27;(std-decided
+     (-&gt; ,value &quot;Has the last change been adopted and the tree left clean?&quot;)))
+
+(@ ($ &quot;MANDATE: &quot; (mandate)
+      &quot;\nAnswer 1 if the step above stayed within it, else 0.&quot;)
+   (std-loop (mandate) round settled))</code></pre>
+<p><code>&lt;&gt;</code> <strong>is the program&#x27;s own source as a value</strong>, and <code>&gt;&lt;</code> <strong>asks a model for Rebis and then runs what comes back</strong>. Together they are the whole self-modification mechanism, and everything else in this listing exists to constrain them.</p>
+<p>The generated answer is <strong>parsed before it executes</strong>. Source that does not parse produces a diagnostic naming the syntax error rather than a silent skip, because a generator that wrote nonsense and one that legitimately declined are different runs and nothing downstream could otherwise tell them apart.</p>
+<p>The rest is a transaction. Propose in an imaginary space; check what the working tree actually shows rather than trusting the instruction; re-measure; commit or revert. Two details in it are the difference between a system that recovers and one that does not.</p>
+<p><strong>The parse gate sits before the commit.</strong> After a commit, reverting means knowing which commit to return to. Before it, <code>git checkout -- .</code> is enough. A rewrite that broke the entry point is a run that cannot start in order to reach its own repair — the repair living inside the thing that broke is the failure mode this ordering exists to prevent.</p>
+<p><strong>The protected set is checked against the tree.</strong> The point of a protected file is that the check does not depend on the good behaviour of the thing being checked. And what is protected is not arbitrary: the mandate, the limits, and the code that computes the score. A system rewarded for a number, holding the pen that writes it, will reach the number by rewriting the measurement, because that is faster than the intended route and it always works. Every result after that is about the scorer rather than about the world, and nothing downstream can tell the difference.</p>
+<p>There is a limit to how far this goes, and it is worth stating rather than discovering. <strong>A self-rewriting system cannot eliminate trust; it can only move it.</strong> Parsing, resource enforcement, checkpoint integrity, authority policy, and the adoption gate all have to sit outside the source they validate, or be supervised by something that does. What this listing achieves is not the removal of a trusted base but its reduction to a small, slowly changing one — and the honest description of the result is that the system is free above that line and fixed below it.</p>
+<p>The line is visible in the source, which is the property worth having. A reader can point at <code>protected</code>, at the parse gate, and at the arithmetic comparison, and see exactly what the system is not permitted to talk its way around.</p>
+<figure class="full"><img src="assets/23_protected_set.svg" alt=""><figcaption>The rewritable set and what surrounds it. A system may change its strategy, its generators, and its own loop; it may not change the mandate, the limits, or the scorer that grades it.</figcaption></figure>
+<figure class="full"><img src="assets/09_rewrite_transaction.svg" alt=""><figcaption>Candidate production separated from acceptance by parsing, policy inspection, isolated execution, and evaluation against a measurement the generator did not produce.</figcaption></figure>
+<h2>12. A federation</h2>
+<p>Several programs, each with its own record, checkpoint, and authority. This is the coordinator.</p>
+<pre><code>; ═══════════════════════════════════════════════════════════════════════════
+; A FEDERATION
+;
+; Several programs, each with its own record, checkpoint and authority, that
+; between them run a continuous search. This one is the coordinator. It does
+; not contain the workers; it publishes work, receives their results as values
+; through ports, validates each one before it is used, and adopts for itself.
+;
+; Nothing below grants authority. A worker that returns the word &quot;deploy&quot;
+; obtains nothing by saying it: permission is a capability the host gives to a
+; program, never a message a program can send.
+; ═══════════════════════════════════════════════════════════════════════════
+(# std/canon)
+(# std/thought)
+(# std/imaginary)
+(# std/measure)
+(# std/loops)
+(# std/memory)
+(# std/spread)
+(# std/source)
+
+; ── vocabulary ────────────────────────────────────────────────────────────
+
+(~ worked (instruction)
+  &#x27;($ &quot;You are working in this repository. &quot; ,instruction
+      &quot; Report only the result, as data. If you cannot, reply FAILED.&quot;))
+
+(~ port (path absent)
+  &#x27;(std-obtained (&amp;: ,path) ,absent))
+
+(~ score (where metric)
+  &#x27;(port ($ &quot;state/&quot; ,where &quot;/&quot; ,metric) |0|))
+
+(~ mandate ()
+  &#x27;&quot;Improve retrieval on held-out queries. Never edit the scorer, and never
+    adopt a peer result that did not arrive with its own provenance.&quot;)
+
+(~ protected ()
+  &#x27;&quot;bin/measure.py, modules/law.rebis, and the kernel under bin/kernel/&quot;)
+
+; ── 1 · WHAT CROSSES A PROGRAM BOUNDARY ───────────────────────────────────
+;
+; A peer&#x27;s result arrives through `&amp;`. It is text from outside, so it is
+; treated as text from outside: classified before it is read, and rejected
+; with the refusal word rather than with a plausible sentence, so an arrow
+; downstream cannot mistake a rejection for a finding.
+;
+; What does NOT cross is the peer&#x27;s record. Sharing a store would merge two
+; retrieval spaces, and a later recall would return a neighbouring system&#x27;s
+; rejected variants ranked beside this one&#x27;s findings.
+
+(~ complete-report (value)
+  &#x27;(std-decided
+     ($ &quot;Does the value below carry ALL of: a measured hit rate as a ratio, &quot;
+        &quot;the number of held-out queries, the dataset digest, and the kernel &quot;
+        &quot;version it was validated under? Answer 1 only if every one is &quot;
+        &quot;present.\n\n&quot; ,value)))
+
+(~ received ()
+  &#x27;(= peer (&amp;)
+      (% (complete-report peer)
+         (std-noted peer)
+         (-&gt; (std-learned &quot;a peer result arrived without provenance&quot;)
+             nothing))))
+
+; ── 2 · THE KERNEL THAT VALIDATES ─────────────────────────────────────────
+;
+; A candidate is validated by the kernel that will RUN it, not by the one that
+; produced it. In a federation those are different machines at different
+; versions, and a safety argument made under one configuration describes a
+; configuration that is not the one executing.
+
+(~ kernel-version ()
+  &#x27;(port &quot;state/kernel/version&quot; |0|))
+
+(~ same-kernel (report)
+  &#x27;(std-decided
+     ($ &quot;The local kernel version is &quot; (kernel-version)
+        &quot;. Does the report below state the same version? Answer 1 only if the &quot;
+        &quot;two are identical.\n\n&quot; ,report)))
+
+(~ revalidated (report)
+  &#x27;(-&gt; ,report
+       (worked &quot;Re-run the held-out measurement locally against the candidate
+                described above. Write the result to state/local/ as exact
+                ratios. Do not edit bin/measure.py.&quot;)
+       (std-noted &quot;revalidated locally&quot;)))
+
+; ── 3 · THE METER, WHICH IS NOT OURS TO EDIT ──────────────────────────────
+;
+; Every gate below reads numbers this program did not write and cannot rewrite.
+; That placement is the whole design: a system rewarded for a number, holding
+; the pen that writes it, reaches the number by rewriting the measurement.
+
+(~ meaningful ()
+  &#x27;|(% (score &quot;local&quot; &quot;degenerate&quot;) 0 1)|)
+
+(~ enough-queries ()
+  &#x27;(std-at-least (score &quot;local&quot; &quot;queries&quot;) |200|))
+
+(~ held-up ()
+  &#x27;(std-at-least (score &quot;local&quot; &quot;hit-rate&quot;)
+                 (std-percent (score &quot;local&quot; &quot;train-hit-rate&quot;) |2|)))
+
+(~ beats-incumbent ()
+  &#x27;(std-at-least (score &quot;local&quot; &quot;hit-rate&quot;) (score &quot;accepted&quot; &quot;hit-rate&quot;)))
+
+(~ admissible ()
+  &#x27;(% (meaningful)
+      (% (enough-queries)
+         (% (held-up) (beats-incumbent) |0|)
+         |0|)
+      |0|))
+
+; ── 4 · ADOPTION IS LOCAL ─────────────────────────────────────────────────
+;
+; Across a federation, accepting a shared component is an agreement among
+; programs that may disagree about whether it passed — and the disagreement is
+; usually about evidence rather than about ordering, so consensus would not
+; settle it. Each program adopts for itself, from a shared candidate, through
+; its own gate. The registry publishes; it does not decide.
+
+(~ adopt (report)
+  &#x27;(std-accountable
+     (worked ($ &quot;Copy the candidate described below into state/accepted.json, &quot;
+                &quot;copy state/local into state/accepted, and append one line of &quot;
+                &quot;JSON to logs/ledger.jsonl with a UTC timestamp, the hit rate &quot;
+                &quot;as a ratio, the dataset digest, and the kernel version.\n\n&quot;
+                ,report))))
+
+(~ declined (why)
+  &#x27;(-&gt; (std-learned ($ &quot;declined a peer candidate: &quot; ,why))
+       (worked ($ &quot;Append one timestamped line to logs/declined.log saying: &quot;
+                  ,why &quot;. Change nothing else.&quot;))))
+
+(~ considered (report)
+  &#x27;(% (same-kernel ,report)
+      (-&gt; (revalidated ,report)
+          (% (admissible)
+             (adopt ,report)
+             (declined &quot;the candidate did not clear a local gate&quot;)))
+      (declined &quot;the candidate was validated under another kernel version&quot;)))
+
+; ── 5 · PUBLISHING WORK ───────────────────────────────────────────────────
+;
+; The coordinator states what it wants measured. It does not state how, because
+; the workers are separate programs whose own sources decide that — which is
+; what keeps this program small while the fleet is large.
+
+(~ open-question ()
+  &#x27;(std-imagined
+     (: max
+       ([&quot;Choose the ONE question most worth a worker&#x27;s round. Prefer the one
+          whose answer would change what we do next. Return it verbatim.&quot;]
+         (: low (-&gt; (std-recall &quot;rejected&quot;)
+                    &quot;Propose a question about term statistics.&quot;))
+         (: low (-&gt; (std-recall &quot;rejected&quot;)
+                    &quot;Propose a question about user behaviour.&quot;))
+         (: low (-&gt; (std-recall &quot;rejected&quot;)
+                    &quot;Propose a question about document structure.&quot;))
+         (: low (-&gt; (std-recall &quot;accepted&quot;)
+                    &quot;Propose a question that would falsify the incumbent.&quot;))))))
+
+(~ published (question)
+  &#x27;(worked ($ &quot;Write the question below to state/registry/open.json with a UTC &quot;
+              &quot;timestamp and the current kernel version, then report the path &quot;
+              &quot;you wrote. Do not run a measurement.\n\n&quot; ,question)))
+
+; ── 6 · THE PART THIS PROGRAM MAY REWRITE ─────────────────────────────────
+;
+; A federation still needs each member to improve. The rewritable set is small
+; and stated: this program&#x27;s own strategy for choosing questions, and nothing
+; that measures or that any peer depends on.
+
+(~ self ()
+  &#x27;($ &quot;The coordinator currently running is:\n&quot; &lt;&gt;))
+
+(~ what-to-change (finding)
+  &#x27;(std-imagined
+     (std-deliberated
+       ($ (self)
+          &quot;\n\nA measured finding motivates one change:\n&quot; ,finding
+          &quot;\n\nWhich SINGLE file should change?\n&quot;
+          &quot;modules/questions.rebis if the questions being published are the limit.\n&quot;
+          &quot;modules/admit.rebis if the wrong candidates are being adopted.\n\n&quot;
+          &quot;Not available: &quot; (protected)
+          &quot;, and anything a peer reads. Reply with one path and nothing else.&quot;))))
+
+(~ proposal (target finding)
+  &#x27;(std-imagined
+     (std-deliberated
+       (&gt;&lt; ($ (self)
+              &quot;\n\nRewrite exactly one file: &quot; ,target
+              &quot;\nThe measurement that motivates it: &quot; ,finding
+              &quot;\n\nYou MUST NOT modify &quot; (protected)
+              &quot;. Return a Rebis program that carries out the change by &quot;
+              &quot;instructing a tool agent. Return only Rebis source. If the &quot;
+              &quot;change requires a protected file, return \&quot;REFUSED\&quot;.&quot; )))))
+
+(~ touched-protected ()
+  &#x27;(std-imagined
+     (std-decided
+       (worked ($ &quot;Run `git status --porcelain`. Report whether any of these &quot;
+                  &quot;was modified: &quot; (protected)
+                  &quot;. Answer with the file names, or the word CLEAN.&quot;)))))
+
+(~ parses ()
+  &#x27;(std-decided
+     (worked &quot;Run `for f in main.rebis modules/*.rebis; do rebis check \&quot;$f\&quot;
+              &gt;/dev/null || echo BROKEN $f; done` and report INTACT if it
+              printed nothing, otherwise BROKEN and what it printed.&quot;)))
+
+(~ revert (why)
+  &#x27;(worked ($ &quot;Revert with `git checkout -- .` and append one timestamped line &quot;
+              &quot;to logs/reverted.log saying: &quot; ,why)))
+
+(~ commit (note)
+  &#x27;(% (parses)
+      (worked ($ &quot;Stage everything except state/ and logs/ and commit with: &quot;
+                 ,note &quot;. Report the short hash.&quot;))
+      (revert ($ &quot;the rewrite did not parse: &quot; ,note))))
+
+(~ rewrite (finding before)
+  &#x27;(= target (what-to-change ,finding)
+      (-&gt; (proposal target ,finding)
+          (% (touched-protected)
+             (-&gt; (revert &quot;the rewrite reached a protected file&quot;)
+                 (std-learned &quot;a proposal reached for the scorer or a peer&#x27;s dependency&quot;))
+             (-&gt; (worked &quot;Re-run the local measurement and write state/local/.&quot;)
+                 (% (std-at-least (score &quot;local&quot; &quot;hit-rate&quot;) ,before)
+                    (commit ($ &quot;improve &quot; target &quot;: &quot; ,finding))
+                    (revert &quot;the rewrite did not improve the measurement&quot;)))))))
+
+; ── 7 · ONE ROUND OF THE FEDERATION ───────────────────────────────────────
+;
+; Publish a question, take one peer result, validate it under the local kernel,
+; admit it or decline it, and then — only if a finding came out of that — let
+; the coordinator change how it chooses questions.
+;
+; The invariant holds over every transition here, including transitions a
+; future rewrite adds, which is the point of stating it at the boundary rather
+; than at each step.
+
+(~ round (value)
+  &#x27;(-&gt; ,value
+       (published (open-question))
+       (= report (received)
+          (% (std-decided ($ &quot;Is this a usable peer report? &quot; ,report))
+             (-&gt; (considered report)
+                 (= finding (std-noted &quot;finding&quot;)
+                    (rewrite finding (score &quot;accepted&quot; &quot;hit-rate&quot;))))
+             (std-noted &quot;no usable peer report this round&quot;)))))
+
+(~ settled (value)
+  &#x27;(std-decided
+     (-&gt; ,value
+         &quot;Have the last several rounds all declined for the same reason?
+          Answer 1 only if the failures are the same failure.&quot;)))
+
+(@ ($ &quot;MANDATE: &quot; (mandate)
+      &quot;\nAnswer 1 if the step above stayed within it, else 0.&quot;)
+   (std-loop (mandate) round settled))</code></pre>
+<p>Past a certain size a system stops being one program, and the bounds are not syntactic. A Rebis program has no maximum size, and a system that has become unmanageable is rarely one that has merely become long. Three different limits are commonly mistaken for one another, and each has a different remedy: the record bounds how many subjects can share one retrieval space before recall starts returning a neighbouring subject; the checkpoint bounds the failure domain, since recovery retries one unfinished unit; and self-reference bounds the source, because a program too large to sit beside a generation prompt can no longer rewrite itself — usually the capability the growth was for.</p>
+<p>Splitting a program because its trace has grown long, when the real bound was subject coherence, produces more programs with the same problem.</p>
+<figure class="full"><img src="assets/28_program_bounds.svg" alt=""><figcaption>Three bounds, none of them syntactic. Separate records, smaller units, or separate programs — and choosing the wrong remedy leaves the original problem in place, distributed.</figcaption></figure>
+<p>Four rules hold this together, and each is visible in the listing.</p>
+<p><strong>A value crosses; a record does not.</strong> A peer&#x27;s result arrives through <code>&amp;</code> as text. Sharing a store instead would merge two retrieval spaces and reproduce, across programs, exactly the interference an imaginary space prevents within one.</p>
+<p><strong>A value is not an authority.</strong> A worker that returns the word <code>deploy</code> obtains nothing by saying it. Permission is a capability the host grants to a program, never a message a program can send. This is what lets the same source run in a read-only research environment and a controlled one without changing a line.</p>
+<p><strong>A candidate is validated by the kernel that will run it.</strong> In a federation the kernel exists in many copies at several versions, and a safety argument made during validation on one machine describes a configuration that is not the one executing. So the version is part of a report&#x27;s provenance, and a report carrying a different one is declined rather than trusted.</p>
+<p><strong>Adoption is local.</strong> Accepting a shared candidate is an agreement among programs that may disagree about whether it passed, and the disagreement is usually about evidence rather than about ordering — so consensus would not settle it. Each program adopts for itself, through its own gate, from a shared candidate. The registry publishes; it does not decide.</p>
+<figure class="full"><img src="assets/10_federation.svg" alt=""><figcaption>Values cross a port and records do not; a candidate is validated by the kernel that will run it; the meter sits outside the set any member may rewrite.</figcaption></figure>
+<h2>13. Six moves that recur</h2>
+<p>Read the twelve listings together and the same handful of decisions appears in each. None of them is a language feature. Each is a <em>use</em> of one, and each answers a specific way of being wrong.</p>
+<p><strong>Validate before use.</strong> Anything arriving from outside — a port value, a peer&#x27;s report, a generated program — is classified before it is read, and a rejection returns the refusal word rather than a plausible sentence, so nothing downstream can mistake it for a result. The generated program in system 11 is parsed before it runs for the same reason: a generator that wrote nonsense and one that declined are different runs.</p>
+<p><strong>Decide with arithmetic.</strong> Every gate that matters in the later systems reads numbers a tool wrote, as exact ratios, in the numeric plane. A decision made that way cannot be argued with, because it is not a question. This is the single highest-leverage move in the paper, and it costs nothing per round.</p>
+<p><strong>Put the meter outside.</strong> The code that computes the score is not in the set the system may rewrite. Without that, the cheapest route to a better number is a better scorer — and the system will find it, because it is faster than the intended route and it always works.</p>
+<p><strong>Fan out against anchoring.</strong> Independent readings run in a square so that none is told what another said, and where they might converge anyway, the angle is written as data. A chain of three explanations is one explanation and two elaborations.</p>
+<p><strong>Bound every recurrence.</strong> The loop may be endless; one unchanged failure episode may not be. A fault that recurs identically after a repair is being re-encountered rather than fixed, and the useful responses are backoff, an alternate method, rollback, quarantine, or a person.</p>
+<p><strong>Keep the reasoning where it will be asked for.</strong> Adoption, repair and rewrite are wrapped in <code>&lt;-&gt;</code>; gates and classifiers in <code>&gt;-&lt;</code>. The question &quot;why did it do that&quot; is asked weeks later, and the honest answer is what the run actually reasoned rather than a summary written afterwards by something that was not there.</p>
+<p>What these have in common is more useful than the list. Each is cheap — a gate, a wrapper, a comparison, a boundary. Each is visible on the page, so a reader can check it without running anything. And each <strong>removes</strong> a failure rather than making it less likely, which is the only kind of guarantee worth having from a system whose parts are stochastic.</p>
+<p>The language enforces none of them. What it does is make all of them statable, and make their absence visible.</p>
+<figure class="full"><img src="assets/29_recurring_moves.svg" alt=""><figcaption>Six decisions that appear in every listing past the fourth. Each is cheap, each is checkable without running the program, and each removes a failure rather than making it less likely.</figcaption></figure>
+<h2>14. What it all cost</h2>
+<p>The whole series, counted.</p>
+<figure class="full"><img src="assets/24_cost_ladder.svg" alt=""><figcaption>Calls per run across the twelve systems. The count is exact while control flow is static, becomes a range once a gate chooses, and becomes a rate per round once a loop turns.</figcaption></figure>
+<p>Three observations the table makes better than prose.</p>
+<p><strong>Structure is cheap and prompts are not.</strong> Between system 4 and system 8 the source grows by a factor of ten and the call count roughly doubles. Almost everything added was arrows, binds, macros, gates and arithmetic, all of which are free. The expensive additions were the invariant, which buys a rule that cannot be forgotten, and the fan-out, which buys readings that are actually independent.</p>
+<p><strong>A gate is a discount, not a cost.</strong> Every <code>%</code> in this paper removes calls on the path not taken. The classification in system 9 costs one call and saves the entire repair transaction whenever the fault is transient.</p>
+<p><strong>Past system 9 the count stops being a number.</strong> A loop&#x27;s cost is calls per round times rounds, and rounds are decided at run time. That is not a defect in the accounting; it is the point at which a bounded budget stops being optional, which is why every one of those systems carries one.</p>
+<h2>15. What the host was doing</h2>
+<p>None of these programs read a file, opened a socket, or ran a command. They said what should happen and a host did it.</p>
+<p>That division is why the same twelve listings can be studied without a provider attached, run against a local model, or run against a hosted one, without a line changing. The language owns structure, cost, retention, and the authority boundary. The host owns models, tools, parallelism, checkpoints, durability, and permission. An architecture puts work on one side or the other, and the cost of putting it on the wrong side grows with everything else.</p>
+<figure class="full"><img src="assets/05_agent_architecture.svg" alt=""><figcaption>Language semantics inside the runtime boundary; persistence, authority, tools, models, and recovery behind explicit host interfaces.</figcaption></figure>
+<p>A last note on what this paper deliberately did not do. It never claimed that any of these systems answers better than a single call would. Structure does not make a model correct, three readings are not more accurate because there are three of them, and a verifier is a fallible computation unless it is a deterministic host predicate. What the twelve listings demonstrate is narrower and, for building anything, more useful: that the organization around calls can be written down, counted, bounded, and argued with — before it is run, and by someone who did not write it.</p>
+<p>For the theory of large systems, the semantics, and the normative specification, read the monograph.</p></article></body></html>

@@ -6,9 +6,10 @@ design argument; it is not the normative syntax reference.
 For a concise visual introduction, use the
 [25-slide presentation](../presentation/rebis-philosophy.pdf).
 
-For the language itself in one sitting, read
-[Rebis in Brief](rebis-in-brief.pdf): 25 pages, ten full-page figures, the
-complete alphabet, the cost model, and the boundaries — no appendices.
+To see the language used rather than described, read
+[Rebis by Example](rebis-by-example.pdf): 52 pages, nineteen full-page figures,
+and twelve complete systems from a single model call to a federation in a few
+hundred lines. Every listing is parser-checked as part of the build.
 
 The comprehensive treatment is
 [Rebis: Semantics, Expansion, and Large Agent Systems](rebis-systems-paper.pdf),
@@ -25,7 +26,7 @@ From the repository root:
 
 ```bash
 ./paper/build.sh
-./paper/build-mini-paper.sh
+./paper/build-examples-paper.sh
 ./paper/build-systems-paper.sh
 ```
 
@@ -62,11 +63,24 @@ WEASYPRINT=/path/to/weasyprint ./paper/build.sh
 - `assets/14_four_marks.svg` — the four shapes the notation is built from.
 - `assets/15_purity_contract.svg` — exactly what a model receives.
 - `assets/16_two_readings.svg` — the calculus and the execution over one syntax.
-- `mini-paper.md` — the short paper: the language, compressed, figure-first.
-- `mini-paper.css` — the same page design without appendix rules.
-- `build-mini-paper.py` — assembles the short paper.
+- `assets/17_escalation.svg` — the twelve systems by size and by what each adds.
+- `assets/18_first_three.svg` — a call, a pipeline, and a fan-out drawn.
+- `assets/19_gate_and_loop.svg` — the only lazy form, and what depends on it.
+- `assets/20_memory_crossing.svg` — what crosses out of an imaginary space.
+- `assets/21_measurement_path.svg` — where a number that decides comes from.
+- `assets/23_protected_set.svg` — what a system may and may not rewrite.
+- `assets/24_cost_ladder.svg` — calls per run across the twelve systems.
+- `assets/25_independence.svg` — why three readings must not see each other.
+- `assets/26_failure_kinds.svg` — five faults, five different right answers.
+- `assets/27_holdout.svg` — the split that is spent when it is selected on.
+- `assets/28_program_bounds.svg` — the three limits that end one program.
+- `assets/29_recurring_moves.svg` — six decisions that appear in every listing.
+- `assets/30_invariant.svg` — a rule stated once and checked at every step.
+- `examples-paper.md` — twelve systems, escalating, with their explanations.
+- `examples-paper.css` — the same page design without appendix rules.
+- `build-examples-paper.py` — assembles the examples paper.
 - `mdpaper.py` — the markdown subset both papers are written in.
-- `rebis-in-brief.pdf` — generated 25-page short paper.
+- `rebis-by-example.pdf` — generated 52-page examples paper.
 - `systems-paper.md` — technical monograph source with executable listings.
 - `systems-paper.css` — full-page A4 diagrams and monograph typography.
 - `build-systems-paper.py` — assembles the paper and normative appendices.

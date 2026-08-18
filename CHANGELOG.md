@@ -25,13 +25,24 @@ All notable changes to Rebis are documented here. The project follows
   rather than estimated — exactly while control flow is static, as a range once
   a gate chooses, and as a rate per round once a loop turns.
 
-  Nineteen full-page figures, thirteen of them new: the escalation map, the
-  first three systems drawn, the gate and what depends on it, what crosses out
-  of an imaginary space, where a number that decides comes from, the invariant
+  Twenty full-page figures, fourteen of them new: the escalation map, the first
+  three systems drawn, the gate and what depends on it, what crosses out of an
+  imaginary space, where a number that decides comes from, the invariant
   checking a stage nobody remembered to check, the protected set, why three
   readings must not see each other, five faults with five different right
   answers, the split that is spent when it is selected on, the three bounds that
-  end one program, six moves that recur, and the cost ladder.
+  end one program, six moves that recur, the cost ladder, and the whole
+  production responder on one page.
+
+  The last system is 1,017 lines and is a real one: an on-call responder that
+  watches a service, triages, forms a hypothesis in a square and tests its own
+  prediction before acting, mitigates within three independent limits it cannot
+  change, suspends at a port for anything irreversible, verifies, communicates,
+  writes a postmortem, and afterwards may rewrite its own playbooks — graded on
+  a rehearsal of past incidents rather than on the next outage. It also ships in
+  `examples/`, where `tests/examples.rs` caught a real arity bug in it: a
+  stopping macro written with no parameter, which parses and expands and fails
+  only at run time.
 
   This replaces the 25-page *Rebis in Brief*, which explained the language a
   second time.

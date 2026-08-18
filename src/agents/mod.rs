@@ -22,6 +22,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 type Functions = BTreeMap<String, (Vec<String>, Expr)>;
 
+/// Compact authoring doctrine supplied only to `><`, whose answer is parsed and
+/// executed as Rebis. Ordinary prompt atoms never receive this material.
+const META_AUTHORING_CONTEXT: &str = "You are generating executable Rebis source. Return source only. Use the smallest graph that fits the dependency structure: arrows for sequential evidence, squares for genuinely independent work followed by a mediator, percent for lazy choice, bindings for reuse, numeric forms for exact calculation, and invariants or explicit validation for mandatory properties. A quoted string is one model prompt, not literal answer text. Generated subsystems need explicit inputs, return values, authority, budgets, lineage, validation, and bounded generation depth. Self-healing must detect, classify, contain, diagnose, propose, validate in isolation, adopt atomically, and observe; retry only transient faults and bound each unchanged fault episode. Self-rewrite is a transaction over versioned source with checkpoints, regression and held-out tests, cost comparison, independent adoption, and rollback. Keep parsing, resource enforcement, checkpoint integrity, authority, and adoption outside the source they validate. Count calls, preserve fees and other real costs in evaluation, ensure the final value is the requested result, and do not invent forms.";
+
 /// Structural calls are macros and may expand recursively. This budget bounds a
 /// non-terminating expansion.
 ///
@@ -3475,7 +3479,8 @@ impl Engine<'_> {
                         .iter()
                         .map(|item| self.interpolate(item, functions))
                         .collect();
-                    let Some(written) = self.scout(&word, depth, input) else {
+                    let request = format!("{META_AUTHORING_CONTEXT}\n\nREQUEST:\n{word}");
+                    let Some(written) = self.scout(&request, depth, input) else {
                         break silent(eval(current, self.record));
                     };
                     match crate::syntax::parse(&written) {

@@ -37,6 +37,11 @@ fn what_it_writes_is_what_runs() {
         2,
         "the generator, then what it wrote"
     );
+    assert!(
+        oracle.prompts()[0].contains("Generated subsystems need explicit inputs"),
+        "only the meta generator receives the authoring doctrine"
+    );
+    assert!(oracle.prompts()[0].ends_with("REQUEST:\nWrite a Rebis program."));
     assert_eq!(
         oracle.prompts()[1],
         "Answer the generated question",
@@ -44,6 +49,14 @@ fn what_it_writes_is_what_runs() {
     );
     assert_eq!(run.output.as_deref(), Some("the generated answer"));
     assert!(run.diagnostics.is_empty(), "{:?}", run.diagnostics);
+}
+
+#[test]
+fn ordinary_prompts_do_not_receive_meta_authoring_context() {
+    let oracle = ScriptedOracle::answers(&[Some("plain")]);
+    let mut record = empty_record();
+    let _ = orchestrate(&parse(r#""ordinary node""#).unwrap(), &mut record, &oracle);
+    assert_eq!(oracle.prompts(), &["ordinary node"]);
 }
 
 #[test]

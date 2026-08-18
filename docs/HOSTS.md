@@ -55,7 +55,7 @@ The operator adds no provider capability and crosses no model boundary by
 itself. Macro expansion beneath it uses the normal expansion budget, and only
 the prompts in the resulting graph can reach `Oracle`.
 
-`expr/provider:model` is the complementary provider boundary. Orchestration
+`(/ provider:model expr)` is the complementary provider boundary. Orchestration
 passes the active selector to `Oracle::try_fire_routed`; `None` means the host
 default. The trait's default implementation ignores the selector and forwards
 to `try_fire_scoped`, preserving existing hosts. A routing-aware host should

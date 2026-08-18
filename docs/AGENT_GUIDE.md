@@ -1,0 +1,177 @@
+# Writing excellent Rebis
+
+This is the practical authoring guide for humans and agents. The formal truth
+is [SPEC.md](SPEC.md), the form encyclopedia is [REFERENCE.md](REFERENCE.md),
+and reusable vocabulary is indexed in [STD_API.md](STD_API.md). This guide asks:
+how do you turn an intention into Rebis that is correct, creative, inspectable,
+and able to extend itself?
+
+## Write a program, not an answer
+
+A quoted string is an instruction sent to a model, not a literal answer:
+
+```rebis
+"Greet the reader warmly and ask what they want to build."
+```
+
+Writing `"Hello!"` asks a model to respond to “Hello!”. Every model call is
+visible as a quoted prompt; every other form arranges, transforms, remembers,
+routes, or checks those calls.
+
+Before writing source, name the value the program must return, the evidence
+needed to trust it, which work is sequential or independent, what must cross
+each stage, and what can be deterministic or remembered instead of asked again.
+Choose the smallest graph that makes those facts visible.
+
+## Working vocabulary
+
+```text
+"prompt"              fire one model call
+(-> a b c)            route each answer into the next stage
+(<- a b)              reverse written flow: exactly (-> b a)
+([m] a b ...)         run independent branches; mediate labeled results
+(% c yes no)          lazy binary branch; c yields one 0-or-1 token
+($ a b ...)           compose one prompt from inert text/values; fire once
+(= x a body...)       compute once, bind the answer, continue
+(+ context body...)   frame every prompt below; context does not fire
+(? topic...)          recall topical evidence; no model call
+(* topic body)        supersede older evidence with a correction
+(! body)              keep the answer in durable dream memory
+{ body... }           explore; only the final answer reaches the record
+(@ check body...)     enforce check after every arrow below
+(~ f (x...) body)     define a structural macro
+(# module)            import definitions
+'expr and ,name       quote a macro template and splice caller syntax
+(& port body...)      wait for host input and bind it
+<>                    the current program as canonical syntax
+(>< prompt...)        generate Rebis, parse it, and execute it
+(^ expr)              invert arrow orientation without a model call
+(<-> expr)            request reasoning, stored apart from evidence
+(>-< expr)            suppress reasoning for terse protocols and gates
+(/ provider:model e)  route a subtree through a host model
+| ... |               exact, free numeric plane
+```
+
+Multiple top-level forms share scope and run in order. Bare atoms are symbols,
+not prompts. `nothing` is absence, not the string `"nothing"`.
+
+## Shape follows dependency
+
+Use arrows only when the next stage needs the previous answer:
+
+```rebis
+(-> "Inspect the failure and identify its first reproducible symptom."
+    "Trace that symptom to a root cause."
+    "Implement the smallest complete fix and run the relevant checks.")
+```
+
+Use a square only when branches can begin independently. Its mediator receives
+`RESULT 1`, `RESULT 2`, and so on in source order:
+
+```rebis
+(["Reconcile the reports against the original request. Resolve disagreements,
+   preserve supported details, and return one verified answer."]
+ "Solve from first principles."
+ "Try to falsify the obvious answer and report counterexamples."
+ "Check every constraint and edge case independently.")
+```
+
+Do not create branches that merely paraphrase one another. Diversity should
+come from different evidence, methods, assumptions, tools, sources, or failure
+models. Give the mediator the original objective; “pick the best” without it is
+not verification.
+
+Use `=` when an expensive answer is reused. Use `$` for inert prompt
+construction, never to transport a computed answer: arrows carry results.
+Macros substitute syntax, so repeating a parameter repeats an executable
+argument and may multiply calls.
+
+## Reliable patterns
+
+For implementation, make the graph do the work rather than discuss it:
+
+```rebis
+(-> "Inspect the repository, reproduce the behavior, and locate the responsible
+     code. Do not edit yet."
+    "Implement the fix in the workspace and preserve unrelated changes."
+    "Run focused validation, inspect failures, repair the implementation, and
+     return the completed result with concrete verification.")
+```
+
+For current research, separate gathering from synthesis. Gatherers should use
+web/browser tools, record dates and primary URLs, and distinguish observation
+from inference. A challenger should test freshness, provenance, or coverage.
+
+For exact work, use `| ... |` and crossings such as `[length]`, `[lines]`,
+`[calls]`, `[atoms]`, `[gematria]`, `[abs]`, and `[round]`. Do not spend a model
+call on arithmetic the numeric plane can perform exactly. When external tools
+are needed, use independent calculation and substitution-checking branches.
+
+For long-lived work, use `&` for external input, `!` for knowledge that should
+survive, `?` for evidence already learned, and `*` when later evidence corrects
+earlier belief. Use `{}` for experiments whose dead ends should not pollute
+ordinary recall. An awaiting port is healthy suspension, not failure.
+
+## Creative Rebis
+
+Creativity is new structure that earns its cost:
+
+- rotate a pipeline with `^` and compare the orientations;
+- explore in `{}` and retain only a distilled discovery;
+- use macros as graph combinators, not merely text aliases;
+- route cheap exploration and expensive judgment to different models;
+- measure the running program and adapt on real call or atom counts;
+- construct a critic tailored to another branch's method;
+- generate a bounded specialist with `><`, then verify it before durable effects;
+- use `@` to enforce a property at every transition.
+
+A strange glyph is not creativity by itself. The reader should be able to say
+why each branch exists, what crosses each edge, and why the returned value is
+more trustworthy or expressive because of the shape.
+
+## Expanding and self-rewriting Rebis
+
+Prefer macros and modules when the structure is known:
+
+```rebis
+(~ verify (work)
+  '(-> ,work
+       "Test the incoming result against the original requirements. Repair it
+        if needed and return only the verified result."))
+(verify "Produce the first complete draft.")
+```
+
+Use `><` only when the graph cannot be known until runtime. Generated source is
+executable authority: bound it with a lazy gate, imaginary space, expansion
+budget, supervisor port, or invariant. A self-improving program needs a
+measurable objective, held-out checks, preserved checkpoints or rollback, and
+an explicit stop/await condition. “Rewrite yourself until better” is not a
+specification.
+
+`<>` reads canonical current source but supplies no base case. Executing it
+recursively or generating unbounded `><` programs consumes expansion limits;
+make progress and termination visible.
+
+## Final review
+
+1. Parse with `rebis check FILE` or the host parser and format the source.
+2. Count visible prompt firings, invariant checks, and repeated macro arguments.
+3. Confirm every arrow carries a useful value and square branches are independent.
+4. Confirm the final expression returns the requested value, not a plan or log.
+5. Put terse gates under `>-<`; use `<->` where retained reasoning matters.
+6. Spell routing `(/ provider:model expr)`.
+7. Import standard-library names instead of inventing functions.
+8. Make retries safe with idempotence, checkpoints, validation, and correction.
+9. Keep permissions and irreversible effects outside generated text unless the
+   host explicitly grants them.
+10. Read the graph. If its purpose is not visible, the program is not finished.
+
+Common failures are writing answer text as a prompt, assuming groups carry
+values, using a square as a conditional, asking an arbiter to choose without
+the objective, confusing topical `?` with the previous value, polluting memory
+with discarded candidates, and using unbounded `><`. The obsolete
+`expr/model` postfix routing is not current Rebis; use `(/ model body)`.
+
+Excellent Rebis is economical, inspectable agency: the source states who works,
+what each call knows, how evidence moves, where disagreement is resolved, what
+is remembered, and what must be true before the result may leave.

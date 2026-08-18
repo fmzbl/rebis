@@ -41,7 +41,7 @@ fn module_names_reject_traversal_empty_segments_and_non_ascii_text() {
 }
 
 #[test]
-fn postfix_model_bindings_round_trip_on_every_block_shape() {
+fn model_binding_forms_round_trip_on_every_block_shape() {
     for source in [
         r#"(/ ollama:qwen4:4b "prompt")"#,
         r#"(/ ollama:qwen4:4b ("prompt"))"#,
@@ -54,7 +54,7 @@ fn postfix_model_bindings_round_trip_on_every_block_shape() {
 
     let expression = parse(r#"(/ claude:opus5 (-> "a" "b"))"#).unwrap();
     let Expr::Model { selector, body } = expression else {
-        panic!("postfix did not produce a model binding");
+        panic!("route form did not produce a model binding");
     };
     assert_eq!(selector.as_str(), "claude:opus5");
     assert!(matches!(*body, Expr::Forward(..)));

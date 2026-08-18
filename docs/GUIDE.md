@@ -4,7 +4,7 @@ Rebis is a compact S-expression language for constructing systems of
 language-model agents. Its source is simultaneously an execution plan, an agent
 hierarchy, and a graph that Kaos can visualize.
 
-Its eight central ideas are:
+Its central ideas are:
 
 1. Quoted strings are raw model prompts.
 2. Bare atoms are Lisp-like symbols.
@@ -14,28 +14,36 @@ Its eight central ideas are:
    `%` is the separate lazy control gate.
 6. `(# module)` imports reusable abstractions without giving the core I/O.
 7. `^` takes a pure, involutive orientation dual of syntax.
-8. `/provider:model` optionally routes one expression subtree through a model
+8. `(/ provider:model E)` optionally routes one expression subtree through a model
    other than the host default.
+9. `|...|` performs exact deterministic work without a model call.
+10. Memory, correction, invariants, ports, thought modes, and meta-execution
+    make long-lived and self-expanding programs explicit rather than magical.
 
 ## 1. Grammar
 
 ```text
 program := expr+ EOF
 expr    := primary
-primary := prompt | symbol | '\'' primary | ',' primary | '(' form ')' | '{' expr+ '}'
+primary := prompt | symbol | numeral | '<>' | '\'' primary | ',' primary
+         | '(' form ')' | '{' expr+ '}' | '|' expr+ '|'
 prompt  := quoted string
 form    := '~' symbol '(' symbol* ')' expr
          | '#' module
          | '[' expr ']' expr+
          | '$' expr+
          | '?' expr+
+         | '*' expr expr+
+         | '@' expr expr+
          | '!' expr
          | '=' symbol expr expr+
-         | '&' | '&:' expr
+         | '&' symbol expr+ | '&:' expr
          | '+' expr expr+
          | '/' model expr+
          | '^' expr
+         | '<->' expr | '>-<' expr
          | '%' expr expr expr
+         | '><' expr+
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
 model   := host-defined provider/model selector
@@ -89,24 +97,22 @@ A routing form optionally overrides the host's default model for one whole
 expression:
 
 ```rebis
-"Summarize locally"/ollama:qwen4:4b
+(/ ollama:qwen4:4b "Summarize locally")
 
-(-> "Research the issue" "Write the decision")/claude:opus5
+(/ claude:opus5 (-> "Research the issue" "Write the decision"))
 
-(["Choose the strongest result"]
-  "Try one approach"
-  "Try another approach")/openrouter:anthropic/claude-opus-4
+(/ openrouter:anthropic/claude-opus-4
+  (["Choose the strongest result"] "Try one approach" "Try another approach"))
 ```
 
 The binding is inherited by model calls anywhere below that expression,
-including square branches and their mediator. A nested suffix temporarily
+including square branches and their mediator. A nested route temporarily
 overrides its parent; execution restores the parent after that nested subtree.
-An unbound expression uses the host default. The suffix only chooses the route:
+An unbound expression uses the host default. The form only chooses the route:
 it does not add a call, change the returned value, or add a node to the graph.
 
-Write the suffix immediately after the closing quote or `)`, with no space.
-This deliberate adjacency leaves `/` inside symbols such as `std/loops`
-untouched. Rebis treats the selector as an opaque safe string; the host decides
+Write `/` as the head of a parenthesized form. A slash inside symbols such as
+`std/loops` stays inside the word. Rebis treats the selector as opaque; the host decides
 whether names such as `ollama:qwen4:4b` or `claude:opus5` are available.
 
 ## 3. Groups and abstraction
@@ -986,7 +992,7 @@ contract.
 
 ```text
 "prompt"               one model prompt
-E/provider:model        run E with that host model route
+(/ provider:model E)    run E with that host model route
 (-> A B)               run A and route its answers into B
 (<- B A)               the same flow, consumer written first
 (^ E)                  recursively exchange -> and <-; applying twice is E

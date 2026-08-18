@@ -2,7 +2,7 @@
 
 ```text
 program := expr+ EOF
-expr    := primary ('/' model)?
+expr    := primary
 primary := prompt | symbol | numeral | '<>' | '|' expr+ '|'
          | '\'' primary | ',' primary | '(' form ')' | '{' expr+ '}'
 prompt  := '"' characters '"'
@@ -13,10 +13,16 @@ form    := '~' symbol '(' symbol* ')' expr
          | '?' expr+
          | '*' expr expr+
          | '@' expr expr+
+         | '!' expr
+         | '=' symbol expr expr+
          | '&' symbol expr+
+         | '&:' expr
+         | '+' expr expr+
+         | '/' model expr+
          | '^' expr
          | '<->' expr | '>-<' expr
          | '%' expr expr expr
+         | '><' expr+
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
 model   := nonempty host selector using ASCII alphanumeric, '.', '-', '_', ':', '/'
@@ -39,27 +45,16 @@ source without them, and inside a quoted prompt `;` is ordinary prompt text.
 
 ## Model bindings
 
-`E/model` evaluates `E` with `model` as the host route for every model call in
-that subtree. The suffix is lexical: an inner binding overrides the current
+`(/ model E)` evaluates `E` with `model` as the host route for every model call
+in that subtree. The form is lexical: an inner binding overrides the current
 one, and completing that inner expression restores its parent binding. An
 expression with no active binding sends `None` to the host and therefore uses
 the host default. A binding changes neither deterministic record evaluation nor
 the value returned by `E`, and the binding itself never fires a model.
 
-`(/ selector body)` is a form like every other scope: the `/` must be adjacent
-to the opening parenthesis that heads it, and the selector is the bare word
-after it. That adjacency is what keeps `/` available inside a symbol — a slash
-within a scanned bare word stays part of it, so `std/loops` is one module name
-and never a route.
-
-Routing was once a postfix suffix, `expr/selector`. It was changed because it
-was the only thing in the language that bound *after* an expression, which made
-it the only thing that was not a form — and therefore the only thing a drawing
-could not show. Which part of a program runs on which model is among the more
-consequential facts about it, and the canvas was blind to it. As a form it is a
-circle wearing its selector with the routed subtree inside.
-
-Several body forms are one body, grouped as under `=` and `+`.
+The `/` heads a parenthesized form and the selector is its next bare word (or an
+unquoted macro parameter). A slash inside a scanned bare word stays part of it,
+so `std/loops` is one module name and not a route.
 Provider and model interpretation is deliberately outside the language; Rebis
 only validates the selector's safe character set and passes it to `Oracle`.
 
@@ -67,7 +62,7 @@ Bindings apply uniformly to groups, flows, squares, their mediator or branches,
 composed prompts, calls, and definitions. A macro body defined beneath an
 active binding retains that lexical route; an unbound definition invoked from
 a bound subtree inherits the caller's active route. Formatting preserves the
-suffix, and syntax inversion recursively preserves it around the inverted body.
+form, and syntax inversion recursively preserves it around the inverted body.
 
 `(~ name (parameter ...) body)` installs a macro abstraction in its containing
 group. `(name argument ...)` expands it. Arguments remain unevaluated Rebis

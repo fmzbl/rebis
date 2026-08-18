@@ -443,7 +443,7 @@ pub trait Oracle {
 
     /// Answer a prompt with an optional host-defined model selector.
     ///
-    /// `model` is `Some` inside an `expr/provider:model` subtree and `None`
+    /// `model` is `Some` inside a `(/ provider:model expr)` subtree and `None`
     /// when the program inherits the host's default. The default deliberately
     /// ignores the selector and forwards to [`Oracle::try_fire_scoped`], so
     /// existing hosts remain source-compatible; routing-aware hosts override

@@ -58,33 +58,22 @@ Renders as `◇`.
 
 ### `/provider:model` — model binding
 
-Routes every model call in the body through a chosen model instead of the
-host default:
+Routes every model call in a body through a chosen model instead of the host
+default:
 
 ```rebis
 (/ ollama:qwen4:4b "Review this quickly")
 (/ claude:opus5 (-> "Inspect the evidence" "Write the verdict"))
 ```
 
-**Routing is a FORM, not a suffix.** A trailing `expr/model` was once a route
-and no longer is — it parses as the expression followed by a stray symbol, and
-routes nothing. `/` heads the form, like every other operator.
+The `/` heads the parenthesized form. A slash inside a bare symbol such as
+`std/loops` remains part of that symbol.
 
 Bindings inherit through groups, flows, square branches and mediators, macro
 calls, and composed prompts. A nested binding overrides its parent only for
 that subtree; leaving it restores the parent. The form makes no call of its own
 and does not alter the body's value. With no active binding, the host's default
 model is used.
-
-**`(/ ,name …)` lets a run choose.** The model is whatever `name` stands for,
-and the two readings layer rather than compete — at expansion `,name` is a
-macro parameter, and whatever survives expansion is a name the run looks up:
-
-```rebis
-(~ on (m work) '(/ ,m ,work))            ; a macro takes the model
-(= m ("which model should answer?")
-   (/ ,m "the question"))                 ; a model picks the next model
-```
 
 Routing decides WHERE a firing goes, never whether one happens, so the count is
 still exactly what is written and cost readability is untouched. What it costs

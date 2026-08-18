@@ -1,5 +1,9 @@
 # Rebis language paper
 
+For current syntax and practice, start with the repository [README](../README.md)
+and [agent authoring guide](../docs/AGENT_GUIDE.md). This paper explains the
+design argument; it is not the normative syntax reference.
+
 This directory is the editable, reproducible source for the Rebis paper.
 Everything is local and code-native: semantic HTML, print CSS, and SVG figures.
 No rasterized whiteboard image or remote web asset is required to build it.

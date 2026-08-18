@@ -1,5 +1,10 @@
 # Rebis test suites
 
+Normative behavior is described by [SPEC.md](../docs/SPEC.md); practical program
+construction is covered by [AGENT_GUIDE.md](../docs/AGENT_GUIDE.md). When prose
+and conformance tests disagree, treat the parser and tests as release truth and
+repair the prose in the same change.
+
 All tests are deterministic and dependency-free. No test contacts a model or
 the network. Coverage is split by contract so a failure points at the layer
 that regressed:

@@ -15,6 +15,15 @@ Quoted strings are raw prompts, bare atoms are Lisp-like symbols, `~` defines
 structural macro abstractions, arrows route actual answers, and squares contain
 executable mediator code.
 
+## Documentation map
+
+- [Writing excellent Rebis](docs/AGENT_GUIDE.md) — practical, creative,
+  expanding, and self-rewriting programs for humans and agents.
+- [Guide](docs/GUIDE.md) — tutorial from first prompt to advanced forms.
+- [Specification](docs/SPEC.md) and [form reference](docs/REFERENCE.md).
+- [Standard library](docs/STD.md), [API index](docs/STD_API.md), and
+  [host contract](docs/HOSTS.md).
+
 ```text
 program := expr+ EOF
 expr := primary
@@ -68,13 +77,14 @@ preserving that source-ordered join.
 
 ## Per-subtree model routing
 
-Append a host-defined selector to a self-delimiting expression to route every
-model call in that subtree through a model other than the host default:
+A `/` form routes every model call in its body through a model other than the
+host default:
 
 ```rebis
-(["Judge both answers"]
-  "Draft locally"/ollama:qwen4:4b
-  (-> "Investigate" "Write the report")/claude:opus5)/openrouter:anthropic/claude-opus-4
+(/ openrouter:anthropic/claude-opus-4
+  (["Judge both answers"]
+    (/ ollama:qwen4:4b "Draft locally")
+    (/ claude:opus5 (-> "Investigate" "Write the report"))))
 ```
 
 The outer binding applies to the mediator and every otherwise-unbound branch.
@@ -83,9 +93,9 @@ subtree finishes, the outer model is restored. A binding changes routing, not
 the expression's value or geometry, and does not itself make a model call.
 Without a binding, execution uses the host's configured default.
 
-The `/selector` must immediately follow a closing quote or `)`—there is no
-intervening whitespace. This keeps `/` unambiguous inside ordinary symbols and
-module paths such as `std/loops`. Selectors are opaque to Rebis and may contain
+The `/` heads a parenthesized form; its selector is the next bare word. A slash
+inside ordinary symbols and module paths such as `std/loops` remains part of
+that word. Selectors are opaque to Rebis and may contain
 ASCII letters, digits, `.`, `-`, `_`, `:`, and `/`; the host decides which
 providers and model names they mean.
 

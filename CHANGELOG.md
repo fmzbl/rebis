@@ -63,6 +63,28 @@ All notable changes to Rebis are documented here. The project follows
   the suite, the holdout, the measurement code, the contamination check, the
   floors, the ledger — is the whole safety argument, and the program says so.
 
+  The fifteenth is 3,778 lines and designs hardware: an architecture search for
+  AI inference accelerators, working from first principles. Physics first — the
+  femtojoules per MAC and per byte moved, the reticle limit, the sustainable
+  watts per mm², the defect density — then the workload measured in its two
+  halves, then the bound those two imply, and only then an architecture. The
+  order is the argument: a design at sixty percent of the physical bound and one
+  at ninety are not two points to compare, and a search that only knows which of
+  its own attempts was best cannot tell them apart.
+
+  Fourteen gates in ascending order of cost, so that a design which will fail
+  the last one fails the first. Seven physical clauses that cost nothing, then
+  numerics, simulation, the compiler that must actually schedule it, scale-out,
+  the kernels it ships with, the competitor it will meet at its own ship date —
+  then RTL, verification with the distinction between tested and verified
+  intact, floorplan, physical closure, thermal at the hot spot rather than the
+  average, test, reliability at a duty cycle near one, the system it sits in,
+  and cost with yield. Then a person, because a mask set is the one decision
+  here that cannot be undone.
+
+  Three figures: the roofline with its three ceilings, the gate stack, and the
+  whole programme on one page.
+
   This replaces the 25-page *Rebis in Brief*, which explained the language a
   second time.
 

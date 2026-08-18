@@ -80,10 +80,11 @@ mod tree;
 mod value;
 
 pub use agents::{
-    orchestrate, orchestrate_parallel, orchestrate_parallel_with_inlet, orchestrate_with_inlet,
-    orchestrate_with_limits, orchestrate_with_observer, orchestrate_with_runtime, ExecutionEvent,
-    Firing, FlowDirection, ModuleResolver, Orchestration, RuntimeDiagnostic, RuntimeLimits,
-    MAX_CONCURRENCY, MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS, MAX_MODULE_IMPORTS,
+    generates_source, orchestrate, orchestrate_parallel, orchestrate_parallel_with_inlet,
+    orchestrate_with_inlet, orchestrate_with_limits, orchestrate_with_observer,
+    orchestrate_with_runtime, ExecutionEvent, Firing, FlowDirection, ModuleResolver, Orchestration,
+    RuntimeDiagnostic, RuntimeLimits, MAX_CONCURRENCY, MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS,
+    MAX_MODULE_IMPORTS,
 };
 pub use eval::{
     eval, gate_answer, holonomy, holonomy_reflected, parse_embedded, reflect, run, Attachment,

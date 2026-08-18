@@ -290,3 +290,62 @@ fn a_host_that_ignores_the_ladder_still_runs_the_program() {
     );
     assert_eq!(run.firings.len(), 2, "both stages fired");
 }
+
+// ── which prompts are the runtime asking for source ────────────────────────
+
+/// `><` is the one form whose answer is a program, and a host has to be able to
+/// tell it apart: a generator works FROM the program's source, while a prose
+/// node handed the same source is reading repetition it never asked for. The
+/// language already has `<>` for a node that wants it, and using it is the
+/// program's decision.
+#[test]
+fn only_a_generation_request_announces_itself_as_one() {
+    struct Seen(RefCell<Vec<(String, bool)>>);
+    impl Oracle for Seen {
+        fn fire(&self, prompt: &str) -> Option<String> {
+            self.try_fire(prompt).ok().flatten()
+        }
+
+        fn try_fire(&self, prompt: &str) -> Result<Option<String>, String> {
+            self.0
+                .borrow_mut()
+                .push((prompt.to_string(), rebis_lang::generates_source(prompt)));
+            // Parseable, so `><` has something to run and the walk continues.
+            Ok(Some("\"generated\"".into()))
+        }
+    }
+    let oracle = Seen(RefCell::new(Vec::new()));
+    let mut record: Record = empty_record();
+    let _ = orchestrate(
+        &parse(r#"(-> "an ordinary prompt" (>< "write me a program"))"#).expect("parse"),
+        &mut record,
+        &oracle,
+    );
+    let seen = oracle.0.into_inner();
+    let generating: Vec<bool> = seen.iter().map(|(_, is)| *is).collect();
+    assert!(
+        generating.contains(&true) && generating.contains(&false),
+        "the fixture must fire both kinds: {seen:?}"
+    );
+    for (prompt, is_generation) in &seen {
+        assert_eq!(
+            *is_generation,
+            prompt.contains("You are generating executable Rebis source"),
+            "misclassified: {prompt:.60}"
+        );
+    }
+}
+
+#[test]
+fn a_programs_own_words_are_never_mistaken_for_a_generation_request() {
+    // A prompt that merely talks about Rebis is still prose. Only the mark the
+    // runtime writes ahead of a `><` request counts.
+    for prompt in [
+        "",
+        "write me some Rebis",
+        "You are generating a report about Rebis source.",
+        "REQUEST:\nanything",
+    ] {
+        assert!(!rebis_lang::generates_source(prompt), "{prompt:?}");
+    }
+}

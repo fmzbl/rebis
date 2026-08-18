@@ -26,6 +26,27 @@ type Functions = BTreeMap<String, (Vec<String>, Expr)>;
 
 /// Compact authoring doctrine supplied only to `><`, whose answer is parsed and
 /// executed as Rebis. Ordinary prompt atoms never receive this material.
+/// Whether this prompt is the runtime asking a model for Rebis SOURCE.
+///
+/// True for exactly one form: `><`, whose answer is parsed and executed. Every
+/// other prompt a host sees is the program's own words, going to a model that
+/// will answer in prose.
+///
+/// Hosts need this because the two are not the same kind of call and should not
+/// be given the same context. A generator is writing the program, so the
+/// program's own source, its language reference and its authoring doctrine are
+/// the material it works from. A prose node is being asked a question, and
+/// handing it the whole program is repetition it did not ask for — the language
+/// already has `<>` for a node that wants the source, and using it is the
+/// program's decision rather than the host's.
+///
+/// The runtime writes that context itself, ahead of the request, which is what
+/// makes this exact rather than a guess: it recognises the runtime's own mark.
+#[must_use]
+pub fn generates_source(prompt: &str) -> bool {
+    prompt.starts_with(META_AUTHORING_CONTEXT)
+}
+
 const META_AUTHORING_CONTEXT: &str = "You are generating executable Rebis source. Return source only. Use the smallest graph that fits the dependency structure: arrows for sequential evidence, squares for genuinely independent work followed by a mediator, percent for lazy choice, bindings for reuse, numeric forms for exact calculation, and invariants or explicit validation for mandatory properties. A quoted string is one model prompt, not literal answer text. Generated subsystems need explicit inputs, return values, authority, budgets, lineage, validation, and bounded generation depth. Self-healing must detect, classify, contain, diagnose, propose, validate in isolation, adopt atomically, and observe; retry only transient faults and bound each unchanged fault episode. Self-rewrite is a transaction over versioned source with checkpoints, regression and held-out tests, cost comparison, independent adoption, and rollback. Keep parsing, resource enforcement, checkpoint integrity, authority, and adoption outside the source they validate. Count calls, preserve fees and other real costs in evaluation, ensure the final value is the requested result, and do not invent forms.";
 
 /// Structural calls are macros and may expand recursively. This budget bounds a

@@ -5,6 +5,45 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### paper
+
+- **Section 8, architectures that outgrow one program.** Every architecture the
+  systems paper described was one program — one source, one record, one trace,
+  one checkpoint, one authority policy. The new section covers the scale past
+  that: what bounds a single program in the first place, what a system becomes
+  when it exceeds those bounds, and which guarantees survive the boundary.
+
+  The bounds are not syntactic and are usually mistaken for one another. A
+  record bounds subject coherence, because topical retrieval over one store
+  degrades as the store holds several subjects. A checkpoint bounds the failure
+  domain, because recovery replays completed answers and retries one unfinished
+  unit. And self-reference bounds the source: `<>` and `><` make a program's own
+  text a value it pays to carry, so a program can grow past the size at which it
+  can still rewrite itself — which is ordinarily the capability the growth was
+  for.
+
+  Past those bounds a system is several programs, and `&` already carries the
+  property a federation needs: a port carries a value, not authority. A value
+  from a peer is data on arrival exactly as a value from a person is. Records do
+  not federate — sharing a store merges retrieval spaces and reproduces the
+  first bound across a wider surface — so evidence crosses as an explicit value,
+  which is the rule sibling square branches already follow, one level up.
+
+  Also covered: the kernel replicated at several versions, and the rule that a
+  candidate is validated by the kernel that will run it rather than the one that
+  produced it; systems whose models retire before their source does, where the
+  language makes a dependency locatable rather than stable and supplies no
+  expiry at all; cost as a quantity a system governs with `(: ,level …)` and a
+  meter that must sit outside the set it may rewrite; observability where the
+  trace is an archive rather than a document, and sampling must be structural;
+  and the seed that is no longer the system, where what stays authoritative is
+  the adoption gate rather than the original source.
+
+  Section 8.8 states what the core deliberately lacks — discovery, consensus,
+  distributed transactions, capability tokens, schemas — and why adding them
+  would cost the layer separation the whole paper rests on. One new
+  parser-checked listing and one new figure. The paper is 81 pages.
+
 ### language
 
 - **`:` — how hard to think.** `(: level A)` sets a deliberation effort over a

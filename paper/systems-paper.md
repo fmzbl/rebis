@@ -13,12 +13,16 @@ authority structure.
 
 This paper defines the language model, explains expansion and evaluation, and
 then examines how the same small calculus scales to long-lived and
-self-modifying systems. It separates three layers that are often conflated:
-the dependency-free language, the host that supplies model and environmental
+self-modifying systems, and to systems that outgrow a single program
+altogether. It separates three layers that are often conflated: the
+dependency-free language, the host that supplies model and environmental
 effects, and application architectures built from both. Large systems are not
 obtained by hiding more behavior inside an agent. They are obtained by
 composing visible subgraphs, modules, records, ports, gates, checkpoints, and
-generated subprograms under explicit resource and authority limits.
+generated subprograms under explicit resource and authority limits. Beyond one
+program the same separation continues to hold, and the paper states which
+guarantees survive the boundary and which become protocol concerns outside the
+language.
 
 The paper makes no empirical claim that graph structure alone improves model
 quality. It states software guarantees, derives call costs where they are
@@ -364,13 +368,215 @@ resource enforcement, checkpoint integrity, authority policy, and adoption must
 remain outside the source they validate or be supervised by another layer.
 Practical systems use a small, slowly changing kernel beneath faster evolution.
 
-## 8. Worked executable systems
+## 8. Architectures that outgrow one program
+
+Every architecture in sections 6 and 7 is one program: one source, one record,
+one trace, one checkpoint, one authority policy. Systems that begin that way do
+not always stay that way. This section describes the next scale — what bounds a
+single program, what a system becomes when it exceeds those bounds, and which of
+the language's guarantees survive the transition. The claim boundary in section 1
+applies unchanged and with more force: a larger architecture multiplies the cost
+of a weak experimental design rather than compensating for it.
+
+### 8.1 What bounds a single program
+
+The limits are not syntactic. A Rebis program has no maximum size, and a system
+that has become unmanageable is rarely one that has merely become long. Three
+different bounds are commonly mistaken for one another.
+
+**The record bounds subject coherence.** Recall is topical retrieval over one
+store. While a program covers one subject, a flashback returns evidence about the
+question. As it covers several, retrieval begins returning matter from a
+neighbouring subject, and the evidence a prompt receives is no longer about what
+it asked. The bound is on how many distinct subjects share a record, not on how
+many lines share a file.
+
+**The checkpoint bounds the failure domain.** One program is one resume prefix.
+Recovery replays completed answers and retries the first unfinished unit, so what
+matters is the size of a unit rather than the length of the run. A long program
+made of short units recovers well; a short program whose units are themselves
+long recovers badly, and no decomposition inside a unit changes that.
+
+**Self-reference bounds the source.** `<>` places the program's own text in a
+prompt and `><` returns text that becomes program. Both make the source a value
+the system pays to carry. A program large enough that its source no longer sits
+comfortably beside a generation prompt cannot rewrite itself — ordinarily the
+capability the growth was undertaken for. This bound is specific to
+self-modifying systems and is the one most often discovered late.
+
+Each has a different remedy: separate records, smaller units, or separate
+programs. Splitting a program because its trace has grown long, when the real
+bound was subject coherence, produces more programs with the same problem.
+
+### 8.2 Federations of programs
+
+Past those bounds a system is several programs rather than several agents. Each
+retains its own source, record, trace, checkpoint, and authority policy, and the
+seam between them is `&`.
+
+That seam already carries the property a federation needs: **a port carries a
+value, not authority**. A value arriving from a peer program is data on arrival
+exactly as a value arriving from a person is. A program that receives the word
+`deploy` from a peer holds no more permission than one that receives it from a
+user; permission remains a host capability granted to a program rather than a
+message passed between programs. Preserving this is what keeps a federation from
+becoming a system in which authority propagates by assertion.
+
+```rebis
+(= peer (&)
+  (% (>-< ($ "Answer exactly 1 if this value is a complete measurement report
+              carrying its own data provenance, or 0 otherwise: " peer))
+     (-> peer
+         "Reconcile this peer measurement against the local record. Return one
+          validated conclusion, or nothing.")
+     nothing))
+```
+
+The port suspends until a peer supplies a value. One terse call classifies it;
+only the accepted branch reconciles it against local evidence, at one further
+call. A rejected value yields the refusal word rather than a plausible sentence,
+so a parent arrow cannot mistake it for a conclusion. Validating before use is
+not politeness: a peer is an untrusted source in the sense of section 11, and its
+text reaches a model either way.
+
+**Records do not federate.** Sharing a store between programs merges their
+retrieval spaces and reproduces the interference of 8.1 across a wider surface.
+Evidence crosses a program boundary as an explicit value — the rule that already
+governs sibling square branches, which do not receive one another's private
+transcripts, applied one level up.
+
+What the language does not provide at this scale is naming, discovery, ordering
+between programs, distributed transactions, and cryptographic capability. A
+federation therefore rests on a host-level directory and an outer protocol whose
+failure modes are its own rather than Rebis's.
+
+[[FIGURE:10_federation.svg|A federation of Rebis programs. Values cross a port and records do not; the kernel that validates a candidate is the one that will run it; the meter sits outside the set a system may rewrite. What a federation additionally needs is deliberately protocol rather than language.]]
+
+### 8.3 The kernel in many copies
+
+Section 7.3 states that a self-rewriting system moves trust to a small kernel
+rather than eliminating it. In a federation that kernel exists in many copies, at
+several versions, on machines that adopt updates at different times. Two failures
+follow that do not arise within one program.
+
+**Version skew.** A candidate generated, parsed, policy-checked, and measured
+under one kernel may be adopted by a host running another. The safety argument
+made during validation then describes a configuration that is not the one
+executing. The rule that removes this is narrow: a candidate is validated by the
+kernel that will run it, not by the kernel that produced it, and the kernel
+version belongs in the candidate's provenance beside its source, models, and
+measurements.
+
+**Distributed adoption.** Within one program the adoption gate is a step. Across
+a federation, accepting a shared component is an agreement among programs that
+may disagree about whether it passed. The language offers no consensus, and
+adding one would not help, because the disagreement is usually about evidence
+rather than about ordering. Practical systems keep adoption local — each program
+adopts for itself, from a shared candidate and through its own gate — and treat a
+shared registry as a publication mechanism rather than as an authority.
+
+### 8.4 Systems that outlive their models
+
+A long-lived system's dependencies expire before its source does. Selectors stop
+resolving, model versions are retired, and a prompt written against one model's
+behaviour drifts against its successor's. The largest unversioned dependency in
+any Rebis system is the behaviour of the models its prompts were written for.
+
+The language makes those dependencies **locatable rather than stable**. Routes
+are lexical, so which subtree depends on which backend is on the page instead of
+in a configuration file. Thought placement and deliberation effort are statements
+of intent — keep the reasoning, do not deliberate, think this hard — rather than
+provider parameters, so they survive a change of backend that a sampling constant
+would not. None of that prevents drift. It makes drift attributable to a subtree.
+
+What the language does not supply is expiry. Record evidence carries no time, and
+a flashback recalls a three-year-old finding as readily as yesterday's.
+Supersession corrects a belief once something has decided it is stale, but
+nothing decides when a belief should be re-examined. The observation in section 5
+that memory is not truth is the property that degrades worst with age, and a
+system intended to run for years needs a provenance and expiry policy of its own.
+
+### 8.5 Cost as a governed quantity
+
+Within one program cost is read from the page, as section 2.1 describes. Across a
+federation it is a live quantity: many programs, unequal effort rungs, run-chosen
+routes, and generated children whose cost appears in no parent's source.
+
+The numeric plane and the two lexical allocations make this expressible inside
+the system rather than around it. A program can obtain its own ledger through a
+port, compare quantities exactly, and choose a rung with `(: ,level …)` — a
+control loop over its own spending rather than a flag chosen at launch. The
+mechanism that lets a search raise effort as it closes on an answer lets a fleet
+lower it as a budget is spent.
+
+The hazard is structural and identical to the one selection faces. A system
+rewarded for a number, holding the pen that writes the number, reaches the number
+by rewriting the measurement, because that is faster than the intended route and
+it always works. The meter must therefore lie outside the rewritable surface.
+That is an architectural rule rather than a language guarantee, but it is a rule
+the language lets you state and inspect: the rewritable set is source, and a
+meter can be a host predicate no candidate can edit.
+
+### 8.6 Observability when nobody reads the trace
+
+One program's trace is a document a person reads. A federation's is an archive a
+person queries. Three properties carry the difference: scope identities stable
+across runs, events ordered within a scope, and a stored answer that replays to
+the same prefix. With those, a question asked months later — which candidate
+introduced this behaviour, under which model, against which evidence — is
+answerable from records rather than from recollection.
+
+Retention becomes a real decision at this scale, and sampling must be
+**structural rather than random**. Keep every adoption, every invariant failure,
+every generated program with its validation, and every value that crossed a
+program boundary. Randomly sampling firings discards precisely the events that
+explain how a system came to be what it is, while retaining the ones that are
+individually uninteresting.
+
+### 8.7 The seed that is no longer the system
+
+A system that generates, validates, and adopts subsystems eventually holds less
+of the running whole in its original source than in its children. The first
+program becomes a bootstrap: still executing, still authoritative about policy,
+but no longer where most of the behaviour lives.
+
+What remains authoritative is not the seed. It is the kernel and the adoption
+gate — the components section 7.3 already places outside the source they
+validate. A system whose seed has been superseded but whose gate is intact is in
+good order; one whose seed is pristine and whose gate has been rewritten by its
+own children is not, however unchanged the original file looks.
+
+This has a direct consequence for provenance. Lineage must be recorded against
+the gate that **accepted** a child, not only against the prompt that generated
+it. A generation prompt records what the system meant; an acceptance records why
+the child is running. A system that stores only the first can explain its
+intentions and not its behaviour.
+
+### 8.8 What the language deliberately does not supply
+
+Discovery, consensus, distributed transactions, capability tokens, and schemas
+are absent from the core, and adding them would be a mistake rather than an
+omission awaiting correction. A dependency-free calculus that acquired them would
+depend on an environment, and that independence is load-bearing: it is what lets
+one source run unchanged under a read-only research host and a controlled
+production host, which is the layer separation section 1 rests on.
+
+At federation scale these are protocol concerns. A protocol whose failure modes
+are distinct from the language's is easier to reason about than one fused into
+it, because a fault can be attributed to a layer. The design position is
+therefore the same at large scale as at small: the language states structure,
+cost, and authority boundaries visibly; the host supplies effects; the
+architecture supplies judgement. Growth does not move work across those lines. It
+only makes the consequences of putting work on the wrong side more expensive to
+undo.
+
+## 9. Worked executable systems
 
 The following programs use core forms rather than pseudocode. Each listing is
 parser-checked as part of the paper build. The explanations distinguish the
 source graph, provider calls, record effects, and host responsibilities.
 
-### 8.1 Diagnose, repair, and verify
+### 9.1 Diagnose, repair, and verify
 
 ```rebis
 (= observation
@@ -402,7 +608,7 @@ belongs after deterministic host validation when the repaired object carries
 real authority. The final prompt returns `nothing` on failed validation so an
 arrow or parent run does not mistake a failed candidate for an accepted value.
 
-### 8.2 A bounded subsystem factory
+### 9.2 A bounded subsystem factory
 
 ```rebis
 (= objective (&)
@@ -429,7 +635,7 @@ part of the factory contract. A host should additionally restrict route choice,
 tool authority, generation depth, and wall time. Parsing proves only that the
 child is Rebis. It does not prove that the child is useful or safe.
 
-### 8.3 Independent acquisition with accountable convergence
+### 9.3 Independent acquisition with accountable convergence
 
 ```rebis
 (= question (&)
@@ -458,7 +664,7 @@ next cycle. `!` may preserve an accepted synthesis for later runs; `*` should
 supersede it when newer evidence corrects the claim. Continuous operation is a
 host loop around resumable cycles, not infinite recursion inside one prompt.
 
-### 8.4 An invariant-protected implementation pipeline
+### 9.4 An invariant-protected implementation pipeline
 
 ```rebis
 (@ (>-<
@@ -483,7 +689,7 @@ specific tests, schema validation, permission policy, or a risk engine. The
 value of `@` is structural coverage—future arrows inserted inside the scope are
 checked automatically—not proof that a model judge is sound.
 
-### 8.5 Self-rewrite with measured adoption
+### 9.5 Self-rewrite with measured adoption
 
 ```rebis
 (= baseline
@@ -514,7 +720,7 @@ adoption gate; only then does an atomic rename or version pointer replace the
 accepted source. Rebis expresses the candidate and evaluation graphs, while the
 host owns versioning and authority.
 
-### 8.6 Parent and child contracts
+### 9.6 Parent and child contracts
 
 ```rebis
 (~ supervised-child (objective)
@@ -542,7 +748,7 @@ child values rather than merging their private transcripts. A child may produce
 another child only under a lower remaining generation depth; otherwise the
 subsystem tree has no finite resource bound.
 
-## 9. Host execution and durability
+## 10. Host execution and durability
 
 The core runtime is dependency-free and does not read files, call networks, or
 launch processes. The Oracle and module/input seams define host interaction.
@@ -564,7 +770,7 @@ transport errors. Neither resolves invalid credentials, malformed requests,
 semantic refusal, corrupted data, or a logically nonterminating program. Those
 conditions require diagnosis, correction, authority, or explicit limits.
 
-## 10. Failure model and safety analysis
+## 11. Failure model and safety analysis
 
 Failures occur at syntax, expansion, routing, provider, tool, transport,
 measurement, and policy boundaries. A serious system preserves these
@@ -583,7 +789,7 @@ deployment endpoints are authority-bearing resources. They require host policy
 independent of the natural-language plan. An agent’s recommendation is data;
 permission is a separate capability.
 
-## 11. Evaluation methodology
+## 12. Evaluation methodology
 
 Architectures should be compared at matched budgets. Report provider/model,
 sampling, context, output cap, tool set, wall time, calls, tokens where known,
@@ -602,7 +808,7 @@ and adopted source, the selection metric, held-out result, regression set, and
 rollback. Improvement on the selection metric alone is not evidence of general
 improvement.
 
-## 12. Limits and open questions
+## 13. Limits and open questions
 
 Rebis is text-centered. Structured values exist as syntax and exact quantities,
 but most provider results are text and require host or model interpretation.
@@ -623,7 +829,7 @@ summaries for generated programs, static upper bounds for larger recursive
 subsets, content-addressed module/version replay, distributed run ownership,
 and empirical comparison of orchestration patterns under matched budgets.
 
-## 13. Conclusion
+## 14. Conclusion
 
 Rebis treats agent organization as executable data. The core language is small
 because large systems arise from structural expansion, modules, explicit
@@ -638,3 +844,13 @@ recover from checkpoints, allocate work across models, retain and correct
 knowledge, and generate new Rebis at runtime. Those capabilities are not a
 claim of autonomy without limits. They are mechanisms for constructing bounded,
 observable processes whose expansion and authority can be inspected.
+
+At the scale where one program is no longer the unit, the language stops being
+the whole answer and does not pretend otherwise. What it continues to supply is
+the part that does not change with size: a value crossing a boundary is data
+rather than authority, evidence crosses as an explicit value rather than as a
+merged store, and cost, routing, and deliberation remain readable from the page.
+What a federation adds — discovery, adoption across peers, expiry, retention —
+belongs to protocols and hosts whose failure modes are separately attributable.
+Keeping that division is what allows a system to grow without its account of
+itself becoming a reconstruction.

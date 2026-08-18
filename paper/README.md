@@ -50,11 +50,12 @@ WEASYPRINT=/path/to/weasyprint ./paper/build.sh
 - `assets/07_subsystem_mandala.svg` — recursive production and authority rings.
 - `assets/08_healing_cycle.svg` — bounded fault recovery state machine.
 - `assets/09_rewrite_transaction.svg` — isolated rewrite and adoption boundary.
+- `assets/10_federation.svg` — programs past the size one program can hold.
 - `systems-paper.md` — technical monograph source with executable listings.
 - `systems-paper.css` — full-page A4 diagrams and monograph typography.
 - `build-systems-paper.py` — assembles the paper and normative appendices.
 - `check-systems-examples.py` — checks every fenced Rebis listing.
-- `rebis-systems-paper.pdf` — generated 74-page technical monograph.
+- `rebis-systems-paper.pdf` — generated 81-page technical monograph.
 - `paper.pdf` — derived print artifact; regenerate after source changes.
 
 ## Claim discipline

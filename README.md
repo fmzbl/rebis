@@ -19,6 +19,8 @@ executable mediator code.
 
 - [Writing excellent Rebis](docs/AGENT_GUIDE.md) — practical, creative,
   expanding, and self-rewriting programs for humans and agents.
+- [25-slide philosophy presentation](presentation/rebis-philosophy.pdf) — the
+  language and one program expanded into its visible agent graph.
 - [Guide](docs/GUIDE.md) — tutorial from first prompt to advanced forms.
 - [Specification](docs/SPEC.md) and [form reference](docs/REFERENCE.md).
 - [Standard library](docs/STD.md), [API index](docs/STD_API.md), and

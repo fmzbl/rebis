@@ -3,6 +3,8 @@
 For current syntax and practice, start with the repository [README](../README.md)
 and [agent authoring guide](../docs/AGENT_GUIDE.md). This paper explains the
 design argument; it is not the normative syntax reference.
+For a concise visual introduction, use the
+[25-slide presentation](../presentation/rebis-philosophy.pdf).
 
 This directory is the editable, reproducible source for the Rebis paper.
 Everything is local and code-native: semantic HTML, print CSS, and SVG figures.

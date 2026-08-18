@@ -35,7 +35,8 @@ fn split(prompt: &str) -> (&str, Option<&str>) {
 fn every_prompt_is_program_text_plus_transport_and_nothing_else() {
     // Every form that can fire: a bare prompt, an arrow (adds INPUT), a square
     // (adds RESULT labels), a `$` composition, an invariant check (receives an
-    // edge), and a numeric plane beside them (which must fire nothing at all).
+    // edge), the two thought wrappers, an effort, and a numeric plane beside
+    // them (which must fire nothing at all).
     let source = r#"(
       (@ "RULE-CHECK"
          (-> "STAGE-ONE" "STAGE-TWO"))
@@ -43,6 +44,7 @@ fn every_prompt_is_program_text_plus_transport_and_nothing_else() {
       ($ "COMPOSED-" "TAIL")
       (<-> "THOUGHT-KEPT")
       (>-< "THOUGHT-CLOSED")
+      (: max "EFFORT-RAISED")
       |([sum] 2 3)|)"#;
 
     let oracle = ScriptedOracle::answers(&[
@@ -55,6 +57,7 @@ fn every_prompt_is_program_text_plus_transport_and_nothing_else() {
         Some("c"),   // COMPOSED-TAIL
         Some("k"),   // THOUGHT-KEPT
         Some("x"),   // THOUGHT-CLOSED
+        Some("e"),   // EFFORT-RAISED
     ]);
     let mut record = empty_record();
     let run = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
@@ -74,10 +77,13 @@ fn every_prompt_is_program_text_plus_transport_and_nothing_else() {
         // prompt text, which is the one thing this file exists to forbid.
         "THOUGHT-KEPT",
         "THOUGHT-CLOSED",
+        // And the effort form, for the same reason: a rung is asked for on the
+        // wire, never described into the prompt.
+        "EFFORT-RAISED",
     ];
 
     let prompts = oracle.prompts();
-    assert_eq!(prompts.len(), 9, "the numeric plane fired: {prompts:?}");
+    assert_eq!(prompts.len(), 10, "the numeric plane fired: {prompts:?}");
 
     for prompt in &prompts {
         let (head, routed) = split(prompt);

@@ -1,6 +1,6 @@
 ; std/thought — deliberation, and where it is kept.
 ;
-; `<->` and `>-<` are the operators; this is the vocabulary for using them
+; `<->`, `>-<` and `:` are the operators; this is the vocabulary for using them
 ; without thinking about them each time.
 ;
 ; ── the two questions a call answers ──────────────────────────────────────
@@ -35,6 +35,17 @@
 ;
 ; Everything else should say nothing and let the host decide, which is what a
 ; program that writes neither operator already does.
+;
+; ── and how much of it ────────────────────────────────────────────────────
+;
+; `<->` and `>-<` are the ends of a ladder: the model's own deliberation, and
+; none. `(: level …)` names the steps between — `low`, `medium`, `high`, `max`.
+; It is a different question from where the thinking goes, and the two compose:
+; `(: max (<-> A))` thinks as hard as the model will AND keeps why.
+;
+; Reach for a rung rarely. An effort on every form is the same as an effort on
+; none, and the reason to state one at all is to spend differently on the one
+; node that decides something than on the twenty that do not.
 ;
 ; Structural module: no prompt text — every working is a caller parameter.
 (
@@ -127,6 +138,33 @@
   ;   (std-considered (audit the-patch) (ready-to-ship))
   (~ std-considered (work gate)
     '(<-> (-> ,work (>-< ,gate))))
+
+  ; ── how hard, where it is worth it ──────────────────────────────────────
+
+  ; (std-hard work) — spend as much deliberation as the model will.
+  ;
+  ;   work   the working worth the whole budget.
+  ;
+  ; The rung, named for what it is for. Worth writing on the node a run turns
+  ; on — the proposal that gets adopted, the diagnosis the repair is built from
+  ; — and not worth writing anywhere else, because an effort stated everywhere
+  ; states nothing.
+  ;
+  ; Cost: the same call. What changes is what the call is allowed to spend on
+  ; thinking, which on a reasoning model is most of what it spends.
+  (~ std-hard (work) '(: max ,work))
+
+  ; (std-deliberated work) — think as hard as possible, and keep why.
+  ;
+  ;   work   the decisive working.
+  ;
+  ; The two axes together, which is what a decision worth this much effort
+  ; almost always wants: `std-hard` buys the reasoning and `std-accountable`
+  ; keeps it, and buying a page of deliberation only to discard it is the
+  ; expensive way to learn nothing.
+  ;
+  ; Cost: exactly what `work` costs.
+  (~ std-deliberated (work) '(: max (<-> ,work)))
 
   ; (std-panel judge a b c) — three readings deliberated, one verdict not.
   ;

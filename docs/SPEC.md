@@ -21,11 +21,13 @@ form    := '~' symbol '(' symbol* ')' expr
          | '/' model expr+
          | '^' expr
          | '<->' expr | '>-<' expr
+         | ':' effort expr+
          | '%' expr expr expr
          | '><' expr+
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
 model   := nonempty host selector using ASCII alphanumeric, '.', '-', '_', ':', '/'
+effort  := 'low' | 'medium' | 'high' | 'max' | ',' symbol
 numeral := integer | integer '/' integer     (only inside `|` … `|`)
 comment := ';' characters-to-end-of-line     (whitespace; literal in prompts)
 ```
@@ -1199,6 +1201,50 @@ than stores.
 The host learns of the modality through `Oracle::try_fire_thinking`, whose
 default implementation ignores it. An adapter with no notion of reasoning
 therefore runs the program unchanged and it means the same thing.
+
+### Effort
+
+`(: level A)` sets an **effort** over its body: `low`, `medium`, `high` or
+`max`. These are the only rungs. `off` is not among them because `>-<` already
+closes deliberation, and there is no rung for the model's own default because
+`<->` already asks for exactly that — the two wrappers are the ends of this
+ladder and `:` names the steps between.
+
+The form is shaped like a `/` route rather than like a thought wrapper, and
+scopes like one: an inner effort overrides the enclosing one, completing that
+inner expression restores its parent, and **several body forms are one body**,
+as under `/`, `=` and `+`. A program that writes no effort says nothing, and the
+host spends whatever it would have spent.
+
+Effort and thought modality are **orthogonal** and compose in either order:
+`(: max (<-> A))` asks for a lot of reasoning and for it to be kept apart.
+Neither wrapper discards the other. Where they conflict the narrower wins —
+`>-<` asked for no deliberation at all, and no effort overrides that.
+
+`(: ,name A)` takes the rung from a value the run decided, exactly as `(/ ,m A)`
+takes a model, and with the same layering: at macro expansion `,name` is a
+parameter, and whatever survives expansion is a name the run looks up. A name
+standing for nothing, or for something that is not a rung, is **declined with a
+diagnostic and the body still runs** at whatever effort was already in scope.
+This is the one place `:` deliberately departs from `/`: a refused route skips
+its body because guessing a backend spends money nobody agreed to, while the
+ambient effort is exactly what the subtree would have had had the form not been
+written, so declining loses the rung rather than the work.
+
+Unlike every other wrapper in this section, `:` **does** change how much work is
+done — that is its entire purpose. What it does not change is what is computed:
+`(: level A)` fires exactly what `A` fires, in the same order, with
+byte-identical prompts. `^` inverts the body and leaves the rung as it is.
+
+The host learns of the effort through `Oracle::try_fire_effort`, the last rung
+of the same defaulted ladder, which also receives the thought modality beside
+it. Its default implementation drops the effort and calls
+`Oracle::try_fire_thinking`, so a host that has never heard of the form runs the
+program unchanged.
+
+The colon heads a form **only where a form can start** — immediately after `(`.
+Everywhere else it is an ordinary word character, which is what keeps a model
+selector such as `claude:opus5` a single word.
 
 `[]` is only the eager mediator square. Its branches run first, then the
 mediator receives their ordered results, even when the mediator is a macro

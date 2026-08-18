@@ -730,8 +730,9 @@ tests, compilers, or other mechanical evidence.
 
 ### std/thought
 
-Deliberation, and where it is kept. `<->` and `>-<` are the operators; this is
-the vocabulary so a program says what it means rather than which glyph it wants.
+Deliberation, where it is kept, and how much of it to buy. `<->`, `>-<` and `:`
+are the operators; this is the vocabulary so a program says what it means rather
+than which glyph it wants.
 
 | Macro | Shape | Cost |
 | --- | --- | --- |
@@ -742,6 +743,8 @@ the vocabulary so a program says what it means rather than which glyph it wants.
 | `(std-accountable work)` | a decision that must be explainable later | what `work` costs |
 | `(std-considered work gate)` | think on the work, not on the gate | two firings |
 | `(std-panel judge a b c)` | three considered readings, one terse verdict | three firings + mediation |
+| `(std-hard work)` | spend all the deliberation the model will | what `work` costs |
+| `(std-deliberated work)` | think as hard as possible, and keep why | what `work` costs |
 
 **Closed** belongs wherever the answer is a token rather than a judgement: a `%`
 condition, a classifier, a comparator, a format normalisation. A reasoning model
@@ -756,3 +759,10 @@ cannot say why it changed something is one nobody can audit.
 `std-considered` is the composition the pair exists for — `(<-> (-> work (>-<
 gate)))` — where the thinking goes where the thinking is and stops where the
 protocol begins.
+
+**How much** is a different question from where, and `:` answers it: `low`,
+`medium`, `high`, `max`. Reach for a rung rarely — an effort stated on every
+form states nothing, and the reason to state one is to spend differently on the
+node a run turns on than on the twenty that surround it. `std-deliberated` is
+the pairing worth having by name: buying a page of deliberation and then
+discarding it is the expensive way to learn nothing.

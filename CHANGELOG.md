@@ -7,6 +7,46 @@ All notable changes to Rebis are documented here. The project follows
 
 ### language
 
+- **`:` — how hard to think.** `(: level A)` sets a deliberation effort over a
+  subtree: `low`, `medium`, `high`, `max`, and only those. The two thought
+  wrappers were the ends of a ladder with no steps — `>-<` closes deliberation,
+  `<->` asks for the model's own default — and the rungs between them were
+  reachable only from outside the program, as a launch flag that applied to
+  every call in a run equally. A program could say *where* its thinking went but
+  not *how much* of it to buy, and so could not spend differently on the one
+  node that decides something than on the twenty that do not.
+
+  Shaped like `(/ selector body)` and scoped like it: an inner effort overrides
+  the enclosing one, closing the body restores what held before it, and several
+  body forms are one body, as under `/`, `=` and `+`. It is a form rather than a
+  postfix so a drawing can show which part of a program thinks hardest — the
+  same reason routing stopped binding after an expression.
+
+  Effort and thought placement are different questions and compose in either
+  order: `(: max (<-> A))` asks for a lot of reasoning AND for it to be kept
+  apart, and neither wrapper discards the other. Where they conflict the
+  narrower wins — `>-<` asked for no deliberation, and no effort overrides that.
+
+  `(: ,name A)` takes the rung from a value a run decided, exactly as `(/ ,m A)`
+  takes a model, with the same layering: at expansion `,name` is a macro
+  parameter, and whatever survives expansion is a name the run looks up. One
+  deliberate difference from a route: a rung that names nothing is declined with
+  a diagnostic and **the body still runs** at whatever effort was already in
+  scope. A refused route skips its body because guessing a backend spends money
+  nobody agreed to; a rung has a safe fallback, because the ambient effort is
+  exactly what the subtree would have had had the form not been written.
+
+  This is the only wrapper in the language that changes how much work is done —
+  that is its purpose. What it does not change is what is computed: the same
+  calls, in the same order, on byte-identical prompts.
+
+  The colon heads a form only where a form can start, immediately after `(`,
+  which is the rule `/` already uses and what keeps `claude:opus5` one word. The
+  host learns of the effort through `Oracle::try_fire_effort`, the last rung of
+  the same defaulted ladder, which receives the thought modality beside it and
+  defaults to `try_fire_thinking` — so a host that has never heard of the form
+  runs the program unchanged.
+
 - **`<->` and `>-<` — where a run's thinking goes.** Two wrappers over the same
   glyphs the arrows and `<>` / `><` are already built from, so the language
   gained a feature and no token. `(<-> A)` opens: deliberate, and keep the

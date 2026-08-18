@@ -42,11 +42,13 @@ form    := '~' symbol '(' symbol* ')' expr
          | '/' model expr+
          | '^' expr
          | '<->' expr | '>-<' expr
+         | ':' effort expr+
          | '%' expr expr expr
          | '><' expr+
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
 model   := host-defined provider/model selector
+effort  := 'low' | 'medium' | 'high' | 'max' | ',' symbol
 ```
 
 Whitespace separates forms but otherwise has no meaning. Like a Lisp source

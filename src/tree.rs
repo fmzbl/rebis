@@ -31,6 +31,7 @@ fn glyph(expr: &Expr) -> (&'static str, String) {
         Expr::Dream(_) => ("!", "dream".to_string()),
         Expr::Thought(_) => ("<->", "thought kept apart".to_string()),
         Expr::Unthought(_) => (">-<", "no deliberation".to_string()),
+        Expr::Effort { level, .. } => (":", format!("effort {level}")),
         Expr::Bind { name, .. } => ("=", format!("bind {name}")),
         Expr::Square { .. } => ("□", "mediator square".to_string()),
         Expr::Conditional { .. } => ("%", "binary gate".to_string()),
@@ -79,7 +80,11 @@ fn children(expr: &Expr) -> Vec<&Expr> {
             out.extend(branches.iter());
             out
         }
-        Expr::Dream(body) | Expr::Load(body) | Expr::Thought(body) | Expr::Unthought(body) => {
+        Expr::Dream(body)
+        | Expr::Load(body)
+        | Expr::Thought(body)
+        | Expr::Unthought(body)
+        | Expr::Effort { body, .. } => {
             vec![body.as_ref()]
         }
         Expr::Bind { value, body, .. } => vec![value.as_ref(), body.as_ref()],
@@ -194,6 +199,7 @@ pub fn mandala(expr: &Expr) -> String {
             Expr::Dream(_) => "! dream".to_string(),
             Expr::Thought(_) => "<-> thought kept apart".to_string(),
             Expr::Unthought(_) => ">-< no deliberation".to_string(),
+            Expr::Effort { level, .. } => format!(": effort {level}"),
             Expr::Bind { name, .. } => format!("=[{name}]"),
         }
     }
@@ -219,7 +225,7 @@ pub fn mandala(expr: &Expr) -> String {
                 out.extend(indented(block(inner), "└─ ", "   "));
                 out
             }
-            Expr::Model { body, .. } => {
+            Expr::Model { body, .. } | Expr::Effort { body, .. } => {
                 let mut out = vec![inline(expr)];
                 out.extend(indented(block(body), "└─ ", "   "));
                 out

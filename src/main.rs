@@ -20,13 +20,15 @@ usage:
 
 the language:
   program := expr+ EOF
-  expr := primary ('/' model)?
+  expr := primary
   primary := prompt | symbol | '\\'' primary | ',' primary | '(' form ')'
-  form := '~' symbol '(' symbol* ')' expr | '#' module | '[' expr ']' expr+ | '$' expr+ | '&' symbol expr+ | '^' expr | op expr expr+ | symbol expr* | expr+
+  form := '~' symbol '(' symbol* ')' expr | '#' module | '[' expr ']' expr+ | '$' expr+ | '&' symbol expr+ | '^' expr | '/' model expr+ | ':' effort expr+ | op expr expr+ | symbol expr* | expr+
   op   := '->' | '<-'
+  effort := 'low' | 'medium' | 'high' | 'max' | ',' symbol
 
   expr expr  top-level forms share one program scope; no outer group required
-  expr/model route every model call in expr through a host-defined selector
+  (/ model e) route every model call in e through a host-defined selector
+  (: level e) think at low/medium/high/max over e; `<->` keeps the reasoning, `>-<` closes it
   ([m] a b)  run branches a and b, then execute mediator m
   (~ f (x) body)  define function f with lexical parameter x (its variables)
   (# module) import a host-resolved definition-only module

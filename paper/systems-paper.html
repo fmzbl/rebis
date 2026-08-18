@@ -17,7 +17,7 @@
 <li>the numeric plane is exact and provider-silent;</li>
 <li>record recall, supersession, imaginary spaces, and dreams have distinct</li>
 <p>retention boundaries;</p>
-<li>model routes and thought modalities are lexical;</li>
+<li>model routes, thought modalities, and deliberation effort are lexical;</li>
 <li>generated source must parse before it executes;</li>
 <li>runtime budgets produce diagnostics rather than silent success;</li>
 <li>a conforming host receives stable scope identities and ordered events.</li>
@@ -28,11 +28,12 @@
 <h2>2. Computational model</h2>
 <p>The primitive value is text. A prompt expression sends its exact source text, plus defined transport data from its context, to the host oracle. The oracle returns text, refusal, or failure. Accepted text can become the program value and evidence in the run record. Structural expressions transform evaluation order and transport without secretly creating provider calls.</p>
 <p>The central distinction is between syntax and computed text. A macro parameter contains syntax and substitution can duplicate executable work. A binding made with <code>=</code> contains one computed value and can be reused without recomputation. <code>$</code> constructs one prompt from inert textual operands. An arrow transports an answer already computed by its left side. Confusing these levels is the most common source of accidental calls and incorrect programs.</p>
-<p>The runtime maintains lexical definitions, an evidence record, an optional imaginary store, current model and thought modalities, execution scope, source, and resource counters. Evaluation emits events for starts, finishes, routing, diagnostics, recall, supersession, invariant checks, and other observable transitions. A host may stream these events while the final result does not yet exist.</p>
+<p>The runtime maintains lexical definitions, an evidence record, an optional imaginary store, current model, thought and effort modalities, execution scope, source, and resource counters. Evaluation emits events for starts, finishes, routing, diagnostics, recall, supersession, invariant checks, and other observable transitions. A host may stream these events while the final result does not yet exist.</p>
 <figure class="full"><img src="assets/06_mandala_editor.svg" alt=""><figcaption>A Rebis program as a navigable semantic mandala: the same graph is source, executable structure, observable trace, and material for controlled revision.</figcaption></figure>
 <h3>2.1 Static and dynamic cost</h3>
 <p>For a program without generated execution, recursion, or data-dependent gates, the number of provider calls can be read from executed prompt positions plus model-backed mediators and invariant checks. Arrows, groups, imports, syntax inversion, bindings, framing, recall, and numeric evaluation add no primitive call by themselves. Squares add the costs of all branches and the mediator. Gates add the condition and exactly one continuation.</p>
 <p>Dynamic forms limit static accounting. A macro may duplicate an argument. A loop may repeat according to a model decision. <code>&gt;&lt;</code> generates a program whose cost is not present in the generator’s source. <code>&lt;&gt;</code> can re-enter the entire program. For these cases, resource limits are part of semantics rather than operational decoration: model-call, macro-expansion, module, syntax-depth, concurrency, and host timeout limits bound the evaluation.</p>
+<p>Call <em>count</em> is not call <em>price</em>. <code>&lt;-&gt;</code> and <code>&gt;-&lt;</code> place a call&#x27;s reasoning without changing what is computed, but <code>(: level A)</code> states how much deliberation to buy for every call in <code>A</code>, and on a reasoning model that is a multiplier on tokens spent rather than on calls made. Static accounting therefore reads two numbers from a source: how many calls execute, and at what effort each was written. The second is lexical and equally readable, which is the argument for stating it in the program rather than in a launch flag — a run whose effort lives outside the source cannot be costed from the source, and cannot spend differently on the one node that decides something than on the twenty that do not.</p>
 <h2>3. Composition as dependency declaration</h2>
 <p>An arrow should exist when a later stage requires an earlier value. A square should exist when branches may begin from the same incoming context. A gate should exist when only one continuation is valid. These forms encode different dependency graphs and are not interchangeable stylistic choices.</p>
 <p>Consider an implementation task. Inspection must precede repair because the repair depends on observed code and reproduced behavior. Validation must follow repair because it evaluates the changed state. This is a pipeline. Independent static analysis and runtime reproduction can instead be branches, provided their mediator receives the original objective and both reports. A square that runs three paraphrases of the same method increases cost without establishing independence.</p>
@@ -55,6 +56,7 @@
 <h3>6.3 Multi-model systems</h3>
 <p>Lexical model routes let one graph allocate different subtrees to different providers or models. This can reduce cost or create methodological diversity, but model names are host resources and may be unavailable. A route adds no call and changes no value. An inner route overrides its parent for one subtree and then restores the parent.</p>
 <p>Dynamic routes chosen by a run require an allow policy because they can select an expensive or externally hosted model. Reproducibility also requires recording the effective selector, provider configuration, sampling controls, and model version where available. Identical source does not imply identical stochastic answers.</p>
+<p>Effort is the second lexical allocation and is independent of the first. A route says which model answers; <code>(: level …)</code> says how hard whichever model it is should think. The two nest without interacting, as do effort and thought placement: <code>(: max (&lt;-&gt; A))</code> states a quantity of deliberation and a destination for it. Unlike a dynamic route, a run-chosen rung needs no allow policy — the rungs are the language&#x27;s and select no backend — and a rung that resolves to nothing is declined while its body still executes at the enclosing effort, since that is what the subtree would have received had the form been absent.</p>
 <h3>6.4 Supervised and inter-agent systems</h3>
 <p><code>&amp;</code> is the explicit input seam. A program may await a person, another process, or another agent. Suspension is distinct from failure. This supports approval boundaries, correspondence between running agents, and services whose next value arrives after the current process starts.</p>
 <p>Ports should carry values, not implicit authority. Receiving text that says “deploy” does not by itself grant deployment permission. The host owns tool and environmental authority. This separation permits the same program to run in a read-only research environment and a more capable controlled environment without changing language semantics.</p>
@@ -212,11 +214,13 @@ form    := &#x27;~&#x27; symbol &#x27;(&#x27; symbol* &#x27;)&#x27; expr
          | &#x27;/&#x27; model expr+
          | &#x27;^&#x27; expr
          | &#x27;&lt;-&gt;&#x27; expr | &#x27;&gt;-&lt;&#x27; expr
+         | &#x27;:&#x27; effort expr+
          | &#x27;%&#x27; expr expr expr
          | &#x27;&gt;&lt;&#x27; expr+
          | &#x27;-&gt;&#x27; expr expr+ | &#x27;&lt;-&#x27; expr expr+
          | symbol expr* | expr+
 model   := nonempty host selector using ASCII alphanumeric, &#x27;.&#x27;, &#x27;-&#x27;, &#x27;_&#x27;, &#x27;:&#x27;, &#x27;/&#x27;
+effort  := &#x27;low&#x27; | &#x27;medium&#x27; | &#x27;high&#x27; | &#x27;max&#x27; | &#x27;,&#x27; symbol
 numeral := integer | integer &#x27;/&#x27; integer     (only inside `|` … `|`)
 comment := &#x27;;&#x27; characters-to-end-of-line     (whitespace; literal in prompts)</code></pre>
 <p>Two or more top-level expressions form an implicit program sequence. This sequence is not parenthesized: its definitions share program scope and its executable forms run in source order. Parentheses retain their existing group, call, arrow, square, definition, and import meanings.</p>
@@ -658,6 +662,14 @@ I((^ E))    = E</code></pre>
 <p>Each takes <strong>exactly one</strong> expression; several are grouped with <code>( )</code>, as under <code>!</code>. Both are fixed points of orientation inversion — thought has no direction to exchange — so <code>^</code> inverts the body and leaves the wrapper as it is.</p>
 <p>Neither changes what is computed. <code>(&lt;-&gt; A)</code> and <code>(&gt;-&lt; A)</code> fire exactly what <code>A</code> fires, in the same order, with byte-identical prompts: the runtime authors no text for either, and <code>tests/purity.rs</code> covers them with every other form. What they change is where deliberation goes, which is why they are wrappers rather than stores.</p>
 <p>The host learns of the modality through <code>Oracle::try_fire_thinking</code>, whose default implementation ignores it. An adapter with no notion of reasoning therefore runs the program unchanged and it means the same thing.</p>
+<h3>Effort</h3>
+<p><code>(: level A)</code> sets an <strong>effort</strong> over its body: <code>low</code>, <code>medium</code>, <code>high</code> or <code>max</code>. These are the only rungs. <code>off</code> is not among them because <code>&gt;-&lt;</code> already closes deliberation, and there is no rung for the model&#x27;s own default because <code>&lt;-&gt;</code> already asks for exactly that — the two wrappers are the ends of this ladder and <code>:</code> names the steps between.</p>
+<p>The form is shaped like a <code>/</code> route rather than like a thought wrapper, and scopes like one: an inner effort overrides the enclosing one, completing that inner expression restores its parent, and <strong>several body forms are one body</strong>, as under <code>/</code>, <code>=</code> and <code>+</code>. A program that writes no effort says nothing, and the host spends whatever it would have spent.</p>
+<p>Effort and thought modality are <strong>orthogonal</strong> and compose in either order: <code>(: max (&lt;-&gt; A))</code> asks for a lot of reasoning and for it to be kept apart. Neither wrapper discards the other. Where they conflict the narrower wins — <code>&gt;-&lt;</code> asked for no deliberation at all, and no effort overrides that.</p>
+<p><code>(: ,name A)</code> takes the rung from a value the run decided, exactly as <code>(/ ,m A)</code> takes a model, and with the same layering: at macro expansion <code>,name</code> is a parameter, and whatever survives expansion is a name the run looks up. A name standing for nothing, or for something that is not a rung, is <strong>declined with a diagnostic and the body still runs</strong> at whatever effort was already in scope. This is the one place <code>:</code> deliberately departs from <code>/</code>: a refused route skips its body because guessing a backend spends money nobody agreed to, while the ambient effort is exactly what the subtree would have had had the form not been written, so declining loses the rung rather than the work.</p>
+<p>Unlike every other wrapper in this section, <code>:</code> <strong>does</strong> change how much work is done — that is its entire purpose. What it does not change is what is computed: <code>(: level A)</code> fires exactly what <code>A</code> fires, in the same order, with byte-identical prompts. <code>^</code> inverts the body and leaves the rung as it is.</p>
+<p>The host learns of the effort through <code>Oracle::try_fire_effort</code>, the last rung of the same defaulted ladder, which also receives the thought modality beside it. Its default implementation drops the effort and calls <code>Oracle::try_fire_thinking</code>, so a host that has never heard of the form runs the program unchanged.</p>
+<p>The colon heads a form <strong>only where a form can start</strong> — immediately after <code>(</code>. Everywhere else it is an ordinary word character, which is what keeps a model selector such as <code>claude:opus5</code> a single word.</p>
 <p><code>[]</code> is only the eager mediator square. Its branches run first, then the mediator receives their ordered results, even when the mediator is a macro call. This keeps mediation and control flow independent.</p>
 <p>Because a <code>~</code> body may call its own name, a <code>%</code> gate is enough to express runtime loops without a recursion operator:</p>
 <pre><code>(~ loop (value step stop)
@@ -835,6 +847,22 @@ impl Inlet for HostInlet {
 <li><strong>The prompt is not rewritten.</strong> What the model reads is still the program&#x27;s</li>
 <p>own text. A file is beside the prompt, never described into it: the runtime authors no prompt text of its own, here as everywhere.</p>
 </ul>
+<h3>Deliberation</h3>
+<p>Two things arrive together at the bottom of the ladder, and they are different questions. <code>Thinking</code> says WHERE a call&#x27;s reasoning goes — <code>&lt;-&gt;</code> keeps it apart, <code>&gt;-&lt;</code> closes it, <code>Unsaid</code> leaves it to the host. <code>Effort</code> says HOW MUCH to ask for — the <code>low</code> / <code>medium</code> / <code>high</code> / <code>max</code> rungs of <code>(: level …)</code>, or <code>None</code> for no <code>:</code> in scope.</p>
+<pre><code>fn try_fire_effort(
+    &amp;self,
+    prompt: &amp;str,
+    attached: &amp;[Attachment],
+    model: Option&lt;&amp;str&gt;,
+    thinking: Thinking,
+    effort: Option&lt;Effort&gt;,
+    scope: &amp;ExecutionScope,
+    call: usize,
+) -&gt; Result&lt;Option&lt;String&gt;, String&gt; {
+    // Both, or neither: they are orthogonal, and `(: max (&lt;-&gt; A))` sets both.
+}</code></pre>
+<p><code>try_fire_effort</code> defaults to <code>try_fire_thinking</code>, which defaults to <code>try_fire_attached</code>, so a host that has never heard of either concept implements nothing and runs the program unchanged. That is what makes these wrappers rather than stores.</p>
+<p>A host that honours them should read both, and let the narrower win: <code>Closed</code> asked for no deliberation at all, and no effort overrides that. A host with a single reasoning switch should treat any effort as &quot;on&quot;; a host with a ladder of its own should map the four rungs onto it. Neither is asked to invent a rung the program did not write.</p>
 <p>Kaos implements a blocking <code>ask</code> — a run that reaches one suspends in an <code>awaiting input</code> state and resumes exactly where it stopped — and a <code>load</code> confined to the run&#x27;s directory. Its <code>kaos-agent::attach</code> module is a worked example of the provider side: one <code>Wire</code> per provider family, images and documents for Anthropic, images for the OpenAI-compatible hosts and Ollama, and nothing on the wire for a coding-agent CLI that reads the path itself.</p>
 <p>Hosts that exhaustively match the language surface must handle <code>Expr::Ask</code>, <code>Expr::Load</code>, <code>Expr::Context</code>, <code>TokenKind::Amp</code>, <code>TokenKind::Load</code>, <code>TokenKind::Plus</code>, and <code>ExecutionEvent::InputReceived</code>.</p>
 <h2>Claiming a mediator</h2>
@@ -1235,7 +1263,7 @@ fn mediate(&amp;self, mediator: &amp;str, branches: &amp;[String]) -&gt; Mediati
 <p>Choose a square when independent readings should be preserved for one mediator. Choose an arrow when a later stage must receive the previous answer. Choose <code>%</code> when exactly one continuation should expand. <code>[]</code> is never a conditional: all branches run before mediation. Choose a symbol mediator when a record-based topical gate is sufficient; choose a prompt or program mediator when semantic synthesis is required.</p>
 <p>The standard library does not hide resource use. Repeated parameters are intentional and are called out above and inline in the source. Before running recursive macros, set expansion, model-call, and concurrency limits in the host. A deterministic judge can remove a model call, but it cannot replace tests, compilers, or other mechanical evidence.</p>
 <h3>std/thought</h3>
-<p>Deliberation, and where it is kept. <code>&lt;-&gt;</code> and <code>&gt;-&lt;</code> are the operators; this is the vocabulary so a program says what it means rather than which glyph it wants.</p>
+<p>Deliberation, where it is kept, and how much of it to buy. <code>&lt;-&gt;</code>, <code>&gt;-&lt;</code> and <code>:</code> are the operators; this is the vocabulary so a program says what it means rather than which glyph it wants.</p>
 <pre class="table-source">| Macro | Shape | Cost |</pre>
 <pre class="table-source">| --- | --- | --- |</pre>
 <pre class="table-source">| `(std-terse work)` | run without deliberating | what `work` costs |</pre>
@@ -1245,9 +1273,12 @@ fn mediate(&amp;self, mediator: &amp;str, branches: &amp;[String]) -&gt; Mediati
 <pre class="table-source">| `(std-accountable work)` | a decision that must be explainable later | what `work` costs |</pre>
 <pre class="table-source">| `(std-considered work gate)` | think on the work, not on the gate | two firings |</pre>
 <pre class="table-source">| `(std-panel judge a b c)` | three considered readings, one terse verdict | three firings + mediation |</pre>
+<pre class="table-source">| `(std-hard work)` | spend all the deliberation the model will | what `work` costs |</pre>
+<pre class="table-source">| `(std-deliberated work)` | think as hard as possible, and keep why | what `work` costs |</pre>
 <p><strong>Closed</strong> belongs wherever the answer is a token rather than a judgement: a <code>%</code> condition, a classifier, a comparator, a format normalisation. A reasoning model shares one budget between deliberating and replying, and <code>std/canon</code>&#x27;s protocol asks for exactly one character back — so <code>std-binary</code> and <code>std-agreed</code> now close deliberation themselves, and every gate in the library inherits it.</p>
 <p><strong>Kept</strong> belongs wherever a person will later ask why: adopting a candidate, rewriting the system&#x27;s own code, refusing to start. A self-rewriting system that cannot say why it changed something is one nobody can audit.</p>
 <p><code>std-considered</code> is the composition the pair exists for — <code>(&lt;-&gt; (-&gt; work (&gt;-&lt; gate)))</code> — where the thinking goes where the thinking is and stops where the protocol begins.</p>
+<p><strong>How much</strong> is a different question from where, and <code>:</code> answers it: <code>low</code>, <code>medium</code>, <code>high</code>, <code>max</code>. Reach for a rung rarely — an effort stated on every form states nothing, and the reason to state one is to spend differently on the node a run turns on than on the twenty that surround it. <code>std-deliberated</code> is the pairing worth having by name: buying a page of deliberation and then discarding it is the expensive way to learn nothing.</p>
 <div class="appendix-label">Appendix E · Authoring large programs</div>
 <h1>Writing excellent Rebis</h1>
 <p>This is the practical authoring guide for humans and agents. The formal truth is <a href="SPEC.md">SPEC.md</a>, the form encyclopedia is <a href="REFERENCE.md">REFERENCE.md</a>, and reusable vocabulary is indexed in <a href="STD_API.md">STD_API.md</a>. This guide asks: how do you turn an intention into Rebis that is correct, creative, inspectable, and able to extend itself?</p>
@@ -1279,6 +1310,7 @@ fn mediate(&amp;self, mediator: &amp;str, branches: &amp;[String]) -&gt; Mediati
 (^ expr)              invert arrow orientation without a model call
 (&lt;-&gt; expr)            request reasoning, stored apart from evidence
 (&gt;-&lt; expr)            suppress reasoning for terse protocols and gates
+(: level expr...)     think at low/medium/high/max over a subtree
 (/ provider:model e)  route a subtree through a host model
 | ... |               exact, free numeric plane</code></pre>
 <p>Multiple top-level forms share scope and run in order. Bare atoms are symbols, not prompts. <code>nothing</code> is absence, not the string <code>&quot;nothing&quot;</code>.</p>
@@ -1338,7 +1370,8 @@ fn mediate(&amp;self, mediator: &amp;str, branches: &amp;[String]) -&gt; Mediati
 <li>Confirm every arrow carries a useful value and square branches are independent.</li>
 <li>Confirm the final expression returns the requested value, not a plan or log.</li>
 <li>Put terse gates under <code>&gt;-&lt;</code>; use <code>&lt;-&gt;</code> where retained reasoning matters.</li>
-<li>Spell routing <code>(/ provider:model expr)</code>.</li>
+<p>Spend <code>(: max …)</code> on the few nodes that decide something and leave the rest alone — an effort on every form is the same as an effort on none.</p>
+<li>Spell routing <code>(/ provider:model expr)</code> and effort <code>(: level expr)</code>.</li>
 <li>Import standard-library names instead of inventing functions.</li>
 <li>Make retries safe with idempotence, checkpoints, validation, and correction.</li>
 <li>Keep permissions and irreversible effects outside generated text unless the</li>

@@ -48,6 +48,7 @@ Choose the smallest graph that makes those facts visible.
 (^ expr)              invert arrow orientation without a model call
 (<-> expr)            request reasoning, stored apart from evidence
 (>-< expr)            suppress reasoning for terse protocols and gates
+(: level expr...)     think at low/medium/high/max over a subtree
 (/ provider:model e)  route a subtree through a host model
 | ... |               exact, free numeric plane
 ```
@@ -177,7 +178,9 @@ or independently supervised trust base.
 3. Confirm every arrow carries a useful value and square branches are independent.
 4. Confirm the final expression returns the requested value, not a plan or log.
 5. Put terse gates under `>-<`; use `<->` where retained reasoning matters.
-6. Spell routing `(/ provider:model expr)`.
+   Spend `(: max …)` on the few nodes that decide something and leave the rest
+   alone — an effort on every form is the same as an effort on none.
+6. Spell routing `(/ provider:model expr)` and effort `(: level expr)`.
 7. Import standard-library names instead of inventing functions.
 8. Make retries safe with idempotence, checkpoints, validation, and correction.
 9. Keep permissions and irreversible effects outside generated text unless the

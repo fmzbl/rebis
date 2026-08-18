@@ -156,6 +156,7 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         | Expr::Dream(inner)
         | Expr::Thought(inner)
         | Expr::Unthought(inner)
+        | Expr::Effort { body: inner, .. }
         | Expr::Context { body: inner, .. }
         | Expr::Supersede { body: inner, .. }
         | Expr::Invariant { body: inner, .. } => eval(inner, record),
@@ -516,6 +517,41 @@ pub trait Oracle {
     ) -> Result<Option<String>, String> {
         let _ = thinking;
         self.try_fire_attached(prompt, attached, model, scope, call)
+    }
+
+    /// Fire with the effort `(: level …)` asked for, in addition to everything
+    /// above.
+    ///
+    /// The last rung on the ladder, and the only one that says how much work to
+    /// do rather than what to do it with. `None` is no `:` in scope: the host
+    /// spends whatever it would have spent, which is what every host did before
+    /// the form existed.
+    ///
+    /// `thinking` still arrives beside it and still means what it meant. The two
+    /// are orthogonal — `(: max (<-> A))` asks for a lot of reasoning AND for it
+    /// to be kept apart — so a host that honours both should read both. Where
+    /// they conflict the narrower one wins: `Thinking::Closed` asked for no
+    /// deliberation at all, and there is no effort that overrides that.
+    ///
+    /// # Errors
+    ///
+    /// Returns a host-defined message when the provider cannot complete the call.
+    // Eight, because the ladder adds one parameter per rung and this is the
+    // bottom of it. Grouping them into a struct would make the defaulted
+    // overrides above — the whole point of the ladder — impossible to write.
+    #[allow(clippy::too_many_arguments)]
+    fn try_fire_effort(
+        &self,
+        prompt: &str,
+        attached: &[Attachment],
+        model: Option<&str>,
+        thinking: Thinking,
+        effort: Option<crate::syntax::Effort>,
+        scope: &ExecutionScope,
+        call: usize,
+    ) -> Result<Option<String>, String> {
+        let _ = effort;
+        self.try_fire_thinking(prompt, attached, model, thinking, scope, call)
     }
 
     /// May a run route itself to this model?

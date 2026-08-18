@@ -49,7 +49,7 @@ without assuming model intelligence:
 - the numeric plane is exact and provider-silent;
 - record recall, supersession, imaginary spaces, and dreams have distinct
   retention boundaries;
-- model routes and thought modalities are lexical;
+- model routes, thought modalities, and deliberation effort are lexical;
 - generated source must parse before it executes;
 - runtime budgets produce diagnostics rather than silent success;
 - a conforming host receives stable scope identities and ordered events.
@@ -84,8 +84,8 @@ answer already computed by its left side. Confusing these levels is the most
 common source of accidental calls and incorrect programs.
 
 The runtime maintains lexical definitions, an evidence record, an optional
-imaginary store, current model and thought modalities, execution scope, source,
-and resource counters. Evaluation emits events for starts, finishes, routing,
+imaginary store, current model, thought and effort modalities, execution scope,
+source, and resource counters. Evaluation emits events for starts, finishes, routing,
 diagnostics, recall, supersession, invariant checks, and other observable
 transitions. A host may stream these events while the final result does not yet
 exist.
@@ -107,6 +107,17 @@ cost is not present in the generator’s source. `<>` can re-enter the entire
 program. For these cases, resource limits are part of semantics rather than
 operational decoration: model-call, macro-expansion, module, syntax-depth,
 concurrency, and host timeout limits bound the evaluation.
+
+Call *count* is not call *price*. `<->` and `>-<` place a call's reasoning
+without changing what is computed, but `(: level A)` states how much
+deliberation to buy for every call in `A`, and on a reasoning model that is a
+multiplier on tokens spent rather than on calls made. Static accounting
+therefore reads two numbers from a source: how many calls execute, and at what
+effort each was written. The second is lexical and equally readable, which is
+the argument for stating it in the program rather than in a launch flag — a run
+whose effort lives outside the source cannot be costed from the source, and
+cannot spend differently on the one node that decides something than on the
+twenty that do not.
 
 ## 3. Composition as dependency declaration
 
@@ -225,6 +236,15 @@ an expensive or externally hosted model. Reproducibility also requires recording
 the effective selector, provider configuration, sampling controls, and model
 version where available. Identical source does not imply identical stochastic
 answers.
+
+Effort is the second lexical allocation and is independent of the first. A route
+says which model answers; `(: level …)` says how hard whichever model it is
+should think. The two nest without interacting, as do effort and thought
+placement: `(: max (<-> A))` states a quantity of deliberation and a destination
+for it. Unlike a dynamic route, a run-chosen rung needs no allow policy — the
+rungs are the language's and select no backend — and a rung that resolves to
+nothing is declined while its body still executes at the enclosing effort, since
+that is what the subtree would have received had the form been absent.
 
 ### 6.4 Supervised and inter-agent systems
 

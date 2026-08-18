@@ -100,6 +100,65 @@ names a machine means that machine. Renders as `/ selector` around the body, not
 visual hosts can keep it as metadata on that form rather than inventing
 geometry.
 
+### `<->` and `>-<` — where thinking goes
+
+```rebis
+(<-> (audit the-patch))          ; deliberate, and keep the deliberation apart
+(>-< (std-binary (ready? work))) ; a gate wants one token, not a page
+```
+
+`(<-> A)` asks for reasoning and keeps it in its own context: the answer crosses
+into the record as it always would, the thinking is kept beside it where a later
+question can find it and a later prompt does not pay for it. `(>-< A)` closes
+deliberation — a reasoning model shares one budget between thinking and
+answering, so three hundred tokens spent deciding to say `1` are three hundred
+the reply did not get.
+
+Each takes **exactly one** expression; group several with `( )`. Both are
+modalities over the subtree: an inner wrapper overrides the outer one, and
+closing the body restores what held before it. Both are fixed points of `^` —
+thought has no direction to exchange. Both cost exactly what their body costs.
+
+### `:` — effort (how hard to think)
+
+```rebis
+(: max
+  (["Judge both answers"]
+    (: low "Draft the obvious one")
+    (<-> (-> "Investigate" "Write the report"))))
+```
+
+The rung between the two wrappers. `low`, `medium`, `high`, `max` — and only
+those. `off` is not a rung because `>-<` already closes deliberation, and there
+is no rung for the model's own default because `<->` already asks for exactly
+that; the wrappers are the ends of the ladder and `:` names the steps between.
+
+Shaped like `/` rather than like a thought wrapper, and scoped like it: an inner
+effort overrides the enclosing one, leaving it restores the parent, and
+**several body forms are one body**, as under `/`, `=` and `+`.
+
+Effort and thought modality are different axes and compose in either order.
+`(: max (<-> A))` thinks hard AND keeps the reasoning apart; neither wrapper
+discards the other. Where they conflict the narrower wins: `>-<` asked for no
+deliberation, and no effort overrides that.
+
+`(: ,name A)` takes the rung from a value a run decided, exactly as `(/ ,m A)`
+takes a model — so a macro can be handed an effort, and a loop can raise its own
+as it closes on an answer. A name standing for nothing, or for something that is
+not a rung, is declined with a diagnostic and **the body still runs** at whatever
+effort was already in scope. That is the one place `:` departs from `/`: a
+refused route skips its body because guessing a backend spends money nobody
+agreed to, while the ambient effort is exactly what the subtree would have had
+anyway.
+
+This is the only wrapper in the language that changes how much work is done —
+that is its purpose. It does not change what is computed: the same calls, in the
+same order, with byte-identical prompts. `^` inverts the body and leaves the
+rung.
+
+The `:` heads a parenthesized form. A colon anywhere else is an ordinary word
+character, which is what keeps `claude:opus5` a single selector.
+
 ### `( )` — group
 
 A structural and abstraction boundary. Children execute one abstraction level
@@ -1391,6 +1450,7 @@ silent return.
 | `^` | `^` | syntax inverter |
 | `<->` | `<->` | thought kept apart |
 | `>-<` | `>-<` | thought closed |
+| `:` | `(: level body)` | effort — how hard to think |
 
 `/tree` shows the structural AST; `/mandala` the whiteboard projection; the
 firing trace shows prompts, routed values, expansions, branch selections, and

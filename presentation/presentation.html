@@ -153,14 +153,15 @@
 
   <section class="slide">
     <p class="kicker">13 · modalities</p>
-    <h2>Thought and model routing are lexical modalities.</h2>
+    <h2>Thought, effort and model routing are lexical modalities.</h2>
     <div class="grid3">
       <div class="card"><div class="glyph">&lt;-&gt;</div><h3>deliberate</h3><p>Keep reasoning apart from evidence.</p></div>
       <div class="card"><div class="glyph">&gt;-&lt;</div><h3>be terse</h3><p>Protect one-token gates and protocols.</p></div>
+      <div class="card"><div class="glyph">:</div><h3>how hard</h3><p><code>(: max body)</code> names the rung between them.</p></div>
       <div class="card gold"><div class="glyph">/</div><h3>route</h3><p><code>(/ model body)</code> selects a host route.</p></div>
     </div>
-    <pre>(/ ollama:qwen3.8:27b (<-> (-> research (>-< decide))))</pre>
-    <span class="mark">&lt;-&gt; / &gt;-&lt;</span><span class="no">14 / 25</span>
+    <pre>(/ ollama:qwen3.8:27b (: max (<-> (-> research (>-< decide)))))</pre>
+    <span class="mark">&lt;-&gt; : &gt;-&lt;</span><span class="no">14 / 25</span>
   </section>
 
   <section class="slide">

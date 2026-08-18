@@ -14,7 +14,9 @@
 use crate::eval::{eval, Attachment, ExecutionScope, Inlet, Mediation, Oracle, Received};
 use crate::number::Number;
 use crate::record::{Concept, Record};
-use crate::syntax::{invert_syntax, parse, Expr, ModelSelector, ModuleName};
+use crate::syntax::{
+    invert_syntax, parse, Effort, EffortSelector, Expr, ModelSelector, ModuleName,
+};
 use crate::value::Value;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -344,6 +346,10 @@ fn freshen(body: &Expr, params: &[String], tag: u64) -> Expr {
             Expr::Dream(inner) => Expr::Dream(boxed(inner)),
             Expr::Thought(inner) => Expr::Thought(boxed(inner)),
             Expr::Unthought(inner) => Expr::Unthought(boxed(inner)),
+            Expr::Effort { level, body } => Expr::Effort {
+                level: level.clone(),
+                body: boxed(body),
+            },
             Expr::Load(path) => Expr::Load(boxed(path)),
             Expr::Model { selector, body } => Expr::Model {
                 selector: selector.clone(),
@@ -405,6 +411,24 @@ fn routed_selector(selector: &ModelSelector, bindings: &BTreeMap<String, Expr>) 
     }
 }
 
+/// The same layering for a rung: at expansion `,name` is a macro parameter,
+/// and whatever survives expansion is a name the run looks up.
+///
+/// A parameter bound to something that is not a rung is left as it was written,
+/// exactly as a bad selector is — the diagnostic belongs to the run, which can
+/// say what the name actually stood for, not to expansion, which cannot.
+fn effort_level(level: &EffortSelector, bindings: &BTreeMap<String, Expr>) -> EffortSelector {
+    let EffortSelector::Named(name) = level else {
+        return level.clone();
+    };
+    match bindings.get(name) {
+        Some(Expr::Symbol(word)) => {
+            Effort::try_from(word.as_str()).map_or_else(|_| level.clone(), EffortSelector::Said)
+        }
+        _ => level.clone(),
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
     match expr {
@@ -441,6 +465,10 @@ fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
         Expr::Dream(inner) => Expr::Dream(Box::new(substitute(inner, bindings))),
         Expr::Thought(inner) => Expr::Thought(Box::new(substitute(inner, bindings))),
         Expr::Unthought(inner) => Expr::Unthought(Box::new(substitute(inner, bindings))),
+        Expr::Effort { level, body } => Expr::Effort {
+            level: effort_level(level, bindings),
+            body: Box::new(substitute(body, bindings)),
+        },
         Expr::Compose(items) => {
             Expr::Compose(items.iter().map(|e| substitute(e, bindings)).collect())
         }
@@ -561,6 +589,17 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
         Expr::Dream(inner) => Expr::Dream(Box::new(expand_quoted(inner, bindings, depth))),
         Expr::Thought(inner) => Expr::Thought(Box::new(expand_quoted(inner, bindings, depth))),
         Expr::Unthought(inner) => Expr::Unthought(Box::new(expand_quoted(inner, bindings, depth))),
+        Expr::Effort { level, body } => Expr::Effort {
+            // Only at depth zero, as with a selector: a rung inside a nested
+            // quote belongs to the template being produced, not to this
+            // expansion.
+            level: if depth == 0 {
+                effort_level(level, bindings)
+            } else {
+                level.clone()
+            },
+            body: Box::new(expand_quoted(body, bindings, depth)),
+        },
         Expr::Bind { name, value, body } => Expr::Bind {
             name: name.clone(),
             value: Box::new(expand_quoted(value, bindings, depth)),
@@ -1871,6 +1910,13 @@ struct Engine<'a> {
     /// Thought modality inherited by the current subtree — `<->` and `>-<`.
     /// `Unsaid` leaves it to the host, exactly as before either wrapper existed.
     thinking: crate::eval::Thinking,
+    /// Effort inherited by the current subtree — `(: level …)`. `None` leaves
+    /// it to the host.
+    ///
+    /// Beside `thinking` rather than inside it, because the two are orthogonal:
+    /// one says WHERE the reasoning goes and the other HOW MUCH of it to ask
+    /// for, and `(: max (<-> A))` needs both to survive the inner wrapper.
+    effort: Option<Effort>,
     /// Prompt position local to `scope`, stable across branch scheduling.
     next_prompt: usize,
     /// Square occurrence local to `scope`, used to derive child scopes.
@@ -2026,11 +2072,12 @@ impl Engine<'_> {
         });
         let call = self.next_prompt;
         self.next_prompt += 1;
-        let answer = match self.oracle.as_dyn().try_fire_thinking(
+        let answer = match self.oracle.as_dyn().try_fire_effort(
             &prompt,
             &self.attached,
             self.model.as_ref().map(ModelSelector::as_str),
             self.thinking,
+            self.effort,
             &self.scope,
             call,
         ) {
@@ -2533,6 +2580,7 @@ impl Engine<'_> {
                         let branch_scope = branch_scope.clone();
                         let branch_model = self.model.clone();
                         let branch_thinking = self.thinking;
+                        let branch_effort = self.effort;
                         let inlet = self.inlet.shareable();
                         scope.spawn(move || {
                             let mut silent_observer = |_: &ExecutionEvent| {};
@@ -2548,6 +2596,7 @@ impl Engine<'_> {
                                 scope: branch_scope,
                                 model: branch_model,
                                 thinking: branch_thinking,
+                                effort: branch_effort,
                                 next_prompt: 0,
                                 next_square: 0,
                                 ports: branch_ports,
@@ -3249,6 +3298,35 @@ impl Engine<'_> {
     /// A name standing for nothing, or for something that is not a usable
     /// selector, refuses. Routing silently to a model nobody named is how a run
     /// bills an expensive backend without anyone having chosen it.
+    /// The rung `(: ,name …)` asked for, or `None` with a diagnostic.
+    ///
+    /// The twin of [`Self::routed_to`], and declining for the same reasons: an
+    /// unbound name and a value that names no rung are both the program's
+    /// mistake rather than the host's, and neither is worth ending a run over.
+    /// Unlike a route there is nothing to sanction — the four rungs are the
+    /// language's, not a backend nobody agreed to pay for.
+    fn effort_named(&mut self, name: &str) -> Option<Effort> {
+        let Some(value) = self.ports.get(name) else {
+            self.diagnose(RuntimeDiagnostic::UnboundValue {
+                name: crate::syntax::source_name(name).to_string(),
+            });
+            return None;
+        };
+        let wanted = value.render();
+        match Effort::try_from(wanted.trim()) {
+            Ok(level) => Some(level),
+            Err(error) => {
+                self.diagnose(RuntimeDiagnostic::Quantity {
+                    message: format!(
+                        "`{}` stands for {wanted:?}, which is not an effort — {error}",
+                        crate::syntax::source_name(name)
+                    ),
+                });
+                None
+            }
+        }
+    }
+
     fn routed_to(&mut self, name: &str) -> Option<ModelSelector> {
         let Some(value) = self.ports.get(name) else {
             self.diagnose(RuntimeDiagnostic::UnboundValue {
@@ -3560,6 +3638,31 @@ impl Engine<'_> {
                 let previous = std::mem::replace(&mut self.thinking, wanted);
                 let result = self.run_node(body, abstraction, input, functions);
                 self.thinking = previous;
+                result
+            }
+            // And the same shape again for how MUCH to deliberate.
+            //
+            // One deliberate difference from a route: a rung that names nothing
+            // is declined, and the BODY STILL RUNS at whatever effort was
+            // already in scope. A refused route skips its body because routing
+            // silently to a model nobody named is how a run bills an expensive
+            // backend nobody chose — there is no safe fallback, so there is no
+            // fallback. An effort has one: the four rungs are the language's
+            // own and cost the host nothing it had not already agreed to, and
+            // the ambient effort is exactly what an unwrapped subtree gets. So
+            // a typo in a macro parameter loses the rung, where skipping would
+            // silently delete the work.
+            Expr::Effort { level, body } => {
+                let wanted = match level {
+                    EffortSelector::Said(level) => Some(*level),
+                    // `None` here is the decline: `effort_named` has already
+                    // said what went wrong, and this reads as "no rung", which
+                    // is what the subtree would have had without the form.
+                    EffortSelector::Named(name) => self.effort_named(name).or(self.effort),
+                };
+                let previous = std::mem::replace(&mut self.effort, wanted);
+                let result = self.run_node(body, abstraction, input, functions);
+                self.effort = previous;
                 result
             }
             Expr::Prompt(word) => {
@@ -4179,6 +4282,7 @@ fn run_orchestration(
         modules,
         inlet,
         thinking: crate::eval::Thinking::Unsaid,
+        effort: None,
         root: expr,
         broken: false,
         invariants: Vec::new(),

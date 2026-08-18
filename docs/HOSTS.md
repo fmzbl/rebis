@@ -171,6 +171,40 @@ Two rules a host should follow:
   own text. A file is beside the prompt, never described into it: the runtime
   authors no prompt text of its own, here as everywhere.
 
+### Deliberation
+
+Two things arrive together at the bottom of the ladder, and they are different
+questions. `Thinking` says WHERE a call's reasoning goes — `<->` keeps it apart,
+`>-<` closes it, `Unsaid` leaves it to the host. `Effort` says HOW MUCH to ask
+for — the `low` / `medium` / `high` / `max` rungs of `(: level …)`, or `None`
+for no `:` in scope.
+
+```rust
+fn try_fire_effort(
+    &self,
+    prompt: &str,
+    attached: &[Attachment],
+    model: Option<&str>,
+    thinking: Thinking,
+    effort: Option<Effort>,
+    scope: &ExecutionScope,
+    call: usize,
+) -> Result<Option<String>, String> {
+    // Both, or neither: they are orthogonal, and `(: max (<-> A))` sets both.
+}
+```
+
+`try_fire_effort` defaults to `try_fire_thinking`, which defaults to
+`try_fire_attached`, so a host that has never heard of either concept implements
+nothing and runs the program unchanged. That is what makes these wrappers rather
+than stores.
+
+A host that honours them should read both, and let the narrower win: `Closed`
+asked for no deliberation at all, and no effort overrides that. A host with a
+single reasoning switch should treat any effort as "on"; a host with a ladder of
+its own should map the four rungs onto it. Neither is asked to invent a rung the
+program did not write.
+
 Kaos implements a blocking `ask` — a run that reaches one suspends in an
 `awaiting input` state and resumes exactly where it stopped — and a `load`
 confined to the run's directory. Its `kaos-agent::attach` module is a worked

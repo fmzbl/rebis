@@ -96,9 +96,9 @@ pub use record::{
 };
 pub use stdlib::std_modules;
 pub use syntax::{
-    format, invert_syntax, parse, pretty_format, tokens, Error, Expr, InvalidModelSelector,
-    InvalidModuleName, ModelSelector, ModuleName, Token, TokenKind, MAX_SOURCE_BYTES,
-    MAX_SYNTAX_DEPTH,
+    format, invert_syntax, parse, pretty_format, tokens, Effort, EffortSelector, Error, Expr,
+    InvalidEffort, InvalidModelSelector, InvalidModuleName, ModelSelector, ModuleName, Token,
+    TokenKind, MAX_SOURCE_BYTES, MAX_SYNTAX_DEPTH,
 };
 pub use tree::{mandala, tree, tree_scored};
 pub use value::Value;

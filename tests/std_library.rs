@@ -67,13 +67,13 @@ fn every_embedded_module_parses_and_imports_cleanly() {
 }
 
 #[test]
-fn the_inventory_is_thirty_six_modules_and_two_hundred_and_twenty_two_macros() {
+fn the_inventory_is_thirty_six_modules_and_two_hundred_and_twenty_four_macros() {
     assert_eq!(std_modules().len(), 36);
     let macros: usize = std_modules()
         .iter()
         .map(|(_, source)| source.matches("(~ ").count())
         .sum();
-    assert_eq!(macros, 222);
+    assert_eq!(macros, 224);
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn importing_std_loads_the_whole_standard_library_folder() {
     assert!(result.events.iter().any(|event| matches!(
         event,
         ExecutionEvent::ModuleLoaded { module, definitions }
-            if module.as_str() == "std" && *definitions == 219
+            if module.as_str() == "std" && *definitions == 221
     )));
 }
 

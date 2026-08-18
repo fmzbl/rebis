@@ -243,6 +243,34 @@ prompts a model receives are untouched. A host with no notion of reasoning runs
 the program unchanged; that is what makes these wrappers rather than stores.
 `std/thought` names the common shapes.
 
+## How hard to think
+
+`<->` and `>-<` are the ends of a ladder: one asks for the model's own
+deliberation, the other for none. `(: level A)` names the steps between —
+`low`, `medium`, `high`, `max`, and only those.
+
+```rebis
+(: max
+  (["Judge both answers"]
+    (: low "Draft the obvious one")
+    (<-> (-> "Investigate" "Write the report"))))
+```
+
+It is shaped like a `/` route rather than like a thought wrapper, because it is
+the same kind of thing: an inner effort overrides the outer one, closing the
+body restores what held before it, and several body forms are one body. And it
+composes with the wrappers rather than replacing them — the two are different
+questions. `(: max (<-> A))` asks for a lot of reasoning AND for it to be kept
+apart.
+
+`(: ,name A)` takes the rung from a value a run decided, exactly as `(/ ,m A)`
+takes a model, so a loop can raise its own effort as it closes on an answer.
+
+This is the one wrapper in the language that changes how much work is done —
+that is the whole point of it. What it does not change is what is computed: the
+same calls, in the same order, on byte-identical prompts. A host that has never
+heard of the form still runs the program, and it still means the same thing.
+
 ## Syntax inversion
 
 `(^ E)` takes the orientation dual of Rebis syntax without calling a model. It

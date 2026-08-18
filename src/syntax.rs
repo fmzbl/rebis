@@ -184,6 +184,102 @@ impl TryFrom<&str> for ModelSelector {
     }
 }
 
+/// How hard a reasoning model is asked to think over a subtree.
+///
+/// The rungs a program may write, and only those. `off` is not among them
+/// because `>-<` already closes deliberation, and there is no rung for "the
+/// model's own default" because `<->` already asks for exactly that — the two
+/// wrappers are the ends of this ladder and this names the steps between.
+///
+/// Opaque to Rebis in the way a [`ModelSelector`] is not quite: the language
+/// fixes the vocabulary, and the host decides what each rung costs it.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Effort {
+    /// The least deliberation a reasoning model will do while still reasoning.
+    Low,
+    /// The middle of the ladder.
+    Medium,
+    /// Sustained deliberation, at the cost of room for the answer.
+    High,
+    /// As much as the model will spend.
+    Max,
+}
+
+impl Effort {
+    /// Every rung, least to most, for a host or an interface to enumerate.
+    pub const ALL: &'static [Effort] = &[Effort::Low, Effort::Medium, Effort::High, Effort::Max];
+
+    /// The written form, which is also what a host is handed.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Max => "max",
+        }
+    }
+}
+
+impl fmt::Display for Effort {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.label())
+    }
+}
+
+/// A written effort that names no rung on the ladder.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InvalidEffort;
+
+impl fmt::Display for InvalidEffort {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // `off` and the model's default are the two things people reach for
+        // that are not rungs, and both already have a glyph. Saying so here is
+        // worth more than listing the four names twice.
+        f.write_str(
+            "an effort names one of `low`, `medium`, `high`, `max` — \
+             `>-<` closes deliberation and `<->` asks for the model's own",
+        )
+    }
+}
+
+impl std::error::Error for InvalidEffort {}
+
+impl TryFrom<&str> for Effort {
+    type Error = InvalidEffort;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        match value {
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            "max" => Ok(Self::Max),
+            _ => Err(InvalidEffort),
+        }
+    }
+}
+
+/// Which rung a `:` form asks for: one written on the page, or one a run picks.
+///
+/// The same two cases routing has, kept as an enum rather than as a marked
+/// string because there are exactly four rungs and a name is not one of them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum EffortSelector {
+    /// A rung written where it is read — a person's decision.
+    Said(Effort),
+    /// `,name` — the rung is whatever `name` stands for when the form runs.
+    Named(String),
+}
+
+impl fmt::Display for EffortSelector {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Said(level) => f.write_str(level.label()),
+            Self::Named(name) => write!(f, ",{}", source_name(name)),
+        }
+    }
+}
+
 /// One executable Rebis expression.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Expr {
@@ -401,6 +497,28 @@ pub enum Expr {
     /// Also a wrapper, and the cheaper of the two: it can only reduce what a
     /// call spends.
     Unthought(Box<Expr>),
+    /// `(: level A)` — deliberate at a named effort over the whole of `A`.
+    ///
+    /// The rung between the two wrappers. `>-<` closes deliberation and `<->`
+    /// asks for the model's own default; this asks for a stated amount of it,
+    /// and it is the only one of the three that changes how much work is done
+    /// rather than only where the thinking is kept. The two axes are
+    /// orthogonal and compose: `(: max (<-> A))` thinks hard AND keeps the
+    /// reasoning apart.
+    ///
+    /// Shaped like `(/ selector body)` because it is the same kind of thing —
+    /// a modality that holds over a subtree, that an inner one overrides, and
+    /// that is restored when the subtree closes. Several body forms are one
+    /// body, as under `/`, `=` and `+`.
+    ///
+    /// `(: ,name A)` takes the rung from a value the run decided, exactly as
+    /// `(/ ,m A)` takes a model.
+    Effort {
+        /// The rung asked for, or the name of one a run decides.
+        level: EffortSelector,
+        /// The expression evaluated under this binding.
+        body: Box<Expr>,
+    },
     /// `(? A B ...)`: a flashback — recall, not execution.
     ///
     /// The operands interpolate to a topic exactly as under `$`; the topic then
@@ -526,6 +644,12 @@ pub fn invert_syntax(expr: &Expr) -> Expr {
         // invert their body and stay themselves.
         Expr::Thought(body) => Expr::Thought(Box::new(invert_syntax(body))),
         Expr::Unthought(body) => Expr::Unthought(Box::new(invert_syntax(body))),
+        // And an effort is a quantity of the same modality, so it inverts the
+        // same way: the rung is fixed, the body dualizes.
+        Expr::Effort { level, body } => Expr::Effort {
+            level: level.clone(),
+            body: Box::new(invert_syntax(body)),
+        },
         Expr::Load(path) => Expr::Load(Box::new(invert_syntax(path))),
         Expr::Context { context, body } => Expr::Context {
             context: context.clone(),
@@ -630,6 +754,7 @@ enum Tok {
     Invert,
     Percent,
     Model,
+    Effort,
     Prompt(String),
     Word(String),
 }
@@ -691,6 +816,8 @@ pub enum TokenKind {
     Percent,
     /// The `/` that heads a routing form.
     Model,
+    /// The `:` that heads an effort form.
+    Effort,
     /// `->`.
     Forward,
     /// `<-`.
@@ -908,6 +1035,12 @@ pub fn tokens(src: &str) -> Vec<Token> {
             // symbols — `std/loops` is one word — and lets an invalid module
             // path such as `/root` reach the module-name validator unchanged.
             (TokenKind::Model, i + 1)
+        } else if c == ':' && i > 0 && chars[i - 1].1 == '(' {
+            // The same rule as the slash, for the same reason: a colon heads an
+            // effort form only where a form can start. Everywhere else it stays
+            // an ordinary word character, which is what keeps `claude:opus5` and
+            // every other provider selector one word.
+            (TokenKind::Effort, i + 1)
         // Three characters first: `<->` would otherwise lex as `<-` and a
         // stray `>`, which is the arrow it is deliberately built out of.
         } else if angle3_at(i, '<', '-', '>') {
@@ -980,6 +1113,10 @@ fn lex(src: &str) -> Result<Vec<Spanned>, Error> {
             // validated where the form is parsed — so an invalid selector is
             // reported as a bad routing form rather than as a stray token.
             TokenKind::Model => Tok::Model,
+            // As with the slash: the token is the bare `:`, and the rung after
+            // it is validated where the form is parsed, so `(: wombat …)` is
+            // reported as a bad effort form rather than as a stray token.
+            TokenKind::Effort => Tok::Effort,
             TokenKind::Forward => Tok::Forward,
             TokenKind::Backflow => Tok::Backflow,
             TokenKind::Prompt => Tok::Prompt(decode_prompt(text, start)?),
@@ -1301,6 +1438,67 @@ fn parse_route(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
     })
 }
 
+/// `(: level body …)` — effort.
+///
+/// A clone of [`parse_route`]'s shape, because it is the same kind of form: a
+/// modality that holds over a subtree. The only difference is the vocabulary —
+/// there are four rungs and the language knows all of them, where a model
+/// selector is opaque and the host knows what it means.
+fn parse_effort(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Result<Expr, Error> {
+    let level = match toks.get(*pos) {
+        Some(Spanned {
+            tok: Tok::Word(word),
+            offset,
+        }) => {
+            let level = Effort::try_from(word.as_str())
+                .map_err(|error| Error::at(error.to_string(), *offset))?;
+            *pos += 1;
+            EffortSelector::Said(level)
+        }
+        // `(: ,e …)` — the rung is whatever `e` stands for, so a macro can take
+        // one and a loop can raise its own effort as it closes on an answer.
+        Some(Spanned {
+            tok: Tok::Unquote,
+            offset,
+        }) => {
+            let Some(Spanned {
+                tok: Tok::Word(name),
+                ..
+            }) = toks.get(*pos + 1)
+            else {
+                return Err(Error::at("`,` needs a name to look up", *offset));
+            };
+            *pos += 2;
+            EffortSelector::Named(name.clone())
+        }
+        _ => {
+            return Err(Error::at(
+                "a `:` effort needs a rung — `low`, `medium`, `high` or `max` — \
+                 or `,name` for one a run decides",
+                at,
+            ))
+        }
+    };
+    let operands = items_until(toks, pos, end, Closer::Paren)?;
+    if operands.is_empty() {
+        return Err(Error::at(
+            "a `:` effort needs something to think about — `(: level body)`",
+            at,
+        ));
+    }
+    *pos += 1;
+    // Several body forms are one body, as under `/`, `=` and `+`.
+    let body = if operands.len() == 1 {
+        operands.into_iter().next().expect("length checked")
+    } else {
+        Expr::Compose(operands)
+    };
+    Ok(Expr::Effort {
+        level,
+        body: Box::new(body),
+    })
+}
+
 /// `(+ context body …)` — framing.
 ///
 /// Its own function for the same reason `parse_bind` is: the dispatch is
@@ -1540,6 +1738,10 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
         *pos += 1;
         return parse_route(toks, pos, end, at);
     }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Effort)) {
+        *pos += 1;
+        return parse_effort(toks, pos, end, at);
+    }
     if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Invert)) {
         *pos += 1;
         let operands = items_until(toks, pos, end, Closer::Paren)?;
@@ -1710,6 +1912,10 @@ fn unapply(expr: Expr) -> Expr {
         Expr::Dream(inner) => Expr::Dream(Box::new(unapply(*inner))),
         Expr::Thought(inner) => Expr::Thought(Box::new(unapply(*inner))),
         Expr::Unthought(inner) => Expr::Unthought(Box::new(unapply(*inner))),
+        Expr::Effort { level, body } => Expr::Effort {
+            level,
+            body: Box::new(unapply(*body)),
+        },
         Expr::Load(path) => Expr::Load(Box::new(unapply(*path))),
         leaf @ (Expr::Symbol(_)
         | Expr::Prompt(_)
@@ -1912,6 +2118,13 @@ pub fn format(expr: &Expr) -> String {
             Expr::Model { selector, body } => {
                 out.push_str("(/ ");
                 out.push_str(selector.as_str());
+                out.push(' ');
+                write(body, out);
+                out.push(')');
+            }
+            Expr::Effort { level, body } => {
+                out.push_str("(: ");
+                out.push_str(&level.to_string());
                 out.push(' ');
                 write(body, out);
                 out.push(')');
@@ -2140,6 +2353,13 @@ pub fn pretty_format(expr: &Expr) -> String {
             Expr::Model { selector, body } => {
                 out.push_str("(/ ");
                 out.push_str(selector.as_str());
+                out.push(' ');
+                write(body, out, depth);
+                out.push(')');
+            }
+            Expr::Effort { level, body } => {
+                out.push_str("(: ");
+                out.push_str(&level.to_string());
                 out.push(' ');
                 write(body, out, depth);
                 out.push(')');

@@ -71,6 +71,7 @@
 //! I/O.
 
 mod agents;
+mod checkpoint;
 mod eval;
 mod number;
 mod record;
@@ -86,6 +87,7 @@ pub use agents::{
     RuntimeDiagnostic, RuntimeLimits, MAX_CONCURRENCY, MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS,
     MAX_MODULE_IMPORTS,
 };
+pub use checkpoint::{Bundle, Checkpointed, Journal, Replay};
 pub use eval::{
     eval, gate_answer, holonomy, holonomy_reflected, parse_embedded, reflect, run, Attachment,
     ExecutionScope, GateAnswer, Inlet, Mediation, Oracle, Received, Thinking, FLASHBACK_CHARS,

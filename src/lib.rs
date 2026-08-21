@@ -75,6 +75,7 @@ mod checkpoint;
 mod eval;
 mod number;
 mod record;
+pub mod reference;
 mod stdlib;
 mod syntax;
 mod tree;

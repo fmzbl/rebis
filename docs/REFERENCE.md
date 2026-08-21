@@ -874,6 +874,63 @@ Four things follow:
 This is not the imaginary space of `{ }`, which is a modality of memory and
 shares nothing with it but a word mathematics chose badly.
 
+**A quoted list is many quantities** — an *extent*. `'(1 2 3)` is a vector,
+`'('(1 2) '(3 4))` is a matrix, and the quote is what tells either from
+`(1 2 3)`, which is a group answering its last. Every operator already here
+means over many what it meant over one:
+
+```rebis
+|($ '(1 2) '(3 4))|                        (4 6)     — the monoid, with a shape
+|(^ '(1 2))|                               (-1 -2)   — still an involution
+|(+ 10 '(1 2))|                            (11 12)   — a framing reaches leaves
+|([product] 3 '(1 2))|                     (3 6)     — scaling
+|([product] '(1 2) '(3 4))|                11        — the inner product
+|([product] '('(1 2) '(3 4)) '(1 1))|      (3 7)     — an image
+|([product] '('(1 2) '(3 4)) '('(0 1) '(1 0)))|  ('(2 1) '(4 3))  — composed
+|([sum] '(2 4 9))|                         15        — one extent is a many
+|([sum] '(1 2) '(3 4))|                    (4 6)     — two are two
+|([count] '('(1 2) '(3 4)))|               2         — rows
+|([norm] '(3 4))|                          25        — always exact
+|([abs] '(3 4))|                           5         — when its root is
+```
+
+and five mediations name what arrangement has that arithmetic does not:
+
+```rebis
+|([transpose] '('(1 2 3) '(4 5 6)))|       ('(1 4) '(2 5) '(3 6))
+|([determinant] '('(1 2) '(3 4)))|         -2        — exactly, or exactly not
+|([rank] '('(1 2) '(2 4)))|                1         — independent rows
+|([solve] '('(2 1) '(1 3)) '(5 10))|       (1 3)     — a·x = b, exactly
+|([identity] 3)|                           ('(1 0 0) '(0 1 0) '(0 0 1))
+|([reciprocal] '('(1 2) '(3 4)))|          ('(-2 1) '(3/2 -1/2))  — the inverse
+|([root] 16)|                              4         — exact, or refused
+```
+
+Five things follow:
+
+- **`[product]` is the product, whichever one the shapes mean** — scale, inner
+  product, image, composition. One operation of which the plane previously knew
+  only the one-by-one case, which is why `[reciprocal]`, still its inverse, is
+  the matrix inverse.
+- **Addition needs agreeing shapes and multiplication does not.** That is the
+  subject's own asymmetry: scaling belongs to a vector space and shifting does
+  not. `(+ 10 '(1 2))` is how you shift, and it is the framing that was already
+  there.
+- **A fold given one extent converges what it holds.** `([sum] '(2 4 9))` is
+  `15`; `([sum] m)` over a matrix converges its rows and answers a vector.
+- **What needs one quantity refuses many** — a gate, a regime, a framing's
+  shift, an order — rather than reading the first entry. `[same]` is
+  structural and reads an extent as readily as a number.
+- **An extent crosses out as the list it is**, so `,` spreads it, a parameter
+  list destructures it, and a name bound to it reads back in as itself.
+
+Everything is exact, which is the point: a determinant is exactly zero or
+exactly not, and a solved system is the answer rather than a residual. What has
+no exact answer says so — an irrational size, an eigenvalue — rather than
+rounding at a precision nobody chose. `std/linear` is the vocabulary on top: a
+trace, a cross product, projections, least squares, exact rotations, and the
+predicates a gate reads.
+
 **Text becomes quantity only through a crossing**, and the crossing is a
 mediator because that is what `o-[]-o` says a crossing is:
 

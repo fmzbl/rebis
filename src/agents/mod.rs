@@ -296,7 +296,17 @@ fn freshen(body: &Expr, params: &[String], tag: u64) -> Expr {
             // A parameter hole: the argument is the caller's, in the caller's
             // names, and nothing here may touch it. This one line is what makes
             // hygiene correct and substitution keep working at the same time.
-            Expr::Unquote(inner) if depth == 0 => Expr::Unquote(inner.clone()),
+            Expr::Unquote(inner) if depth == 0 => match inner.as_ref() {
+                // Unless the body bound it itself. `(= xs … (f ,xs))` spreads
+                // the binding, and a binding is exactly what was renamed a
+                // moment ago — so a comma over one has to follow it. Without
+                // this the comma points at a name nobody bound, which is
+                // silently no spread at all rather than a diagnostic.
+                Expr::Symbol(name) if renames.contains_key(name) => {
+                    Expr::Unquote(Box::new(Expr::Symbol(renames[name].clone())))
+                }
+                _ => Expr::Unquote(inner.clone()),
+            },
             Expr::Unquote(inner) => {
                 Expr::Unquote(Box::new(walk(inner, renames, params, tag, depth - 1)))
             }
@@ -2900,10 +2910,11 @@ impl Engine<'_> {
     /// (no model call — expansion is pure), or `None` after diagnosing an
     /// undefined name, an arity mismatch, or an exhausted budget.
     fn expand_call(&mut self, name: &str, args: &[Expr], functions: &Functions) -> Option<Expr> {
-        // `(f ,xs)` calls `f` with the ELEMENTS of `xs`. This is the spreading
-        // half of `,`, and it is what lets a fixed-arity macro serve a list.
-        let spread = self.spread(args);
-        let args: &[Expr] = &spread;
+        // Spreading happens in `apply`, once per operand, because there are two
+        // requests for it — a written `,` and a gathering parameter — and an
+        // operand that answered one of them must not answer the other as well.
+        // A list of lists is where that shows: spread twice, a matrix arrives
+        // as a run of loose numbers with its rows gone.
         let Some((params, body)) = functions.get(name).cloned() else {
             // Not a macro. A name bound to SYNTAX runs it — which is `eval`,
             // and it needs no operator: `(= p '(…) (p))` is the whole of it.
@@ -2936,7 +2947,7 @@ impl Engine<'_> {
                     return self.apply(name, lambda_params, &lambda_body, args);
                 }
             }
-            if args.is_empty() {
+            if self.spread(args).is_empty() {
                 if let Some(Value::Syntax(program)) = self.ports.get(name) {
                     let program = program.as_ref().clone();
                     let Some(remaining) = claim(&self.budgets.expansions) else {
@@ -2984,13 +2995,16 @@ impl Engine<'_> {
         // list travelling through a macro body arrives as a bare value with no
         // comma left on it. The callee's shape survives that, and says the same
         // thing.
-        let gathered;
-        let args: &[Expr] = if gathers {
-            gathered = self.spread_branches(args);
-            &gathered
+        //
+        // Either way it happens exactly once. `(f ,m)` on a matrix spreads its
+        // ROWS; spreading again would take the rows apart too, and a macro that
+        // asked for a list of lists would receive a run of numbers.
+        let gathered = if gathers {
+            self.spread_branches(args)
         } else {
-            args
+            self.spread(args)
         };
+        let args: &[Expr] = &gathered;
         let required = if gathers {
             params.len() - 1
         } else {
@@ -3152,7 +3166,11 @@ impl Engine<'_> {
             Expr::Numeric(items) => {
                 let sequence = Expr::Compose(items.clone());
                 match self.quantity(&sequence, functions) {
-                    Ok(number) => number.to_string(),
+                    // One quantity contributes its figures; many contribute the
+                    // list they are, rendered by the one formatter — so a
+                    // computed vector reads in a prompt exactly as a written
+                    // one does.
+                    Ok(value) => value.to_string(),
                     Err(message) => {
                         self.diagnose(RuntimeDiagnostic::Quantity { message });
                         String::new()
@@ -3827,7 +3845,7 @@ impl Engine<'_> {
                 if let Some(Expr::Function { name, params, body }) = items.first() {
                     if name.is_empty() {
                         let (params, body) = (params.clone(), body.as_ref().clone());
-                        let args = self.spread(&items[1..]);
+                        let args = items[1..].to_vec();
                         return match self.apply("", params, &body, &args) {
                             Some(expanded) => {
                                 self.run_node(&expanded, abstraction, input, functions)
@@ -3893,7 +3911,18 @@ impl Engine<'_> {
             Expr::Numeric(items) => {
                 let sequence = Expr::Compose(items.clone());
                 match self.quantity(&sequence, functions) {
-                    Ok(number) => NodeResult::spoke(eval(expr, self.record), number.to_string()),
+                    // A lone quantity crosses out as its decimal form. Many
+                    // crosses out as the list it is — syntax rather than a
+                    // rendering of syntax, so the value a `=` binds spreads,
+                    // destructures and counts exactly as a written list does,
+                    // and reads back into this plane as the same extent.
+                    Ok(crate::extent::Extent::One(number)) => {
+                        NodeResult::spoke(eval(expr, self.record), number.to_string())
+                    }
+                    Ok(many) => NodeResult {
+                        concept: eval(expr, self.record),
+                        output: Some(Value::syntax(many.to_expr())),
+                    },
                     Err(message) => {
                         self.diagnose(RuntimeDiagnostic::Quantity { message });
                         NodeResult {

@@ -73,6 +73,7 @@
 mod agents;
 mod checkpoint;
 mod eval;
+mod extent;
 mod number;
 mod record;
 pub mod reference;
@@ -94,6 +95,7 @@ pub use eval::{
     ExecutionScope, GateAnswer, Inlet, Mediation, Oracle, Received, Thinking, FLASHBACK_CHARS,
     FLASHBACK_LINES,
 };
+pub use extent::{Extent, LARGEST_IDENTITY};
 pub use number::{Number, NumberError};
 pub use record::{
     content_tokens, content_tokens_with, Concept, Record, DEFAULT_STOPWORDS, MIN_TOKEN_CHARS,

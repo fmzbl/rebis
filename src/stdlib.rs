@@ -39,6 +39,7 @@ const STD_MODULES: &[(&str, &str)] = &[
     ("std/group", include_str!("std/group.rebis")),
     ("std/harness", include_str!("std/harness.rebis")),
     ("std/imaginary", include_str!("std/imaginary.rebis")),
+    ("std/linear", include_str!("std/linear.rebis")),
     ("std/list", include_str!("std/list.rebis")),
     ("std/loops", include_str!("std/loops.rebis")),
     ("std/map", include_str!("std/map.rebis")),

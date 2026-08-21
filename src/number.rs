@@ -619,6 +619,42 @@ impl Number {
         }
     }
 
+    /// The exact square root, where this plane has one.
+    ///
+    /// A negative quantity does have one and it is turned — that is what the
+    /// turn is for, and `2i` squares to `^4` exactly. What is refused is an
+    /// irrational root, on the standing rule that nothing here is approximated
+    /// at a precision nobody asked for, and the root of a quantity that is
+    /// already turned: that one needs the root of its own magnitude first, so
+    /// it is exact only by coincidence and the coincidence is not worth the
+    /// arithmetic.
+    /// # Errors
+    ///
+    /// When the quantity is turned, or when its root is irrational.
+    pub fn root(self) -> Result<Number, NumberError> {
+        if !self.is_flat() {
+            return Err(format!(
+                "{self} is turned, and this plane takes roots along the line only"
+            ));
+        }
+        let negative = self.flat.num < 0;
+        let size = self.flat.magnitude();
+        let Some(root) = size.root() else {
+            return Err(format!("the square root of {self} is irrational"));
+        };
+        Ok(if negative {
+            Number {
+                flat: Ratio::ZERO,
+                turn: root,
+            }
+        } else {
+            Number {
+                flat: root,
+                turn: Ratio::ZERO,
+            }
+        })
+    }
+
     /// Negative, zero, or positive — what the trichotomy gate branches on.
     ///
     /// A turned quantity has no sign: it is not above or below zero, it is off

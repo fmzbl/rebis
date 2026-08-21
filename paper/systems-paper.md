@@ -50,7 +50,8 @@ without assuming model intelligence:
 - mediator squares evaluate branches before their mediator;
 - percent gates evaluate only the selected continuation;
 - macro expansion is structural and bounded;
-- the numeric plane is exact and provider-silent;
+- the numeric plane is exact and provider-silent, over one quantity and over
+  many;
 - record recall, supersession, imaginary spaces, and dreams have distinct
   retention boundaries;
 - model routes, thought modalities, and deliberation effort are lexical;
@@ -122,6 +123,46 @@ the argument for stating it in the program rather than in a launch flag — a ru
 whose effort lives outside the source cannot be costed from the source, and
 cannot spend differently on the one node that decides something than on the
 twenty that do not.
+
+### 2.2 Quantity, and quantity that is many
+
+Values in the numeric plane are exact rationals extended by a quarter turn, and
+a value there may be one quantity or many. A quoted list is an extent: `'(1 2 3)`
+is a vector and `'('(1 2) '(3 4))` is a matrix, distinguished from a group by the
+quote exactly as a list is in the syntax plane. Every operator extends the one
+way that preserves its laws — assembly adds entrywise, inversion negates
+entrywise, framing shifts every quantity written in scope, and a fold given one
+extent converges what that extent holds. The product contracts: a lone quantity
+scales, two vectors give an inner product, a matrix and a vector give an image,
+two matrices compose. The reciprocal remains the inverse under that product and
+is therefore the matrix inverse. Five mediations name what arrangement has and
+arithmetic does not: transpose, determinant, rank, solve, identity.
+
+Three consequences bear on system design rather than on notation.
+
+First, the results are exact. A determinant is zero or it is not; a rank is a
+fact rather than a threshold applied to a singular value; a solved system is the
+answer rather than a residual. Systems that gate on numeric conditions therefore
+gate on decidable ones, and the tolerance that a floating-point implementation
+would have required — chosen by nobody, documented nowhere — does not exist.
+
+Second, the cost is zero. Weighting a set of readings, fitting a line through
+points that are not on one, and testing whether a system of constraints has any
+solution are provider-silent, so a controller can decide on numbers that no model
+restated. This extends the argument of section 2.1 from counting to linear
+algebra: the class of decisions a program can make without a call is larger than
+arithmetic.
+
+Third, the limits are stated rather than hidden. Elimination multiplies
+numerators, and the implementation's integers are finite, so a large or badly
+scaled system produces an overflow diagnostic rather than a wrong answer carried
+forward. Sizes and eigenvalues are irrational in general and are refused rather
+than approximated; the squared norm, which is always exact, is available in their
+place, and whether a given quantity is an eigenvalue is a determinant and is
+therefore decidable. Host text cannot become an extent, for the same reason it
+cannot become syntax: a host value arrives as one quantity per port and the
+vector is written in the program, which keeps the set of structures a run can
+produce bounded by what was written.
 
 ## 3. Composition as dependency declaration
 
@@ -505,7 +546,11 @@ routes, and generated children whose cost appears in no parent's source.
 The numeric plane and the two lexical allocations make this expressible inside
 the system rather than around it. A program can obtain its own ledger through a
 port, compare quantities exactly, and choose a rung with `(: ,level …)` — a
-control loop over its own spending rather than a flag chosen at launch. The
+control loop over its own spending rather than a flag chosen at launch. Where the
+ledger has more than one column — calls, tokens, wall time, failures per fleet
+member — it is an extent, and the weighting that turns those columns into one
+governed number is a product of two vectors rather than a question put to a
+model. The
 mechanism that lets a search raise effort as it closes on an answer lets a fleet
 lower it as a budget is spent.
 

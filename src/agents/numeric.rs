@@ -14,6 +14,18 @@
 //! rather than guessing: `[less]`, `[more]`, `[max]`, `[min]` and `/` all want a
 //! line to work on, and a turned quantity is off to one side of it.
 //!
+//! And because a value here may be **many** quantities rather than one, the
+//! same reinterpretation reaches linear algebra. A quoted list is an
+//! [`Extent`]: `'(1 2 3)` is a vector, `'('(1 2) '(3 4))` is a matrix, and the
+//! quote is what tells either from `(1 2 3)`, which is a sequence answering its
+//! last — the distinction the syntax plane already draws between a list and a
+//! group. Nothing was added to say so. `$` adds side by side, `^` negates
+//! entrywise, `[product]` contracts, and `[reciprocal]` — still the inverse
+//! under this plane's multiplication — inverts a matrix, because that is what
+//! this plane's multiplication now is. Only the readings arrangement has that
+//! arithmetic cannot give are named: `[transpose]`, `[determinant]`, `[rank]`,
+//! `[solve]`, `[identity]`.
+//!
 //! **Nothing here fires.** That is what keeps cost readable off the page: you
 //! can see the boundary, and you know what is inside it spends nothing. It is
 //! also why this is a separate file — the rule that the plane is free is a
@@ -27,12 +39,13 @@
 use std::cmp::Ordering;
 
 use super::{gematria, symbol_text, Engine, Functions};
+use crate::extent::Extent;
 use crate::number::{Number, NumberError};
 use crate::syntax::Expr;
 use crate::value::Value;
 
 impl Engine<'_> {
-    /// Evaluate one form as a quantity — the numeric plane's whole reading.
+    /// Evaluate one form in the numeric plane — one quantity, or many.
     ///
     /// Each operator keeps its abstract meaning and finds what that becomes
     /// when the values are numbers: `$` assembles, so it adds; `[M]` converges
@@ -43,7 +56,7 @@ impl Engine<'_> {
         &mut self,
         expr: &Expr,
         functions: &Functions,
-    ) -> Result<Number, NumberError> {
+    ) -> Result<Extent, NumberError> {
         // The numeric plane has no trampoline: every nested form is a Rust
         // frame, and a recursive macro here descends one level per call. It is
         // the tightest of the three recursive paths and the one that sets the
@@ -56,6 +69,22 @@ impl Engine<'_> {
         answer
     }
 
+    /// The same, where only one quantity has a reading.
+    ///
+    /// A gate reads one decision, a regime is one modulus, a framing shifts by
+    /// one amount, an order relates two points on a line. None of them has a
+    /// meaning over many, and taking the first entry would be a wrong answer in
+    /// the shape of a right one — so each of them comes through here and says
+    /// what it wanted.
+    fn scalar(
+        &mut self,
+        expr: &Expr,
+        functions: &Functions,
+        what: &str,
+    ) -> Result<Number, NumberError> {
+        self.quantity(expr, functions)?.number(what)
+    }
+
     // One exhaustive match over the AST, like `substitute` and `freshen`: the
     // length tracks the language rather than any complexity worth extracting.
     #[allow(clippy::too_many_lines)]
@@ -63,39 +92,60 @@ impl Engine<'_> {
         &mut self,
         expr: &Expr,
         functions: &Functions,
-    ) -> Result<Number, NumberError> {
+    ) -> Result<Extent, NumberError> {
         match expr {
             // A numeral is itself; any other word is a name to look up. That is
-            // the rule that lets a value bound in the text plane be used here.
-            Expr::Symbol(name) => match self.ports.get(name) {
-                Some(bound) => Number::parse(&bound.render()),
-                None => self.shifted(Number::parse(name).map_err(|_| {
-                    format!("`{name}` is neither a quantity nor a name bound to one")
-                })?),
+            // the rule that lets a value bound in the text plane be used here —
+            // and a name bound to a LIST reads as the extent that list is,
+            // which is how a vector computed in one form reaches the next.
+            Expr::Symbol(name) => match self.ports.get(name).cloned() {
+                Some(Value::Text(text)) => Number::parse(&text).map(Extent::One),
+                Some(Value::Syntax(program)) => self.extent_of(&program, functions),
+                None => self
+                    .shifted(Number::parse(name).map_err(|_| {
+                        format!("`{name}` is neither a quantity nor a name bound to one")
+                    })?)
+                    .map(Extent::One),
             },
             // A prompt cannot be asked here, so it must already read as one.
             // Text becomes quantity through a crossing — `([gematria] "…")` —
             // rather than by a default reading nobody chose.
-            Expr::Prompt(text) => self.shifted(Number::parse(text).map_err(|_| {
-                format!(
-                    "{text:?} is text, not a quantity — read it with a crossing \
-                     like `([gematria] …)` or `([length] …)`"
-                )
-            })?),
+            Expr::Prompt(text) => self
+                .shifted(Number::parse(text).map_err(|_| {
+                    format!(
+                        "{text:?} is text, not a quantity — read it with a crossing \
+                         like `([gematria] …)` or `([length] …)`"
+                    )
+                })?)
+                .map(Extent::One),
             // `$` assembles. The free monoid on one generator is the natural
             // numbers under addition, so assembling quantity IS adding it — and
-            // the empty assembly is the identity, which is zero.
-            Expr::Concat(items) => items.iter().try_fold(Number::ZERO, |total, item| {
-                total.add(self.quantity(item, functions)?)
-            }),
+            // the empty assembly is the identity, which is zero. Over many it
+            // adds side by side, which is the same monoid with a shape on it:
+            // the shapes must agree, because there is no sum of a vector of
+            // three and a vector of four that anyone chose.
+            Expr::Concat(items) => {
+                let mut total: Option<Extent> = None;
+                for item in items {
+                    let value = self.quantity(item, functions)?;
+                    total = Some(match total {
+                        None => value,
+                        Some(sofar) => sofar.add(&value)?,
+                    });
+                }
+                Ok(total.unwrap_or(Extent::One(Number::ZERO)))
+            }
             // `^` is an involution in both planes: orientation there, sign here.
+            // Entrywise over many — the additive inverse of an extent is the
+            // extent of additive inverses, and it is still its own undoing.
             Expr::Invert(inner) => Ok(self.quantity(inner, functions)?.negated()),
             // `/` interprets its body under a regime. A model there, a modulus
             // here — clock arithmetic, and the digital roots numerology needs.
             Expr::Model { selector, body } => {
                 let regime = Number::parse(selector.as_str())
                     .map_err(|_| format!("`{selector}` is not a regime"))?;
-                self.quantity(body, functions)?.modulo(regime)
+                self.quantity(body, functions)?
+                    .map(&|value| value.modulo(regime))
             }
             // A lambda applied inside the numeric plane, same rule as outside.
             Expr::Compose(items) if matches!(items.first(), Some(Expr::Function { name, .. }) if name.is_empty()) =>
@@ -104,7 +154,7 @@ impl Engine<'_> {
                     unreachable!("guarded above")
                 };
                 let (params, body) = (params.clone(), body.as_ref().clone());
-                let args = self.spread(&items[1..]);
+                let args = items[1..].to_vec();
                 match self.apply("", params, &body, &args) {
                     Some(expanded) => self.quantity(&expanded, functions),
                     None => Err("a lambda did not apply".to_string()),
@@ -112,7 +162,7 @@ impl Engine<'_> {
             }
             // A sequence answers with its last, exactly as a group does.
             Expr::Program(items) | Expr::Compose(items) | Expr::Numeric(items) => {
-                let mut last = Number::ZERO;
+                let mut last = Extent::One(Number::ZERO);
                 for item in items {
                     last = self.quantity(item, functions)?;
                 }
@@ -131,7 +181,7 @@ impl Engine<'_> {
                 when_yes,
                 when_no,
             } => {
-                let decision = self.quantity(condition, functions)?;
+                let decision = self.scalar(condition, functions, "a gate")?;
                 let taken = if decision == Number::ZERO {
                     when_no
                 } else {
@@ -140,12 +190,12 @@ impl Engine<'_> {
                 self.quantity(taken, functions)
             }
             // Naming one quantity, and the same invariant as in the text plane:
-            // the value is computed once, however often the name appears.
+            // the value is computed once, however often the name appears. Many
+            // is bound as the list it is, so it spreads, destructures, and is
+            // counted exactly as a written list would be.
             Expr::Bind { name, value, body } => {
                 let bound = self.quantity(value, functions)?;
-                let previous = self
-                    .ports
-                    .insert(name.clone(), Value::text(bound.to_string()));
+                let previous = self.ports.insert(name.clone(), carried(&bound));
                 let result = self.quantity(body, functions);
                 match previous {
                     Some(prior) => self.ports.insert(name.clone(), prior),
@@ -161,16 +211,21 @@ impl Engine<'_> {
                     .ok_or_else(|| format!("`{name}` did not expand"))?;
                 self.quantity(&expanded, functions)
             }
+            // A quoted group is a LIST, here as everywhere else — so this is
+            // where an extent is written. Its elements are quantity forms
+            // rather than inert syntax, because nothing in this plane costs
+            // anything to evaluate: `'(x y ([sum] a b))` is how a vector is
+            // built out of what a run worked out.
+            Expr::Quote(inner) => match inner.as_ref() {
+                Expr::Compose(items) => self.extent_of(&Expr::Compose(items.clone()), functions),
+                other => self.quantity(other, functions),
+            },
             // Transparent wrappers, as in the deterministic calculus.
-            Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Dream(inner) => {
-                self.quantity(inner, functions)
-            }
+            Expr::Unquote(inner) | Expr::Dream(inner) => self.quantity(inner, functions),
             // `->` is composition: each stage receives the last as `it`.
             Expr::Forward(from, to) | Expr::Backflow(to, from) => {
                 let input = self.quantity(from, functions)?;
-                let previous = self
-                    .ports
-                    .insert("it".to_string(), Value::text(input.to_string()));
+                let previous = self.ports.insert("it".to_string(), carried(&input));
                 let result = self.quantity(to, functions);
                 match previous {
                     Some(prior) => self.ports.insert("it".to_string(), prior),
@@ -187,6 +242,11 @@ impl Engine<'_> {
             // to each thing inside, and the result is whatever that then makes.
             // The alternative reading, shifting the answer once, is `$`, which
             // already exists and needs no second glyph.
+            //
+            // It is also the uniform shift over an extent, and the reason `$`
+            // can insist on agreeing shapes: `(+ 10 '(1 2))` is `'(11 12)`
+            // because a framing reaches the leaves, and the leaves of a list
+            // are its elements.
             //
             // A name is not a literal, so it is not shifted: it stands for a
             // quantity settled elsewhere, exactly as a port's value in the text
@@ -205,7 +265,7 @@ impl Engine<'_> {
                 // shift each leaf by seven rather than five, because the inner
                 // three would have taken the outer two on its way past.
                 let held = std::mem::take(&mut self.shifts);
-                let shift = self.quantity(context, functions);
+                let shift = self.scalar(context, functions, "a framing");
                 self.shifts = held;
                 self.shifts.push(shift?);
                 let result = self.quantity(body, functions);
@@ -219,6 +279,24 @@ impl Engine<'_> {
         }
     }
 
+    /// A list read as an extent: each element in its own right, in order.
+    ///
+    /// The one place many is made. A group that is not a list stays a sequence,
+    /// which is why this is reached from a quote and from a bound syntax value
+    /// and from nowhere else.
+    fn extent_of(&mut self, expr: &Expr, functions: &Functions) -> Result<Extent, NumberError> {
+        match expr {
+            Expr::Compose(items) => {
+                let mut out = Vec::with_capacity(items.len());
+                for item in items {
+                    out.push(self.quantity(item, functions)?);
+                }
+                Ok(Extent::Many(out))
+            }
+            other => self.quantity(other, functions),
+        }
+    }
+
     /// A written quantity, plus every framing in scope.
     ///
     /// Nested framings accumulate rather than shadow, which is the text plane's
@@ -228,6 +306,44 @@ impl Engine<'_> {
         self.shifts
             .iter()
             .try_fold(value, |total, shift| total.add(*shift))
+    }
+
+    /// Every branch, evaluated, then joined into one.
+    ///
+    /// The fold, and the one rule that makes a fold read the same whether the
+    /// many is written as branches or held in a list: **one extent is itself a
+    /// many**, so `([sum] '(2 4 9))` converges its elements and answers fifteen
+    /// while `([sum] u v)` converges two vectors and answers a vector. Both are
+    /// "converge what you were given"; they differ in what they were given.
+    ///
+    /// `None` where there was nothing at all, which only an empty list can be —
+    /// the parser refuses a mediator with no branches. The caller says what
+    /// nothing folds to, because that is the operation's identity and not the
+    /// fold's.
+    fn converge(
+        &mut self,
+        branches: &[Expr],
+        functions: &Functions,
+        join: &dyn Fn(&Extent, &Extent) -> Result<Extent, NumberError>,
+    ) -> Result<Option<Extent>, NumberError> {
+        let mut values = Vec::with_capacity(branches.len());
+        for branch in branches {
+            values.push(self.quantity(branch, functions)?);
+        }
+        if values.len() == 1 {
+            if let Extent::Many(items) = &values[0] {
+                let items = items.clone();
+                values = items;
+            }
+        }
+        let mut total: Option<Extent> = None;
+        for value in values {
+            total = Some(match total {
+                None => value,
+                Some(sofar) => join(&sofar, &value)?,
+            });
+        }
+        Ok(total)
     }
 
     /// A mediator in the numeric plane: a fold, a comparison, or a crossing.
@@ -244,10 +360,12 @@ impl Engine<'_> {
         operation: &str,
         branches: &[Expr],
         functions: &Functions,
-    ) -> Result<Number, NumberError> {
-        // `([sum] ,xs)` folds over the ELEMENTS of a list, so a fold written
-        // for branches serves one a program is holding.
-        let spread = self.spread_branches(branches);
+    ) -> Result<Extent, NumberError> {
+        // A written `,` spreads a list into branches, here as at every other
+        // call site. What it no longer does is happen without being written:
+        // a list operand IS a value in this plane now, and `([product] 3 v)`
+        // has to be able to scale one rather than flatten it.
+        let spread = self.spread(branches);
         let branches: &[Expr] = &spread;
         let text_of = |engine: &mut Self, expr: &Expr| -> String {
             match expr {
@@ -255,58 +373,57 @@ impl Engine<'_> {
                 other => engine.interpolate(other, functions),
             }
         };
+        let first = || branches.first().unwrap_or(&Expr::Ask).clone();
         match operation {
             // ── crossings: the other plane read as quantity ──
             "gematria" => {
-                let text = text_of(self, branches.first().unwrap_or(&Expr::Ask));
-                Ok(Number::integer(gematria(&text)))
+                let text = text_of(self, &first());
+                Ok(Extent::integer(gematria(&text)))
             }
             "length" => {
-                let text = text_of(self, branches.first().unwrap_or(&Expr::Ask));
-                Ok(Number::integer(text.chars().count() as i128))
+                let text = text_of(self, &first());
+                Ok(Extent::integer(text.chars().count() as i128))
             }
             "lines" => {
-                let topic = text_of(self, branches.first().unwrap_or(&Expr::Ask));
+                let topic = text_of(self, &first());
                 let found = self.record.recall(
                     &topic,
                     crate::eval::FLASHBACK_LINES,
                     crate::eval::FLASHBACK_CHARS,
                 );
-                Ok(Number::integer(found.lines.len() as i128))
+                Ok(Extent::integer(found.lines.len() as i128))
             }
             // ── measures of the run itself: the meta pole ──
-            "calls" => Ok(Number::integer(self.trace.len() as i128)),
-            "record" => Ok(Number::integer(self.record.len() as i128)),
-            "atoms" => Ok(Number::integer(
+            "calls" => Ok(Extent::integer(self.trace.len() as i128)),
+            "record" => Ok(Extent::integer(self.record.len() as i128)),
+            "atoms" => Ok(Extent::integer(
                 crate::syntax::format(self.root).chars().count() as i128,
             )),
             // ── folds ──
-            "sum" | "add" => branches.iter().try_fold(Number::ZERO, |total, branch| {
-                total.add(self.quantity(branch, functions)?)
-            }),
-            "product" | "times" => branches.iter().try_fold(Number::ONE, |total, branch| {
-                total.multiply(self.quantity(branch, functions)?)
-            }),
+            "sum" | "add" => Ok(self
+                .converge(branches, functions, &|left, right| left.add(right))?
+                .unwrap_or(Extent::One(Number::ZERO))),
+            // The product, and the whole of linear algebra's multiplication
+            // with it: a lone quantity scales, two vectors contract to their
+            // inner product, a matrix and a vector give an image, two matrices
+            // compose. One operation, of which the plane previously knew only
+            // the one-by-one case.
+            "product" | "times" => Ok(self
+                .converge(branches, functions, &|left, right| left.product(right))?
+                .unwrap_or(Extent::One(Number::ONE))),
             "max" | "min" => {
-                let mut best: Option<Number> = None;
-                for branch in branches {
-                    let value = self.quantity(branch, functions)?;
-                    let take = match best {
-                        None => true,
-                        // A turned quantity has no order, and `compare` refuses
-                        // rather than answering — so an extremum over one is a
-                        // diagnostic instead of whichever value happened to
-                        // arrive first.
-                        Some(current) if operation == "max" => {
-                            value.compare(current)? == Ordering::Greater
-                        }
-                        Some(current) => value.compare(current)? == Ordering::Less,
-                    };
-                    if take {
-                        best = Some(value);
-                    }
-                }
-                best.ok_or_else(|| format!("`{operation}` needs something to compare"))
+                let greater = operation == "max";
+                let picked = self.converge(branches, functions, &|left, right| {
+                    left.zip(right, "a comparison", &|left, right| {
+                        let take = if greater {
+                            right.compare(left)? == Ordering::Greater
+                        } else {
+                            right.compare(left)? == Ordering::Less
+                        };
+                        Ok(if take { right } else { left })
+                    })
+                })?;
+                picked.ok_or_else(|| format!("`{operation}` needs something to compare"))
             }
             // ── comparisons: answer 0 or 1, so `%` reads them unchanged ──
             "less" | "same" | "more" => {
@@ -318,43 +435,66 @@ impl Engine<'_> {
                     self.quantity(right, functions)?,
                 );
                 // `same` is structural and needs no line to sit on, so it reads
-                // a turned quantity as readily as a flat one. `less` and `more`
-                // do need one, and refuse when there is none.
+                // a turned quantity — and a whole extent — as readily as a flat
+                // number. `less` and `more` do need a line, and refuse when
+                // there is none, whether because the quantity is turned or
+                // because there are many of them.
                 let holds = match operation {
-                    "less" => left.compare(right)? == Ordering::Less,
-                    "more" => left.compare(right)? == Ordering::Greater,
+                    "less" | "more" => {
+                        let (left, right) = (
+                            left.number(&format!("`{operation}`"))?,
+                            right.number(&format!("`{operation}`"))?,
+                        );
+                        let wanted = if operation == "less" {
+                            Ordering::Less
+                        } else {
+                            Ordering::Greater
+                        };
+                        left.compare(right)? == wanted
+                    }
                     _ => left == right,
                 };
-                Ok(if holds { Number::ONE } else { Number::ZERO })
+                Ok(if holds {
+                    Extent::One(Number::ONE)
+                } else {
+                    Extent::One(Number::ZERO)
+                })
             }
             // `[count]` and `[empty]` read a LIST as readily as they count
             // branches — one name, one meaning, the plane deciding which. A
             // list arrives as a single branch holding a sequence; branches
             // arrive as themselves.
             // Everything spread away: an empty list folded.
-            "count" if branches.is_empty() => Ok(Number::ZERO),
-            "empty" if branches.is_empty() => Ok(Number::ONE),
+            "count" if branches.is_empty() => Ok(Extent::One(Number::ZERO)),
+            "empty" if branches.is_empty() => Ok(Extent::One(Number::ONE)),
             "count" | "empty" if branches.len() == 1 => {
-                let size = self
-                    .list_operand(&branches[0])
-                    .map_or(1, |items| items.len());
+                // Written as a list, or a name standing for one, without
+                // evaluating anything — then, failing that, whatever the branch
+                // works out to, so a computed extent is counted too. Anything
+                // that is not many is one thing, which is what it always was.
+                let size = match self.list_operand(&branches[0]) {
+                    Some(items) => items.len(),
+                    None => self
+                        .quantity(&branches[0], functions)
+                        .map_or(1, |value| value.width()),
+                };
                 Ok(if operation == "count" {
-                    Number::integer(size as i128)
+                    Extent::integer(size as i128)
                 } else if size == 0 {
-                    Number::ONE
+                    Extent::One(Number::ONE)
                 } else {
-                    Number::ZERO
+                    Extent::One(Number::ZERO)
                 })
             }
             // Emptiness over branches: a fold always has some, so this is `0`
             // — the answer that makes `%` read it without a special case.
-            "empty" => Ok(Number::ZERO),
+            "empty" => Ok(Extent::One(Number::ZERO)),
             // How many branches there are, without reading any of them. The
             // one measure a fold cannot give you: `[sum]` over a sample tells
             // you the total, and a mean needs the count as well — with no
             // variadic macros, a caller could otherwise only write the count
             // in by hand and be wrong when the sample changed.
-            "count" => Ok(Number::integer(branches.len() as i128)),
+            "count" => Ok(Extent::integer(branches.len() as i128)),
             // Magnitude. Expressible as a macro through the trichotomy gate,
             // and here anyway because every deviation-from-the-mean wants it
             // and the macro spelling costs three nested forms per use.
@@ -362,9 +502,9 @@ impl Engine<'_> {
             // Turned, it is the square root of the norm, which is usually
             // irrational — `[abs]` gives it when it is exact and names `[norm]`
             // when it is not, rather than rounding at a precision nobody chose.
-            "abs" => self
-                .quantity(branches.first().unwrap_or(&Expr::Ask), functions)?
-                .magnitude(),
+            // Over many it is the size of the whole, by the same rule: the root
+            // of the norm, exactly or not at all.
+            "abs" => self.quantity(&first(), functions)?.magnitude(),
             // ── the quarter turn: the parts of a quantity, and its two sizes ──
             //
             // `^` is an involution, so it is a half turn; `i` is the thing whose
@@ -374,23 +514,29 @@ impl Engine<'_> {
             //
             // These four are the readings a turn needs that no fold gives: the
             // parts on their own, the reflection, and the size that is always
-            // exact. Each answers a FLAT quantity, so everything downstream —
-            // order, a regime, a grid — keeps working on what comes out.
-            "flat" => Ok(self
-                .quantity(branches.first().unwrap_or(&Expr::Ask), functions)?
-                .flat_part()),
-            "turned" => Ok(self
-                .quantity(branches.first().unwrap_or(&Expr::Ask), functions)?
-                .turn_part()),
-            "conjugate" => Ok(self
-                .quantity(branches.first().unwrap_or(&Expr::Ask), functions)?
-                .conjugate()),
-            // `a² + b²` — a quantity times its own conjugate. The one measure of
-            // size a turned quantity always has exactly, which is why `[abs]`
-            // points here when its own root is irrational.
-            "norm" => self
-                .quantity(branches.first().unwrap_or(&Expr::Ask), functions)?
-                .norm(),
+            // exact. Each says something about a quantity and nothing about
+            // arrangement, so each reaches the leaves of an extent and leaves
+            // its shape alone.
+            "flat" => self
+                .quantity(&first(), functions)?
+                .map(&|value| Ok(value.flat_part())),
+            "turned" => self
+                .quantity(&first(), functions)?
+                .map(&|value| Ok(value.turn_part())),
+            "conjugate" => self
+                .quantity(&first(), functions)?
+                .map(&|value| Ok(value.conjugate())),
+            // `a² + b²` — a quantity times its own conjugate, summed over
+            // however many there are. The one measure of size that is always
+            // exact, which is why `[abs]` points here when its own root is not.
+            "norm" => Ok(Extent::One(self.quantity(&first(), functions)?.norm()?)),
+            // The exact square root, where the plane has one — and a negative
+            // quantity does, since the turn is exactly the thing whose square
+            // is `^1`. Irrational, it refuses, on the same rule as everything
+            // else here.
+            "root" => self
+                .quantity(&first(), functions)?
+                .map(&crate::number::Number::root),
             // The nearest quantity on a coarser grid: `([round] value limit)`
             // where `limit` bounds the denominator.
             //
@@ -409,15 +555,63 @@ impl Engine<'_> {
                     );
                 };
                 let value = self.quantity(value, functions)?;
-                let limit = self.quantity(limit, functions)?;
-                value.nearest(limit)
+                let limit = self.scalar(limit, functions, "a rounding grid")?;
+                value.map(&|value| value.nearest(limit))
             }
-            // The inverse, as a fold of one — so `(^ …)` and `([reciprocal] …)`
-            // are the two inverses the plane has.
-            "reciprocal" => self
-                .quantity(branches.first().unwrap_or(&Expr::Ask), functions)?
-                .reciprocal(),
+            // The inverse under this plane's multiplication — `1/a` for one
+            // quantity, and the matrix inverse for many, because the inverse
+            // follows whatever the multiplication is. `(^ …)` and this are the
+            // plane's two inverses, one for each of its operations.
+            "reciprocal" => self.quantity(&first(), functions)?.reciprocal(),
+            // ── arrangement: what many has that one does not ──
+            //
+            // Everything above says something about quantities. These say
+            // something about how they are laid out, which is the part
+            // arithmetic has no word for — so each of them is named, and there
+            // are exactly as many as the subject needs.
+            "transpose" => self.quantity(&first(), functions)?.transposed(),
+            "determinant" => Ok(Extent::One(
+                self.quantity(&first(), functions)?.determinant()?,
+            )),
+            "rank" => Ok(Extent::integer(
+                self.quantity(&first(), functions)?.rank()? as i128
+            )),
+            // `([solve] a b)` — the x with a·x = b, exactly. The reason this
+            // plane refused floats, arriving at its use.
+            "solve" => {
+                let [matrix, target] = branches else {
+                    return Err("`solve` takes a matrix and what it should equal".to_string());
+                };
+                let matrix = self.quantity(matrix, functions)?;
+                let target = self.quantity(target, functions)?;
+                matrix.solve(&target)
+            }
+            // The unit of `[product]`, which a program cannot write out at a
+            // size it worked out for itself.
+            "identity" => {
+                let size = self.scalar(&first(), functions, "an identity")?;
+                if !size.is_integer() || size.truncated() < 0 {
+                    return Err(format!(
+                        "an identity has a whole number of rows, not {size}"
+                    ));
+                }
+                Extent::identity(size.truncated().unsigned_abs() as usize)
+            }
             other => Err(format!("`{other}` is not a numeric mediation")),
         }
+    }
+}
+
+/// What a name binds to, when this plane settles one.
+///
+/// One quantity crosses out as its figures, which is SPEC property 3 and the
+/// reason `|($ n 1)|` composes with a `(= n …)` written in the text plane. Many
+/// crosses out as the list it is — a value the rest of the language already
+/// carries, so `,` spreads it, a parameter list destructures it, `[count]`
+/// counts it, and reading the name back here gives the same extent.
+fn carried(value: &Extent) -> Value {
+    match value {
+        Extent::One(number) => Value::text(number.to_string()),
+        many @ Extent::Many(_) => Value::syntax(many.to_expr()),
     }
 }

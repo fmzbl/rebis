@@ -125,7 +125,81 @@ All notable changes to Rebis are documented here. The project follows
   would cost the layer separation the whole paper rests on. One new
   parser-checked listing and one new figure. The paper is 81 pages.
 
+- **Both papers cover the extent.** The systems paper gains section 2.2,
+  *Quantity, and quantity that is many*, stating the three consequences that
+  bear on system design rather than on notation: results are exact, so a system
+  gates on decidable conditions and the unstated tolerance does not exist; the
+  cost is zero, so the class of decision a program can make without a call is
+  larger than arithmetic; and the limits are stated rather than hidden, from
+  elimination overflow to the refusal of an irrational size. Section 8.5 says
+  what a multi-column ledger is, now that there is a word for it.
+
+  The examples paper extends chapter 6, *Measurement that never passes through
+  a model*, with the case that motivates the whole thing: one reading rarely
+  decides anything, and the usual way to settle three of them is to ask a model,
+  which is to let the thing being judged supply the judgement about itself. One
+  new parser-checked listing, whose weighting is exact, whose readings arrive one
+  per port because text may never become structure, and whose policy is a line of
+  source a reader can disagree with.
+
 ### language
+
+- **A quantity may be many — linear algebra in the numeric plane.** A quoted
+  list there is an **extent**: `'(1 2 3)` is a vector, `'('(1 2) '(3 4))` is a
+  matrix, and the quote is what tells either from `(1 2 3)`, which is a group
+  answering its last — the distinction the syntax plane already drew between a
+  list and a call. No glyph was added, and no value kind either: an extent
+  crosses out as the list it is, and a list has been a value since `'` earned
+  one.
+
+  Every operator means over many what its abstract sense already meant over one.
+  `$` adds side by side, `^` negates entrywise and is still an involution, `/`
+  and `[round]` and the parts of the turn reach the leaves, and a fold given one
+  extent converges what that extent holds — so `([sum] '(2 4 9))` is still
+  fifteen while `([sum] u v)` is a vector. `[product]` is the product of which
+  the plane previously knew only the one-by-one case: a lone quantity scales,
+  two vectors contract to their inner product, a matrix and a vector give an
+  image, two matrices compose. `[reciprocal]` remains the inverse under that
+  multiplication and is therefore the matrix inverse.
+
+  Two asymmetries are the subject's own rather than this language's. Scaling
+  belongs to a vector space and shifting does not, so `[product]` broadcasts a
+  lone quantity and `$` refuses one — a uniform shift is `+`, which already
+  reaches every quantity written in its scope, and `(+ 10 '(1 2))` is `(11 12)`.
+  And what needs one quantity says so: a gate, a regime, a framing's shift and
+  an order all refuse many rather than reading the first entry, which would be a
+  wrong answer in the shape of a right one.
+
+  Five mediations name what arrangement has and arithmetic does not —
+  `[transpose]`, `[determinant]`, `[rank]`, `[solve]`, `[identity]` — plus
+  `[root]`, the exact square root where the plane has one, including a negative
+  quantity's, which is turned.
+
+  All of it is exact, and that is the point rather than a detail. A determinant
+  is exactly zero or exactly not, a rank is a fact rather than a threshold on a
+  singular value, and a solved system is the answer rather than a residual — so
+  a program that gates on a numeric condition gates on a decidable one, and the
+  tolerance a floating-point implementation would have needed, chosen by nobody
+  and written down nowhere, does not exist. What has no exact answer refuses and
+  names what does: an irrational size points at `[norm]`, and eigenvalues are
+  absent because the roots of a characteristic polynomial are irrational in
+  general. Whether a *given* quantity is an eigenvalue is a determinant, so the
+  half of that question with an exact answer is available.
+
+  It is also free, like everything else inside the boundary. An inverse, a
+  determinant, a least-squares fit and the gate that reads them cost zero model
+  calls between them, which moves a whole class of decision out of the prompts:
+  weighting a set of readings, fitting a trend, asking whether a system of
+  constraints has any solution at all.
+
+  Two latent bugs surfaced with it and are fixed, both in the macro layer rather
+  than in the plane. Spreading happened **twice** for a gathering parameter — a
+  written `,` and then the gathering itself — which nothing noticed until a
+  matrix arrived as a run of loose numbers with its rows gone; it now happens
+  once per operand. And hygiene skipped a `,` at depth zero on the grounds that
+  it must be a parameter hole, so a macro that bound a list and then spread it
+  pointed at a name nobody had bound, silently spreading nothing; a comma over a
+  name the body itself bound now follows the rename.
 
 - **`:` — how hard to think.** `(: level A)` sets a deliberation effort over a
   subtree: `low`, `medium`, `high`, `max`, and only those. The two thought
@@ -193,6 +267,43 @@ All notable changes to Rebis are documented here. The project follows
   wrapper and not a store.
 
 ### std
+
+- **`std/linear` — sixty-four macros of linear algebra, and not one primitive.**
+  The vocabulary on top of the extent: the words a person doing linear algebra
+  already has, spelled the way the rest of the library spells things, and every
+  one of them written in Rebis out of operators that were already there.
+
+  Shape (`std-entries`, `std-rows`, `std-columns`, `std-square`), taking one
+  apart (`std-entry`, `std-row-of`, `std-column-of`, `std-as-row`,
+  `std-as-column`), arithmetic (`std-minus`, `std-negated`, `std-scaled-by`,
+  `std-dot`, `std-image`, `std-composed`, `std-product-of`, `std-outer`,
+  `std-power-of`, `std-zeroed`), structure (`std-transposed`, `std-adjoint`,
+  `std-identity`, `std-determinant`, `std-trace`, `std-rank`, `std-inverse`),
+  systems (`std-solved`, `std-augmented`, `std-consistent`,
+  `std-least-squares`), size and geometry (`std-norm`, `std-magnitude`,
+  `std-distance`, `std-unit-vector`, `std-projection`, `std-rejection`,
+  `std-cosine-squared`, `std-cross`, `std-triple`), exact transforms
+  (`std-quarter-turn`, `std-reflection`, `std-scaling`, `std-shear`,
+  `std-rotation`), the turn entrywise, and the predicates a gate reads —
+  `std-singular`, `std-invertible`, `std-independent`, `std-symmetric`,
+  `std-hermitian`, `std-orthonormal`, `std-perpendicular`, `std-parallel`,
+  `std-coplanar`, `std-eigen-test`.
+
+  `std-entry` is the one worth pointing at: indexing by recursion through the
+  gate, which is the same argument `car` and `cdr` lost in `std/list`. There is
+  no indexing operator and there did not need to be. `std-trace` is the same
+  move one level up — take the first entry of the first row, drop that row and
+  that column, do it again — and dropping a column is dropping a row with a
+  reflection either side of it.
+
+  `std-rotation` states a limit rather than working around one. Rotation by a
+  named angle is not available and should not be: the cosine of a rational angle
+  is almost never rational, and a matrix of approximations would be a lie about
+  a plane that refuses floats. A rotation given by a rational point on the
+  circle is exact, and there is one for every Pythagorean triple.
+
+  Everything in the module is free, which `tests/linear.rs` proves by running
+  every macro of it under an oracle with no answers at all.
 
 - **`std/genesis` — a fixed seed that evolves while it runs.** A program that
   writes a program, with a person in the loop. The seed is compiled into the

@@ -493,6 +493,94 @@ The division of labour, since it decides what belongs here: numbers settle
 QUANTITATIVE questions — enough, cheaper, how many, do enough agree. They settle
 nothing qualitative, and whether a plan is testable still costs a call.
 
+### std/linear
+
+Linear algebra over the extent. A quoted list in the numeric plane is many
+quantities — `'(1 2 3)` a vector, `'('(1 2) '(3 4))` a matrix — and this module
+is the vocabulary a person doing linear algebra already has, spelled the way the
+rest of the library spells things.
+
+Every macro here is **free**, which is the reason to reach for it. A program can
+invert a matrix, solve a system, weigh a set of readings and decide on the result
+without spending a single model call.
+
+**Shape.** std-entries(v) is how many entries a vector has or rows a matrix has;
+std-rows(m) and std-columns(m) name the two dimensions, the second read off the
+transpose because that is what a transpose is for; std-square(m) answers 0 or 1.
+
+**Taking one apart.** std-entry(k, xs) is the k-th element counting from one,
+recursion through the gate rather than an indexing operator — a matrix's
+elements are its rows, so it serves both. std-row-of(k, m) and
+std-column-of(k, m) name the two readings. std-as-row(v) and std-as-column(v)
+give a vector the orientation it does not otherwise have: which side of a
+product it sits on normally says which it is, and these are for when something
+genuinely needs the matrix.
+
+**Arithmetic.** std/measure's std-add already adds extents; std-minus(a, b),
+std-negated(a) and std-scaled-by(k, a) complete it. std-dot(u, v),
+std-image(m, v), std-composed(a, b) and std-product-of(a, b) are four names for
+`[product]`, whose reading the shapes decide. std-outer(u, v) is the one product
+of two vectors that keeps them many, and its rank is one. std-power-of(m, k)
+applies a matrix to itself k times, `0` giving the identity. std-zeroed(m) is
+the same shape, emptied.
+
+**Structure.** std-transposed(m) reflects the arrangement, std-adjoint(m)
+reflects the arrangement and each entry — two reflections about different
+things. std-identity(n), std-determinant(m), std-rank(m), std-inverse(m) and
+std-solved(a, b) are the five mediations named. std-trace(m) walks the diagonal
+by taking minors, which is dropping a row and a column and doing it again.
+
+**Predicates**, all answering 0 or 1 so a gate reads them unchanged:
+std-singular, std-invertible, std-independent, std-symmetric, std-hermitian,
+std-orthonormal, std-perpendicular, std-parallel, std-coplanar, std-consistent.
+
+    (% (std-invertible m) (std-solved m b) (report-the-rank m))
+
+**Systems.** std-solved(a, b) is the exact answer where there is one;
+std-augmented(a, b) places the target as a column (the first one — `$` adds in
+this plane rather than appending, so a column is placed by a shift and an outer
+product rather than stuck on the end); std-consistent(a, b) is the Rouche-Capelli
+test, the question `[solve]` cannot answer because a solvable system with a
+dependent matrix has infinitely many answers rather than none; and
+std-least-squares(a, b) solves the normal equations for an overdetermined system,
+exactly — the rational minimiser rather than whatever an elimination converged
+to.
+
+    (std-least-squares '('(1 0) '(1 1) '(1 2)) '(1 3 4))    ; (7/6 3/2)
+
+**Size and geometry.** std-norm(v) is the squared size and is always exact;
+std-magnitude(v) is the size and refuses when its root is irrational, which is
+most of the time — compare squares. std-distance and std-distance-squared are
+the pair again. std-unit-vector(v) exists and mostly refuses, for the same
+reason. std-projection(u, v) and std-rejection(u, v) split a vector along a
+direction and are exact even where that direction's size is not, because the
+division is by the squared norm. std-cosine-squared(u, v) is what survives of
+the angle: `1` for parallel, `0` for perpendicular, comparable between pairs.
+std-cross(u, v) and std-triple(u, v, w) are the facts about three dimensions.
+
+**Transforms.** std-quarter-turn(), std-reflection(), std-scaling(x, y),
+std-shear(k) and std-rotation(a, b) are exact matrices. Rotation by a named angle
+is deliberately absent: the cosine of a rational angle is almost never rational,
+and a matrix of approximations would be a lie about a plane that refuses floats.
+A rotation given by a rational point on the circle is exact, and there is one for
+every Pythagorean triple.
+
+    |(std-orthonormal (std-rotation 3/5 4/5))|    ; 1
+
+**The turn.** std-flat-of, std-turned-of and std-conjugate-of reach every entry.
+
+**Measurement.** std-ones(n) and std-basis(n, k) build the two vectors a
+program cannot write when it does not know the size until it runs.
+std-mean-vector(m) averages a matrix's rows, std-centred-rows(m) subtracts that
+mean from each, std-added-to-columns(m, v) is the broadcast the plane declines to
+guess at, and std-weighted(ws, vs) is a weighted total of rows — a row vector
+against a matrix, which is what that already was.
+
+**Eigenvalues are absent**, and std-eigen-test(m, x) is why: the roots of a
+characteristic polynomial are irrational in general, so the plane will not invent
+them, but whether a *given* quantity is one is a determinant, and a determinant
+here is exact.
+
 ### std/memory
 
 Flashbacks, through the `?` operator — the only read of memory in the language,

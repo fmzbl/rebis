@@ -50,7 +50,7 @@ Choose the smallest graph that makes those facts visible.
 (>-< expr)            suppress reasoning for terse protocols and gates
 (: level expr...)     think at low/medium/high/max over a subtree
 (/ provider:model e)  route a subtree through a host model
-| ... |               exact, free numeric plane
+| ... |               exact, free numeric plane; '(1 2) is a vector in it
 ```
 
 Multiple top-level forms share scope and run in order. Bare atoms are symbols,
@@ -107,6 +107,15 @@ For exact work, use `| ... |` and crossings such as `[length]`, `[lines]`,
 `[calls]`, `[atoms]`, `[gematria]`, `[abs]`, and `[round]`. Do not spend a model
 call on arithmetic the numeric plane can perform exactly. When external tools
 are needed, use independent calculation and substitution-checking branches.
+
+A value in that plane may be many quantities: `'(1 2 3)` is a vector and
+`'('(1 2) '(3 4))` is a matrix, `[product]` scales, contracts, maps and
+composes, and `[solve]`, `[determinant]`, `[rank]`, `[transpose]` and
+`[identity]` are exact. Weighting a set of readings, fitting a line through
+points, testing whether a system has an answer at all — these are free, and a
+model asked to do them instead will be approximately right and confidently so.
+`(# std/linear)` is the vocabulary. Sizes are usually irrational and the plane
+refuses them rather than rounding: compare `[norm]`, not `[abs]`.
 
 For long-lived work, use `&` for external input, `!` for knowledge that should
 survive, `?` for evidence already learned, and `*` when later evidence corrects

@@ -628,7 +628,10 @@ page, which is in tension with cost readability.
 Quantities are deliberately **not** a third kind. A quantity crossing out of the
 numeric plane is its decimal text and a numeral crossing back in reads as
 itself, which is what lets `|($ n 1)|` compose with a `(= n …)` written in the
-text plane.
+text plane. An extent is not a fourth: many quantities cross out as the list
+they are, and a list is syntax, which is a kind that already existed. That is
+why a vector a run computed spreads with `,`, destructures into a parameter
+list, and counts with `[count]` without anything being taught about it.
 
 Syntax renders through the one formatter the mandala and the record use, so a
 value shows the same text on the page, in a trace, and in evidence.
@@ -674,8 +677,8 @@ because it must ask to have anything at all.
 
 | operator | text plane | numeric plane |
 |---|---|---|
-| `$` | assemble text | **the monoid operation** — addition |
-| `[M]` | branches converge | **fold**, with `M` the operation |
+| `$` | assemble text | **the monoid operation** — addition, entrywise over many |
+| `[M]` | branches converge | **fold**, with `M` the operation; one extent is itself a many |
 | `^` | orientation dual | **inverse** — negation |
 | `%` | choice from `0`/`1` | unchanged; a comparison answers `0` or `1` |
 | `/` | route to a model | **the regime** — modulus |
@@ -685,7 +688,7 @@ because it must ask to have anything at all.
 | `->` | feed forward | composition; the stage reads `it` |
 | `?` `<>` `!` `{ }` `~` `#` `'` `,` | as written | the same meaning over quantities |
 
-Nine properties are normative:
+Ten properties are normative:
 
 1. **Quantities are integers and rationals; never floats.** A third added three
    times is exactly one. A language whose pitch is that a run can be audited
@@ -735,6 +738,12 @@ Nine properties are normative:
    that keeps its laws, and what does not extend — order, a regime, an
    irrational magnitude — is a diagnostic rather than an invented answer. See
    below.
+10. **A value here is one quantity, or many.** A quoted list is an *extent*:
+    `'(1 2 3)` is a vector, `'('(1 2) '(3 4))` is a matrix, and the quote is
+    what tells either from `(1 2 3)`, which is a group answering its last —
+    the same distinction the syntax plane already draws. Every operator above
+    extends to many in the one way that keeps its laws, and five mediations
+    name what arrangement has that arithmetic does not. See below.
 
 ### The quarter turn
 
@@ -789,6 +798,80 @@ a quantity prints as, and therefore what a binding has to be able to re-read.
 
 This is not the imaginary *space* of `{ }`, which is a modality of memory and
 shares nothing with it but a word mathematics chose badly.
+
+### Extent
+
+A quantity may be many quantities. The written form is the one lists already
+had, so nothing was added to say it:
+
+```rebis
+|'(1 2 3)|                                 (1 2 3)   — a vector
+|'('(1 2) '(3 4))|                         ('(1 2) '(3 4))   — a matrix
+|($ '(1 2) '(3 4))|                        (4 6)     — the monoid, with a shape
+|(^ '(1 2))|                               (-1 -2)
+|([product] 3 '(1 2))|                     (3 6)     — scaling
+|([product] '(1 2) '(3 4))|                11        — the inner product
+|([product] '('(1 2) '(3 4)) '(1 1))|      (3 7)     — an image
+|([product] '('(1 2) '(3 4)) ([identity] 2))|  ('(1 2) '(3 4))
+|([transpose] '('(1 2 3) '(4 5 6)))|       ('(1 4) '(2 5) '(3 6))
+|([determinant] '('(1 2) '(3 4)))|         -2        — exactly, or exactly not
+|([reciprocal] '('(1 2) '(3 4)))|          ('(-2 1) '(3/2 -1/2))
+|([solve] '('(2 1) '(1 3)) '(5 10))|       (1 3)     — a·x = b, exactly
+|([rank] '('(1 2) '(2 4)))|                1
+|([norm] '(3 4))|                          25        — always exact
+|([abs] '(3 4))|                           5         — when its root is
+```
+
+Six rules are normative:
+
+1. **The quote is what makes it many.** `'(…)` is an extent wherever it is
+   written; `(…)` remains a sequence answering its last. Its elements are
+   quantity forms rather than inert syntax — nothing in this plane costs
+   anything to evaluate — so `'(x ([sum] a b))` builds a vector out of what a
+   run worked out. What is written inside `'(…)` is data, though: a group
+   headed by a symbol there is a list rather than a call, and a `,` there is
+   one quote deeper than a macro's own template. So a call or a parameter that
+   belongs in a written vector is bound outside it with `=` and reaches it as a
+   name.
+2. **Every operator extends the one way that keeps its laws.** `$` adds side by
+   side, `^` negates entrywise and is still an involution, `/` and `[round]`
+   and the parts of the turn reach the leaves, and `[M]` folds. A fold given
+   one extent converges what that extent holds, which is why `([sum] '(2 4 9))`
+   is `15` and `([sum] u v)` is a vector.
+3. **`[product]` is the product, whichever product the shapes mean.** A lone
+   quantity scales, two vectors contract to their inner product, a matrix and a
+   vector give an image, two matrices compose. It is one operation of which the
+   plane previously knew only the one-by-one case, and `[reciprocal]` remains
+   its inverse — which is therefore the matrix inverse.
+4. **Addition needs agreeing shapes; multiplication does not.** That asymmetry
+   is the subject's own: scalar multiplication is part of what a vector space
+   is and scalar addition is not. A uniform shift is `+`, which already reaches
+   every quantity written in its scope, so `(+ 10 '(1 2))` is `(11 12)`.
+5. **What needs one quantity says so.** A gate, a regime, a framing's shift and
+   an order all want one, and each refuses many rather than reading the first
+   entry — a wrong answer in the shape of a right one. `[same]` is structural
+   and reads an extent as readily as a number.
+6. **An extent crosses out as the list it is.** Property 3 for many: a lone
+   quantity crosses out as its figures, an extent as syntax the rest of the
+   language already carries — `,` spreads it, a parameter list destructures it,
+   `[count]` counts it, and a name bound to it reads back here as the same
+   extent.
+
+Exactness is the point of it. A determinant is exactly zero or exactly not, a
+solved system is the answer rather than a residual, and an inverse has no
+condition number because nothing was ever rounded — which is the same argument
+(1) made about floats, arriving at its use. What that costs is room: elimination
+multiplies numerators together, so a large or badly scaled matrix ends in an
+overflow diagnostic rather than a wrong answer carried quietly forward.
+
+Eigenvalues are absent for the reason `[abs]` sometimes refuses: the roots of a
+characteristic polynomial are irrational in general, and a plane that will not
+invent a square root will not invent those either. Whether a *given* quantity is
+an eigenvalue is a determinant, and that is exact — `std/linear` writes it out.
+
+`[root]` is here for the same reason: the exact square root where the plane has
+one, including a negative quantity's, whose root is turned. Irrational, it
+refuses.
 
 ### Why this is enough for all of arithmetic
 

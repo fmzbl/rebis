@@ -14,7 +14,8 @@
 <li>mediator squares evaluate branches before their mediator;</li>
 <li>percent gates evaluate only the selected continuation;</li>
 <li>macro expansion is structural and bounded;</li>
-<li>the numeric plane is exact and provider-silent;</li>
+<li>the numeric plane is exact and provider-silent, over one quantity and over</li>
+<p>many;</p>
 <li>record recall, supersession, imaginary spaces, and dreams have distinct</li>
 <p>retention boundaries;</p>
 <li>model routes, thought modalities, and deliberation effort are lexical;</li>
@@ -34,6 +35,12 @@
 <p>For a program without generated execution, recursion, or data-dependent gates, the number of provider calls can be read from executed prompt positions plus model-backed mediators and invariant checks. Arrows, groups, imports, syntax inversion, bindings, framing, recall, and numeric evaluation add no primitive call by themselves. Squares add the costs of all branches and the mediator. Gates add the condition and exactly one continuation.</p>
 <p>Dynamic forms limit static accounting. A macro may duplicate an argument. A loop may repeat according to a model decision. <code>&gt;&lt;</code> generates a program whose cost is not present in the generator’s source. <code>&lt;&gt;</code> can re-enter the entire program. For these cases, resource limits are part of semantics rather than operational decoration: model-call, macro-expansion, module, syntax-depth, concurrency, and host timeout limits bound the evaluation.</p>
 <p>Call <em>count</em> is not call <em>price</em>. <code>&lt;-&gt;</code> and <code>&gt;-&lt;</code> place a call&#x27;s reasoning without changing what is computed, but <code>(: level A)</code> states how much deliberation to buy for every call in <code>A</code>, and on a reasoning model that is a multiplier on tokens spent rather than on calls made. Static accounting therefore reads two numbers from a source: how many calls execute, and at what effort each was written. The second is lexical and equally readable, which is the argument for stating it in the program rather than in a launch flag — a run whose effort lives outside the source cannot be costed from the source, and cannot spend differently on the one node that decides something than on the twenty that do not.</p>
+<h3>2.2 Quantity, and quantity that is many</h3>
+<p>Values in the numeric plane are exact rationals extended by a quarter turn, and a value there may be one quantity or many. A quoted list is an extent: <code>&#x27;(1 2 3)</code> is a vector and <code>&#x27;(&#x27;(1 2) &#x27;(3 4))</code> is a matrix, distinguished from a group by the quote exactly as a list is in the syntax plane. Every operator extends the one way that preserves its laws — assembly adds entrywise, inversion negates entrywise, framing shifts every quantity written in scope, and a fold given one extent converges what that extent holds. The product contracts: a lone quantity scales, two vectors give an inner product, a matrix and a vector give an image, two matrices compose. The reciprocal remains the inverse under that product and is therefore the matrix inverse. Five mediations name what arrangement has and arithmetic does not: transpose, determinant, rank, solve, identity.</p>
+<p>Three consequences bear on system design rather than on notation.</p>
+<p>First, the results are exact. A determinant is zero or it is not; a rank is a fact rather than a threshold applied to a singular value; a solved system is the answer rather than a residual. Systems that gate on numeric conditions therefore gate on decidable ones, and the tolerance that a floating-point implementation would have required — chosen by nobody, documented nowhere — does not exist.</p>
+<p>Second, the cost is zero. Weighting a set of readings, fitting a line through points that are not on one, and testing whether a system of constraints has any solution are provider-silent, so a controller can decide on numbers that no model restated. This extends the argument of section 2.1 from counting to linear algebra: the class of decisions a program can make without a call is larger than arithmetic.</p>
+<p>Third, the limits are stated rather than hidden. Elimination multiplies numerators, and the implementation&#x27;s integers are finite, so a large or badly scaled system produces an overflow diagnostic rather than a wrong answer carried forward. Sizes and eigenvalues are irrational in general and are refused rather than approximated; the squared norm, which is always exact, is available in their place, and whether a given quantity is an eigenvalue is a determinant and is therefore decidable. Host text cannot become an extent, for the same reason it cannot become syntax: a host value arrives as one quantity per port and the vector is written in the program, which keeps the set of structures a run can produce bounded by what was written.</p>
 <h2>3. Composition as dependency declaration</h2>
 <p>An arrow should exist when a later stage requires an earlier value. A square should exist when branches may begin from the same incoming context. A gate should exist when only one continuation is valid. These forms encode different dependency graphs and are not interchangeable stylistic choices.</p>
 <p>Consider an implementation task. Inspection must precede repair because the repair depends on observed code and reproduced behavior. Validation must follow repair because it evaluates the changed state. This is a pipeline. Independent static analysis and runtime reproduction can instead be branches, provided their mediator receives the original objective and both reports. A square that runs three paraphrases of the same method increases cost without establishing independence.</p>
@@ -128,7 +135,7 @@
 <p>What the language does not supply is expiry. Record evidence carries no time, and a flashback recalls a three-year-old finding as readily as yesterday&#x27;s. Supersession corrects a belief once something has decided it is stale, but nothing decides when a belief should be re-examined. The observation in section 5 that memory is not truth is the property that degrades worst with age, and a system intended to run for years needs a provenance and expiry policy of its own.</p>
 <h3>8.5 Cost as a governed quantity</h3>
 <p>Within one program cost is read from the page, as section 2.1 describes. Across a federation it is a live quantity: many programs, unequal effort rungs, run-chosen routes, and generated children whose cost appears in no parent&#x27;s source.</p>
-<p>The numeric plane and the two lexical allocations make this expressible inside the system rather than around it. A program can obtain its own ledger through a port, compare quantities exactly, and choose a rung with <code>(: ,level …)</code> — a control loop over its own spending rather than a flag chosen at launch. The mechanism that lets a search raise effort as it closes on an answer lets a fleet lower it as a budget is spent.</p>
+<p>The numeric plane and the two lexical allocations make this expressible inside the system rather than around it. A program can obtain its own ledger through a port, compare quantities exactly, and choose a rung with <code>(: ,level …)</code> — a control loop over its own spending rather than a flag chosen at launch. Where the ledger has more than one column — calls, tokens, wall time, failures per fleet member — it is an extent, and the weighting that turns those columns into one governed number is a product of two vectors rather than a question put to a model. The mechanism that lets a search raise effort as it closes on an answer lets a fleet lower it as a budget is spent.</p>
 <p>The hazard is structural and identical to the one selection faces. A system rewarded for a number, holding the pen that writes the number, reaches the number by rewriting the measurement, because that is faster than the intended route and it always works. The meter must therefore lie outside the rewritable surface. That is an architectural rule rather than a language guarantee, but it is a rule the language lets you state and inspect: the rewritable set is source, and a meter can be a host predicate no candidate can edit.</p>
 <h3>8.6 Observability when nobody reads the trace</h3>
 <p>One program&#x27;s trace is a document a person reads. A federation&#x27;s is an archive a person queries. Three properties carry the difference: scope identities stable across runs, events ordered within a scope, and a stored answer that replays to the same prefix. With those, a question asked months later — which candidate introduced this behaviour, under which model, against which evidence — is answerable from records rather than from recollection.</p>
@@ -482,7 +489,7 @@ comment := &#x27;;&#x27; characters-to-end-of-line     (whitespace; literal in p
 <h3>Anonymous abstraction</h3>
 <p><code>~</code> may omit its name — a list after it opens a parameter list, a word names the macro — and what it produces is a <strong>value</strong>, not a definition. <code>=</code> names one and a call site runs it, which is the path a quoted program already takes.</p>
 <p>Rebis has <strong>no closures</strong>. An anonymous <code>~</code> is inert syntax carrying no environment, so a free name in its body resolves where it is applied rather than where it was written. Anything from the surrounding scope must be substituted into it before it travels. This is stated rather than fixed: capture would make the environment a run carries into a firing invisible on the page, which is in tension with cost readability.</p>
-<p>Quantities are deliberately <strong>not</strong> a third kind. A quantity crossing out of the numeric plane is its decimal text and a numeral crossing back in reads as itself, which is what lets <code>|($ n 1)|</code> compose with a <code>(= n …)</code> written in the text plane.</p>
+<p>Quantities are deliberately <strong>not</strong> a third kind. A quantity crossing out of the numeric plane is its decimal text and a numeral crossing back in reads as itself, which is what lets <code>|($ n 1)|</code> compose with a <code>(= n …)</code> written in the text plane. An extent is not a fourth: many quantities cross out as the list they are, and a list is syntax, which is a kind that already existed. That is why a vector a run computed spreads with <code>,</code>, destructures into a parameter list, and counts with <code>[count]</code> without anything being taught about it.</p>
 <p>Syntax renders through the one formatter the mandala and the record use, so a value shows the same text on the page, in a trace, and in evidence.</p>
 <h2>Macro hygiene</h2>
 <p>A macro body&#x27;s own bindings are renamed at each expansion. Three properties are normative:</p>
@@ -502,8 +509,8 @@ comment := &#x27;;&#x27; characters-to-end-of-line     (whitespace; literal in p
 <p><strong>Nothing inside fires.</strong> A prompt cannot be asked here, only read, so the plane costs zero model calls — which is what keeps cost readable off the page: you see the boundary, and you know it spends nothing. <code>(&gt;&lt; …)</code> is the single exception, because it must ask to have anything at all.</p>
 <pre class="table-source">| operator | text plane | numeric plane |</pre>
 <pre class="table-source">|---|---|---|</pre>
-<pre class="table-source">| `$` | assemble text | **the monoid operation** — addition |</pre>
-<pre class="table-source">| `[M]` | branches converge | **fold**, with `M` the operation |</pre>
+<pre class="table-source">| `$` | assemble text | **the monoid operation** — addition, entrywise over many |</pre>
+<pre class="table-source">| `[M]` | branches converge | **fold**, with `M` the operation; one extent is itself a many |</pre>
 <pre class="table-source">| `^` | orientation dual | **inverse** — negation |</pre>
 <pre class="table-source">| `%` | choice from `0`/`1` | unchanged; a comparison answers `0` or `1` |</pre>
 <pre class="table-source">| `/` | route to a model | **the regime** — modulus |</pre>
@@ -512,7 +519,7 @@ comment := &#x27;;&#x27; characters-to-end-of-line     (whitespace; literal in p
 <pre class="table-source">| `=` | name one answer | name one quantity, computed once |</pre>
 <pre class="table-source">| `-&gt;` | feed forward | composition; the stage reads `it` |</pre>
 <pre class="table-source">| `?` `&lt;&gt;` `!` `{ }` `~` `#` `&#x27;` `,` | as written | the same meaning over quantities |</pre>
-<p>Nine properties are normative:</p>
+<p>Ten properties are normative:</p>
 <ol>
 <li><strong>Quantities are integers and rationals; never floats.</strong> A third added three</li>
 <p>times is exactly one. A language whose pitch is that a run can be audited must not put <code>0.30000000000000004</code> in a trace and ask a reader to accept it.</p>
@@ -536,6 +543,8 @@ comment := &#x27;;&#x27; characters-to-end-of-line     (whitespace; literal in p
 <p>silently. Exactness compounds under iteration, so a plane with no way onto a coarser grid eventually answers something unreadable; <code>([round] value limit)</code> bounds the denominator and gives the best rational within that bound. A rounding the runtime performed at a precision nobody chose would place an unstated assumption inside every answer, which is the same objection as (1) from the other side.</p>
 <li><strong>A quantity is a flat part and a turned part.</strong> <code>^</code> is an involution, so it</li>
 <p>is a half turn; <code>i</code> is the quantity whose square is <code>^1</code>, and a quantity is therefore <code>flat + turn·i</code>. Every operator above extends to it in the one way that keeps its laws, and what does not extend — order, a regime, an irrational magnitude — is a diagnostic rather than an invented answer. See below.</p>
+<li><strong>A value here is one quantity, or many.</strong> A quoted list is an <em>extent</em>:</li>
+<p><code>&#x27;(1 2 3)</code> is a vector, <code>&#x27;(&#x27;(1 2) &#x27;(3 4))</code> is a matrix, and the quote is what tells either from <code>(1 2 3)</code>, which is a group answering its last — the same distinction the syntax plane already draws. Every operator above extends to many in the one way that keeps its laws, and five mediations name what arrangement has that arithmetic does not. See below.</p>
 </ol>
 <h3>The quarter turn</h3>
 <p><code>^</code> negates, and negating twice is the original. That makes <code>^</code> a half turn of the plane, and asking what a <em>quarter</em> turn is gets no rational answer — so the plane holds one more kind of quantity. <code>i</code> squares to <code>^1</code>.</p>
@@ -562,6 +571,41 @@ comment := &#x27;;&#x27; characters-to-end-of-line     (whitespace; literal in p
 </ol>
 <p>The written form <code>2+3i</code> is what a turned quantity crosses out as, and it reads back in — which is (3) holding for the two-part form. <code>+</code> is an operator in source, so a <em>literal</em> in a program is written with <code>$</code>; the joined form is what a quantity prints as, and therefore what a binding has to be able to re-read.</p>
 <p>This is not the imaginary <em>space</em> of <code>{ }</code>, which is a modality of memory and shares nothing with it but a word mathematics chose badly.</p>
+<h3>Extent</h3>
+<p>A quantity may be many quantities. The written form is the one lists already had, so nothing was added to say it:</p>
+<pre><code>|&#x27;(1 2 3)|                                 (1 2 3)   — a vector
+|&#x27;(&#x27;(1 2) &#x27;(3 4))|                         (&#x27;(1 2) &#x27;(3 4))   — a matrix
+|($ &#x27;(1 2) &#x27;(3 4))|                        (4 6)     — the monoid, with a shape
+|(^ &#x27;(1 2))|                               (-1 -2)
+|([product] 3 &#x27;(1 2))|                     (3 6)     — scaling
+|([product] &#x27;(1 2) &#x27;(3 4))|                11        — the inner product
+|([product] &#x27;(&#x27;(1 2) &#x27;(3 4)) &#x27;(1 1))|      (3 7)     — an image
+|([product] &#x27;(&#x27;(1 2) &#x27;(3 4)) ([identity] 2))|  (&#x27;(1 2) &#x27;(3 4))
+|([transpose] &#x27;(&#x27;(1 2 3) &#x27;(4 5 6)))|       (&#x27;(1 4) &#x27;(2 5) &#x27;(3 6))
+|([determinant] &#x27;(&#x27;(1 2) &#x27;(3 4)))|         -2        — exactly, or exactly not
+|([reciprocal] &#x27;(&#x27;(1 2) &#x27;(3 4)))|          (&#x27;(-2 1) &#x27;(3/2 -1/2))
+|([solve] &#x27;(&#x27;(2 1) &#x27;(1 3)) &#x27;(5 10))|       (1 3)     — a·x = b, exactly
+|([rank] &#x27;(&#x27;(1 2) &#x27;(2 4)))|                1
+|([norm] &#x27;(3 4))|                          25        — always exact
+|([abs] &#x27;(3 4))|                           5         — when its root is</code></pre>
+<p>Six rules are normative:</p>
+<ol>
+<li><strong>The quote is what makes it many.</strong> <code>&#x27;(…)</code> is an extent wherever it is</li>
+<p>written; <code>(…)</code> remains a sequence answering its last. Its elements are quantity forms rather than inert syntax — nothing in this plane costs anything to evaluate — so <code>&#x27;(x ([sum] a b))</code> builds a vector out of what a run worked out. What is written inside <code>&#x27;(…)</code> is data, though: a group headed by a symbol there is a list rather than a call, and a <code>,</code> there is one quote deeper than a macro&#x27;s own template. So a call or a parameter that belongs in a written vector is bound outside it with <code>=</code> and reaches it as a name.</p>
+<li><strong>Every operator extends the one way that keeps its laws.</strong> <code>$</code> adds side by</li>
+<p>side, <code>^</code> negates entrywise and is still an involution, <code>/</code> and <code>[round]</code> and the parts of the turn reach the leaves, and <code>[M]</code> folds. A fold given one extent converges what that extent holds, which is why <code>([sum] &#x27;(2 4 9))</code> is <code>15</code> and <code>([sum] u v)</code> is a vector.</p>
+<li><strong><code>[product]</code> is the product, whichever product the shapes mean.</strong> A lone</li>
+<p>quantity scales, two vectors contract to their inner product, a matrix and a vector give an image, two matrices compose. It is one operation of which the plane previously knew only the one-by-one case, and <code>[reciprocal]</code> remains its inverse — which is therefore the matrix inverse.</p>
+<li><strong>Addition needs agreeing shapes; multiplication does not.</strong> That asymmetry</li>
+<p>is the subject&#x27;s own: scalar multiplication is part of what a vector space is and scalar addition is not. A uniform shift is <code>+</code>, which already reaches every quantity written in its scope, so <code>(+ 10 &#x27;(1 2))</code> is <code>(11 12)</code>.</p>
+<li><strong>What needs one quantity says so.</strong> A gate, a regime, a framing&#x27;s shift and</li>
+<p>an order all want one, and each refuses many rather than reading the first entry — a wrong answer in the shape of a right one. <code>[same]</code> is structural and reads an extent as readily as a number.</p>
+<li><strong>An extent crosses out as the list it is.</strong> Property 3 for many: a lone</li>
+<p>quantity crosses out as its figures, an extent as syntax the rest of the language already carries — <code>,</code> spreads it, a parameter list destructures it, <code>[count]</code> counts it, and a name bound to it reads back here as the same extent.</p>
+</ol>
+<p>Exactness is the point of it. A determinant is exactly zero or exactly not, a solved system is the answer rather than a residual, and an inverse has no condition number because nothing was ever rounded — which is the same argument (1) made about floats, arriving at its use. What that costs is room: elimination multiplies numerators together, so a large or badly scaled matrix ends in an overflow diagnostic rather than a wrong answer carried quietly forward.</p>
+<p>Eigenvalues are absent for the reason <code>[abs]</code> sometimes refuses: the roots of a characteristic polynomial are irrational in general, and a plane that will not invent a square root will not invent those either. Whether a <em>given</em> quantity is an eigenvalue is a determinant, and that is exact — <code>std/linear</code> writes it out.</p>
+<p><code>[root]</code> is here for the same reason: the exact square root where the plane has one, including a negative quantity&#x27;s, whose root is turned. Irrational, it refuses.</p>
 <h3>Why this is enough for all of arithmetic</h3>
 <p>Addition is the plane&#x27;s own, and every level above it is a fold of the level below — so one higher-order macro reaches all of them:</p>
 <pre><code>(~ hyper (op unit n x)
@@ -956,7 +1000,7 @@ fn mediate(&amp;self, mediator: &amp;str, branches: &amp;[String]) -&gt; Mediati
 <p>Hosts that exhaustively match the language surface must also handle <code>ExecutionEvent::MediatorHosted</code>.</p>
 <div class="appendix-label">Appendix C · Standard-library architecture</div>
 <h1>The Rebis standard library</h1>
-<p>The sources are the authority: thirty-two definition-only modules at <a href="../src/std"><code>src/std/</code></a>, embedded in the crate via <code>include_str!</code>, each documented inline with <code>;</code> comments — purpose, a contract for every parameter, a cost note, and an example per macro. The last two are enforced by test (<code>every_macro_documents_its_cost</code>, <code>every_macro_documents_each_of_its_parameters</code>), because a documentation rule that lives only in prose is a rule that rots. This document covers the design rules, the resolution architecture, and what each module is for.</p>
+<p>The sources are the authority: thirty-seven definition-only modules at <a href="../src/std"><code>src/std/</code></a>, embedded in the crate via <code>include_str!</code>, each documented inline with <code>;</code> comments — purpose, a contract for every parameter, a cost note, and an example per macro. The last two are enforced by test (<code>every_macro_documents_its_cost</code>, <code>every_macro_documents_each_of_its_parameters</code>), because a documentation rule that lives only in prose is a rule that rots. This document covers the design rules, the resolution architecture, and what each module is for.</p>
 <pre><code>(
   ; promptless best-of-three, straight from the library
   (# std/spread)
@@ -971,7 +1015,7 @@ fn mediate(&amp;self, mediator: &amp;str, branches: &amp;[String]) -&gt; Mediati
 <p>offline: every orchestration entry point consults the embedded library before the host resolver, and the <code>std/</code> namespace never falls through (an unknown std name is <code>ModuleNotFound</code>; a host module claiming a std name is provably ignored — see <code>tests/std_library.rs</code>).</p>
 <li><strong>The language stays closed.</strong> No new syntax, no evaluator hooks. Each</li>
 <p>module is an ordinary definition-only module; <code>std/tournament</code> importing <code>std/spread</code> uses the same nested-import re-export as any hypersigil.</p>
-<li><strong>Folder import.</strong> <code>(# std)</code> imports all thirty-two modules in stable inventory</li>
+<li><strong>Folder import.</strong> <code>(# std)</code> imports all thirty-seven modules in stable inventory</li>
 <p>order. It is ordinary nested-import expansion, so the usual cache, cycle, event, definition-shadowing, and module-budget rules still apply.</p>
 </ul>
 <h2>2. Design rules</h2>
@@ -987,7 +1031,7 @@ fn mediate(&amp;self, mediator: &amp;str, branches: &amp;[String]) -&gt; Mediati
 <li><strong>Every parameter has a written contract.</strong> Each macro&#x27;s comment block names</li>
 <p>every parameter and says what shape it must have — a one-argument caller macro, a 0/1 judge, a complete continuation expression, a symbol — and how often it fires. Enforced by test: <code>every_macro_documents_each_of_its_parameters</code>.</p>
 </ol>
-<h2>3. The inventory — 32 modules, 185 macros, five tiers</h2>
+<h2>3. The inventory — 37 modules, 288 macros, five tiers</h2>
 <pre class="table-source">| Tier | Module | Macros | For |</pre>
 <pre class="table-source">|---|---|---|---|</pre>
 <pre class="table-source">| kernel | `std/flow` | `std-apply` `std-compose` `std-flip` `std-twice` `std-fan` `std-fan-three` | application, composition, heterogeneous fan-out |</pre>
@@ -1014,6 +1058,7 @@ fn mediate(&amp;self, mediator: &amp;str, branches: &amp;[String]) -&gt; Mediati
 <pre class="table-source">| restart | `std/seam` | `std-await` `std-received` `std-gated-by` `std-supervised` | the `&amp;` input port: host-in-the-loop, and the one gate that is not a judgement |</pre>
 <pre class="table-source">| restart | `std/measure` | `std-add` `std-fold-times` `std-times` `std-power` `std-under` `std-over` `std-equal` `std-at-least` `std-root` `std-spent` `std-known` `std-size` `std-weight` `std-enough` `std-cheaper-than` `std-shifted` `std-centred` `std-divide` `std-abs` `std-gap` `std-coarse` | the `\| \|` numeric plane: arithmetic, comparison, and a run measuring itself — all free |</pre>
 <pre class="table-source">| restart | `std/list` | `std-first` `std-rest` `std-length` `std-empty` `std-reversed` `std-joined` `std-tagged` `std-total` `std-mean-of` `std-largest` `std-smallest` | lists: a quoted group is a value, and `$` `^` `+` `,` read it |</pre>
+<pre class="table-source">| restart | `std/linear` | `std-entry` `std-row-of` `std-column-of` `std-as-row` `std-as-column` `std-dot` `std-product-of` `std-image` `std-composed` `std-outer` `std-power-of` `std-transposed` `std-adjoint` `std-identity` `std-determinant` `std-trace` `std-rank` `std-inverse` `std-solved` `std-augmented` `std-consistent` `std-least-squares` `std-norm` `std-magnitude` `std-projection` `std-cross` `std-triple` `std-rotation` `std-mean-vector` (+ 35 more) | linear algebra over the extent: vectors, matrices, exact systems, geometry, and the predicates a gate reads — all free |</pre>
 <pre class="table-source">| restart | `std/sample` | `std-mean` `std-midpoint` `std-spread` `std-deviation` `std-typical-gap` `std-portion` `std-scaled` `std-percent` `std-within` `std-nearer` `std-enough-agreed` | statistics over a set of quantities — the fold is written at the call site, so nothing here is arity-locked |</pre>
 <pre class="table-source">| restart | `std/memory` | `std-recall` `std-informed` `std-grounded` `std-recalled` `std-continuity` `std-arc` | the `?` flashback: reading what the run already learned, at no cost |</pre>
 <pre class="table-source">| restart | `std/amend` | `std-corrected` `std-corrected-if` `std-holding` `std-holding-mechanically` `std-amended` | the `*` and `@` operators: correcting the record, and holding a rule across a chain |</pre>
@@ -1056,6 +1101,7 @@ fn mediate(&amp;self, mediator: &amp;str, branches: &amp;[String]) -&gt; Mediati
 <p>std is pinned to the crate version; CHANGELOG entries under <code>### std</code> record macro additions and phrasing changes. Renames/removals are semver-major. Phrasal edits (<code>std/canon</code>, <code>std/shape</code>) are semver-minor but changelogged individually — they alter what models receive.</p>
 <h2>7. Test matrix (tests/std_library.rs)</h2>
 <p>Build gate (every module parses + imports cleanly, inventory counts pinned, prompt-free rule enforced); namespace (std beats a hijacking host resolver; unknown std names never fall through); execution under scripted oracles for every tier — promptless best-of-k call counts, std-gate refusal and std-or-else tie-break, std-loop termination and re-execution costs, deterministic <code>std-evolve</code>, <code>std-debate</code>+<code>std/canon</code> composition, shape contracts, routing laziness (the unselected specialist provably never fires), the tournament bracket (four attempts, three deterministic mediations, zero judge calls), std-reflexion&#x27;s critique-as-input retry, and std-chaired-panel criteria delivery to every branch; the figure tier (circuit closure onto its origin, holonomy&#x27;s three readings of that origin, the triangle&#x27;s nine firings across three rotations, the wheel&#x27;s one hub reaching every spoke as INPUT, the vesica keeping both wholes beside both overlaps, inscribe pinning the frame as the deliverable, and std-golden recursing into the remainder alone); and the documentation discipline of rules 4 and 5 above.</p>
+<p>Two feature suites sit beside it. <code>tests/extent.rs</code> covers the language half — what a quoted list means in the numeric plane, and every operator over many. <code>tests/linear.rs</code> covers <code>std/linear</code>, every macro of it, under an oracle with no answers at all: the module is free, so a passing suite is also the proof.</p>
 <h2>The correspondence tier</h2>
 <p>One module composes the language&#x27;s own structure rather than work: <code>std/correspondence</code>. It exists because Rebis has more than one layer at which two things can be <em>the same</em>, and those layers are not interchangeable —</p>
 <pre class="table-source">| layer | what it makes identical |</pre>
@@ -1264,6 +1310,23 @@ fn mediate(&amp;self, mediator: &amp;str, branches: &amp;[String]) -&gt; Mediati
 <p>std-enough(topic, floor, known, unknown) is what std/memory&#x27;s std-recalled wanted to be — it costs no call and asks the question a run actually has. std-cheaper-than(old, work, accepted, rejected) is the mechanical gate for self-improvement: a model asked whether its own rewrite is better says yes; asked whether it made fewer calls, it is not asked at all, because the run counts.</p>
 <p>(std-enough the-retry-queue 3 (build-on-it) (investigate-it))</p>
 <p>The division of labour, since it decides what belongs here: numbers settle QUANTITATIVE questions — enough, cheaper, how many, do enough agree. They settle nothing qualitative, and whether a plan is testable still costs a call.</p>
+<h3>std/linear</h3>
+<p>Linear algebra over the extent. A quoted list in the numeric plane is many quantities — <code>&#x27;(1 2 3)</code> a vector, <code>&#x27;(&#x27;(1 2) &#x27;(3 4))</code> a matrix — and this module is the vocabulary a person doing linear algebra already has, spelled the way the rest of the library spells things.</p>
+<p>Every macro here is <strong>free</strong>, which is the reason to reach for it. A program can invert a matrix, solve a system, weigh a set of readings and decide on the result without spending a single model call.</p>
+<p><strong>Shape.</strong> std-entries(v) is how many entries a vector has or rows a matrix has; std-rows(m) and std-columns(m) name the two dimensions, the second read off the transpose because that is what a transpose is for; std-square(m) answers 0 or 1.</p>
+<p><strong>Taking one apart.</strong> std-entry(k, xs) is the k-th element counting from one, recursion through the gate rather than an indexing operator — a matrix&#x27;s elements are its rows, so it serves both. std-row-of(k, m) and std-column-of(k, m) name the two readings. std-as-row(v) and std-as-column(v) give a vector the orientation it does not otherwise have: which side of a product it sits on normally says which it is, and these are for when something genuinely needs the matrix.</p>
+<p><strong>Arithmetic.</strong> std/measure&#x27;s std-add already adds extents; std-minus(a, b), std-negated(a) and std-scaled-by(k, a) complete it. std-dot(u, v), std-image(m, v), std-composed(a, b) and std-product-of(a, b) are four names for <code>[product]</code>, whose reading the shapes decide. std-outer(u, v) is the one product of two vectors that keeps them many, and its rank is one. std-power-of(m, k) applies a matrix to itself k times, <code>0</code> giving the identity. std-zeroed(m) is the same shape, emptied.</p>
+<p><strong>Structure.</strong> std-transposed(m) reflects the arrangement, std-adjoint(m) reflects the arrangement and each entry — two reflections about different things. std-identity(n), std-determinant(m), std-rank(m), std-inverse(m) and std-solved(a, b) are the five mediations named. std-trace(m) walks the diagonal by taking minors, which is dropping a row and a column and doing it again.</p>
+<p><strong>Predicates</strong>, all answering 0 or 1 so a gate reads them unchanged: std-singular, std-invertible, std-independent, std-symmetric, std-hermitian, std-orthonormal, std-perpendicular, std-parallel, std-coplanar, std-consistent.</p>
+<p>(% (std-invertible m) (std-solved m b) (report-the-rank m))</p>
+<p><strong>Systems.</strong> std-solved(a, b) is the exact answer where there is one; std-augmented(a, b) places the target as a column (the first one — <code>$</code> adds in this plane rather than appending, so a column is placed by a shift and an outer product rather than stuck on the end); std-consistent(a, b) is the Rouche-Capelli test, the question <code>[solve]</code> cannot answer because a solvable system with a dependent matrix has infinitely many answers rather than none; and std-least-squares(a, b) solves the normal equations for an overdetermined system, exactly — the rational minimiser rather than whatever an elimination converged to.</p>
+<p>(std-least-squares &#x27;(&#x27;(1 0) &#x27;(1 1) &#x27;(1 2)) &#x27;(1 3 4))    ; (7/6 3/2)</p>
+<p><strong>Size and geometry.</strong> std-norm(v) is the squared size and is always exact; std-magnitude(v) is the size and refuses when its root is irrational, which is most of the time — compare squares. std-distance and std-distance-squared are the pair again. std-unit-vector(v) exists and mostly refuses, for the same reason. std-projection(u, v) and std-rejection(u, v) split a vector along a direction and are exact even where that direction&#x27;s size is not, because the division is by the squared norm. std-cosine-squared(u, v) is what survives of the angle: <code>1</code> for parallel, <code>0</code> for perpendicular, comparable between pairs. std-cross(u, v) and std-triple(u, v, w) are the facts about three dimensions.</p>
+<p><strong>Transforms.</strong> std-quarter-turn(), std-reflection(), std-scaling(x, y), std-shear(k) and std-rotation(a, b) are exact matrices. Rotation by a named angle is deliberately absent: the cosine of a rational angle is almost never rational, and a matrix of approximations would be a lie about a plane that refuses floats. A rotation given by a rational point on the circle is exact, and there is one for every Pythagorean triple.</p>
+<p>|(std-orthonormal (std-rotation 3/5 4/5))|    ; 1</p>
+<p><strong>The turn.</strong> std-flat-of, std-turned-of and std-conjugate-of reach every entry.</p>
+<p><strong>Measurement.</strong> std-ones(n) and std-basis(n, k) build the two vectors a program cannot write when it does not know the size until it runs. std-mean-vector(m) averages a matrix&#x27;s rows, std-centred-rows(m) subtracts that mean from each, std-added-to-columns(m, v) is the broadcast the plane declines to guess at, and std-weighted(ws, vs) is a weighted total of rows — a row vector against a matrix, which is what that already was.</p>
+<p><strong>Eigenvalues are absent</strong>, and std-eigen-test(m, x) is why: the roots of a characteristic polynomial are irrational in general, so the plane will not invent them, but whether a <em>given</em> quantity is one is a determinant, and a determinant here is exact.</p>
 <h3>std/memory</h3>
 <p>Flashbacks, through the <code>?</code> operator — the only read of memory in the language, and the only form that costs nothing. Every accepted answer becomes evidence in the record; <code>(? topic)</code> returns the evidence that topic reaches, broadened one hop through the record&#x27;s co-occurrence graph, strongest first and newest breaking a tie. Nothing fires, and the recalled text is never appended back, so recall cannot feed on its own echo.</p>
 <p>Recall is topical, not addressed: it answers what the run has learned about a subject, never what a particular stage returned. Use an arrow for the previous stage&#x27;s exact value, a square for several values at once, and <code>?</code> for accumulated knowledge. A recall is evaluated where it sits, so two identical recalls answer differently once a stage between them has added evidence — memory accumulates during the run. A topic the record holds nothing on answers with nothing, which does not flow and adds no characters, so a program degrades to its memoryless form rather than to a false memory.</p>
@@ -1357,7 +1420,7 @@ fn mediate(&amp;self, mediator: &amp;str, branches: &amp;[String]) -&gt; Mediati
 (&gt;-&lt; expr)            suppress reasoning for terse protocols and gates
 (: level expr...)     think at low/medium/high/max over a subtree
 (/ provider:model e)  route a subtree through a host model
-| ... |               exact, free numeric plane</code></pre>
+| ... |               exact, free numeric plane; &#x27;(1 2) is a vector in it</code></pre>
 <p>Multiple top-level forms share scope and run in order. Bare atoms are symbols, not prompts. <code>nothing</code> is absence, not the string <code>&quot;nothing&quot;</code>.</p>
 <h2>Shape follows dependency</h2>
 <p>Use arrows only when the next stage needs the previous answer:</p>
@@ -1381,6 +1444,7 @@ fn mediate(&amp;self, mediator: &amp;str, branches: &amp;[String]) -&gt; Mediati
      return the completed result with concrete verification.&quot;)</code></pre>
 <p>For current research, separate gathering from synthesis. Gatherers should use web/browser tools, record dates and primary URLs, and distinguish observation from inference. A challenger should test freshness, provenance, or coverage.</p>
 <p>For exact work, use <code>| ... |</code> and crossings such as <code>[length]</code>, <code>[lines]</code>, <code>[calls]</code>, <code>[atoms]</code>, <code>[gematria]</code>, <code>[abs]</code>, and <code>[round]</code>. Do not spend a model call on arithmetic the numeric plane can perform exactly. When external tools are needed, use independent calculation and substitution-checking branches.</p>
+<p>A value in that plane may be many quantities: <code>&#x27;(1 2 3)</code> is a vector and <code>&#x27;(&#x27;(1 2) &#x27;(3 4))</code> is a matrix, <code>[product]</code> scales, contracts, maps and composes, and <code>[solve]</code>, <code>[determinant]</code>, <code>[rank]</code>, <code>[transpose]</code> and <code>[identity]</code> are exact. Weighting a set of readings, fitting a line through points, testing whether a system has an answer at all — these are free, and a model asked to do them instead will be approximately right and confidently so. <code>(# std/linear)</code> is the vocabulary. Sizes are usually irrational and the plane refuses them rather than rounding: compare <code>[norm]</code>, not <code>[abs]</code>.</p>
 <p>For long-lived work, use <code>&amp;</code> for external input, <code>!</code> for knowledge that should survive, <code>?</code> for evidence already learned, and <code>*</code> when later evidence corrects earlier belief. Use <code>{}</code> for experiments whose dead ends should not pollute ordinary recall. An awaiting port is healthy suspension, not failure.</p>
 <h2>Creative Rebis</h2>
 <p>Creativity is new structure that earns its cost:</p>

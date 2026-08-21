@@ -1,6 +1,6 @@
 # The Rebis standard library
 
-The sources are the authority: thirty-two
+The sources are the authority: thirty-seven
 definition-only modules at [`src/std/`](../src/std), embedded in the crate via
 `include_str!`, each documented inline with `;` comments — purpose, a contract
 for every parameter, a cost note, and an example per macro. The last two are
@@ -34,7 +34,7 @@ the resolution architecture, and what each module is for.
 - **The language stays closed.** No new syntax, no evaluator hooks. Each
   module is an ordinary definition-only module; `std/tournament` importing
   `std/spread` uses the same nested-import re-export as any hypersigil.
-- **Folder import.** `(# std)` imports all thirty-two modules in stable inventory
+- **Folder import.** `(# std)` imports all thirty-seven modules in stable inventory
  order. It is ordinary nested-import expansion, so the usual cache, cycle,
  event, definition-shadowing, and module-budget rules still apply.
 
@@ -64,7 +64,7 @@ the resolution architecture, and what each module is for.
    often it fires. Enforced by test:
    `every_macro_documents_each_of_its_parameters`.
 
-## 3. The inventory — 32 modules, 185 macros, five tiers
+## 3. The inventory — 37 modules, 288 macros, five tiers
 
 | Tier | Module | Macros | For |
 |---|---|---|---|
@@ -92,6 +92,7 @@ the resolution architecture, and what each module is for.
 | restart | `std/seam` | `std-await` `std-received` `std-gated-by` `std-supervised` | the `&` input port: host-in-the-loop, and the one gate that is not a judgement |
 | restart | `std/measure` | `std-add` `std-fold-times` `std-times` `std-power` `std-under` `std-over` `std-equal` `std-at-least` `std-root` `std-spent` `std-known` `std-size` `std-weight` `std-enough` `std-cheaper-than` `std-shifted` `std-centred` `std-divide` `std-abs` `std-gap` `std-coarse` | the `\| \|` numeric plane: arithmetic, comparison, and a run measuring itself — all free |
 | restart | `std/list` | `std-first` `std-rest` `std-length` `std-empty` `std-reversed` `std-joined` `std-tagged` `std-total` `std-mean-of` `std-largest` `std-smallest` | lists: a quoted group is a value, and `$` `^` `+` `,` read it |
+| restart | `std/linear` | `std-entry` `std-row-of` `std-column-of` `std-as-row` `std-as-column` `std-dot` `std-product-of` `std-image` `std-composed` `std-outer` `std-power-of` `std-transposed` `std-adjoint` `std-identity` `std-determinant` `std-trace` `std-rank` `std-inverse` `std-solved` `std-augmented` `std-consistent` `std-least-squares` `std-norm` `std-magnitude` `std-projection` `std-cross` `std-triple` `std-rotation` `std-mean-vector` (+ 35 more) | linear algebra over the extent: vectors, matrices, exact systems, geometry, and the predicates a gate reads — all free |
 | restart | `std/sample` | `std-mean` `std-midpoint` `std-spread` `std-deviation` `std-typical-gap` `std-portion` `std-scaled` `std-percent` `std-within` `std-nearer` `std-enough-agreed` | statistics over a set of quantities — the fold is written at the call site, so nothing here is arity-locked |
 | restart | `std/memory` | `std-recall` `std-informed` `std-grounded` `std-recalled` `std-continuity` `std-arc` | the `?` flashback: reading what the run already learned, at no cost |
 | restart | `std/amend` | `std-corrected` `std-corrected-if` `std-holding` `std-holding-mechanically` `std-amended` | the `*` and `@` operators: correcting the record, and holding a rule across a chain |
@@ -177,6 +178,11 @@ hub reaching every spoke as INPUT, the vesica keeping both wholes beside both
 overlaps, inscribe pinning the frame as the deliverable, and std-golden
 recursing into the remainder alone); and the documentation discipline of rules
 4 and 5 above.
+
+Two feature suites sit beside it. `tests/extent.rs` covers the language half —
+what a quoted list means in the numeric plane, and every operator over many.
+`tests/linear.rs` covers `std/linear`, every macro of it, under an oracle with
+no answers at all: the module is free, so a passing suite is also the proof.
 
 ## The correspondence tier
 

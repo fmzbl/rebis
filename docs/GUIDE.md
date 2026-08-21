@@ -229,6 +229,49 @@ Text becomes quantity through a **crossing** — `([gematria] …)`, `([length] 
 `([lines] (? topic))`, `([calls] <>)` — and a bare prompt in the plane is
 refused rather than given a reading nobody chose.
 
+### Many quantities
+
+A value in the plane may be many. A quoted list is a vector, a list of those is
+a matrix, and the quote is what tells either from `(1 2 3)`, which is a group
+answering its last — the same distinction lists already made:
+
+```rebis
+|($ '(1 2) '(3 4))|                        (4 6)     `$` is still the monoid
+|([product] 3 '(1 2))|                     (3 6)     a lone quantity scales
+|([product] '(1 2) '(3 4))|                11        two vectors contract
+|([product] '('(1 2) '(3 4)) '(1 1))|      (3 7)     a matrix maps
+|([sum] '(2 4 9))|                         15        one extent is itself a many
+```
+
+The elements are quantity forms rather than inert syntax — nothing here costs
+anything to evaluate — so `'(x ([sum] a b))` builds a vector out of what a run
+worked out. What arrangement has that arithmetic does not is named:
+
+```rebis
+|([transpose] '('(1 2 3) '(4 5 6)))|       ('(1 4) '(2 5) '(3 6))
+|([determinant] '('(1 2) '(3 4)))|         -2
+|([reciprocal] '('(1 2) '(3 4)))|          ('(-2 1) '(3/2 -1/2))
+|([solve] '('(2 1) '(1 3)) '(5 10))|       (1 3)
+|([rank] '('(1 2) '(2 4)))|                1
+```
+
+`[reciprocal]` is the inverse under this plane's multiplication, whatever that
+multiplication is — `1/a` for one quantity, the matrix inverse for many. All of
+it is exact: a determinant is zero or it is not, and a solved system is the
+answer rather than a residual. A size usually is not exact, and says so —
+`([norm] '(1 1))` is `2`, `([abs] '(1 1))` refuses — which is worth knowing
+before you reach it. Compare squares.
+
+Adding a lone quantity to a vector is refused, and that is deliberate: scaling
+belongs to a vector space and shifting does not. A uniform shift is `+`, which
+already reaches every quantity written in its scope, so `(+ 10 '(1 2))` is
+`(11 12)`.
+
+A vector a run computed crosses out as the list it is, so it spreads with `,`,
+destructures into a parameter list, and counts with `[count]` — nothing had to
+be taught about it. `std/linear` is the vocabulary: a trace, a cross product,
+projections, least squares, exact rotations, and the predicates a gate reads.
+
 ### Correcting the record
 
 `(* topic A)` runs `A` and buries what the record held on that topic:

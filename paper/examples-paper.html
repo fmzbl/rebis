@@ -96,6 +96,23 @@
 <p>This is the paper&#x27;s first structural claim rather than a syntactic one. <strong>A number that decides something should not be transcribed by a model.</strong> Asking one to read a pass rate and report it is a call that can be wrong in a way nothing downstream can detect: the wrong number is well-formed, plausible, and indistinguishable from the right one. Writing the number to a file and reading it back as an exact ratio removes that failure entirely rather than making it less likely.</p>
 <p>The ratio form is deliberate. The plane reads <code>87/100</code> and refuses <code>0.87</code>, because a ratio composes exactly while a decimal is a diagnostic that a quantity took a lossy route to get here. The refusal turns a class of silent numeric drift into a parse error.</p>
 <figure class="full"><img src="assets/21_measurement_path.svg" alt=""><figcaption>Where the numbers come from. A measurement is written to a file by a tool and read back as an exact ratio; the gates that decide are arithmetic over values no model restated.</figcaption></figure>
+<h3>When there is more than one number</h3>
+<p>One reading rarely decides anything. A change that raises the pass rate and doubles the latency is not obviously an improvement, and the usual way to settle that is to ask a model — which is to say, to let the thing being judged supply the judgement in prose. The plane holds many quantities as readily as one, so the weighting can be written down instead:</p>
+<pre><code>(# std/linear)
+
+(~ reading (path) &#x27;(&amp;: ,path))
+
+(= pass (reading &quot;state/score/tests&quot;)
+  (= speed (reading &quot;state/score/latency&quot;)
+    (= size (reading &quot;state/score/binary&quot;)
+      (% |(= weights &#x27;(1/2 1/3 1/6)
+            (= readings &#x27;(pass speed size)
+              ([more] ([product] weights readings) 4/5)))|
+         (m-do &quot;Ship it, naming the weighted score and all three readings.&quot;)
+         (m-do &quot;Hold, and name the reading that pulled the total down.&quot;)))))</code></pre>
+<p><code>&#x27;(1/2 1/3 1/6)</code> is a <strong>vector</strong> — a quoted list in the numeric plane is many quantities, and a list of those is a matrix. <code>[product]</code> over two vectors is their inner product, so the whole policy is one form: three readings, three weights that sum to one, and a threshold. Nothing here fires. The weights are exact rationals, which matters more than it looks: the same policy written with <code>0.5</code>, <code>0.33</code> and <code>0.17</code> decides differently at the boundary and no one can say by how much.</p>
+<p>Two rules are visible in the listing and both are deliberate. The readings arrive as three separate ports rather than as one obtained list, because <strong>text may never become structure</strong> — a host can supply a quantity, and a program writes the vector. And the vector is written where the policy is, not derived from the readings, so the priorities of the system are a line of source that a reader can disagree with rather than a number that appeared somewhere.</p>
+<p>Once the plane holds matrices, more of the deciding moves out of the prompts: a trend through the last five measurements is a least-squares fit and is exact; a set of constraints either has a solution or has none and <code>[rank]</code> says which; a matrix of per-branch scores against a vector of weights is one product. <code>std/linear</code> names them, and every one of them is free.</p>
 <h2>7. What the system is allowed to remember</h2>
 <p>A system that runs for a long time accumulates a record, and what goes into it decides what it can later recall.</p>
 <pre><code>; A small library for one domain, imported by everything below it.

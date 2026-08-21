@@ -64,6 +64,25 @@ modulus. Nothing inside fires, so it is free, and quantities are integers and
 rationals rather than floats. Text becomes quantity through a crossing such as
 `([gematria] …)` or `([calls] <>)`, which is how a program measures its own run.
 
+A quantity there may be **many** quantities. A quoted list is a vector and a
+list of those is a matrix, so linear algebra is what the same operators mean
+over many — and it needed no glyph:
+
+```rebis
+|([product] '('(1 2) '(3 4)) '(1 1))|      (3 7)   — a matrix meets a vector
+|([solve] '('(2 1) '(1 3)) '(5 10))|       (1 3)   — a·x = b, exactly
+|([determinant] '('(1 2) '(2 4)))|         0       — exactly, or exactly not
+```
+
+`$` adds side by side, `[product]` scales, contracts, maps and composes, and
+`[reciprocal]` — still the inverse under this plane's multiplication — inverts a
+matrix. Five mediations name what arrangement has that arithmetic does not:
+`[transpose]`, `[determinant]`, `[rank]`, `[solve]`, `[identity]`. Everything is
+exact, so a determinant is zero or it is not and a solved system is the answer
+rather than a residual; what has no exact answer — an irrational size, an
+eigenvalue — says so instead of rounding. `std/linear` is the vocabulary on top,
+sixty-four macros of it, and all of it free.
+
 Three forms are about memory and about the program itself. `{A B …}` is an
 imaginary space: everything inside it runs and is traced, and only the space's
 own answer becomes evidence — so a program can explore without remembering the

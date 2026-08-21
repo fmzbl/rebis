@@ -257,6 +257,50 @@ drift into a parse error.
 
 [[FIGURE:21_measurement_path.svg|Where the numbers come from. A measurement is written to a file by a tool and read back as an exact ratio; the gates that decide are arithmetic over values no model restated.]]
 
+### When there is more than one number
+
+One reading rarely decides anything. A change that raises the pass rate and
+doubles the latency is not obviously an improvement, and the usual way to settle
+that is to ask a model — which is to say, to let the thing being judged supply
+the judgement in prose. The plane holds many quantities as readily as one, so the
+weighting can be written down instead:
+
+```rebis
+(# std/linear)
+
+(~ reading (path) '(&: ,path))
+
+(= pass (reading "state/score/tests")
+  (= speed (reading "state/score/latency")
+    (= size (reading "state/score/binary")
+      (% |(= weights '(1/2 1/3 1/6)
+            (= readings '(pass speed size)
+              ([more] ([product] weights readings) 4/5)))|
+         (m-do "Ship it, naming the weighted score and all three readings.")
+         (m-do "Hold, and name the reading that pulled the total down.")))))
+```
+
+`'(1/2 1/3 1/6)` is a **vector** — a quoted list in the numeric plane is many
+quantities, and a list of those is a matrix. `[product]` over two vectors is
+their inner product, so the whole policy is one form: three readings, three
+weights that sum to one, and a threshold. Nothing here fires. The weights are
+exact rationals, which matters more than it looks: the same policy written with
+`0.5`, `0.33` and `0.17` decides differently at the boundary and no one can say
+by how much.
+
+Two rules are visible in the listing and both are deliberate. The readings arrive
+as three separate ports rather than as one obtained list, because **text may
+never become structure** — a host can supply a quantity, and a program writes the
+vector. And the vector is written where the policy is, not derived from the
+readings, so the priorities of the system are a line of source that a reader can
+disagree with rather than a number that appeared somewhere.
+
+Once the plane holds matrices, more of the deciding moves out of the prompts: a
+trend through the last five measurements is a least-squares fit and is exact; a
+set of constraints either has a solution or has none and `[rank]` says which; a
+matrix of per-branch scores against a vector of weights is one product.
+`std/linear` names them, and every one of them is free.
+
 ## 7. What the system is allowed to remember
 
 A system that runs for a long time accumulates a record, and what goes into it

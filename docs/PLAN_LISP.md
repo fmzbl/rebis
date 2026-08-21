@@ -235,6 +235,39 @@ came free with the value kind, and the zero-operator claim survived intact.
 
 ---
 
+## 0d. Done: the extent, and what it says about the phase-6 gap
+
+The numeric plane's values became **one quantity, or many**: a quoted list there
+is a vector and a list of those is a matrix, which is linear algebra out of the
+operators that were already here. Two of its consequences belong in this
+document.
+
+**The phase-6 gap is a text-plane gap, and it stays exactly where it was.**
+Inside `| … |` a written list's elements are quantity forms rather than inert
+syntax — nothing there costs anything to evaluate — so `'(x ([sum] a b))` builds
+a list out of computed parts, which is the thing `$` cannot do in the other
+plane. That is not `$`'s evaluation strategy changing: it is the other plane
+never having had a reason to interpolate rather than evaluate, because nothing
+in it fires. `$` outside the boundary appends and interpolates precisely as
+before, and the decision recorded above stands untouched.
+
+**Two bugs in the `,` machinery surfaced, and both are fixed.** They were latent
+because nothing before this held a list of quoted lists.
+
+- **Spreading happened twice.** `expand_call` spread a written `,` and `apply`
+  then spread again for a gathering parameter, so `(std-first ,m)` on a matrix
+  flattened its rows into loose numbers. Spreading now happens once per operand,
+  in `apply`, which owns both requests for it.
+- **Hygiene skipped a comma.** `freshen` left every depth-zero `,name` alone on
+  the grounds that it is a parameter hole — true unless the body bound that name
+  itself, in which case the comma pointed at a name nobody had bound and spread
+  nothing, silently. A comma over a body's own binding now follows the rename.
+
+`tests/extent.rs` (26 tests) and `tests/linear.rs` (22) cover the language half
+and the `std/linear` half.
+
+---
+
 ## 1. The finding
 
 Five capabilities are missing: lists as data, variadics, anonymous

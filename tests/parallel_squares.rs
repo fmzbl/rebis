@@ -438,3 +438,79 @@ fn a_dream_inside_a_branch_survives_the_join() {
     // marked is.
     assert!(!run.kept.contains(&"decided".to_string()));
 }
+
+// ── std/parallel ──────────────────────────────────────────────────
+//
+// The module is vocabulary for the contract above: every macro expands to
+// squares and arrows, so every macro inherits the guarantee this file pins.
+// If one of them ever stopped being deterministic under concurrency, the
+// module would be describing a language other than this one.
+
+fn vocabulary_oracle() -> KeyedOracle {
+    KeyedOracle::new(&[
+        ("alpha", "answer-a"),
+        ("beta", "answer-b"),
+        ("gamma", "answer-c"),
+        ("delta", "answer-d"),
+        ("judge", "verdict"),
+        ("reduce", "the-note"),
+    ])
+}
+
+#[test]
+fn every_parallel_macro_reads_the_same_at_any_concurrency() {
+    const SHAPES: &[&str] = &[
+        r#"((# std/parallel) (~ once (x) ',x)
+            (std-paired "judge" once "alpha" once "beta"))"#,
+        r#"((# std/parallel)
+            (std-in-stages "judge" "alpha" "beta" "gamma" "delta"))"#,
+        r#"((# std/parallel) (~ once (x) ',x)
+            (std-reconvened "judge" once "alpha" "beta"))"#,
+        r#"((# std/parallel) (~ once (x) ',x)
+            (std-reconvened-three "judge" once "alpha" "beta" "gamma"))"#,
+        r#"((# std/parallel) (~ once (x) ',x)
+            (std-reduced "judge" "reduce" once "alpha" "beta" "gamma"))"#,
+    ];
+    for source in SHAPES {
+        let expr = parse(source).unwrap_or_else(|error| panic!("{source}: {error}"));
+        let limits = RuntimeLimits::standard();
+
+        let sequential = {
+            let oracle = vocabulary_oracle();
+            let mut record = Record::from_texts::<&str>(&[]);
+            orchestrate_with_limits(&expr, &mut record, &oracle, &NoModules, limits, &mut |_| {})
+        };
+        assert!(
+            sequential.diagnostics.is_empty(),
+            "{source}: {:?}",
+            sequential.diagnostics
+        );
+
+        // Delays reverse completion order inside every fan: the branch written
+        // first finishes last.
+        let oracle = vocabulary_oracle().with_delays(&[("alpha", 40), ("beta", 20), ("gamma", 1)]);
+        let mut record = Record::from_texts::<&str>(&[]);
+        let parallel =
+            orchestrate_parallel(&expr, &mut record, &oracle, &NoModules, limits, &mut |_| {});
+
+        assert_eq!(shape(&parallel), shape(&sequential), "{source}");
+    }
+}
+
+#[test]
+fn the_parallel_vocabulary_actually_overlaps_when_the_host_allows_it() {
+    // The claim the module makes about itself: these are squares, so a host
+    // that runs branches concurrently really does run them concurrently.
+    let source = r#"((# std/parallel) (~ once (x) ',x)
+        (std-paired "judge" once "alpha" once "beta"))"#;
+    let expr = parse(source).expect("parse");
+    let oracle = vocabulary_oracle().with_delays(&[("alpha", 40), ("beta", 40)]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let limits = RuntimeLimits::standard().with_max_concurrency(2);
+    let run = orchestrate_parallel(&expr, &mut record, &oracle, &NoModules, limits, &mut |_| {});
+    assert_eq!(run.diagnostics, vec![]);
+    assert!(
+        oracle.peak.load(Ordering::SeqCst) >= 2,
+        "std-paired did not overlap its two workers"
+    );
+}

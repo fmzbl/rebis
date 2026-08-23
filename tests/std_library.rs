@@ -67,23 +67,32 @@ fn every_embedded_module_parses_and_imports_cleanly() {
 }
 
 #[test]
-fn the_inventory_is_thirty_seven_modules_and_two_hundred_and_eighty_eight_macros() {
-    assert_eq!(std_modules().len(), 37);
+fn the_inventory_is_thirty_eight_modules_and_two_hundred_and_ninety_five_macros() {
+    assert_eq!(std_modules().len(), 38);
+    // Definitions, counted where a definition can be: at the head of a line.
+    // Counting `(~ ` anywhere counted the language's own grammar wherever a
+    // module quoted it — `std/grimoire` shows a generator the macro form, and
+    // the inventory grew by three without a macro being written.
     let macros: usize = std_modules()
         .iter()
-        .map(|(_, source)| source.matches("(~ ").count())
+        .map(|(_, source)| {
+            source
+                .lines()
+                .filter(|line| line.trim_start().starts_with("(~ "))
+                .count()
+        })
         .sum();
-    assert_eq!(macros, 288);
+    assert_eq!(macros, 295);
 }
 
 #[test]
 fn structural_modules_contain_no_prompt_text() {
     for (name, source) in std_modules() {
-        // Three phrasal modules now. `std/genesis` carries the drafting
+        // Three phrasal modules. `std/grimoire` carries the drafting
         // instruction, which is protocol in the same sense the other two are:
-        // it is the wording every generated program is written against, it is
+        // it is the wording every generated spell is written against, it is
         // changelogged when it moves, and no caller supplies it.
-        if matches!(*name, "std/canon" | "std/shape" | "std/genesis") {
+        if matches!(*name, "std/canon" | "std/shape" | "std/grimoire") {
             continue;
         }
         assert!(
@@ -134,7 +143,7 @@ fn importing_std_loads_the_whole_standard_library_folder() {
     assert!(result.events.iter().any(|event| matches!(
         event,
         ExecutionEvent::ModuleLoaded { module, definitions }
-            if module.as_str() == "std" && *definitions == 285
+            if module.as_str() == "std" && *definitions == 293
     )));
 }
 
@@ -1726,3 +1735,108 @@ fn every_context_macro_is_free_except_the_ones_that_judge() {
     );
     assert_eq!(oracle.calls(), 2, "two workings, two calls, no overhead");
 }
+
+// ── std/parallel ──────────────────────────────────────────────────
+//
+// The module names shapes the square already permits, so every test here is
+// really two claims: the expansion fires what the `; Cost:` note says it
+// fires, and the answers arrive where the prose says they arrive.
+
+/// A worker that costs exactly one firing, so a cost note can be read off the
+/// call count without arithmetic about the worker's own internals.
+const ONCE: &str = r"(~ once (x) ',x)";
+
+#[test]
+fn parallel_paired_runs_each_worker_on_its_own_input() {
+    let source = format!(
+        r#"(
+          (# std/parallel)
+          {ONCE}
+          (~ twice-over (x) '(-> ,x "again"))
+          (std-paired gathered once "alpha" twice-over "beta"))"#
+    );
+    let (result, oracle) = run(&source, &["a", "b", "b2"]);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // One firing for `once`, two for `twice-over`, and nothing for the symbol
+    // merge: each worker sees its own input and no other.
+    assert_eq!(oracle.calls(), 3);
+    let prompts = oracle.prompts();
+    assert!(prompts[0].starts_with("alpha"));
+    assert!(prompts[1].starts_with("beta"));
+    assert!(
+        !prompts[1].contains('a'.to_string().as_str()) || !prompts[1].contains("INPUT"),
+        "the two pairs must not see each other: {prompts:?}"
+    );
+}
+
+#[test]
+fn parallel_in_stages_holds_the_second_phase_until_the_first_has_merged() {
+    let source = r#"(
+      (# std/parallel)
+      (std-in-stages "chair" "alpha" "beta" "gamma" "delta"))"#;
+    let (result, oracle) = run(source, &["a", "b", "merged-one", "c", "d", "merged-two"]);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // Four branches and TWO mediations — the merge is spliced once per phase.
+    assert_eq!(oracle.calls(), 6);
+    let prompts = oracle.prompts();
+    let chairs: Vec<&String> = prompts.iter().filter(|p| p.starts_with("chair")).collect();
+    assert_eq!(chairs.len(), 2, "one mediation per phase: {prompts:?}");
+    // The barrier: phase two's branches carry phase one's merged answer.
+    let second_phase: Vec<&String> = prompts.iter().filter(|p| p.starts_with("gamma")).collect();
+    assert_eq!(second_phase.len(), 1);
+    assert!(
+        second_phase[0].contains("merged-one"),
+        "phase two must read phase one: {:?}",
+        second_phase[0]
+    );
+    // And phase one's branches carry nothing from phase two.
+    let first_phase: Vec<&String> = prompts.iter().filter(|p| p.starts_with("alpha")).collect();
+    assert!(!first_phase[0].contains("INPUT"), "{:?}", first_phase[0]);
+}
+
+#[test]
+fn parallel_reconvened_lets_the_second_round_see_what_the_whole_found() {
+    let source = format!(
+        r#"(
+          (# std/parallel)
+          {ONCE}
+          (std-reconvened "chair" once "alpha" "beta"))"#
+    );
+    let (result, oracle) = run(&source, &["a", "b", "the-summary", "a2", "b2", "settled"]);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // Four worker firings — two inputs, twice each — plus two mediations.
+    assert_eq!(oracle.calls(), 6);
+    let prompts = oracle.prompts();
+    let alphas: Vec<&String> = prompts.iter().filter(|p| p.starts_with("alpha")).collect();
+    assert_eq!(alphas.len(), 2, "each input is read once per round");
+    // Round one is isolated; round two reads the merged whole.
+    assert!(!alphas[0].contains("INPUT"), "{:?}", alphas[0]);
+    assert!(alphas[1].contains("the-summary"), "{:?}", alphas[1]);
+    // Still isolated FROM EACH OTHER in round two: alpha cannot see beta's
+    // second reading, only the merge that preceded them both.
+    assert!(!alphas[1].contains("b2"), "{:?}", alphas[1]);
+}
+
+#[test]
+fn parallel_reduced_ends_in_work_rather_than_in_a_judgement() {
+    let source = format!(
+        r#"(
+          (# std/parallel)
+          {ONCE}
+          (std-reduced gathered "write the note" once "alpha" "beta" "gamma"))"#
+    );
+    let (result, oracle) = run(&source, &["a", "b", "c", "the-note"]);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // Three mapped firings, a free symbol gather, and one reduce.
+    assert_eq!(oracle.calls(), 4);
+    let prompts = oracle.prompts();
+    let reduce = prompts.last().expect("the reduce fires last");
+    assert!(reduce.starts_with("write the note"), "{reduce}");
+    assert!(
+        reduce.contains('a') && reduce.contains('b') && reduce.contains('c'),
+        "the reduce reads the gathered whole: {reduce}"
+    );
+    assert_eq!(result.output.as_deref(), Some("the-note"));
+}
+
+

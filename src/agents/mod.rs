@@ -535,7 +535,18 @@ fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
             Expr::Flashback(items.iter().map(|e| substitute(e, bindings)).collect())
         }
         Expr::Square { mediator, branches } => Expr::Square {
-            mediator: Box::new(substitute(mediator, bindings)),
+            // A BARE name in mediator position is the mediation's name, not a
+            // hole. The rule is the language's own — a parameter reaches a body
+            // through `,` and a written name does not — and mediator position
+            // is where breaking it is silent: a macro whose parameter happened
+            // to be called `sum` turned `([sum] ,sum 2)` into `([5] 5 2)` and
+            // reported "`5` is not a numeric mediation", naming the argument
+            // and not the collision. `[,judge]` still substitutes, which is how
+            // every judge in std is passed.
+            mediator: match mediator.as_ref() {
+                Expr::Symbol(_) => mediator.clone(),
+                other => Box::new(substitute(other, bindings)),
+            },
             branches: branches.iter().map(|e| substitute(e, bindings)).collect(),
         },
         Expr::Conditional {

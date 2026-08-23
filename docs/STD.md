@@ -1,6 +1,6 @@
 # The Rebis standard library
 
-The sources are the authority: thirty-seven
+The sources are the authority: thirty-eight
 definition-only modules at [`src/std/`](../src/std), embedded in the crate via
 `include_str!`, each documented inline with `;` comments — purpose, a contract
 for every parameter, a cost note, and an example per macro. The last two are
@@ -34,7 +34,7 @@ the resolution architecture, and what each module is for.
 - **The language stays closed.** No new syntax, no evaluator hooks. Each
   module is an ordinary definition-only module; `std/tournament` importing
   `std/spread` uses the same nested-import re-export as any hypersigil.
-- **Folder import.** `(# std)` imports all thirty-seven modules in stable inventory
+- **Folder import.** `(# std)` imports all thirty-eight modules in stable inventory
  order. It is ordinary nested-import expansion, so the usual cache, cycle,
  event, definition-shadowing, and module-budget rules still apply.
 
@@ -43,9 +43,10 @@ the resolution architecture, and what each module is for.
 1. **Structural modules are prompt-free.** Their expansions contain no quoted
    prompt text — workers, judges, and phrasings arrive as caller parameters.
    This extends the purity rule (the runtime writes no prompt text)
-   one layer up. Exactly two modules are phrasal and exempt — `std/canon`
-   (judgment protocol) and `std/shape` (answer contracts) — and prompt text
-   may never appear anywhere else in std. Enforced by test:
+   one layer up. Exactly three modules are phrasal and exempt — `std/canon`
+   (judgment protocol), `std/shape` (answer contracts) and `std/grimoire`
+   (the drafting instruction) — and prompt text may never appear anywhere else
+   in std. Enforced by test:
    `structural_modules_contain_no_prompt_text`.
 2. **Judge-neutral combinators.** Wherever a macro takes a `judge` (or
    `merge`, `reconcile`, …), a **symbol** yields deterministic mediation —
@@ -64,7 +65,7 @@ the resolution architecture, and what each module is for.
    often it fires. Enforced by test:
    `every_macro_documents_each_of_its_parameters`.
 
-## 3. The inventory — 37 modules, 288 macros, five tiers
+## 3. The inventory — 38 modules, 293 macros, five tiers
 
 | Tier | Module | Macros | For |
 |---|---|---|---|
@@ -78,6 +79,7 @@ the resolution architecture, and what each module is for.
 | strategy | `std/evolve` | `std-evolve` `std-ascend` | judged hill-climbing — the self-improvement kernel, pure |
 | strategy | `std/debate` | `std-debate` `std-panel-three` `std-cross-examine` `std-red-team` | adversarial structures |
 | strategy | `std/dialectic` | `std-diamond` `std-reversible` `std-synthesis` `std-face` `std-anneal` | the reconciliation geometry; self-similar growth |
+| strategy | `std/assurance` | `std-verified` `std-review` `std-repair-until` | verified review, repair, and evidence protocols |
 | strategy | `std/canon` | `std-binary` `std-agreed` `std-reconciled` `std-invert` `std-steelman` `std-preface` `std-substantive` | **phrasal** — judgment protocol, and the two wordings memory needs |
 | strategy | `std/shape` | `std-final-only` `std-one-word` `std-stepwise` `std-with-evidence` | **phrasal** — answer contracts |
 | figure | `std/geometry` | `std-edge` `std-circuit` `std-holonomy` `std-triangle` `std-radial` | closed circuits, holonomy, order-invariance, the hub-and-spoke wheel |
@@ -89,7 +91,11 @@ the resolution architecture, and what each module is for.
 | restart | `std/spiral` | `std-draw` `std-solar` `std-lunar` `std-spiral` `std-restart` (+ re-exports `std/divine-geometry`) | Fibonacci restart scheduling; banishment, the reverse twin, and a ladder assembled by `$` with no model call |
 | restart | `std/sieve` | `std-when-both` `std-when-either` `std-guard-both` `std-guard-either` `std-sieve-three` | short-circuit conjunction and disjunction over judges |
 | restart | `std/mirror` | `std-mirror` `std-both-ways` `std-obverse` `std-alternate` | orientation duality (`^`) as a combinator |
+| restart | `std/parallel` | `std-paired` `std-in-stages` `std-reconvened` `std-reconvened-three` `std-reduced` | independence as a claim the host may spend: workers over their own inputs, phases, all-reduce, and a reduce that is a stage |
 | restart | `std/seam` | `std-await` `std-received` `std-gated-by` `std-supervised` | the `&` input port: host-in-the-loop, and the one gate that is not a judgement |
+| restart | `std/group` | `std-turn` `std-half-turn` `std-conjugated` `std-norm-of` `std-orbit-three` `std-commutator` (+ 8 more) | the quarter turn as a group: orbits, conjugation, invariance, and order |
+| restart | `std/harness` | `std-attempt` `std-briefed-attempt` `std-checked` `std-solve` | one bounded attempt, checked — the shape a supervisor drives |
+| restart | `std/thought` | `std-terse` `std-decided` `std-sorted` `std-reasoned` `std-accountable` `std-considered` `std-hard` `std-deliberated` `std-panel` | `<->` and `>-<`: how hard a stage thinks, and whether it shows the working |
 | restart | `std/measure` | `std-add` `std-fold-times` `std-times` `std-power` `std-under` `std-over` `std-equal` `std-at-least` `std-root` `std-spent` `std-known` `std-size` `std-weight` `std-enough` `std-cheaper-than` `std-shifted` `std-centred` `std-divide` `std-abs` `std-gap` `std-coarse` | the `\| \|` numeric plane: arithmetic, comparison, and a run measuring itself — all free |
 | restart | `std/list` | `std-first` `std-rest` `std-length` `std-empty` `std-reversed` `std-joined` `std-tagged` `std-total` `std-mean-of` `std-largest` `std-smallest` | lists: a quoted group is a value, and `$` `^` `+` `,` read it |
 | restart | `std/linear` | `std-entry` `std-row-of` `std-column-of` `std-as-row` `std-as-column` `std-dot` `std-product-of` `std-image` `std-composed` `std-outer` `std-power-of` `std-transposed` `std-adjoint` `std-identity` `std-determinant` `std-trace` `std-rank` `std-inverse` `std-solved` `std-augmented` `std-consistent` `std-least-squares` `std-norm` `std-magnitude` `std-projection` `std-cross` `std-triple` `std-rotation` `std-mean-vector` (+ 35 more) | linear algebra over the extent: vectors, matrices, exact systems, geometry, and the predicates a gate reads — all free |
@@ -98,6 +104,7 @@ the resolution architecture, and what each module is for.
 | restart | `std/amend` | `std-corrected` `std-corrected-if` `std-holding` `std-holding-mechanically` `std-amended` | the `*` and `@` operators: correcting the record, and holding a rule across a chain |
 | restart | `std/meta` | `std-drafted` `std-tried-out` `std-vetted` `std-rewritten` | the `><` operator: a program that writes and runs a program |
 | restart | `std/source` | `std-reflected` `std-self-framed` `std-self-recall` `std-until` `std-unless-self` | the `<>` operator: a program that reads, recalls on, or re-enters itself |
+| restart | `std/grimoire` | `std-wish` `std-lore` `std-keep` `std-draft` `std-revise` `std-approve` `std-settle` `std-cast` `std-scribe` `std-spell` `std-session` | **phrasal** — a wish becomes a macro you keep: drafted with its price, approved before it runs, kept whole for the next wish of its kind |
 | restart | `std/imaginary` | `std-imagined` `std-weighed` `std-surveyed` `std-rehearsed` `std-ablated` `std-noted` `std-retried` `std-explored` `std-considered` `std-settled-privately` | the `{ }` space: exploring without remembering the exploration |
 
 Mechanics the search tier leans on, all ordinary language semantics:
@@ -113,6 +120,18 @@ Mechanics the search tier leans on, all ordinary language semantics:
 - **Recursion is bounded by judgment plus budgets.** `std-dnc` and `std-tot` are
   exponential-shaped by design; the simple/stop judges terminate them and
   the expansion/model-call budgets are the hard backstop.
+- **Parallelism is a claim, not an instruction.** A square states that its
+  branches are mutually isolated; a host may spend that on threads
+  (`orchestrate_parallel`) or ignore it, and the answer is the same either way,
+  because branch answers merge in source order however the threads finish.
+  `std/parallel` is vocabulary for that claim and adds no scheduler: there is
+  no race, no timeout and no lock in it, because completion order is
+  deliberately unobservable, nothing is shared, and nothing waits.
+- **Only the arrow narrows.** A mediator reads every answer produced anywhere
+  inside its square — nested branches and nested mediations included — not just
+  the k branch results. `(-> x y)` passes only `x`'s value, so it is both the
+  barrier and the sole way to reduce what a later stage reads. `std-in-stages`
+  and `std-reduced` are that shape named.
 
 Composition example (validated):
 

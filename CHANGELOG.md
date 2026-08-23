@@ -5,6 +5,108 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### language
+
+- **`[cons]` — the one constructor, and `map`/`filter` with it.** Phase 6 of
+  `docs/PLAN_LISP.md` was parked on "a decision about `$`'s evaluation
+  strategy". It did not need that decision, and the recorded obstacle was not
+  the real one. Building a list of unknown length needs a cons, and every way
+  of writing one in source goes through a quote — `'(,head ,tail)` — where the
+  quote makes everything inside it data, so neither end substitutes. Measured:
+  `(= xs '(2 3) |'(1 ,xs)|)` answers `(1 '(2 3))`.
+
+  A mediation RUNS its operands, which is exactly what `$` declines to do. So
+  the constructor is a name rather than a glyph, it adds no token, and the
+  decision to leave `$` alone stands untouched. Exactly two operands and the
+  second must be a list: an append that lifted a lone scalar is the reading
+  tried and reverted for `$`.
+
+  `std/list` gains `std-map`, `std-filter` and `std-fold` on the back of it,
+  all free, all over a gathered parameter. Two of the plan's claims were stale
+  and are corrected there: `[empty]` over a gathered parameter **does** gate,
+  and `fold` already worked before any of this.
+
+- **A parameter named after a mediation no longer becomes one.** `((~ c (sum)
+  '|([sum] ,sum 2)|) (c 5))` reported "`5` is not a numeric mediation" — the
+  parameter was substituted into mediator position, turning `([sum] ,sum 2)`
+  into `([5] 5 2)`, and the diagnostic named the argument rather than the
+  collision. Mediator position holds a NAME, by the language's own rule that a
+  parameter reaches a body through `,` and a written name does not. `[,judge]`
+  still substitutes, which is how every judge in std is passed.
+
+### std
+
+- **`std/grimoire` replaces `std/genesis` — a wish becomes a spell you keep.**
+  Genesis drafted a program that answered one wish, showed it to the person,
+  ran it, and remembered a SENTENCE about it. The next wish was drafted from
+  that sentence, so every wish paid full price for its own program forever. A
+  generator that never keeps what it makes is one you pay for twice.
+
+  Three changes. A spell is a **macro with parameters**, not a closed program,
+  so the next caller writes the call and skips the drafting. A draft carries
+  **its own price** — a `; Cost:` comment, the rule every macro in this library
+  is already held to by test — so the person approves a number rather than a
+  shape. And the book holds **source**, not a description of source: `!` inside
+  `{ }` still reaches every later draft, but what crosses is the spell whole,
+  which a later draft can adapt.
+
+  The drafting instruction also drops the rule that made its predecessor
+  expensive. Mandating "at least two independent branches" for anything
+  quantitative turns every one-call question into four; a shape that spends
+  four calls answering one question is a worse program, not a safer one.
+
+  Eleven macros: `std-wish` `std-lore` `std-keep` `std-draft` `std-revise`
+  `std-approve` `std-settle` `std-cast` `std-scribe` `std-spell`
+  `std-session`.
+
+  The loop is `std-session` and is deliberately not inside `std-spell`. Genesis
+  looped forever inside its own entry point, so every host that wanted one
+  answer had to write its own way out. One wish per call; the session is a
+  macro a host opts into. Each turn is drafted knowing the ones before it with
+  nothing added — a cast's answer is made outside the space `std-scribe` works
+  in and so enters the record, and `std-lore` reads it. The conversation is the
+  record.
+
+- **The inventory counts definitions.** `matches("(~ ")` counted the language's
+  own grammar wherever a module quoted it — `std/grimoire` shows a generator
+  the macro form, and the count grew by three without a macro being written.
+  Counted at the head of a line now: **38 modules, 294 macros**.
+
+- **`docs/STD.md`'s inventory had drifted.** Five modules were missing from the
+  table — `std/assurance`, `std/group`, `std/harness` and `std/thought` long
+  before today, plus the new one. All five are in it now, and the phrasal count
+  in design rule 1 says three rather than two, which is what the test enforces.
+
+- **`std/parallel` — independence, and what a host may do with it.** Five
+  macros, and no scheduler. The square was already the whole parallel
+  mechanism: it states that its branches are mutually isolated, and
+  `orchestrate_parallel` spends that on threads while merging answers in source
+  order, so a program reads the same at any concurrency. What was missing was
+  vocabulary for the claim, and the shapes the existing figures leave out.
+
+  `std-paired` fills the missing corner of `std/map`'s table — two workers over
+  two inputs, where `std-map-two` is one worker over two and `std-zip` is two
+  workers over one. `std-in-stages` names the barrier: two phases under an
+  arrow, where phase two reads only phase one's merged value and at most one
+  phase is ever live, so a program caps its own width instead of inheriting the
+  host's. `std-reconvened` and `std-reconvened-three` are all-reduce — apart,
+  together, apart again knowing what the whole found, together — which is what
+  a panel usually wants and what a plain square cannot do. `std-reduced` ends a
+  map in work rather than in a judgement, the stage `std/map` has no room for.
+
+  Deliberately absent, and documented as absent: race, first-past-the-post and
+  timeout, because completion order is discarded on purpose and there is no
+  clock; locks and critical sections, because branches share no mutable state;
+  deadlock, because no primitive waits. A speculation macro was drafted and
+  dropped — it expands to exactly `std-fan`, and a synonym is not vocabulary.
+
+  A sixth macro was written, tested, and removed: a tree fan-in over four
+  workings, justified by the belief that nesting squares narrows what the outer
+  mediator reads. It does not. A mediator reads every answer produced anywhere
+  inside its square, nested mediations included, so the tree handed the outer
+  judge six answers instead of two. Only the arrow narrows, which is now stated
+  in the module and in `docs/STD.md`.
+
 ### paper
 
 - **A 52-page examples paper, *Rebis by Example*.** The monograph explains the

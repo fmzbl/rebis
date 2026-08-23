@@ -282,3 +282,90 @@ fn a_statistic_over_a_list_does_not_know_how_long_it_is() {
         Some("4")
     );
 }
+
+// ── the three that build a list ────────────────────────────────────────────
+//
+// Phase 6 of `docs/PLAN_LISP.md`, and it did not need the `$` decision it was
+// parked on. `[cons]` is a mediation, and a mediation runs its operands.
+
+#[test]
+fn cons_puts_a_value_on_the_front_of_a_list() {
+    assert_eq!(answer(r"|([cons] 1 '())|").as_deref(), Some("(1)"));
+    assert_eq!(answer(r"|([cons] 1 '(2 3))|").as_deref(), Some("(1 2 3)"));
+    // It RUNS both operands — the whole reason a mediation can do what `$`
+    // cannot.
+    assert_eq!(
+        answer(r"|([cons] ([sum] 1 1) '(3))|").as_deref(),
+        Some("(2 3)")
+    );
+}
+
+#[test]
+fn cons_refuses_anything_but_a_list_to_go_on_the_front_of() {
+    // A cons that lifted a lone scalar is the reading tried and reverted for
+    // `$`: it makes `(cons '(1 2) '(3))` ambiguous between one list on the
+    // front and two elements.
+    let oracle = ScriptedOracle::answers(&[]);
+    let mut record: Record = empty_record();
+    let run = orchestrate(&parse(r"|([cons] 1 2)|").expect("parse"), &mut record, &oracle);
+    assert!(run.output.is_none());
+    assert!(
+        format!("{:?}", run.diagnostics).contains("needs a list"),
+        "{:?}",
+        run.diagnostics
+    );
+}
+
+#[test]
+fn map_applies_a_caller_to_every_element() {
+    assert_eq!(
+        with_list(r"((~ tenfold (v) '|([times] ,v 10)|) |(std-map tenfold 1 2 3)|)").as_deref(),
+        Some("(10 20 30)")
+    );
+    // And a lambda, since a lambda is a value like any other caller.
+    assert_eq!(
+        with_list(r"|(std-map (~ (v) '|([sum] ,v 1)|) 1 2 3)|").as_deref(),
+        Some("(2 3 4)")
+    );
+}
+
+#[test]
+fn filter_keeps_what_its_judge_answers_one_for() {
+    assert_eq!(
+        with_list(
+            r"((~ over-two (v) '|([more] ,v 2)|) |(std-filter over-two 1 3 2 5)|)"
+        )
+        .as_deref(),
+        Some("(3 5)")
+    );
+}
+
+#[test]
+fn fold_reduces_a_list_to_one_answer() {
+    assert_eq!(
+        with_list(r"((~ added (x y) '|([sum] ,x ,y)|) |(std-fold added 1 2 3 4)|)").as_deref(),
+        Some("10")
+    );
+}
+
+#[test]
+fn a_parameter_named_after_a_mediation_does_not_become_one() {
+    // Mediator position is a NAME, not a hole — the language's own rule, that
+    // a parameter reaches a body through `,` and a written name does not. It
+    // was not being kept here, so a macro whose parameter happened to be
+    // called `sum` turned `([sum] ,sum 2)` into `([5] 5 2)`.
+    assert_eq!(
+        answer(r"((~ c (sum) '|([sum] ,sum 2)|) |(c 5)|)").as_deref(),
+        Some("7")
+    );
+    assert_eq!(
+        answer(r"((~ c (a ,more) '|([count] ,more)|) |(c 1 2 3)|)").as_deref(),
+        Some("2")
+    );
+    // And a judge passed through `,` still substitutes, which is how every
+    // mediator in std is handed in.
+    assert_eq!(
+        answer(r"((~ pick (judge a b) '|([,judge] ,a ,b)|) |(pick max 3 7)|)").as_deref(),
+        Some("7")
+    );
+}

@@ -155,4 +155,70 @@
   ;   xs   the list.
   ;
   ; Cost: nothing.
-  (~ std-smallest (xs) '|([min] ,xs)|))
+  (~ std-smallest (xs) '|([min] ,xs)|)
+
+  ; ── the three that build a list rather than reduce one ──────────────────
+  ;
+  ; These were the last of the Lisp still missing, and the obstacle was never
+  ; `$` (see `docs/PLAN_LISP.md` §0c). Building a list of unknown length needs
+  ; a cons, and every way of writing one in source goes through a quote —
+  ; `'(,head ,tail)` — where the quote makes everything inside it data, so
+  ; neither end substitutes. `[cons]` is a mediation, and a mediation RUNS its
+  ; operands, which is exactly what `$` declines to do. So the constructor
+  ; costs no token and `$`'s strategy is untouched.
+  ;
+  ; All three are written on a gathered parameter, so the caller writes the
+  ; elements rather than a list, and all three are free: nothing here fires.
+  ; Reach for `,` at the call site to hand one an existing list.
+
+  ; (std-map f a ,rest) — `f` applied to every element, as a list.
+  ;
+  ;   f      a one-argument caller macro or lambda. Applied once per element.
+  ;   a      the first element. There is always one: mapping over nothing is
+  ;          the empty list, which a caller writes directly.
+  ;   rest   the remaining elements, gathered. Spread into the recursive call.
+  ;
+  ; Cost: one application of `f` per element, and nothing else. Free when `f`
+  ; is, which in this plane it always is.
+  ;
+  ; Example:
+  ;   |(std-map tenfold 1 2 3)|                      ; (10 20 30)
+  (~ std-map (f a ,rest)
+    '|(% ([empty] ,rest)
+         ([cons] (,f ,a) '())
+         ([cons] (,f ,a) (std-map ,f ,rest)))|)
+
+  ; (std-filter keep a ,rest) — the elements `keep` answers 1 for, as a list.
+  ;
+  ;   keep   a one-argument caller macro answering 0 or 1. Fired once per
+  ;          element, and written twice per element in the recursive arm — `%`
+  ;          is lazy, so only the selected branch runs and it still fires once.
+  ;   a      the first element.
+  ;   rest   the remaining elements, gathered.
+  ;
+  ; Cost: one application of `keep` per element.
+  ;
+  ; Example:
+  ;   |(std-filter over-two 1 3 2 5)|                 ; (3 5)
+  (~ std-filter (keep a ,rest)
+    '|(% ([empty] ,rest)
+         (% (,keep ,a) ([cons] ,a '()) '())
+         (% (,keep ,a) ([cons] ,a (std-filter ,keep ,rest)) (std-filter ,keep ,rest)))|)
+
+  ; (std-fold step a ,rest) — the elements reduced left to right by `step`.
+  ;
+  ;   step   a two-argument caller macro: the answer so far, then the next
+  ;          element. Applied once per element after the first.
+  ;   a      the first element, and the seed. A fold with no seed and no
+  ;          elements has no answer, so there is always one.
+  ;   rest   the remaining elements, gathered.
+  ;
+  ; std/sample says its fold is written at the call site because there was no
+  ; list form to take one. This is that form.
+  ;
+  ; Cost: one application of `step` per element after the first.
+  ;
+  ; Example:
+  ;   |(std-fold added 1 2 3 4)|                      ; 10
+  (~ std-fold (step a ,rest)
+    '|(% ([empty] ,rest) ,a (,step ,a (std-fold ,step ,rest)))|))

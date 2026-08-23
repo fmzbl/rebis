@@ -460,6 +460,40 @@ impl Engine<'_> {
                     Extent::One(Number::ZERO)
                 })
             }
+            // ── the one constructor: a list with something on the front ──
+            //
+            // `map` and `filter` were the last things missing from the Lisp,
+            // and the obstacle was never `$`'s evaluation strategy (see
+            // `docs/PLAN_LISP.md` §0c). It was that building a list of unknown
+            // length needs a cons, and every way of writing one goes through a
+            // quote — `'(,head ,tail)` — where the quote makes everything
+            // inside it data, so neither the head nor the tail substitutes.
+            //
+            // A mediator has no such problem: it RUNS its operands, which is
+            // exactly what `$` declines to do. So the constructor is a name
+            // rather than a glyph, it adds no token, and the decision to leave
+            // `$` alone stands untouched.
+            //
+            // Exactly two operands, and the second must be a list. A variadic
+            // `[list]` would be the same conjuring `[identity]` is bounded for,
+            // and an append that lifted a lone scalar is the reading that was
+            // tried and reverted for `$` — it makes `(cons '(1 2) '(3))`
+            // ambiguous between one list on the front and two elements.
+            "cons" if branches.len() == 2 => {
+                let head = self.quantity(&branches[0], functions)?;
+                let tail = self.quantity(&branches[1], functions)?;
+                let Extent::Many(mut items) = tail else {
+                    return Err(
+                        "`cons` needs a list to put something on the front of".to_string()
+                    );
+                };
+                items.insert(0, head);
+                Ok(Extent::Many(items))
+            }
+            "cons" => Err(
+                "`cons` takes exactly two: a value and the list it goes on the front of"
+                    .to_string(),
+            ),
             // `[count]` and `[empty]` read a LIST as readily as they count
             // branches — one name, one meaning, the plane deciding which. A
             // list arrives as a single branch holding a sequence; branches

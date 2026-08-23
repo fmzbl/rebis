@@ -110,6 +110,21 @@ impl ModuleResolver for WithStd<'_> {
             None => self.0.resolve(module),
         }
     }
+
+    // A wrapper, not a new resolver — a name this delegates to the host must
+    // delegate its freshness the same way, or every host resolver capable of
+    // reporting one is unwrapped straight back to "never changes" here, at
+    // the one seam every run passes through. `std/*` itself is compiled into
+    // this crate and never changes within a process, so the default answers
+    // for it.
+    fn fingerprint(&self, module: &ModuleName) -> u64 {
+        let name = module.as_str();
+        if embedded(name).is_some() || is_std(name) {
+            0
+        } else {
+            self.0.fingerprint(module)
+        }
+    }
 }
 
 /// The `Sync` twin of [`WithStd`] for the concurrent evaluation path.
@@ -124,6 +139,16 @@ impl ModuleResolver for WithStdSync<'_> {
             None => self.0.resolve(module),
         }
     }
+
+    // See `WithStd::fingerprint` — same wrapper, same reason.
+    fn fingerprint(&self, module: &ModuleName) -> u64 {
+        let name = module.as_str();
+        if embedded(name).is_some() || is_std(name) {
+            0
+        } else {
+            self.0.fingerprint(module)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -134,5 +159,48 @@ mod tests {
     fn std_namespace_resolves_to_all_child_imports() {
         let source = embedded("std").expect("the std folder is importable");
         assert_eq!(source.matches("(# std/").count(), STD_MODULES.len());
+    }
+
+    struct FixedFingerprint(u64);
+
+    impl ModuleResolver for FixedFingerprint {
+        fn resolve(&self, _module: &ModuleName) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+
+        fn fingerprint(&self, _module: &ModuleName) -> u64 {
+            self.0
+        }
+    }
+
+    /// Every orchestration entry point wraps the host's resolver in
+    /// `WithStd` before it ever reaches an `Engine`, so a host reporting a
+    /// real fingerprint that this wrapper did not forward would be
+    /// unwrappable back to "never changes" for every run there is — the bug
+    /// that shipped alongside `ModuleResolver::fingerprint` itself and made
+    /// every host resolver's answer here unreachable.
+    #[test]
+    fn a_hosts_fingerprint_reaches_through_the_std_wrapper() {
+        let host = FixedFingerprint(7);
+        let wrapped = WithStd(&host);
+        let module = ModuleName::try_from("money/cycle").unwrap();
+        assert_eq!(wrapped.fingerprint(&module), 7);
+
+        let host = FixedFingerprint(9);
+        let wrapped_sync = WithStdSync(&host);
+        assert_eq!(wrapped_sync.fingerprint(&module), 9);
+    }
+
+    /// `std/*` is compiled into this crate and cannot change within a
+    /// process, so the wrapper must not ask the host about it — a host that
+    /// happens to resolve `std/canon` too (`resolve` never reaches it, but
+    /// nothing stops `fingerprint` from being asked) must not be able to make
+    /// the embedded copy look stale.
+    #[test]
+    fn the_std_namespace_ignores_the_hosts_fingerprint() {
+        let host = FixedFingerprint(123);
+        let wrapped = WithStd(&host);
+        let module = ModuleName::try_from("std/canon").unwrap();
+        assert_eq!(wrapped.fingerprint(&module), 0);
     }
 }

@@ -189,6 +189,28 @@ pub trait ModuleResolver {
     ///
     /// Returns a host-defined message when module storage cannot be accessed.
     fn resolve(&self, module: &ModuleName) -> Result<Option<String>, String>;
+
+    /// A cheap freshness signal for `module` — a modification time, a content
+    /// hash, anything that changes when and only when [`resolve`](Self::resolve)
+    /// would now return something different.
+    ///
+    /// A module is compiled once per distinct fingerprint seen for its name and
+    /// kept for the rest of the run under that fingerprint — the same
+    /// once-per-process cost this always had. The default, a constant, keeps
+    /// that exactly: every run sees one fingerprint for a name and compiles it
+    /// once, precisely today's behaviour for a host that answers nothing here.
+    ///
+    /// A host that returns a real signal instead gets a running program that
+    /// picks up an edited module on its own next reference to it — no restart,
+    /// no host-side signalling, and no cost beyond this call on the same
+    /// occasions [`resolve`](Self::resolve) already runs on: once per distinct
+    /// module a program imports, not once per call a program makes. A `(#
+    /// name)` written inside a macro's own body is what makes "its own next
+    /// reference" arrive on a schedule a program chooses — once a round, say,
+    /// rather than never again after the first line of it ran.
+    fn fingerprint(&self, _module: &ModuleName) -> u64 {
+        0
+    }
 }
 
 struct NoModules;
@@ -1926,7 +1948,7 @@ struct BranchOutcome {
     kept: Vec<String>,
     /// Marks a branch made inside an imaginary space, already committed.
     imagined: Vec<String>,
-    module_cache: BTreeMap<ModuleName, Functions>,
+    module_cache: BTreeMap<ModuleName, (u64, Functions)>,
 }
 
 struct Engine<'a> {
@@ -2044,7 +2066,7 @@ struct Engine<'a> {
     module_limit: usize,
     model_call_limit: usize,
     max_concurrency: usize,
-    module_cache: BTreeMap<ModuleName, Functions>,
+    module_cache: BTreeMap<ModuleName, (u64, Functions)>,
     module_stack: Vec<ModuleName>,
 }
 
@@ -2135,8 +2157,11 @@ impl Engine<'_> {
     }
 
     fn resolve_module(&mut self, module: &ModuleName) -> Result<Functions, RuntimeDiagnostic> {
-        if let Some(functions) = self.module_cache.get(module) {
-            return Ok(functions.clone());
+        let fingerprint = self.modules.as_dyn().fingerprint(module);
+        if let Some((cached_fingerprint, functions)) = self.module_cache.get(module) {
+            if *cached_fingerprint == fingerprint {
+                return Ok(functions.clone());
+            }
         }
         if let Some(start) = self
             .module_stack
@@ -2156,7 +2181,8 @@ impl Engine<'_> {
         let result = self.compile_module(module);
         self.module_stack.pop();
         if let Ok(functions) = &result {
-            self.module_cache.insert(module.clone(), functions.clone());
+            self.module_cache
+                .insert(module.clone(), (fingerprint, functions.clone()));
         }
         result
     }

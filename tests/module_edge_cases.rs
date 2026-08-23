@@ -6,7 +6,7 @@ use rebis_lang::{
     orchestrate_with_limits, orchestrate_with_runtime, parse, ExecutionEvent, ModuleName,
     RuntimeDiagnostic, RuntimeLimits,
 };
-use support::{empty_record, MemoryModules, ScriptedOracle};
+use support::{empty_record, LiveModules, MemoryModules, ScriptedOracle};
 
 fn run(
     source: &str,
@@ -292,4 +292,94 @@ fn import_only_modules_reexport_transitively() {
         .events
         .iter()
         .any(|event| matches!(event, ExecutionEvent::ModuleLoaded { definitions: 1, .. })));
+}
+
+/// A module named twice inside one run — a program that re-imports at a
+/// later point rather than a test loop calling `run` twice, unlike
+/// [`module_cache_is_scoped_to_one_orchestration`] above — resolves only
+/// once when nothing reports a change. [`ModuleResolver::fingerprint`]'s
+/// default is a constant, so a resolver that never overrides it (every
+/// resolver before this existed, [`MemoryModules`] included) keeps exactly
+/// today's behaviour: compiled once per name, for the life of the run.
+#[test]
+fn a_module_named_twice_in_one_run_resolves_once_when_nothing_reports_a_change() {
+    let modules = MemoryModules::default().with("tool", "(~ work () 'ok)");
+    let result = run("((# tool) (# tool))", &ScriptedOracle::default(), &modules);
+    assert!(result.diagnostics.is_empty());
+    assert_eq!(modules.requests(), ["tool"]);
+}
+
+/// An [`Oracle`] that edits a [`LiveModules`] store from inside [`Oracle::fire`]
+/// — standing in for a file changed by hand between two points in a run that
+/// is still going, the case this whole mechanism exists for.
+struct EditModuleOnFire<'a> {
+    modules: &'a LiveModules,
+    name: &'a str,
+    new_source: &'a str,
+}
+
+impl rebis_lang::Oracle for EditModuleOnFire<'_> {
+    fn fire(&self, prompt: &str) -> Option<String> {
+        self.modules.set(self.name, self.new_source);
+        Some(prompt.to_string())
+    }
+
+    fn try_fire(&self, prompt: &str) -> Result<Option<String>, String> {
+        Ok(self.fire(prompt))
+    }
+}
+
+/// The mechanism the whole feature rests on: a module edited while a program
+/// is still running is picked up on that program's own next `(# name)` of
+/// it — no restart, no explicit reload call, nothing the host has to signal
+/// beyond answering [`ModuleResolver::fingerprint`] honestly.
+///
+/// The import has to sit inside a macro invoked twice, not beside a second
+/// `(# tool)` written flat in the same group: a group hoists every `Import`
+/// and `Function` among its immediate children into scope in one pass, ALL
+/// of it, before any of the group's calls execute — so two `(# tool)`s
+/// written side by side both resolve before either `(run)` beside them ever
+/// fires, and nothing could edit the module between them. `(round)` called
+/// twice is the shape a real program actually has: `main.rebis`'s own round
+/// macro re-imports at its own top on each of its own separate expansions,
+/// which is what lets an edit made between two rounds reach the second one.
+///
+/// `(run)`'s own prompt is what plays the edit: firing it changes `tool` out
+/// from under the second round's import, so that round's `(run)` — same
+/// call, same name, no macro redefined in the SOURCE the test wrote —
+/// answers the NEW body's prompt. A host watching real files gets this for
+/// free by reporting a modification time or a content hash from
+/// `fingerprint`; nothing else about how a program is written has to change
+/// for it to benefit.
+#[test]
+fn a_module_edited_between_two_rounds_is_recompiled_on_the_next_ones_import() {
+    let modules = LiveModules::default().with("tool", r#"(~ run () "first")"#);
+    let oracle = EditModuleOnFire {
+        modules: &modules,
+        name: "tool",
+        new_source: r#"(~ run () "second")"#,
+    };
+    let mut record = empty_record();
+    let result = rebis_lang::orchestrate_with_runtime(
+        &parse("((~ round () '((# tool) (run))) (round) (round))").unwrap(),
+        &mut record,
+        &oracle,
+        &modules,
+        &mut |_| {},
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    // `tool` is resolved again on the second round's import rather than
+    // answered from the first round's now-stale cache entry.
+    assert_eq!(modules.requests(), ["tool", "tool"]);
+    // The two firings PROVE the second round reached the edited body: the
+    // `first`/`second` distinction lives only in the module the two rounds'
+    // imports resolved, never in the identical `(round)` call written twice.
+    assert_eq!(
+        result
+            .firings
+            .iter()
+            .filter_map(|firing| firing.answer.clone())
+            .collect::<Vec<_>>(),
+        ["first", "second"]
+    );
 }

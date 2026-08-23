@@ -87,6 +87,55 @@ impl ModuleResolver for MemoryModules {
     }
 }
 
+/// A module store whose content can change mid-run, with a fingerprint that
+/// changes exactly when the content set with [`LiveModules::set`] does — for
+/// testing that a host reporting real freshness gets a module recompiled on
+/// its next `(# name)` after an edit, and only then.
+#[derive(Default)]
+pub struct LiveModules {
+    sources: RefCell<BTreeMap<String, (u64, String)>>,
+    requests: RefCell<Vec<String>>,
+}
+
+impl LiveModules {
+    pub fn with(self, name: &str, source: &str) -> Self {
+        self.set(name, source);
+        self
+    }
+
+    /// Replace `name`'s source, bumping its fingerprint so a resolver that
+    /// checks it sees a change. Callable while a run is in progress — an
+    /// [`Oracle`] can hold a reference to the same store and call this from
+    /// [`Oracle::fire`], standing in for a file edited by hand mid-run.
+    pub fn set(&self, name: &str, source: &str) {
+        let mut sources = self.sources.borrow_mut();
+        let fingerprint = sources.get(name).map_or(0, |(fingerprint, _)| fingerprint + 1);
+        sources.insert(name.to_string(), (fingerprint, source.to_string()));
+    }
+
+    pub fn requests(&self) -> Vec<String> {
+        self.requests.borrow().clone()
+    }
+}
+
+impl ModuleResolver for LiveModules {
+    fn resolve(&self, module: &ModuleName) -> Result<Option<String>, String> {
+        self.requests.borrow_mut().push(module.to_string());
+        Ok(self
+            .sources
+            .borrow()
+            .get(module.as_str())
+            .map(|(_, source)| source.clone()))
+    }
+
+    fn fingerprint(&self, module: &ModuleName) -> u64 {
+        self.sources
+            .borrow()
+            .get(module.as_str())
+            .map_or(0, |(fingerprint, _)| *fingerprint)
+    }
+}
+
 pub fn empty_record() -> Record {
     Record::from_texts::<&str>(&[])
 }

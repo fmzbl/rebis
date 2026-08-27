@@ -68,6 +68,31 @@ evaluation of each branch.
 
     (std-fan-three strongest-plan plan-a plan-b plan-c)
 
+### std/category
+
+Names for Rebis's own proven categorical structure (docs/CATEGORY.md) — `->`
+and `<-` are already a category, `^` already a dagger; this module adds
+vocabulary, not new runtime behavior, plus one new combinator.
+
+std-dagger(work) is `(^ work)`, named.
+
+    (std-dagger (-> "gather evidence" "write the verdict"))
+
+std-opposite(consumer, producer) is `(<- consumer producer)`, named:
+composition read from the consumer's side, in Rebis^op.
+
+    (std-opposite "Deliver a verdict" "List the riskiest changes")
+
+std-gather-two(a, b) converges two branches with `[(.)]`, the free identity as
+mediator: no model call, and both branches' own answers survive as `RESULT
+1`/`RESULT 2`, unlike a symbol judge's single pick.
+
+    (-> (std-gather-two (read-the-logs) (read-the-diff))
+        "Write one report citing both.")
+
+std-gather-three(a, b, c) is the three-branch form. Cost: one firing per
+branch; the gather itself is free.
+
 ### std/spread
 
 std-best-of-two(judge, work) evaluates work std-twice and selects through judge.

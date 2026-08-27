@@ -65,11 +65,12 @@ the resolution architecture, and what each module is for.
    often it fires. Enforced by test:
    `every_macro_documents_each_of_its_parameters`.
 
-## 3. The inventory — 39 modules, 301 macros, five tiers
+## 3. The inventory — 40 modules, 305 macros, five tiers
 
 | Tier | Module | Macros | For |
 |---|---|---|---|
 | kernel | `std/flow` | `std-apply` `std-compose` `std-flip` `std-twice` `std-fan` `std-fan-three` | application, composition, heterogeneous fan-out |
+| kernel | `std/category` | `std-dagger` `std-opposite` `std-gather-two` `std-gather-three` | naming Rebis's own proven category (`->`/`.`/`^`, `docs/CATEGORY.md`) and the free `[(.)]` product gather |
 | kernel | `std/spread` | `std-best-of-two` `std-best-of-three` `std-best-of-five` | verified best-of-k; promptless with a symbol judge |
 | kernel | `std/map` | `std-map-two` `std-map-three` `std-zip` | static decomposition: one worker over many inputs, many workers over one |
 | kernel | `std/gate` | `std-gate` `std-or-else` `std-audit` | the holonomy triangle as control flow: on-topic guard, tie-break fallback, independent re-derivation |

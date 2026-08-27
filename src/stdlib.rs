@@ -18,6 +18,7 @@ const STD_MODULES: &[(&str, &str)] = &[
     ("std/amend", include_str!("std/amend.rebis")),
     ("std/assurance", include_str!("std/assurance.rebis")),
     ("std/canon", include_str!("std/canon.rebis")),
+    ("std/category", include_str!("std/category.rebis")),
     ("std/committee", include_str!("std/committee.rebis")),
     (
         "std/correspondence",

@@ -67,8 +67,8 @@ fn every_embedded_module_parses_and_imports_cleanly() {
 }
 
 #[test]
-fn the_inventory_is_thirty_nine_modules_and_three_hundred_and_one_macros() {
-    assert_eq!(std_modules().len(), 39);
+fn the_inventory_is_forty_modules_and_three_hundred_and_five_macros() {
+    assert_eq!(std_modules().len(), 40);
     // Definitions, counted where a definition can be: at the head of a line.
     // Counting `(~ ` anywhere counted the language's own grammar wherever a
     // module quoted it — `std/grimoire` shows a generator the macro form, and
@@ -82,7 +82,7 @@ fn the_inventory_is_thirty_nine_modules_and_three_hundred_and_one_macros() {
                 .count()
         })
         .sum();
-    assert_eq!(macros, 301);
+    assert_eq!(macros, 305);
 }
 
 #[test]
@@ -143,7 +143,7 @@ fn importing_std_loads_the_whole_standard_library_folder() {
     assert!(result.events.iter().any(|event| matches!(
         event,
         ExecutionEvent::ModuleLoaded { module, definitions }
-            if module.as_str() == "std" && *definitions == 299
+            if module.as_str() == "std" && *definitions == 303
     )));
 }
 

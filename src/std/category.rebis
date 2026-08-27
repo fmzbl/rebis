@@ -1,0 +1,94 @@
+; std/category — naming Rebis's own categorical structure, and the small
+; remainder category theory suggests that nothing else in std already
+; provides.
+;
+; Most of what a category needs is already elsewhere, under names chosen
+; before the vocabulary was:
+;
+;   std-compose (std/flow)     composes two workers the way morphisms
+;                               compose under application.
+;   std-fan,
+;   std-fan-three (std/flow)   [] used as a categorical product's
+;                               introduction — isolated branches converged
+;                               by a judge.
+;   std-twice (std/flow)       a morphism composed with itself.
+;   ->, <-                     Rebis's own arrows — proven an associative
+;                               category with (.) as identity in
+;                               docs/ALGEBRA.md. <- is that category read
+;                               in Rebis^op: (<- a b) is (-> b a) exactly.
+;
+; This module does not re-define any of them; see docs/CATEGORY.md for the
+; proofs and the full account of what a category means for this language.
+; What it adds: ^ and <- named explicitly for a reader arriving from the
+; vocabulary rather than the source, and std-gather, the one genuinely new
+; combinator below.
+;
+; Structural module: no prompt text of its own.
+(
+  ; (std-dagger work) — ^, named: the involutive dual of work's syntax.
+  ;
+  ;   work   any expression. Its dual is (^ work) — ^(^(work)) = work for
+  ;          every work (docs/ALGEBRA.md).
+  ;
+  ; A dagger category is a category equipped with a contravariant,
+  ; involutive functor over its morphisms; ^ already is one
+  ; (docs/CATEGORY.md). This wrapper changes nothing about ^ — it exists so
+  ; a program built from category vocabulary can read std-dagger without
+  ; assuming the reader already knows ^ is the same thing.
+  ;
+  ; Cost: whatever work costs; ^ itself fires nothing.
+  ;
+  ; Example:
+  ;   (std-dagger (-> gather-evidence write-the-verdict))
+  (~ std-dagger (work) '(^ ,work))
+
+  ; (std-opposite consumer producer) — <-, named: composition read from the
+  ; consumer's side, in Rebis^op.
+  ;
+  ;   consumer   receives producer's answer as INPUT. Runs second.
+  ;   producer   runs first.
+  ;
+  ; (<- a b) is (-> b a) exactly (docs/ALGEBRA.md) — the identical
+  ; computation, argument order swapped. Reach for this over a bare <- when
+  ; a program is being read as morphisms in the opposite category rather
+  ; than as the consumer, then what feeds it.
+  ;
+  ; Cost: identical to the equivalent ->.
+  ;
+  ; Example:
+  ;   (std-opposite deliver-the-verdict list-the-riskiest-changes)
+  (~ std-opposite (consumer producer) '(<- ,consumer ,producer))
+
+  ; (std-gather-two a b) — converge two branches, keeping BOTH answers, for
+  ; free.
+  ;
+  ;   a   first branch.
+  ;   b   second branch.
+  ;
+  ; (.) fires nothing and answers with exactly its own INPUT, and a
+  ; square's non-symbol mediator receives its branches' reports — both, as
+  ; RESULT 1/RESULT 2 blocks — as that INPUT (Engine::run_square). So
+  ; [(.)] is the free product introduction: no judgement, no model call,
+  ; and nothing is lost the way a symbol judge's single pick would lose
+  ; it. Route the result on with -> to a working that reads both.
+  ;
+  ; src/std/parallel.rebis's std-reduced already uses exactly this shape,
+  ; inline, to thread a whole gather forward for its own reduce stage;
+  ; here it is that same shape, named and reusable on its own.
+  ;
+  ; Cost: one firing per branch. The gather itself is free.
+  ;
+  ; Example:
+  ;   (-> (std-gather-two (read-the-logs) (read-the-diff))
+  ;       write-one-report-citing-both)
+  (~ std-gather-two (a b) '([(.)] ,a ,b))
+
+  ; (std-gather-three a b c) — the same, over three branches.
+  ;
+  ; Cost: one firing per branch. Free to gather.
+  ;
+  ; Example:
+  ;   (-> (std-gather-three (read-the-logs) (read-the-diff) (read-the-tests))
+  ;       write-one-report-citing-all-three)
+  (~ std-gather-three (a b c) '([(.)] ,a ,b ,c))
+)

@@ -168,11 +168,15 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         // What a generator will write is not a reading of what is written.
         // A quantity is not a claim about the record either: the numeric plane
         // reads rather than asserts.
+        // An identity answers with whatever `input` was, decided by whoever
+        // called it — the same "external, not a reading of the source"
+        // reasoning as `Ask`.
         Expr::Source
         | Expr::Meta(_)
         | Expr::Numeric(_)
         | Expr::Ask
         | Expr::Load(_)
+        | Expr::Identity
         | Expr::Import { .. } => Concept {
             terms: BTreeSet::new(),
             evidence: BTreeSet::new(),

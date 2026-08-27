@@ -180,12 +180,19 @@ fn model_limit_is_reported_once_while_structural_execution_continues() {
     assert_eq!(oracle.prompts(), ["one"]);
     assert_eq!(result.firings.len(), 1);
     assert_eq!(result.diagnostics.len(), 1);
+    // The producer's own top-level answer is what routes now, not
+    // everything fired along the way: `("one" "two")` answers with its LAST
+    // item, and that item never got to fire (the budget was already spent),
+    // so the routed value is empty even though "one" itself did fire and
+    // answer "first" — a real loss of visibility versus the old
+    // `answers_since` accumulation, and the exact tradeoff associativity
+    // costs (`docs/ALGEBRA.md`).
     assert!(result.events.iter().any(|event| matches!(
         event,
         ExecutionEvent::FlowRouted {
             direction: FlowDirection::Forward,
             value
-        } if value == "RESULT 1:\nfirst"
+        } if value.is_empty()
     )));
 }
 
@@ -301,7 +308,7 @@ fn declined_and_nothing_answers_are_traced_but_not_routed() {
             &mut record,
             &oracle,
         );
-        assert_eq!(oracle.prompts(), ["producer", "consumer\n\nINPUT:\n"]);
+        assert_eq!(oracle.prompts(), ["producer", "consumer"]);
         assert_eq!(result.output.as_deref(), Some("done"));
         assert_eq!(record.len(), 1);
     }
@@ -316,16 +323,15 @@ fn empty_answer_remains_a_real_structural_value() {
         &mut record,
         &oracle,
     );
-    assert_eq!(
-        oracle.prompts(),
-        ["producer", "consumer\n\nINPUT:\nRESULT 1:\n"]
-    );
+    assert_eq!(oracle.prompts(), ["producer", "consumer\n\nINPUT:\n"]);
     assert_eq!(result.output.as_deref(), Some("consumed"));
     assert_eq!(record.len(), 1);
 }
 
 #[test]
-fn nested_forward_flow_routes_every_answer_from_the_producer_subgraph() {
+fn nested_forward_flow_routes_only_the_immediately_prior_answer() {
+    // `(-> (-> a b) c)`: `c` sees only `b`'s answer, not `a`'s — the
+    // property that makes composition associative (`docs/ALGEBRA.md`).
     let oracle = ScriptedOracle::answers(&[Some("A"), Some("B"), Some("C")]);
     let mut record = empty_record();
     let result = orchestrate(
@@ -334,11 +340,8 @@ fn nested_forward_flow_routes_every_answer_from_the_producer_subgraph() {
         &oracle,
     );
     assert_eq!(oracle.prompts()[0], "a");
-    assert_eq!(oracle.prompts()[1], "b\n\nINPUT:\nRESULT 1:\nA");
-    assert_eq!(
-        oracle.prompts()[2],
-        "c\n\nINPUT:\nRESULT 1:\nA\n\nRESULT 2:\nB"
-    );
+    assert_eq!(oracle.prompts()[1], "b\n\nINPUT:\nA");
+    assert_eq!(oracle.prompts()[2], "c\n\nINPUT:\nB");
     assert_eq!(result.output.as_deref(), Some("C"));
 }
 
@@ -352,11 +355,8 @@ fn nested_backflow_executes_producers_from_right_to_left() {
         &oracle,
     );
     assert_eq!(oracle.prompts()[0], "c");
-    assert_eq!(oracle.prompts()[1], "b\n\nINPUT:\nRESULT 1:\nC");
-    assert_eq!(
-        oracle.prompts()[2],
-        "a\n\nINPUT:\nRESULT 1:\nC\n\nRESULT 2:\nB"
-    );
+    assert_eq!(oracle.prompts()[1], "b\n\nINPUT:\nC");
+    assert_eq!(oracle.prompts()[2], "a\n\nINPUT:\nB");
     assert_eq!(result.output.as_deref(), Some("A"));
 }
 
@@ -375,8 +375,8 @@ fn ordinary_square_isolates_branch_reports_from_incoming_context() {
         &oracle,
     );
     let prompts = oracle.prompts();
-    assert!(prompts[1].contains("RESULT 1:\nupstream"));
-    assert!(prompts[2].contains("RESULT 1:\nupstream"));
+    assert!(prompts[1].contains("upstream"));
+    assert!(prompts[2].contains("upstream"));
     assert_eq!(
         prompts[3],
         "merge\n\nINPUT:\nRESULT 1:\nleft\n\nRESULT 2:\nright"

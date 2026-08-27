@@ -233,6 +233,9 @@ impl Engine<'_> {
                 };
                 result
             }
+            // `(.)`: the free identity — reads back whatever `it` already
+            // is, same as writing `it` itself.
+            Expr::Identity => self.quantity(&Expr::Symbol("it".to_string()), functions),
             // `+` frames. In the text plane a framing reaches every prompt in
             // its scope; here it reaches every quantity written in its scope,
             // which is the same statement with the plane's own values in it.

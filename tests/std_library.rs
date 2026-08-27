@@ -67,8 +67,8 @@ fn every_embedded_module_parses_and_imports_cleanly() {
 }
 
 #[test]
-fn the_inventory_is_thirty_eight_modules_and_two_hundred_and_ninety_five_macros() {
-    assert_eq!(std_modules().len(), 38);
+fn the_inventory_is_thirty_nine_modules_and_three_hundred_and_one_macros() {
+    assert_eq!(std_modules().len(), 39);
     // Definitions, counted where a definition can be: at the head of a line.
     // Counting `(~ ` anywhere counted the language's own grammar wherever a
     // module quoted it — `std/grimoire` shows a generator the macro form, and
@@ -82,7 +82,7 @@ fn the_inventory_is_thirty_eight_modules_and_two_hundred_and_ninety_five_macros(
                 .count()
         })
         .sum();
-    assert_eq!(macros, 295);
+    assert_eq!(macros, 301);
 }
 
 #[test]
@@ -143,7 +143,7 @@ fn importing_std_loads_the_whole_standard_library_folder() {
     assert!(result.events.iter().any(|event| matches!(
         event,
         ExecutionEvent::ModuleLoaded { module, definitions }
-            if module.as_str() == "std" && *definitions == 293
+            if module.as_str() == "std" && *definitions == 299
     )));
 }
 
@@ -1726,6 +1726,44 @@ fn narrowed_reduces_what_reaches_one_working_without_touching_memory() {
 }
 
 #[test]
+fn narrowed_two_isolates_each_subject_to_the_question_before_the_working_sees_either() {
+    let source = r#"((# std/context)
+                     (~ repair (a b) (+ a (+ b "fix it")))
+                     (std-narrowed-two the-retry-queue the-interface
+                       does-it-drop-on-restart repair))"#;
+    let oracle = Scripted::new(&["it drops on restart", "must ack within 2s", "a fix"]);
+    let mut record = Record::from_texts(&[
+        "the retry queue drops messages on restart",
+        "the retry queue has an unrelated metrics label bug",
+        "the interface must ack within 2s",
+        "the interface uses protobuf",
+    ]);
+    let result = orchestrate(&parse(source).expect("parse"), &mut record, &oracle);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(
+        oracle.calls(),
+        3,
+        "one narrowing per subject, then the working: {:?}",
+        oracle.prompts()
+    );
+    // Each narrowing saw only its own subject's memory.
+    assert!(oracle.prompts()[0].contains("drops messages on restart"));
+    assert!(!oracle.prompts()[0].contains("ack within 2s"));
+    assert!(oracle.prompts()[1].contains("ack within 2s"));
+    assert!(!oracle.prompts()[1].contains("drops messages on restart"));
+    // The working received both extracts, neither the unrelated detail.
+    assert!(oracle.prompts()[2].contains("drops on restart"));
+    assert!(oracle.prompts()[2].contains("ack within 2s"));
+    assert!(!oracle.prompts()[2].contains("metrics label"));
+    assert!(!oracle.prompts()[2].contains("protobuf"));
+    // Memory is untouched.
+    let queue = record.recall("the retry queue", 8, 1597).text(&record);
+    assert!(queue.contains("metrics label"));
+    let iface = record.recall("the interface", 8, 1597).text(&record);
+    assert!(iface.contains("protobuf"));
+}
+
+#[test]
 fn every_context_macro_is_free_except_the_ones_that_judge() {
     // The module's cost claim, checked rather than asserted in a comment:
     // spaces, dreams, flashbacks, supersedes and quantities add no model call.
@@ -1823,11 +1861,11 @@ fn parallel_reduced_ends_in_work_rather_than_in_a_judgement() {
         r#"(
           (# std/parallel)
           {ONCE}
-          (std-reduced gathered "write the note" once "alpha" "beta" "gamma"))"#
+          (std-reduced "write the note" once "alpha" "beta" "gamma"))"#
     );
     let (result, oracle) = run(&source, &["a", "b", "c", "the-note"]);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
-    // Three mapped firings, a free symbol gather, and one reduce.
+    // Three mapped firings, a free `(.)` gather, and one reduce.
     assert_eq!(oracle.calls(), 4);
     let prompts = oracle.prompts();
     let reduce = prompts.last().expect("the reduce fires last");

@@ -697,6 +697,11 @@ toward one has a say in what runs.
 
     (std-rewritten it-worked (a-program-for the-task))
 
+`><` is an ordinary expression, so it may also sit in a mediator's bracket:
+`[(>< writing)]`. See `std/escalate` for the harness-shaped conveniences
+built on that composition — a panel judged by a mediator that may
+write and run a program instead of only choosing one.
+
 ### std/imaginary
 
 Imaginary spaces, through the `{ }` boundary — work that leaves no evidence. A

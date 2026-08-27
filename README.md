@@ -26,6 +26,9 @@ executable mediator code.
   normative appendices.
 - [Guide](docs/GUIDE.md) — tutorial from first prompt to advanced forms.
 - [Specification](docs/SPEC.md) and [form reference](docs/REFERENCE.md).
+- [Algebraic structure](docs/ALGEBRA.md) — which rewrites are provably safe:
+  associativity, identities, and dualities, each proven against the real
+  interpreter rather than asserted from reading it.
 - [Standard library](docs/STD.md), [API index](docs/STD_API.md), and
   [host contract](docs/HOSTS.md).
 
@@ -92,12 +95,29 @@ dead ends without recording them. `<>` is the program itself, as syntax:
 interpolated it contributes its canonical text, in an executable position it
 re-enters. `(>< A …)` fires a prompt and parses the answer as Rebis and runs it, so a
 program can write the program it needs — and with `<>` it can read itself,
-write a better self, and run it.
+write a better self, and run it. `(>< :minimal A …)` asks with a scoped-down
+authoring context — the core forms only, nothing about generated subsystems
+or self-rewrite — for a firing that only needs to write something small.
+`(>< '("->" "%") A …)` names exactly which forms instead, a context assembled
+from only those forms' own explanations.
 
 The central form is `([M] A B ...)`. Branches run first; their actual answers
 become `RESULT 1`, `RESULT 2`, and so on in source order, then enter mediator
 program `M`. A host may evaluate mutually isolated branches concurrently while
 preserving that source-ordered join.
+
+`M` may itself be `><`: a mediator that writes and runs a program instead of
+only choosing one, judging branches that agree with the cheapest program that
+says so and branches that disagree with a whole verification or repair stage:
+
+```rebis
+([(>< "Decide which result is correct and write a program that returns it")]
+  (solve "Find the bug") (solve "Design the fix"))
+```
+
+`std/escalate` builds the harness-shaped conveniences on top of this
+composition — the same attempt-and-judge shapes `std/harness` builds on a
+fixed judge.
 
 ## Per-subtree model routing
 

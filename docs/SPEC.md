@@ -89,11 +89,37 @@ unquote operate on parsed syntax nodes; they never interpolate characters into
 a raw prompt. An unquote outside a quoted macro template is inert and invalid
 as an executable program.
 
-Macros are higher-order. If a parameter occurs in call-head position, its
-argument must be a bare macro symbol and becomes the callee. Thus
-`(~ apply (worker x) '(,worker ,x))` makes `(apply inspect "parser")` expand to
-`(inspect "parser")`. Rebis has named macros but no anonymous
-abstractions, closures, currying, or partial application.
+Macros are higher-order. If a parameter occurs in an ordinary, unquoted
+call-head position, its argument may be a bare macro symbol — becoming the
+callee — or an anonymous macro VALUE (see "Anonymous abstraction" below),
+applied directly. Thus `(~ apply (worker x) (worker x))` makes both
+`(apply inspect "parser")` (expanding to `(inspect "parser")`) and
+`(apply (~ (x) '(-> ,x "verify")) "parser")` (applying the lambda directly)
+work with no special syntax at the call site. A macro parameter can also be
+threaded into call-head position inside a *quoted* body — `'(,worker ,x)` —
+which is how the standard library's own higher-order kernel
+(`std/flow.rebis`'s `std-apply`/`std-compose`/`std-fan`, and `std/list.rebis`'s
+`std-map`) is built; that idiom is unaffected by, and predates, the ordinary
+unquoted case just described. Rebis has named macros and anonymous
+abstractions, but no closures, currying, or partial application (see "Scope
+discipline" below).
+
+Operators themselves (`->`, `<-`, `%`, `$`, `><`, `?`, `!`, `*`, `@`, `^`) are
+values too, in an ordinary operand position — a bare, unquoted `->` is a
+value a macro parameter can hold, exactly as a bare macro name already was;
+`(combine -> a b)` with `(~ combine (op a b) (op a b))` substitutes `op` to
+the glyph structurally and dispatches to the same shape `(-> a b)` builds,
+at expansion time instead of parse time. This is item position only — a
+written `(-> a b)` is unaffected, since `(` still claims the token
+immediately after it before a bare-glyph reading is ever considered.
+`(operate "name" a b …)` is the same mechanism for when the operator's name
+arrives as *text* instead — recalled, loaded, or generated — rather than
+named directly in source. `[]`'s mediator slot is already a full expression
+and needs no such path; `=`, `~`, `#`, `+` are binding/definitional forms
+neither mechanism covers, and `~` in particular already has its own
+complete first-class-value story as an anonymous macro. `operate` is a
+reserved name, the same restriction `#` carries. See `docs/REFERENCE.md`'s
+own sections for the full operator list, arity rules, and diagnostics.
 
 `(# module)` imports a definition-only module through the host's
 `ModuleResolver`. A module contains one `~` definition, or a group containing
@@ -540,6 +566,76 @@ So metaprogramming here is *wrapping the generator*, not transforming its
 output: `{(>< …)}`, `(+ context (>< …))`, `(% gate (>< …) fallback)`. That is
 most of the value, and it is less than a Lisp reader will expect.
 
+### Choosing the authoring context
+
+The runtime prepends an authoring context ahead of every `><` request — what
+Rebis is, which forms exist, what a generated program is expected to look
+like. By default that is the full context: enough to write anything `><` can
+be asked to write, including a generated subsystem with its own self-healing
+and self-rewrite machinery.
+
+A leading `:minimal` or `:full` operand chooses which context this firing
+gets:
+
+```rebis
+(>< :minimal "Write a two-stage program: work it out, then check it.")
+```
+
+`:minimal` names only the core executable forms — a quoted prompt, `$`,
+`->`, `<-`, `[m]`, `%` — and says nothing about generated subsystems,
+self-healing, or self-rewrite. Neither marker is itself interpolated into
+the request; both are consumed before the remaining operands are joined the
+way `$` joins them. Any other leading operand, including no marker at all,
+keeps the full context exactly as before — this is additive, not a new
+requirement on existing `><` calls.
+
+The reason to reach for `:minimal`: the full context is vocabulary for the
+biggest thing `><` can be asked to do, and a firing that only ever needs to
+write a short arrow pays for reading past all of it regardless. Worse than
+the wasted tokens, a model handed vocabulary for a bigger job than the one
+asked can reach for it unprompted — a two-stage plan does not need to know
+what a self-rewrite transaction is.
+
+A third shape names exactly which forms rather than picking a preset size: a
+quoted list of prompts, each one a form's name, assembles a context from only
+those forms' own explanations.
+
+```rebis
+(>< '("->" "%") "Write a two-stage program: work it out, then check it.")
+```
+
+A single name may be quoted alone, `'("->")`, rather than as a one-item list.
+Every name is looked up independently — there is no explanation here that
+silently requires another to make sense — so any subset composes into a
+coherent, if partial, context; a name that matches nothing is skipped rather
+than refused. This is the general form `:minimal` is a fixed shorthand for:
+reach for the list when the two preset sizes do not fit what a specific
+firing needs, and for `:minimal` when they do.
+
+### As a mediator
+
+`><` is an ordinary expression, so it may sit in a square's bracket like any
+other mediator:
+
+```rebis
+([(>< "Decide which result is correct and write a program that returns it")]
+  (attempt-one task)
+  (attempt-two task))
+```
+
+Nothing about deterministic mediation applies — `><` is not pure symbols — so
+this always fires a model and always runs what it wrote, receiving the
+branches' accepted answers as `INPUT` in the same `RESULT n:` transport every
+other mediator reads. The generated program's answer becomes the square's
+result: a judge that decided the branches agree can write the cheapest thing
+that says so — a single quoted prompt restating the answer — while a judge
+facing real disagreement can write a whole verification or repair stage
+instead. Both cost the one firing every mediator costs at minimum; only the
+second one's generated program costs more, and only because it asked for
+more. `std/escalate` builds the harness-shaped conveniences on this
+composition — the same attempt-and-judge shapes `std/harness` builds on a
+fixed judge.
+
 ## Values
 
 A Rebis expression answers with **text** or with **syntax**. Four properties are
@@ -964,11 +1060,13 @@ Four properties are normative:
 1. **A refusal stops the scope.** Everything remaining inside the `@` is
    skipped, and the form itself answers nothing. An invariant that reported and
    carried on would be a comment that costs a model call.
-2. **A returned value is not enough to stop a chain.** `(-> a b c)` is
-   left-associative and the outer arrow rebuilds what it routes from the trace,
-   so a refused inner arrow would otherwise still feed the stage after it. The
-   refusal is therefore a state of the run, cleared when the declaring scope
-   closes.
+2. **A returned value is not enough to stop a chain.** A refused arrow's own
+   answer is already `None` — see `docs/ALGEBRA.md`'s note that absence
+   survives a hop as `None`, not as empty text — so the very next stage sees
+   nothing, but nothing stops a *later* stage two or more arrows down from
+   producing a fresh answer of its own and the chain quietly continuing past
+   the refusal. The refusal is therefore a state of the run, cleared when the
+   declaring scope closes, not merely an absent value one hop can swallow.
 3. **Invariants do not apply inside their own check.** Otherwise checking an
    edge would check the check's edges, and theirs, without end.
 4. **An answer that is neither `0` nor `1` is the failure `%` reports**, for the
@@ -1403,6 +1501,11 @@ across concurrent branches.
 Sequential forms stay sequential: arrow stages (each consumes the previous
 answer), group children (source order), and `%` (condition first, then only the
 selected branch).
+
+Which of these rewrites are actually safe — is `->` associative, does `$`
+have an identity, is `<-` really `->` with its operands swapped — is answered
+precisely, and proven against the real interpreter, in
+`docs/ALGEBRA.md`.
 
 ## Scope discipline
 

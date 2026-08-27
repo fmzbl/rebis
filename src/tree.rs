@@ -37,6 +37,7 @@ fn glyph(expr: &Expr) -> (&'static str, String) {
         Expr::Conditional { .. } => ("%", "binary gate".to_string()),
         Expr::Forward(..) => ("→", "forward".to_string()),
         Expr::Backflow(..) => ("←", "backflow".to_string()),
+        Expr::Identity => ("·", "identity".to_string()),
         Expr::Function { name, .. } => ("λ", format!("macro {name}")),
         Expr::Call { name, .. } => ("@", format!("call {name}")),
         Expr::Import { module } => ("⇲", format!("import {module}")),
@@ -63,9 +64,12 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         }
     }
     match expr {
-        Expr::Source | Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } | Expr::Ask => {
-            Vec::new()
-        }
+        Expr::Source
+        | Expr::Prompt(_)
+        | Expr::Symbol(_)
+        | Expr::Import { .. }
+        | Expr::Ask
+        | Expr::Identity => Vec::new(),
         Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => vec![inner],
         Expr::Program(items)
         | Expr::Compose(items)
@@ -187,6 +191,7 @@ pub fn mandala(expr: &Expr) -> String {
             Expr::Conditional { .. } => "%[binary?]─o".to_string(),
             Expr::Forward(..) => "→ flow".to_string(),
             Expr::Backflow(..) => "← flow".to_string(),
+            Expr::Identity => "· id".to_string(),
             Expr::Source => "<> source".to_string(),
             Expr::Numeric(_) => "| numeric".to_string(),
             Expr::Supersede { .. } => "* supersede".to_string(),
@@ -212,7 +217,7 @@ pub fn mandala(expr: &Expr) -> String {
     }
     fn block(expr: &Expr) -> Vec<String> {
         match expr {
-            Expr::Source | Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } => {
+            Expr::Source | Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } | Expr::Identity => {
                 vec![inline(expr)]
             }
             Expr::Quote(inner)

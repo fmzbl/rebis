@@ -469,7 +469,7 @@ fn every_parallel_macro_reads_the_same_at_any_concurrency() {
         r#"((# std/parallel) (~ once (x) ',x)
             (std-reconvened-three "judge" once "alpha" "beta" "gamma"))"#,
         r#"((# std/parallel) (~ once (x) ',x)
-            (std-reduced "judge" "reduce" once "alpha" "beta" "gamma"))"#,
+            (std-reduced "reduce" once "alpha" "beta" "gamma"))"#,
     ];
     for source in SHAPES {
         let expr = parse(source).unwrap_or_else(|error| panic!("{source}: {error}"));

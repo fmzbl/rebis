@@ -543,10 +543,23 @@ pub enum Expr {
         /// Expression evaluated when the condition answers `0`.
         when_no: Box<Expr>,
     },
-    /// Left-to-right value flow.
+    /// `(-> a b)`: associative composition — run `a`, then run `b` with ONLY
+    /// `a`'s own top-level answer as input, never anything fired before `a`
+    /// or along the way. That is what makes it associative: `(-> (-> a b)
+    /// c)` and `(-> a (-> b c))` both hand `c` `b`'s answer and nothing
+    /// else, because neither grouping can see further back than the stage
+    /// immediately before it — see `docs/ALGEBRA.md`. Real function
+    /// composition, not accumulating context.
     Forward(Box<Expr>, Box<Expr>),
-    /// Right-to-left value flow.
+    /// `(<- a b)`: `Forward`'s dual — the same composition with its
+    /// operands swapped: `(<- a b) ≡ (-> b a)` exactly.
     Backflow(Box<Expr>, Box<Expr>),
+    /// `(.)`: the free identity — answers with whatever `input` already is,
+    /// unchanged, firing nothing. `Forward`'s one true identity:
+    /// `(-> a (.)) ≡ a` and `(-> (.) a) ≡ a` for every `a`, which nothing
+    /// built from a real firing could ever satisfy — an arrow's stage is
+    /// always a cost, and an identity, by definition, is not one.
+    Identity,
     /// `(~ name (parameter ...) body)`: a named structural macro abstraction.
     Function {
         /// Function name.
@@ -616,6 +629,8 @@ pub fn invert_syntax(expr: &Expr) -> Expr {
         // like `$` it is a fixed point of the dual.
         // Every fixed point of the dual: text has no orientation, and neither
         // has a name, an import, or an obtain.
+        // An identity is a leaf with no sub-expression to recurse into and,
+        // like `Ask`, no orientation of its own — a fixed point trivially.
         Expr::Source
         | Expr::Meta(_)
         | Expr::Prompt(_)
@@ -624,6 +639,7 @@ pub fn invert_syntax(expr: &Expr) -> Expr {
         | Expr::Concat(_)
         | Expr::Flashback(_)
         | Expr::Function { .. }
+        | Expr::Identity
         | Expr::Import { .. } => expr.clone(),
         Expr::Model { selector, body } => Expr::Model {
             selector: selector.clone(),
@@ -818,9 +834,9 @@ pub enum TokenKind {
     Model,
     /// The `:` that heads an effort form.
     Effort,
-    /// `->`.
+    /// `->` — associative composition, with `(.)` as its identity.
     Forward,
-    /// `<-`.
+    /// `<-` — the same composition, operands swapped.
     Backflow,
     /// A `"…"` quoted prompt; the span includes both quotes.
     Prompt,
@@ -1227,6 +1243,44 @@ impl Closer {
     }
 }
 
+/// An operator glyph found where a value was expected, not where `(`
+/// already committed it to heading a fresh form — `(-> a b)` still parses
+/// exactly as it always has, since `parse_group` claims that token before
+/// `items_until` ever sees it. This is the *other* place the same glyph can
+/// appear: as a bare, unquoted operand — `(combine -> a b)` — becoming a
+/// value a macro parameter can hold, exactly the way a name already can.
+///
+/// This is a NAME, not necessarily a dispatchable one: whether `expand_call`
+/// can dynamically build the operator this name stands for (see
+/// `agents::apply_operator`, `agents::OPERATOR_NAMES`) is a separate,
+/// narrower question from whether the glyph can be written as a value at
+/// all. `~` is included here — a bare `~` is a legal value, the same way
+/// `'("~")` already named it for `><`'s own knowledge-graph context — but
+/// stays out of `OPERATOR_NAMES`, since `(~ (params) body)` already has its
+/// own complete first-class-value story as an anonymous macro and defining
+/// one dynamically from a flat operand list is not a shape anything needs.
+/// `=`, `#`, `+` remain excluded: binding/definitional forms a flat operand
+/// list cannot express, and neither reserved nor collision-prone enough to
+/// need a bare reading. `[]` has no single token here — see
+/// `mediator_symbol` just below, called from `items_until` directly for its
+/// two-token case.
+const fn operator_symbol(tok: &Tok) -> Option<&'static str> {
+    match tok {
+        Tok::Forward => Some("->"),
+        Tok::Backflow => Some("<-"),
+        Tok::Percent => Some("%"),
+        Tok::Dollar => Some("$"),
+        Tok::Meta => Some("><"),
+        Tok::Question => Some("?"),
+        Tok::Bang => Some("!"),
+        Tok::Star => Some("*"),
+        Tok::At => Some("@"),
+        Tok::Invert => Some("^"),
+        Tok::Tilde => Some("~"),
+        _ => None,
+    }
+}
+
 fn items_until(
     toks: &[Spanned],
     pos: &mut usize,
@@ -1250,6 +1304,29 @@ fn items_until(
                     | Tok::Source,
                 ..
             }) => items.push(parse_expr(toks, pos, end)?),
+            Some(Spanned { tok, .. }) if operator_symbol(tok).is_some() => {
+                items.push(Expr::Symbol(
+                    operator_symbol(tok).expect("checked above").to_string(),
+                ));
+                *pos += 1;
+            }
+            // `[]` — the mediator square, unapplied, as a bare name. Unlike
+            // every other glyph here it has no single token: a real
+            // mediator square always opens with `(` immediately before it
+            // (`parse_group`'s own head check claims that), so `[` reaching
+            // this loop at all already means it is not one — and the only
+            // other legal reading left for it is the empty pair naming the
+            // form itself, exactly as `'("[]")` already could for `><`'s
+            // knowledge-graph context.
+            Some(Spanned { tok: Tok::OpenSquare, .. })
+                if matches!(
+                    toks.get(*pos + 1).map(|next| &next.tok),
+                    Some(Tok::CloseSquare)
+                ) =>
+            {
+                items.push(Expr::Symbol("[]".to_string()));
+                *pos += 2;
+            }
             Some(Spanned { offset, .. }) => {
                 return Err(Error::at("unexpected structural token", *offset))
             }
@@ -1299,6 +1376,18 @@ fn parse_function(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> R
     };
     if !anonymous && name == "#" {
         return Err(Error::at("`#` is reserved for module imports", at));
+    }
+    if !anonymous && name == "operate" {
+        return Err(Error::at(
+            "`operate` is reserved for dynamically dispatching an operator by name",
+            at,
+        ));
+    }
+    if !anonymous && name == "." {
+        return Err(Error::at(
+            "`.` is reserved for the free identity, `->`'s neutral element",
+            at,
+        ));
     }
     if !anonymous {
         *pos += 1;
@@ -1542,6 +1631,18 @@ fn parse_bind(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resul
     };
     if name == "#" {
         return Err(Error::at("`#` is reserved for module imports", at));
+    }
+    if name == "operate" {
+        return Err(Error::at(
+            "`operate` is reserved for dynamically dispatching an operator by name",
+            at,
+        ));
+    }
+    if name == "." {
+        return Err(Error::at(
+            "`.` is reserved for the free identity, `->`'s neutral element",
+            at,
+        ));
     }
     let mut operands = items_until(toks, pos, end, Closer::Paren)?;
     if operands.len() < 2 {
@@ -1906,6 +2007,7 @@ fn unapply(expr: Expr) -> Expr {
         },
         Expr::Forward(a, b) => Expr::Forward(Box::new(unapply(*a)), Box::new(unapply(*b))),
         Expr::Backflow(a, b) => Expr::Backflow(Box::new(unapply(*a)), Box::new(unapply(*b))),
+        Expr::Identity => Expr::Identity,
         Expr::Quote(inner) => Expr::Quote(Box::new(unapply(*inner))),
         Expr::Unquote(inner) => Expr::Unquote(Box::new(unapply(*inner))),
         Expr::Invert(inner) => Expr::Invert(Box::new(unapply(*inner))),
@@ -2284,6 +2386,7 @@ pub fn format(expr: &Expr) -> String {
                 write(b, out);
                 out.push(')');
             }
+            Expr::Identity => out.push_str("(.)"),
             Expr::Function { name, params, body } => {
                 out.push_str("(~ ");
                 // An anonymous macro has no name to print, and printing the
@@ -2516,6 +2619,7 @@ pub fn pretty_format(expr: &Expr) -> String {
                 child(b, out, depth + 1);
                 out.push(')');
             }
+            Expr::Identity => out.push_str("(.)"),
             Expr::Function { name, params, body } => {
                 out.push_str("(~ ");
                 if !name.is_empty() {
@@ -2784,6 +2888,29 @@ mod tests {
         let src = "([ (-> \"Compare reports\" \"Write result\") ] \"Inspect code\" \"Trace bug\")";
         let expr = parse(src).unwrap();
         assert_eq!(parse(&format(&expr)).unwrap(), expr);
+    }
+    #[test]
+    fn a_mediator_may_be_generative() {
+        // `><` is an ordinary expression, so a mediator's bracket may hold
+        // it: the mediator's own firing answers with Rebis, and that answer
+        // runs, its result becoming the square's value — a judge that may
+        // write and run a program instead of only choosing one. See
+        // `std/escalate`, which builds on exactly this.
+        let expr = parse(
+            "([(>< \"Decide which result is correct and write a program that returns it\")] \
+             \"attempt one\" \"attempt two\")",
+        )
+        .unwrap();
+        let Expr::Square { mediator, branches } = expr else {
+            panic!("expected a mediator square")
+        };
+        assert_eq!(
+            *mediator,
+            Expr::Meta(vec![Expr::Prompt(
+                "Decide which result is correct and write a program that returns it".into()
+            )])
+        );
+        assert_eq!(branches.len(), 2);
     }
     #[test]
     fn punctuation_is_raw_prompt_text() {

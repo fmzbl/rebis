@@ -178,12 +178,23 @@ fn arrow_tokens_are_recognized_without_surrounding_spaces() {
         parse(r#"(<-"left""right")"#).unwrap(),
         parse(r#"(<- "left" "right")"#).unwrap()
     );
-    for source in ["(left->right)", "(left<-right)"] {
-        assert!(
-            parse(source).is_err(),
-            "accepted embedded operator {source}"
-        );
-    }
+    // `->`/`<-` mid-list are legal bare values since a bare operator glyph
+    // became a value a macro parameter can hold (`syntax::operator_symbol`)
+    // — `left`, `->`, `right` lex as three separate items with no space
+    // needed between any of them, the same recognition-without-spaces this
+    // test's name is about, just for the new item-position reading rather
+    // than the head-position one above.
+    assert_eq!(
+        parse("(left->right)").unwrap(),
+        parse("(left -> right)").unwrap()
+    );
+    assert_eq!(
+        parse("(left<-right)").unwrap(),
+        parse("(left <- right)").unwrap()
+    );
+    // A glyph the grammar does not accept as a bare value still refuses —
+    // `[` has no single-token "unapplied" form to become a `Symbol`.
+    assert!(parse("(left[right)").is_err());
 }
 
 #[test]

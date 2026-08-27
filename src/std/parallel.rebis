@@ -164,11 +164,9 @@
     '(-> ([,merge] (,worker ,a) (,worker ,b) (,worker ,c))
          ([,merge] (,worker ,a) (,worker ,b) (,worker ,c))))
 
-  ; (std-reduced merge reduce worker a b c) — map, combine, then a reduce that
-  ; is a working rather than a judgement.
+  ; (std-reduced reduce worker a b c) — map, gather, then a reduce that is a
+  ; working rather than a judgement.
   ;
-  ;   merge    mediator over the three mapped results; gathers, it does not
-  ;            conclude. A symbol keeps the gathering free.
   ;   reduce   a working, fired once on the gathered answer as INPUT. This is
   ;            the stage std/map has no room for.
   ;   worker   a one-argument caller macro, applied once per input.
@@ -179,15 +177,19 @@
   ; std/map ends at the mediator, which means the last thing that happens to a
   ; map is a JUDGEMENT — something chooses or reconciles. Often the last thing
   ; wanted is work: total the findings, write the report, decide what to do
-  ; about all of it. Splitting the two lets the gather stay free while the
-  ; reduce carries the directive, instead of overloading a judge with both.
+  ; about all of it. The mediator is `(.)`, the free identity: a square's
+  ; non-symbol mediator runs with the branches' own reports as its INPUT
+  ; (`Engine::run_square`), and `(.)` answers with exactly that input,
+  ; unchanged, firing nothing — so the gather stays free (no mediation call)
+  ; AND keeps every branch's answer, not just one a judge would pick. `->`
+  ; then routes the square's own answer — now the whole gather, since it IS
+  ; what `(.)` answered — on to `reduce` as its INPUT.
   ;
-  ; Cost: three firings of `worker`, plus the mediation if `merge` is a prompt,
-  ; plus one firing of `reduce`.
+  ; Cost: three firings of `worker`, plus one firing of `reduce`.
   ;
   ; Example:
-  ;   (std-reduced gathered write-the-release-note audit
+  ;   (std-reduced write-the-release-note audit
   ;     parser-module tokenizer-module evaluator-module)
-  (~ std-reduced (merge reduce worker a b c)
-    '(-> ([,merge] (,worker ,a) (,worker ,b) (,worker ,c)) ,reduce))
+  (~ std-reduced (reduce worker a b c)
+    '(-> ([(.)] (,worker ,a) (,worker ,b) (,worker ,c)) ,reduce))
 )

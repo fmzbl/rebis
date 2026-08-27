@@ -44,10 +44,125 @@ type Functions = BTreeMap<String, (Vec<String>, Expr)>;
 /// makes this exact rather than a guess: it recognises the runtime's own mark.
 #[must_use]
 pub fn generates_source(prompt: &str) -> bool {
-    prompt.starts_with(META_AUTHORING_CONTEXT)
+    // Common to the full context, `:minimal`, and every graph the caller can
+    // assemble from `FORM_KNOWLEDGE` — a graph's own opening differs after
+    // this point (it names exactly the forms selected), so matching the
+    // whole constant only works for the two fixed presets.
+    prompt.starts_with("You are generating executable Rebis source. Return source only")
 }
 
 const META_AUTHORING_CONTEXT: &str = "You are generating executable Rebis source. Return source only. Use the smallest graph that fits the dependency structure: arrows for sequential evidence, squares for genuinely independent work followed by a mediator, percent for lazy choice, bindings for reuse, numeric forms for exact calculation, and invariants or explicit validation for mandatory properties. A quoted string is one model prompt, not literal answer text. Generated subsystems need explicit inputs, return values, authority, budgets, lineage, validation, and bounded generation depth. Self-healing must detect, classify, contain, diagnose, propose, validate in isolation, adopt atomically, and observe; retry only transient faults and bound each unchanged fault episode. Self-rewrite is a transaction over versioned source with checkpoints, regression and held-out tests, cost comparison, independent adoption, and rollback. Keep parsing, resource enforcement, checkpoint integrity, authority, and adoption outside the source they validate. Count calls, preserve fees and other real costs in evaluation, ensure the final value is the requested result, and do not invent forms.";
+
+/// The scoped-down authoring context `(>< :minimal …)` selects instead of
+/// [`META_AUTHORING_CONTEXT`].
+///
+/// The full context teaches everything `><` can be used for — generated
+/// subsystems, self-healing, self-rewrite, checkpoints — and a caller writing
+/// none of that pays for it anyway: every word of it reaches the model ahead
+/// of the request, and a model handed vocabulary for a bigger job than the
+/// one asked can reach for it unprompted. This names only the forms a small,
+/// single-purpose generation needs, and nothing about what a generated
+/// program might become.
+const META_AUTHORING_CONTEXT_MINIMAL: &str = "You are generating executable Rebis source. Return source only \u{2014} no fence, no prose, no explanation. The forms available: a quoted string fires one model call; ($ a b) joins operands into one prompt and fires it; (-> a b) runs a then b, with b receiving a's answer as input; (<- a b) runs b then a on b's answer; ([m] a b) runs a and b independently, then m over both; (% c yes no) runs c, which must answer exactly 0 or 1, then runs the chosen branch. Do not invent forms, and do not write anything beyond what the request below actually asks for.";
+
+/// What `(>< '("a" "b" …) …)` selects instead of a named preset: a knowledge
+/// graph over the forms themselves, one node per form, so a caller names
+/// exactly the vocabulary a firing needs rather than choosing between two
+/// fixed sizes of it.
+///
+/// Each entry is independent — there is no form here whose explanation
+/// silently requires another to make sense — so any subset composes into a
+/// coherent, if partial, authoring context. A caller who names `%` without
+/// `->` gets a model that can gate but was never told how to sequence; that
+/// is the caller's choice to make, not a dependency this table resolves for
+/// them.
+/// The operators `operate` and a bare operator symbol in call-head position
+/// both dispatch to — the "run these operands" combinators, shared with
+/// `syntax::operator_symbol`'s own list of which glyphs the parser accepts
+/// as bare values. `[]` is excluded because its mediator slot is already a
+/// full `Expr`, not a bare name, with no gap to close; `=`, `~`, `#`, `+`
+/// are binding/definitional forms a flat operand list cannot express — see
+/// `apply_operator`'s and `dispatch_operator`'s own docs for the reasoning.
+const OPERATOR_NAMES: &[&str] = &[
+    "->", "<-", "%", "$", "><", "?", "!", "*", "@", "^", ".",
+];
+
+const FORM_KNOWLEDGE: &[(&str, &str)] = &[
+    ("\"\"", "A quoted string fires one model call; the quoted text is the prompt."),
+    ("<>", "`<>` is the program's own source. Interpolated it contributes its text; in an executable position it re-enters the whole program."),
+    ("><", "`(>< a b …)` joins its operands into one prompt exactly as `$` does, fires it once, and parses the answer as Rebis, which then runs."),
+    ("$", "`($ a b …)` joins the operands into one string and fires it as a single prompt."),
+    ("->", "`(-> a b)` runs a, then runs b with a's answer as its input."),
+    ("<-", "`(<- a b)` runs b, then runs a with b's answer as its input."),
+    ("[]", "`([m] a b …)` runs the branches independently, then runs mediator m over all of their results."),
+    ("%", "`(% c yes no)` runs c, which must answer exactly 0 or 1, then runs the chosen branch. The other branch never runs."),
+    ("=", "`(= name value body)` runs value once, binds its answer to name, then runs body, which may refer to name."),
+    ("+", "`(+ ctx body)` prefixes ctx ahead of every prompt inside body. ctx itself never fires on its own."),
+    ("?", "`(? topic)` recalls what the record already holds on topic. Fires nothing."),
+    ("!", "`(! a)` runs a and keeps its answer beyond this run, for a later space to recall."),
+    ("#", "`(# module)` imports macros from a module."),
+    ("~", "`(~ name (params) body)` defines a macro; calling (name args) expands it."),
+    ("{}", "`{a}` runs a, but forgets its intermediate steps \u{2014} only a's own answer becomes evidence."),
+    ("*", "`(* topic body)` runs body and corrects what the record believes about topic with its answer."),
+    ("@", "`(@ rule body)` holds an invariant over every arrow inside body."),
+    ("^", "`(^ a)` is the orientation dual of a: forward and backward flows exchange roles."),
+];
+
+/// Assemble a scoped authoring context from exactly the forms named.
+///
+/// Unrecognised names are skipped rather than rejected \u{2014} a name that
+/// does not match anything here costs nothing to ignore, and refusing the
+/// whole firing over one bad entry would make this less predictable than
+/// the presets it sits beside, not more.
+fn scoped_authoring_context(names: &[String]) -> String {
+    let mut out = String::from(
+        "You are generating executable Rebis source. Return source only \u{2014} no fence, no prose, no explanation. The forms available, and only these:",
+    );
+    for name in names {
+        if let Some((_, knowledge)) = FORM_KNOWLEDGE.iter().find(|(key, _)| key == name) {
+            out.push_str("\n- ");
+            out.push_str(knowledge);
+        }
+    }
+    out.push_str(
+        "\nDo not invent forms, and do not write anything beyond what the request below actually asks for.",
+    );
+    out
+}
+
+/// The names `(>< '("a" "b" …) …)` selected, if its first operand is a
+/// quoted list (or a quoted single item) of prompts naming forms \u{2014} the
+/// one shape [`scoped_authoring_context`] reads. Anything else (a bare
+/// symbol, an ordinary prompt meant as content, no leading operand at all)
+/// is not this, and the caller falls back to a named preset or the default.
+fn quoted_form_names(expr: &Expr) -> Option<Vec<String>> {
+    let Expr::Quote(inner) = expr else {
+        return None;
+    };
+    // Quoted strings only — a bare operator glyph cannot spell this list.
+    // `'(-> <- ~ [])`'s own first token is `->`, and `parse_group` claims
+    // that token as heading a real quoted arrow template (`'(-> a b)`, the
+    // shape essentially every macro body in the standard library is built
+    // from) before `items_until`'s bare-glyph reading is ever considered —
+    // there is no name in this list that is not also one of the operators
+    // it names, so the ambiguity is not an edge case here, it is every case.
+    // Quoted strings have no such collision (`"->"` is never a template
+    // head), so they remain the only way to write this list.
+    match inner.as_ref() {
+        Expr::Compose(items) => {
+            let names: Vec<String> = items
+                .iter()
+                .filter_map(|item| match item {
+                    Expr::Prompt(text) => Some(text.clone()),
+                    _ => None,
+                })
+                .collect();
+            (!names.is_empty()).then_some(names)
+        }
+        Expr::Prompt(text) => Some(vec![text.clone()]),
+        _ => None,
+    }
+}
 
 /// Structural calls are macros and may expand recursively. This budget bounds a
 /// non-terminating expansion.
@@ -423,6 +538,7 @@ fn freshen(body: &Expr, params: &[String], tag: u64) -> Expr {
             },
             Expr::Forward(a, b) => Expr::Forward(boxed(a), boxed(b)),
             Expr::Backflow(a, b) => Expr::Backflow(boxed(a), boxed(b)),
+            Expr::Identity => Expr::Identity,
             Expr::Context { context, body } => Expr::Context {
                 context: boxed(context),
                 body: boxed(body),
@@ -566,14 +682,34 @@ fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
             Box::new(substitute(a, bindings)),
             Box::new(substitute(b, bindings)),
         ),
+        Expr::Identity => Expr::Identity,
         Expr::Call { name, args } => {
-            let callee = match bindings.get(name) {
-                Some(Expr::Symbol(bound)) => bound.clone(),
-                _ => name.clone(),
-            };
-            Expr::Call {
-                name: callee,
-                args: args.iter().map(|e| substitute(e, bindings)).collect(),
+            let substituted_args: Vec<Expr> =
+                args.iter().map(|e| substitute(e, bindings)).collect();
+            match bindings.get(name) {
+                Some(Expr::Symbol(bound)) => Expr::Call {
+                    name: bound.clone(),
+                    args: substituted_args,
+                },
+                // A parameter bound to an actual lambda/macro VALUE (not just a
+                // name) cannot be expressed as `Call { name, .. }` — `name` is a
+                // bare String, and there is no string that means "this value,
+                // whatever it is". Rewritten as a `Compose` with the function in
+                // head position instead, the exact shape the unquote idiom
+                // (`'(,f x)`) already produces after `expand_quoted`/`normalize`
+                // — so this reaches the SAME direct-application special case in
+                // `run_node_inner`'s `Compose` arm, unchanged. Without this arm,
+                // an ordinary `(f x)` with `f` bound to a lambda value silently
+                // left `f` as an unresolved callee and failed as `UndefinedMacro`.
+                Some(function @ Expr::Function { .. }) => {
+                    let mut items = vec![function.clone()];
+                    items.extend(substituted_args);
+                    Expr::Compose(items)
+                }
+                _ => Expr::Call {
+                    name: name.clone(),
+                    args: substituted_args,
+                },
             }
         }
         Expr::Function { name, params, body } => {
@@ -728,6 +864,7 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
             Box::new(expand_quoted(a, bindings, depth)),
             Box::new(expand_quoted(b, bindings, depth)),
         ),
+        Expr::Identity => Expr::Identity,
         Expr::Function { name, params, body } => Expr::Function {
             name: name.clone(),
             params: params.clone(),
@@ -781,6 +918,7 @@ fn expand_macro(body: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
             Expr::Backflow(a, b) => {
                 Expr::Backflow(Box::new(normalize(*a)), Box::new(normalize(*b)))
             }
+            Expr::Identity => Expr::Identity,
             Expr::Function { name, params, body } => Expr::Function {
                 name,
                 params,
@@ -1000,6 +1138,18 @@ pub enum RuntimeDiagnostic {
         /// The port that could not be received.
         port: String,
     },
+    /// `operate` could not dispatch: its first operand was not a recognised
+    /// operator name, or the remaining operands did not match that
+    /// operator's arity.
+    ///
+    /// One variant covering several causes, the way `Quantity` and
+    /// `GeneratedSyntax` do — `operate`'s failures are all "this was not a
+    /// valid dispatch," and a reader wants the message, not which of several
+    /// similarly-shaped checks produced it.
+    InvalidOperate {
+        /// What the dispatch objected to.
+        message: String,
+    },
 }
 
 impl fmt::Display for RuntimeDiagnostic {
@@ -1077,6 +1227,7 @@ impl fmt::Display for RuntimeDiagnostic {
             Self::UnboundValue { name } => {
                 write!(formatter, "`{name}` stands for nothing: its value declined")
             }
+            Self::InvalidOperate { message } => write!(formatter, "invalid `operate`: {message}"),
         }
     }
 }
@@ -1404,8 +1555,7 @@ mod tests {
         let _ = orchestrate(&expr, &mut record, &oracle);
         let prompts = oracle.prompts.borrow();
         assert_eq!(prompts[0], "Find the cause");
-        assert!(prompts[1].starts_with("Write the patch\n\nINPUT:\n"));
-        assert!(prompts[1].contains("RESULT 1:\nfound the cause"));
+        assert_eq!(prompts[1], "Write the patch\n\nINPUT:\nfound the cause");
     }
 
     #[test]
@@ -1441,8 +1591,7 @@ mod tests {
         let _ = orchestrate(&expr, &mut record, &oracle);
         let prompts = oracle.prompts.borrow();
         assert_eq!(prompts[0], "Inspect parser");
-        assert!(prompts[1].starts_with("Write report\n\nINPUT:\n"));
-        assert!(prompts[1].contains("RESULT 1:\ninspection"));
+        assert_eq!(prompts[1], "Write report\n\nINPUT:\ninspection");
     }
 
     #[test]
@@ -1459,7 +1608,7 @@ mod tests {
             oracle.prompts.borrow().as_slice(),
             [
                 "Improve this code",
-                "Improve this code\n\nINPUT:\nRESULT 1:\nfirst"
+                "Improve this code\n\nINPUT:\nfirst"
             ]
         );
     }
@@ -1632,7 +1781,7 @@ mod tests {
         let _ = orchestrate(&expr, &mut record, &oracle);
         let prompts = oracle.prompts.borrow();
         assert_eq!(prompts[0], "Improve this");
-        assert!(prompts[1].starts_with("Improve this\n\nINPUT:\nRESULT 1:\nfirst"));
+        assert_eq!(prompts[1], "Improve this\n\nINPUT:\nfirst");
     }
 
     #[test]
@@ -1657,6 +1806,228 @@ mod tests {
         let mut record = Record::from_texts::<&str>(&[]);
         let result = orchestrate(&expr, &mut record, &oracle);
         assert_eq!(result.output.as_deref(), Some("synthesis"));
+    }
+
+    #[test]
+    fn a_generative_mediator_runs_what_it_writes() {
+        // `[(>< …)]`: the mediator's own firing is not the square's answer —
+        // its answer is Rebis, which then RUNS, and that run's answer is
+        // what the square returns. Four calls, in order: the two branches,
+        // the mediator's generation call, and the generated program's own
+        // firing.
+        let oracle = Scripted {
+            answers: RefCell::new(vec![
+                "left".into(),
+                "right".into(),
+                "\"restate the winner\"".into(),
+                "right, unanimously".into(),
+            ]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr =
+            parse("([(>< \"decide and write a program\")] \"left\" \"right\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let result = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(result.output.as_deref(), Some("right, unanimously"));
+        let prompts = oracle.prompts.borrow();
+        assert_eq!(prompts.len(), 4);
+        // The branch results reached the mediator's own generation call as
+        // its INPUT, the same way any other mediator sees them.
+        assert!(prompts[2].contains("RESULT 1:\nleft"));
+        assert!(prompts[2].contains("RESULT 2:\nright"));
+        // The generated program's own firing still carries the branch
+        // reports as its input — the continuation runs IN the mediator's
+        // context, not detached from what it was asked to decide about.
+        assert_eq!(
+            prompts[3],
+            "restate the winner\n\nINPUT:\nRESULT 1:\nleft\n\nRESULT 2:\nright"
+        );
+    }
+
+    #[test]
+    fn a_generative_mediator_that_writes_nonsense_diagnoses_rather_than_answers() {
+        // Same contract as a top-level `><`: a generator that wrote something
+        // unparseable is a diagnostic, never a silent empty answer — a
+        // mediator that declined and one that malfunctioned must not read
+        // the same to a caller.
+        let oracle = Scripted {
+            answers: RefCell::new(vec![
+                "left".into(),
+                "right".into(),
+                "not rebis at all {{{".into(),
+            ]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr =
+            parse("([(>< \"decide and write a program\")] \"left\" \"right\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let result = orchestrate(&expr, &mut record, &oracle);
+        assert!(result.output.is_none());
+        assert!(!result.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn a_leading_minimal_marker_selects_the_scoped_context() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["\"finish\"".into(), "done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("(>< :minimal \"write something\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let result = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(result.output.as_deref(), Some("done"));
+        let prompts = oracle.prompts.borrow();
+        assert!(prompts[0].starts_with(META_AUTHORING_CONTEXT_MINIMAL));
+        assert!(!prompts[0].contains("Self-healing"));
+        // The marker chooses the context; it is not itself part of the
+        // interpolated request text.
+        assert!(!prompts[0].contains(":minimal"));
+        assert!(prompts[0].contains("write something"));
+    }
+
+    #[test]
+    fn an_explicit_full_marker_keeps_the_full_context() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["\"finish\"".into(), "done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("(>< :full \"write something\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        assert!(prompts[0].starts_with(META_AUTHORING_CONTEXT));
+        assert!(!prompts[0].contains(":full"));
+    }
+
+    #[test]
+    fn no_marker_at_all_keeps_the_full_context_exactly_as_before() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["\"finish\"".into(), "done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("(>< \"write something\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        assert!(prompts[0].starts_with(META_AUTHORING_CONTEXT));
+        assert!(prompts[0].contains("Self-healing"));
+    }
+
+    #[test]
+    fn a_bare_symbol_that_is_not_a_recognised_marker_is_ordinary_content() {
+        // `:minimal` and `:full` are the only two names taken from the
+        // request; anything else a program writes as its first operand is
+        // interpolated exactly as it always was.
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["\"finish\"".into(), "done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("(>< something-else \"write it\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        assert!(prompts[0].starts_with(META_AUTHORING_CONTEXT));
+        assert!(prompts[0].contains("something-else"));
+    }
+
+    #[test]
+    fn a_quoted_list_of_form_names_assembles_only_those_forms() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["\"finish\"".into(), "done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("(>< '(\"->\" \"%\") \"write a plan\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let result = orchestrate(&expr, &mut record, &oracle);
+        assert_eq!(result.output.as_deref(), Some("done"));
+        let prompts = oracle.prompts.borrow();
+        // Named forms are present, worded exactly as `FORM_KNOWLEDGE` states.
+        assert!(prompts[0].contains("(-> a b)"));
+        assert!(prompts[0].contains("(% c yes no)"));
+        // Unnamed forms are absent, including ones close in spelling.
+        assert!(!prompts[0].contains("(<- a b)"));
+        assert!(!prompts[0].contains("($ a b"));
+        assert!(!prompts[0].contains("Self-healing"));
+        // The list itself is not interpolated into the request text.
+        assert!(!prompts[0].contains("\"->\""));
+        assert!(prompts[0].contains("write a plan"));
+    }
+
+    #[test]
+    fn a_quoted_list_headed_by_an_operator_glyph_is_a_template_not_a_name_list() {
+        // `'(-> <- ~ [])` cannot spell the knowledge-graph list unquoted:
+        // `parse_group` claims `->` as heading a real quoted arrow template
+        // — `'(-> a b)` is how nearly every macro body in the standard
+        // library is built — before `items_until`'s bare-glyph reading is
+        // ever considered, and every name this list could possibly want to
+        // name is also one of these operators, so the collision is not an
+        // edge case here, it is every case. `quoted_form_names` therefore
+        // only ever matches `Expr::Prompt` items; a list headed by a bare
+        // operator glyph parses to something else entirely, and `><`
+        // degrades to the full, unscoped authoring context exactly as it
+        // would for any other unrecognised first operand.
+        let expr = parse("'(-> <- ~ [])").unwrap();
+        let Expr::Quote(inner) = &expr else {
+            panic!("expected a quote")
+        };
+        assert!(
+            matches!(inner.as_ref(), Expr::Forward(..)),
+            "expected a quoted arrow template, got {inner:?}"
+        );
+        assert_eq!(quoted_form_names(&expr), None);
+
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["\"finish\"".into(), "done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("(>< '(-> <- ~ []) \"write a plan\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        // The full authoring context, not the four-form scoped one — this is
+        // the same fallback an unrecognised first operand always gets.
+        assert!(prompts[0].contains("Self-healing"));
+    }
+
+    #[test]
+    fn a_quoted_single_form_name_is_the_one_item_list() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["\"finish\"".into(), "done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("(>< '(\"?\") \"recall it\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        assert!(prompts[0].contains("(? topic)"));
+        assert!(!prompts[0].contains("(-> a b)"));
+    }
+
+    #[test]
+    fn an_unrecognised_name_in_the_list_is_skipped_not_refused() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["\"finish\"".into(), "done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("(>< '(\"->\" \"not-a-form\") \"write a plan\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let result = orchestrate(&expr, &mut record, &oracle);
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        let prompts = oracle.prompts.borrow();
+        assert!(prompts[0].contains("(-> a b)"));
+    }
+
+    #[test]
+    fn generates_source_recognises_a_graph_context_as_well_as_the_presets() {
+        let oracle = Scripted {
+            answers: RefCell::new(vec!["\"finish\"".into(), "done".into()]),
+            prompts: RefCell::new(Vec::new()),
+        };
+        let expr = parse("(>< '(\"->\") \"write it\")").unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let _ = orchestrate(&expr, &mut record, &oracle);
+        let prompts = oracle.prompts.borrow();
+        assert!(generates_source(&prompts[0]));
     }
 
     struct MapInlet(std::collections::BTreeMap<String, String>);
@@ -1722,12 +2093,12 @@ mod tests {
         // model, so only "lorem" reaches the oracle, with the value as its
         // INPUT section.
         let _ = run_with_inlet("(-> (&) \"lorem\")", &oracle, &[("", "from another agent")]);
-        // The port value flows exactly like any other arrow result — labelled
-        // `RESULT 1:` in the consumer's INPUT section — because `&` reuses the
-        // arrow transport rather than inventing its own.
+        // The port value flows exactly like any other arrow result — raw,
+        // because `&` reuses the arrow transport rather than inventing its
+        // own.
         assert_eq!(
             oracle.prompts.borrow().as_slice(),
-            ["lorem\n\nINPUT:\nRESULT 1:\nfrom another agent"]
+            ["lorem\n\nINPUT:\nfrom another agent"]
         );
     }
 
@@ -1737,16 +2108,15 @@ mod tests {
             answers: RefCell::new(vec!["written".into()]),
             prompts: RefCell::new(Vec::new()),
         };
-        // Nothing to obtain: the run reports it and the rest still executes,
-        // with an empty routed value.
+        // Nothing to obtain: the run reports it and the rest still executes.
+        // The absent value survives the hop as `None`, not an empty string,
+        // so the arrow routes no `INPUT:` section at all.
         let out = run_with_inlet("(-> (&) \"lorem\")", &oracle, &[]);
         assert!(out
             .diagnostics
             .iter()
             .any(|d| matches!(d, RuntimeDiagnostic::InputUnavailable { .. })));
-        // The body still runs; the unbound port simply contributes no value, so
-        // the arrow routes an empty INPUT.
-        assert_eq!(oracle.prompts.borrow().as_slice(), ["lorem\n\nINPUT:\n"]);
+        assert_eq!(oracle.prompts.borrow().as_slice(), ["lorem"]);
     }
 
     #[test]
@@ -2786,6 +3156,10 @@ impl Engine<'_> {
         result
     }
 
+    /// `(-> a b)` / `(<- b a)` — associative composition. The routed value
+    /// is `a`'s own returned answer, never everything fired since some
+    /// earlier start — which is what makes this associative
+    /// (`docs/ALGEBRA.md`).
     fn run_flow(
         &mut self,
         producer: &Expr,
@@ -2795,17 +3169,24 @@ impl Engine<'_> {
         input: Option<&str>,
         functions: &mut Functions,
     ) -> NodeResult {
-        let start = self.trace.len();
-        self.run_node(producer, abstraction, input, functions);
-        let routed = self.answers_since(start);
+        let produced = self.run_node(producer, abstraction, input, functions);
+        // A producer's own answer can be absent — `(.)` at the head of a
+        // chain with nothing before it answers with exactly `input`, `None`
+        // included. Routing `Some("")` in that case would hand the consumer
+        // a real, if empty, `INPUT:` section — a different value than no
+        // section at all — so the absence has to survive the hop for
+        // `(-> . a) ≡ a` to hold in the fully general case, not just when
+        // something already produced text.
+        let routed = produced.text();
         self.emit(ExecutionEvent::FlowRouted {
             direction,
-            value: routed.clone(),
+            value: routed.clone().unwrap_or_default(),
         });
-        let result = self.run_node(consumer, abstraction, Some(&routed), functions);
+        let result = self.run_node(consumer, abstraction, routed.as_deref(), functions);
         if self.invariants.is_empty() {
             return result;
         }
+        let routed = routed.unwrap_or_default();
         let after = result.text().unwrap_or_default();
         if self.holds_across(&routed, &after, abstraction, functions) {
             result
@@ -2817,6 +3198,18 @@ impl Engine<'_> {
                 concept: eval(consumer, self.record),
                 output: None,
             }
+        }
+    }
+
+    /// `(.)` — the free identity: answers with whatever `input` already is,
+    /// firing nothing. `(-> a .)` and `(-> . a)` both equal `a` for every
+    /// `a` — see `docs/ALGEBRA.md` — which is the one property nothing
+    /// built from a real firing could ever have, since a firing is always a
+    /// cost and an identity, by definition, is not one.
+    fn run_identity(&self, input: Option<&str>) -> NodeResult {
+        NodeResult {
+            concept: eval(&Expr::Identity, self.record),
+            output: input.map(|text| Value::text(text.to_string())),
         }
     }
 
@@ -2947,6 +3340,24 @@ impl Engine<'_> {
     /// (no model call — expansion is pure), or `None` after diagnosing an
     /// undefined name, an arity mismatch, or an exhausted budget.
     fn expand_call(&mut self, name: &str, args: &[Expr], functions: &Functions) -> Option<Expr> {
+        // `operate` is reserved (`parse_function`/`parse_bind` refuse to
+        // define or bind it), so it cannot collide with anything in
+        // `functions` or `self.ports` — checked first and unconditionally,
+        // the same way `#` never reaches ordinary macro lookup either.
+        if name == "operate" {
+            return self.apply_operator(args);
+        }
+        // A bare operator glyph reaching call-head position: `(combine -> a
+        // b)` with `op` bound to `Expr::Symbol("->")` substitutes the call's
+        // own name to `"->"` (the same rule any bound-to-a-name parameter
+        // already gets, `substitute`'s `Expr::Call` branch), and this is
+        // where it is finally recognised rather than falling through to
+        // `UndefinedMacro` — no macro named `->` was ever going to exist.
+        // Reserved names cannot collide here either: `#`/`~` are the only
+        // ones a macro could be named, and neither is in `OPERATOR_NAMES`.
+        if OPERATOR_NAMES.contains(&name) {
+            return self.dispatch_operator(name, args.to_vec());
+        }
         // Spreading happens in `apply`, once per operand, because there are two
         // requests for it — a written `,` and a gathering parameter — and an
         // operand that answered one of them must not answer the other as well.
@@ -3007,6 +3418,174 @@ impl Engine<'_> {
             return None;
         };
         self.apply(name, params, &body, args)
+    }
+
+    /// `(operate "name" a b …)` — dynamically dispatch to the operator
+    /// `name` names, with `a b …` as its operands.
+    ///
+    /// The one way an operator becomes a value a macro parameter can hold:
+    /// `name` is an ordinary quoted string, substituted exactly like any
+    /// other parameter — `(~ combine (op a b) (operate op a b))` called as
+    /// `(combine "->" x y)` needs no new substitution rule at all, since
+    /// `op` is just a `Prompt`-valued parameter like any other.
+    ///
+    /// Limited to the "run these operands" combinators — `[]`'s mediator is
+    /// already a full `Expr`, not a bare name, so a mediator can already be
+    /// dynamic with no gap to close here; `=`, `~`, `#`, `+` are
+    /// binding/definitional forms that do not fit "apply to a flat operand
+    /// list," the same reason `docs/SPEC.md`'s "Scope discipline" declines
+    /// closures — building dispatch for a shape nothing here needs.
+    ///
+    /// Arity is checked here, at expansion time, rather than by the parser,
+    /// because the operand count is only known once `operate`'s own
+    /// arguments are — the same rules the parser enforces for the written
+    /// form (`fold_arrow`'s "at least two" for `->`/`<-`, exactly three for
+    /// `%`, non-empty for `$`/`><`/`?`), just checked one step later.
+    fn apply_operator(&mut self, args: &[Expr]) -> Option<Expr> {
+        let Some((op, rest)) = args.split_first() else {
+            self.diagnose(RuntimeDiagnostic::InvalidOperate {
+                message: "needs an operator name and its operands".to_string(),
+            });
+            return None;
+        };
+        let Expr::Prompt(name) = op else {
+            self.diagnose(RuntimeDiagnostic::InvalidOperate {
+                message: "the first operand must be a quoted operator name".to_string(),
+            });
+            return None;
+        };
+        if !OPERATOR_NAMES.contains(&name.as_str()) {
+            self.diagnose(RuntimeDiagnostic::InvalidOperate {
+                message: format!("`{name}` is not an operator `operate` knows"),
+            });
+            return None;
+        }
+        self.dispatch_operator(name, rest.to_vec())
+    }
+
+    /// The shared core of `operate` and a bare operator symbol reaching call
+    /// head: build the real `Expr` a written `->`/`%`/etc. would have parsed
+    /// to, from `operands` known only at expansion time. `name` is assumed
+    /// already checked against [`OPERATOR_NAMES`] by the caller.
+    fn dispatch_operator(&mut self, name: &str, operands: Vec<Expr>) -> Option<Expr> {
+        let arity_error = |message: String| RuntimeDiagnostic::InvalidOperate { message };
+        let built = match name {
+            "->" | "<-" => {
+                if operands.len() < 2 {
+                    self.diagnose(arity_error(format!(
+                        "`{name}` needs at least two operands, received {}",
+                        operands.len()
+                    )));
+                    return None;
+                }
+                let forward = name == "->";
+                let mut items = operands.into_iter();
+                let mut acc = items.next().expect("length checked");
+                for item in items {
+                    acc = if forward {
+                        Expr::Forward(Box::new(acc), Box::new(item))
+                    } else {
+                        Expr::Backflow(Box::new(acc), Box::new(item))
+                    };
+                }
+                acc
+            }
+            "%" => {
+                if operands.len() != 3 {
+                    self.diagnose(arity_error(format!(
+                        "`%` needs exactly three operands, received {}",
+                        operands.len()
+                    )));
+                    return None;
+                }
+                let mut items = operands.into_iter();
+                Expr::Conditional {
+                    condition: Box::new(items.next().expect("length checked")),
+                    when_yes: Box::new(items.next().expect("length checked")),
+                    when_no: Box::new(items.next().expect("length checked")),
+                }
+            }
+            "$" => {
+                if operands.is_empty() {
+                    self.diagnose(arity_error("`$` needs at least one operand".to_string()));
+                    return None;
+                }
+                Expr::Concat(operands)
+            }
+            "><" => {
+                if operands.is_empty() {
+                    self.diagnose(arity_error("`><` needs at least one operand".to_string()));
+                    return None;
+                }
+                Expr::Meta(operands)
+            }
+            "?" => {
+                if operands.is_empty() {
+                    self.diagnose(arity_error("`?` needs at least one topic".to_string()));
+                    return None;
+                }
+                Expr::Flashback(operands)
+            }
+            "!" => {
+                if operands.len() != 1 {
+                    self.diagnose(arity_error(format!(
+                        "`!` needs exactly one operand, received {}",
+                        operands.len()
+                    )));
+                    return None;
+                }
+                Expr::Dream(Box::new(operands.into_iter().next().expect("length checked")))
+            }
+            "^" => {
+                if operands.len() != 1 {
+                    self.diagnose(arity_error(format!(
+                        "`^` needs exactly one operand, received {}",
+                        operands.len()
+                    )));
+                    return None;
+                }
+                Expr::Invert(Box::new(operands.into_iter().next().expect("length checked")))
+            }
+            "*" | "@" => {
+                if operands.len() < 2 {
+                    self.diagnose(arity_error(format!(
+                        "`{name}` needs a topic/rule and the body it holds over, received {} operand(s)",
+                        operands.len()
+                    )));
+                    return None;
+                }
+                let mut operands = operands;
+                let first = operands.remove(0);
+                let body = if operands.len() == 1 {
+                    operands.into_iter().next().expect("length checked")
+                } else {
+                    Expr::Compose(operands)
+                };
+                if name == "*" {
+                    Expr::Supersede {
+                        topic: Box::new(first),
+                        body: Box::new(body),
+                    }
+                } else {
+                    Expr::Invariant {
+                        check: Box::new(first),
+                        body: Box::new(body),
+                    }
+                }
+            }
+            "." => {
+                if !operands.is_empty() {
+                    self.diagnose(arity_error(format!(
+                        "`.` takes no operands, received {}",
+                        operands.len()
+                    )));
+                    return None;
+                }
+                Expr::Identity
+            }
+            _ => unreachable!("caller must check name against OPERATOR_NAMES first"),
+        };
+        Some(built)
     }
 
     /// Bind arguments to parameters and produce the expanded body.
@@ -3629,11 +4208,39 @@ impl Engine<'_> {
                         });
                         break silent(eval(current, self.record));
                     };
-                    let word: String = items
+                    // An optional context selector as the FIRST operand
+                    // chooses what authoring context this firing gets;
+                    // anything else, including no marker at all, keeps the
+                    // full context every `><` has always had. Three shapes:
+                    // `:minimal` and `:full` are the two named presets; a
+                    // quoted list of prompts naming forms — `'("->" "%")` —
+                    // is the graph, assembled from exactly those forms and
+                    // no others. A symbol or a quote was never meaningful
+                    // here before this (their content would simply have
+                    // been interpolated as itself), so recognising these
+                    // takes nothing away from a program that used one as
+                    // ordinary content by accident — vanishingly unlikely
+                    // for a leading `:minimal`/`:full` or a leading quoted
+                    // list of form names, and if it happens the operand is
+                    // still interpolated, just under the context it named.
+                    let (context, operands): (String, &[Expr]) = match items.first() {
+                        Some(Expr::Symbol(name)) if name == ":minimal" => {
+                            (META_AUTHORING_CONTEXT_MINIMAL.to_string(), &items[1..])
+                        }
+                        Some(Expr::Symbol(name)) if name == ":full" => {
+                            (META_AUTHORING_CONTEXT.to_string(), &items[1..])
+                        }
+                        Some(first) if quoted_form_names(first).is_some() => (
+                            scoped_authoring_context(&quoted_form_names(first).expect("checked above")),
+                            &items[1..],
+                        ),
+                        _ => (META_AUTHORING_CONTEXT.to_string(), items.as_slice()),
+                    };
+                    let word: String = operands
                         .iter()
                         .map(|item| self.interpolate(item, functions))
                         .collect();
-                    let request = format!("{META_AUTHORING_CONTEXT}\n\nREQUEST:\n{word}");
+                    let request = format!("{context}\n\nREQUEST:\n{word}");
                     let Some(written) = self.scout(&request, depth, input) else {
                         break silent(eval(current, self.record));
                     };
@@ -4126,6 +4733,7 @@ impl Engine<'_> {
             Expr::Backflow(a, b) => {
                 self.run_flow(b, a, FlowDirection::Backflow, abstraction, input, functions)
             }
+            Expr::Identity => self.run_identity(input),
             Expr::Function { name, params, body } => {
                 let body = match &self.model {
                     Some(selector) => Expr::Model {

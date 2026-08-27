@@ -131,6 +131,86 @@ fn arrow_chains_are_left_associative() {
 }
 
 #[test]
+fn backflow_is_forward_with_its_operands_swapped() {
+    // `run_flow` calls itself with (producer, consumer) = (b, a) for
+    // `Backflow` and (a, b) for `Forward`, and `direction` affects only the
+    // emitted trace event — so `(<- a b)` and `(-> b a)` are not merely
+    // similar, they are the identical computation under different argument
+    // order. Same prompts, same routed input, same final answer.
+    let oracle_backflow = ScriptedOracle::new(&[Some("A"), Some("B")]);
+    let mut record_backflow = empty_record();
+    let backflow = orchestrate(
+        &parse(r#"(<- "a" "b")"#).unwrap(),
+        &mut record_backflow,
+        &oracle_backflow,
+    );
+    let oracle_forward = ScriptedOracle::new(&[Some("A"), Some("B")]);
+    let mut record_forward = empty_record();
+    let forward = orchestrate(
+        &parse(r#"(-> "b" "a")"#).unwrap(),
+        &mut record_forward,
+        &oracle_forward,
+    );
+    assert_eq!(oracle_backflow.prompts(), oracle_forward.prompts());
+    assert_eq!(backflow.output, forward.output);
+}
+
+#[test]
+fn arrow_composition_is_associative() {
+    // `(-> (-> a b) c)` and `(-> a (-> b c))` are the same program: `c`
+    // receives exactly `b`'s answer either way, because `run_flow` routes
+    // only the producer's own top-level answer — never everything fired
+    // since some shared start — so neither grouping can see further back
+    // than the stage immediately before it. See `docs/ALGEBRA.md`.
+    let oracle_left = ScriptedOracle::new(&[Some("A"), Some("B"), Some("C")]);
+    let mut record_left = empty_record();
+    let _ = orchestrate(
+        &parse(r#"(-> (-> "a" "b") "c")"#).unwrap(),
+        &mut record_left,
+        &oracle_left,
+    );
+    let oracle_right = ScriptedOracle::new(&[Some("A"), Some("B"), Some("C")]);
+    let mut record_right = empty_record();
+    let _ = orchestrate(
+        &parse(r#"(-> "a" (-> "b" "c"))"#).unwrap(),
+        &mut record_right,
+        &oracle_right,
+    );
+    assert_eq!(oracle_left.prompts(), oracle_right.prompts());
+    let c_sees = &oracle_left.prompts()[2];
+    assert!(c_sees.ends_with('B'));
+    assert!(!c_sees.contains('A'));
+}
+
+#[test]
+fn arrow_has_a_real_identity() {
+    // `(-> a (.))` and `(-> (.) a)` are both just `a`: `(.)` fires
+    // nothing and answers with whatever it was handed, unchanged.
+    let oracle_right = ScriptedOracle::new(&[Some("A")]);
+    let mut record_right = empty_record();
+    let right = orchestrate(
+        &parse(r#"(-> "a" (.))"#).unwrap(),
+        &mut record_right,
+        &oracle_right,
+    );
+    assert_eq!(oracle_right.prompts(), ["a"]);
+    assert_eq!(right.output.as_deref(), Some("A"));
+
+    let oracle_left = ScriptedOracle::new(&[Some("A")]);
+    let mut record_left = empty_record();
+    let left = orchestrate(
+        &parse(r#"(-> (.) "a")"#).unwrap(),
+        &mut record_left,
+        &oracle_left,
+    );
+    // `(.)` with no prior input fires nothing and answers with `None`, so
+    // `a` receives no `INPUT:` section at all — an absent identity is still
+    // an identity, just one with nothing yet to carry forward.
+    assert_eq!(oracle_left.prompts(), ["a"]);
+    assert_eq!(left.output.as_deref(), Some("A"));
+}
+
+#[test]
 fn syntax_inversion_dualizes_every_structural_orientation() {
     let expression = parse("([judge] (-> a b) (<- c (-> d e)))").unwrap();
     let dual = invert_syntax(&expression);
@@ -150,7 +230,7 @@ fn orchestration_expands_a_macro_before_inverting_its_syntax() {
 
     let prompts = oracle.prompts();
     assert_eq!(prompts[0], "consumer");
-    assert!(prompts[1].starts_with("producer\n\nINPUT:\nRESULT 1:\nfrom consumer"));
+    assert!(prompts[1].starts_with("producer\n\nINPUT:\nfrom consumer"));
     assert!(result.events.contains(&ExecutionEvent::SyntaxInverted));
     assert!(result.events.iter().any(|event| matches!(
         event,
@@ -171,7 +251,7 @@ fn inversion_of_a_scope_dualizes_local_macro_calls_exactly_once() {
 
     let prompts = oracle.prompts();
     assert_eq!(prompts[0], "consumer");
-    assert!(prompts[1].starts_with("producer\n\nINPUT:\nRESULT 1:\nfrom consumer"));
+    assert!(prompts[1].starts_with("producer\n\nINPUT:\nfrom consumer"));
 }
 
 #[test]
@@ -689,7 +769,12 @@ fn host_can_disable_module_loading_with_a_zero_budget() {
 }
 
 #[test]
-fn forward_arrow_routes_only_prior_non_nothing_answers() {
+fn forward_arrow_routes_only_the_producers_final_answer() {
+    // Only the producer's OWN top-level answer routes — not everything it
+    // fired along the way. `("first" "second")` answers with its last item,
+    // and "second" answers "nothing" (filtered to no value), so the
+    // consumer receives nothing, even though "first" did produce a real
+    // answer earlier in the same subgraph.
     let oracle = ScriptedOracle::new(&[
         Some("first answer"),
         Some("nothing"),
@@ -698,14 +783,7 @@ fn forward_arrow_routes_only_prior_non_nothing_answers() {
     let mut record = empty_record();
     let expr = parse("(-> (\"first\" \"second\") \"consumer\")").unwrap();
     let result = orchestrate(&expr, &mut record, &oracle);
-    assert_eq!(
-        oracle.prompts(),
-        [
-            "first",
-            "second",
-            "consumer\n\nINPUT:\nRESULT 1:\nfirst answer"
-        ]
-    );
+    assert_eq!(oracle.prompts(), ["first", "second", "consumer"]);
     assert_eq!(result.output.as_deref(), Some("consumer answer"));
 }
 
@@ -722,7 +800,7 @@ fn backflow_executes_right_first_and_routes_into_left() {
         oracle.prompts(),
         [
             "right producer",
-            "left consumer\n\nINPUT:\nRESULT 1:\nright value"
+            "left consumer\n\nINPUT:\nright value"
         ]
     );
     assert_eq!(result.output.as_deref(), Some("left result"));
@@ -794,7 +872,7 @@ fn macro_arguments_are_structural_and_prompts_are_not_textually_interpolated() {
         oracle.prompts(),
         [
             "argument prompt",
-            "literal value stays literal\n\nINPUT:\nRESULT 1:\nargument answer"
+            "literal value stays literal\n\nINPUT:\nargument answer"
         ]
     );
 }
@@ -817,7 +895,7 @@ fn top_level_definitions_scope_over_later_forms_without_an_outer_group() {
         oracle.prompts(),
         [
             "fibonacci",
-            "Investigate this topic in depth\n\nINPUT:\nRESULT 1:\nseed"
+            "Investigate this topic in depth\n\nINPUT:\nseed"
         ]
     );
 }
@@ -849,6 +927,241 @@ fn higher_order_macro_can_receive_a_macro_as_an_argument() {
     assert_eq!(oracle.prompts()[0], "implement");
     assert!(oracle.prompts()[1].starts_with("verify\n\nINPUT:"));
     assert_eq!(result.output.as_deref(), Some("verified"));
+}
+
+#[test]
+fn a_bare_call_applies_a_lambda_value_passed_as_the_argument_directly() {
+    // No `'(,worker ,value)` idiom here — `invoke`'s own body is an ordinary
+    // unquoted call, `(worker value)`, and `worker` is bound not to a name but
+    // to an actual anonymous-macro VALUE. Before the substitute fix this left
+    // `worker` as an unresolved callee and failed as `UndefinedMacro`.
+    let source = r#"
+      ((~ invoke (worker value) (worker value))
+       (invoke (~ (v) '(-> ,v "verify")) "implement"))
+    "#;
+    let oracle = ScriptedOracle::new(&[Some("patch"), Some("verified")]);
+    let mut record = empty_record();
+    let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
+    assert_eq!(oracle.prompts()[0], "implement");
+    assert!(oracle.prompts()[1].starts_with("verify\n\nINPUT:"));
+    assert_eq!(result.output.as_deref(), Some("verified"));
+    assert!(result.diagnostics.is_empty());
+}
+
+#[test]
+fn operate_dispatches_each_supported_glyph_identically_to_the_literal_form() {
+    let cases: &[(&str, &str, &[&str])] = &[
+        (r#"(operate "->" "a" "b")"#, r#"(-> "a" "b")"#, &["first", "second"]),
+        (r#"(operate "<-" "a" "b")"#, r#"(<- "a" "b")"#, &["first", "second"]),
+        (r#"(operate "%" "c" "yes" "no")"#, r#"(% "c" "yes" "no")"#, &["1", "picked yes"]),
+        (r#"(operate "$" "a" "b")"#, r#"($ "a" "b")"#, &["joined"]),
+        (r#"(operate "><" "write a plan")"#, r#"(>< "write a plan")"#, &["\"finish\"", "done"]),
+        (r#"(operate "!" "keep me")"#, r#"(! "keep me")"#, &["kept"]),
+        (r#"(operate "^" ($ "a"))"#, r#"(^ ($ "a"))"#, &["inverted"]),
+    ];
+    for (operated, literal, answers) in cases {
+        let scripted: Vec<Option<&str>> = answers.iter().map(|a| Some(*a)).collect();
+        let oracle_a = ScriptedOracle::new(&scripted);
+        let mut record_a = empty_record();
+        let result_a = orchestrate(&parse(operated).unwrap(), &mut record_a, &oracle_a);
+
+        let oracle_b = ScriptedOracle::new(&scripted);
+        let mut record_b = empty_record();
+        let result_b = orchestrate(&parse(literal).unwrap(), &mut record_b, &oracle_b);
+
+        assert_eq!(oracle_a.prompts(), oracle_b.prompts(), "operated: {operated}");
+        assert_eq!(result_a.output, result_b.output, "operated: {operated}");
+        assert_eq!(result_a.diagnostics, result_b.diagnostics, "operated: {operated}");
+    }
+}
+
+#[test]
+fn operate_folds_three_or_more_operands_the_same_way_a_written_arrow_does() {
+    let oracle_a = ScriptedOracle::new(&[Some("first"), Some("second"), Some("third")]);
+    let mut record_a = empty_record();
+    let result_a = orchestrate(
+        &parse(r#"(operate "->" "a" "b" "c")"#).unwrap(),
+        &mut record_a,
+        &oracle_a,
+    );
+    let oracle_b = ScriptedOracle::new(&[Some("first"), Some("second"), Some("third")]);
+    let mut record_b = empty_record();
+    let result_b = orchestrate(
+        &parse(r#"(-> "a" "b" "c")"#).unwrap(),
+        &mut record_b,
+        &oracle_b,
+    );
+    assert_eq!(oracle_a.prompts(), oracle_b.prompts());
+    assert_eq!(result_a.output, result_b.output);
+}
+
+#[test]
+fn a_macro_parameter_threaded_into_operate_selects_the_operator_at_the_call_site() {
+    let source = r#"
+      ((~ combine (op a b) (operate op a b))
+       (combine "->" "x" "y"))
+    "#;
+    let oracle = ScriptedOracle::new(&[Some("first"), Some("second")]);
+    let mut record = empty_record();
+    let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
+    assert_eq!(oracle.prompts(), ["x", "y\n\nINPUT:\nfirst"]);
+    assert_eq!(result.output.as_deref(), Some("second"));
+    assert!(result.diagnostics.is_empty());
+}
+
+#[test]
+fn operate_reports_typed_diagnostics_for_a_bad_name_or_arity_rather_than_panicking() {
+    let cases = [
+        (
+            r#"(operate "nonsense" "a")"#,
+            RuntimeDiagnostic::InvalidOperate {
+                message: "`nonsense` is not an operator `operate` knows".into(),
+            },
+        ),
+        (
+            r#"(operate "%" "a" "b")"#,
+            RuntimeDiagnostic::InvalidOperate {
+                message: "`%` needs exactly three operands, received 2".into(),
+            },
+        ),
+        (
+            r#"(operate "->" "a")"#,
+            RuntimeDiagnostic::InvalidOperate {
+                message: "`->` needs at least two operands, received 1".into(),
+            },
+        ),
+        (
+            r#"(operate ("$" "not a name") "a" "b")"#,
+            RuntimeDiagnostic::InvalidOperate {
+                message: "the first operand must be a quoted operator name".into(),
+            },
+        ),
+    ];
+    for (source, expected) in cases {
+        let oracle = ScriptedOracle::new(&[Some("unexpected"), Some("unexpected")]);
+        let mut record = empty_record();
+        let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
+        assert_eq!(result.output, None, "source: {source}");
+        assert_eq!(result.diagnostics, [expected], "source: {source}");
+    }
+}
+
+#[test]
+fn operate_is_reserved_and_cannot_be_redefined_or_rebound() {
+    let cases = [
+        "(~ operate (x) x)",
+        "(= operate \"x\" \"x\")",
+    ];
+    for source in cases {
+        assert!(
+            parse(source).is_err(),
+            "expected a parse error reserving `operate`, source: {source}"
+        );
+    }
+}
+
+#[test]
+fn a_bare_operator_glyph_is_a_value_a_macro_parameter_can_hold() {
+    // No quotes, no `operate` — `op` is bound directly to the arrow, exactly
+    // the way a bare macro name already could be.
+    let source = r#"
+      ((~ combine (op a b) (op a b))
+       (combine -> "x" "y"))
+    "#;
+    let oracle = ScriptedOracle::new(&[Some("first"), Some("second")]);
+    let mut record = empty_record();
+    let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
+    assert_eq!(oracle.prompts(), ["x", "y\n\nINPUT:\nfirst"]);
+    assert_eq!(result.output.as_deref(), Some("second"));
+    assert!(result.diagnostics.is_empty());
+}
+
+#[test]
+fn a_bare_operator_glyph_at_call_head_behaves_identically_to_the_literal_form() {
+    let cases: &[(&str, &str, &[&str])] = &[
+        (r#"((~ c (op) (op "a" "b")) (c ->))"#, r#"(-> "a" "b")"#, &["first", "second"]),
+        (r#"((~ c (op) (op "a" "b")) (c <-))"#, r#"(<- "a" "b")"#, &["first", "second"]),
+        (
+            r#"((~ c (op) (op "c" "yes" "no")) (c %))"#,
+            r#"(% "c" "yes" "no")"#,
+            &["1", "picked yes"],
+        ),
+        (r#"((~ c (op) (op "a" "b")) (c $))"#, r#"($ "a" "b")"#, &["joined"]),
+        (r#"((~ c (op) (op "a" "b")) (c ><))"#, r#"(>< "a" "b")"#, &["\"finish\"", "done"]),
+        (r#"((~ c (op) (op "a")) (c !))"#, r#"(! "a")"#, &["kept"]),
+    ];
+    for (with_symbol, literal, answers) in cases {
+        let scripted: Vec<Option<&str>> = answers.iter().map(|a| Some(*a)).collect();
+        let oracle_a = ScriptedOracle::new(&scripted);
+        let mut record_a = empty_record();
+        let result_a = orchestrate(&parse(with_symbol).unwrap(), &mut record_a, &oracle_a);
+
+        let oracle_b = ScriptedOracle::new(&scripted);
+        let mut record_b = empty_record();
+        let result_b = orchestrate(&parse(literal).unwrap(), &mut record_b, &oracle_b);
+
+        assert_eq!(oracle_a.prompts(), oracle_b.prompts(), "case: {with_symbol}");
+        assert_eq!(result_a.output, result_b.output, "case: {with_symbol}");
+    }
+}
+
+#[test]
+fn a_bare_glyph_still_heads_its_own_form_exactly_as_before() {
+    // `parse_group` claims the token immediately after `(` before
+    // `items_until` ever runs — a written `(-> a b)` is completely
+    // unaffected by bare glyphs now being legal as plain operands.
+    let oracle = ScriptedOracle::new(&[Some("first"), Some("second")]);
+    let mut record = empty_record();
+    let result = orchestrate(
+        &parse(r#"(-> "a" "b")"#).unwrap(),
+        &mut record,
+        &oracle,
+    );
+    assert_eq!(oracle.prompts(), ["a", "b\n\nINPUT:\nfirst"]);
+    assert_eq!(result.output.as_deref(), Some("second"));
+}
+
+#[test]
+fn a_bare_glyph_the_grammar_does_not_accept_as_a_value_still_refuses() {
+    // `=` and `+` remain excluded — binding/definitional forms `operate`
+    // does not dispatch and a bare token would only invite confusion with
+    // no corresponding runtime behaviour. `[` alone (without an immediate
+    // `]`) is still refused too — only the empty pair names the mediator
+    // form; `~` is legal now (see `a_bare_tilde_is_a_value_but_not_a_
+    // dispatchable_operator`, just below) and `#` was never a distinct
+    // token to begin with — it lexes as an ordinary word, distinguished
+    // only by its string value later (module-import shape, the
+    // `#`-reservation checks) — so neither is part of this refusal set.
+    for source in ["(c [)", "(c =)", "(c +)"] {
+        assert!(
+            parse(source).is_err(),
+            "expected a parse error, source: {source}"
+        );
+    }
+}
+
+#[test]
+fn a_bare_tilde_is_a_value_but_not_a_dispatchable_operator() {
+    // `~` parses as a bare value now — `(~ (params) body)` already has its
+    // own complete first-class-value story as an anonymous macro, so a
+    // caller can hold ITS name too, e.g. to recognise it inside a list of
+    // names. But `expand_call`'s `OPERATOR_NAMES` deliberately excludes it:
+    // defining a macro dynamically from a flat operand list is not a shape
+    // `dispatch_operator` builds, so actually CALLING through a
+    // tilde-bound parameter still fails, cleanly, as an undefined macro.
+    assert!(parse("(c ~)").is_ok());
+    let source = r#"
+      ((~ combine (op) (op "x" "y"))
+       (combine ~))
+    "#;
+    let oracle = ScriptedOracle::new(&[]);
+    let mut record = empty_record();
+    let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
+    assert_eq!(result.output, None);
+    assert_eq!(
+        result.diagnostics,
+        [RuntimeDiagnostic::UndefinedMacro { name: "~".into() }]
+    );
 }
 
 #[test]
@@ -983,6 +1296,22 @@ fn every_renderer_handles_all_structural_forms() {
     assert!(circuit.contains("~[route(x)]"));
     assert!(circuit.contains("⇲[tools]"));
     assert!(circuit.contains("[M:"));
+}
+
+#[test]
+fn every_renderer_handles_identity() {
+    // `(.)` only becomes `Expr::Identity` when `expand_call` resolves the
+    // reserved name at expansion time (the same way `(operate ...)` only
+    // becomes its built Expr there) — the raw parse of `(.)` is an
+    // ordinary `Expr::Call`, so the renderers, which walk the parsed tree
+    // directly, are exercised here by constructing `Expr::Identity` in
+    // Rust rather than by parsing the source spelling.
+    let expr = Expr::Forward(Box::new(Expr::Identity), Box::new(Expr::Prompt("a".into())));
+    let syntax_tree = tree(&expr);
+    let circuit = mandala(&expr);
+
+    assert!(syntax_tree.contains("· identity"));
+    assert!(circuit.contains("· id"));
 }
 
 // ── routing a run decides ─────────────────────────────────────────────────

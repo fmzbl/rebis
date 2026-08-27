@@ -65,7 +65,7 @@ the resolution architecture, and what each module is for.
    often it fires. Enforced by test:
    `every_macro_documents_each_of_its_parameters`.
 
-## 3. The inventory — 38 modules, 293 macros, five tiers
+## 3. The inventory — 39 modules, 301 macros, five tiers
 
 | Tier | Module | Macros | For |
 |---|---|---|---|
@@ -75,7 +75,7 @@ the resolution architecture, and what each module is for.
 | kernel | `std/gate` | `std-gate` `std-or-else` `std-audit` | the holonomy triangle as control flow: on-topic guard, tie-break fallback, independent re-derivation |
 | kernel | `std/loops` | `std-loop` `std-stabilize` | judged iteration; convergence when refinement stops changing the answer |
 | kernel | `std/control` | `std-if` `std-when` `std-unless` `std-guard` | lazy flow-control vocabulary built on `%`; exact 0/1 protocol via `std/canon` |
-| kernel | `std/context` | `std-performed` `std-obtained` `std-forgotten` `std-once` `std-briefed` `std-compacted` `std-compacted-by` `std-narrowed` | the record as a budget: receipts kept out of evidence, exact values obtained rather than paraphrased, and accumulated memory compacted |
+| kernel | `std/context` | `std-performed` `std-obtained` `std-forgotten` `std-once` `std-briefed` `std-compacted` `std-compacted-by` `std-narrowed` `std-narrowed-two` | the record as a budget: receipts kept out of evidence, exact values obtained rather than paraphrased, and accumulated memory compacted — isolated to one or two specific subjects when a step needs less than the whole |
 | strategy | `std/evolve` | `std-evolve` `std-ascend` | judged hill-climbing — the self-improvement kernel, pure |
 | strategy | `std/debate` | `std-debate` `std-panel-three` `std-cross-examine` `std-red-team` | adversarial structures |
 | strategy | `std/dialectic` | `std-diamond` `std-reversible` `std-synthesis` `std-face` `std-anneal` | the reconciliation geometry; self-similar growth |
@@ -95,6 +95,7 @@ the resolution architecture, and what each module is for.
 | restart | `std/seam` | `std-await` `std-received` `std-gated-by` `std-supervised` | the `&` input port: host-in-the-loop, and the one gate that is not a judgement |
 | restart | `std/group` | `std-turn` `std-half-turn` `std-conjugated` `std-norm-of` `std-orbit-three` `std-commutator` (+ 8 more) | the quarter turn as a group: orbits, conjugation, invariance, and order |
 | restart | `std/harness` | `std-attempt` `std-briefed-attempt` `std-checked` `std-solve` | one bounded attempt, checked — the shape a supervisor drives |
+| restart | `std/escalate` | `std-arbitrated` `std-arbitrated-three` `std-arbitrated-attempt` `std-briefed-arbitration` `std-arbitrated-solve` | `std/harness`'s shapes with a generative `[(>< writing)]` mediator: a judge that may write and run a program instead of only choosing |
 | restart | `std/thought` | `std-terse` `std-decided` `std-sorted` `std-reasoned` `std-accountable` `std-considered` `std-hard` `std-deliberated` `std-panel` | `<->` and `>-<`: how hard a stage thinks, and whether it shows the working |
 | restart | `std/measure` | `std-add` `std-fold-times` `std-times` `std-power` `std-under` `std-over` `std-equal` `std-at-least` `std-root` `std-spent` `std-known` `std-size` `std-weight` `std-enough` `std-cheaper-than` `std-shifted` `std-centred` `std-divide` `std-abs` `std-gap` `std-coarse` | the `\| \|` numeric plane: arithmetic, comparison, and a run measuring itself — all free |
 | restart | `std/list` | `std-first` `std-rest` `std-length` `std-empty` `std-reversed` `std-joined` `std-tagged` `std-total` `std-mean-of` `std-largest` `std-smallest` | lists: a quoted group is a value, and `$` `^` `+` `,` read it |

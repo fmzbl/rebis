@@ -239,4 +239,27 @@
   (~ std-narrowed (topic question work)
     '(= narrowed {(std-bearing-on ,question (? ,topic))}
         (,work narrowed)))
+
+  ; (std-narrowed-two topic-a topic-b question work) — the same, across two
+  ; subjects a step needs together.
+  ;
+  ;   topic-a    the first subject to recall. Interpolated, never fired.
+  ;   topic-b    the second subject.
+  ;   question   what both extracts must serve, as in std-narrowed.
+  ;   work       a TWO-argument caller macro, receiving the first subject's
+  ;              extract and then the second's.
+  ;
+  ; A step reads more than one thing more often than a caller ends up wanting
+  ; to admit: a repair needs both what failed and what the interface it failed
+  ; against actually requires. Narrowing them separately keeps each extract
+  ; specific to the question rather than pre-merging two subjects into one
+  ; recall, which is how an extract ends up carrying detail neither topic
+  ; alone would have kept.
+  ;
+  ; Cost: three firings — one narrowing per subject, then the working. Both
+  ; recalls and the boundaries are free.
+  (~ std-narrowed-two (topic-a topic-b question work)
+    '(= narrowed-a {(std-bearing-on ,question (? ,topic-a))}
+        (= narrowed-b {(std-bearing-on ,question (? ,topic-b))}
+            (,work narrowed-a narrowed-b))))
 )

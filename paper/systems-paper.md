@@ -185,6 +185,18 @@ results are labeled in source order, so a mediator can reason about provenance
 without relying on completion timing. Parallel hosts may overlap eligible
 branches, but rejoin their public events and values deterministically.
 
+A mediator's program need not be fixed in advance. `><` (§4) is an ordinary
+expression, so a square's bracket may hold it: `([(>< M)] A B)` fires `M` with
+the branch results as its input, parses the answer as Rebis, and runs what it
+parsed as the square's continuation — a mediator that writes and runs a
+program instead of only choosing one. This does not weaken the cost
+accounting a fixed judge gives: a generative mediator fires once at minimum,
+exactly as any other mediator does, and the composition lets that one firing
+be spent unevenly — a program that merely restates an agreed result when the
+branches concur, and a whole verification or repair stage only on the
+branches whose disagreement warrants one, where a fixed judge pays the same
+wording whichever case holds.
+
 ## 4. Abstraction and expansion
 
 Rebis has one structural abstraction mechanism: macros. A definition binds
@@ -209,6 +221,27 @@ scope. This permits generation of a specialist subgraph based on runtime
 information. It also changes the authority boundary: model output becomes code.
 Therefore parsing is necessary but insufficient. A serious host also applies
 resource, model-route, tool, permission, and environmental-effect policies.
+
+`><` fires against a runtime-supplied authoring context: what the language is,
+which forms exist, what a generated program should look like. That context has
+a full form, sufficient for any generation `><` supports, and a scoped one,
+`:minimal`, named as the firing's first operand and consumed before the
+remaining operands are interpolated: `(>< :minimal "…")`. The scoped form names
+only the core executable forms and nothing about generated subsystems,
+self-healing, or self-rewrite, for firings whose own request is that small —
+a short arrow, a single mediator. This is a cost and a steering control at
+once: unused vocabulary is unused reading, and a model handed vocabulary for a
+larger class of generation than the one asked for can act on it unprompted.
+
+The preset is a fixed point in a more general space: a quoted list of prompts,
+each naming one form, assembles a context from exactly those forms' own
+explanations, in a table where every entry stands alone rather than
+presupposing another. `(>< '("->" "%") "…")` gets a context that knows what an
+arrow and a gate are and nothing else; a name absent from the list is a form
+the firing was not told about, and a name the table does not recognise is
+skipped rather than treated as an error. `:minimal` is one fixed selection
+from this same table, kept as a name because it is reached for often enough
+to be worth not writing out.
 
 ## 5. Memory and temporal systems
 

@@ -269,6 +269,31 @@ observe a sibling's answers or definitions. Under `orchestrate_parallel`
 source order, so the structure is deterministic regardless of schedule. Groups
 and arrows stay sequential — in Rebis, ordering is expressed by arrows.
 
+### A generative mediator
+
+`><` (Meta, below) is an ordinary expression, so it may fill a mediator's
+bracket like any other: `[(>< A B …)]`. The mediator's own firing then
+answers with Rebis, and that answer runs, its result becoming the square's
+value — a judge that may write and run a program instead of only choosing
+one.
+
+```rebis
+([(>< "Decide which result is correct and write a program that returns it")]
+  "Inspect the code"
+  "Trace the failure")
+```
+
+The branches' `RESULT n` transport is unaffected: it reaches the generated
+program's own firing as `INPUT`, the same as it would reach an ordinary
+prompt or program mediator. The value this buys over a fixed judge: a
+mediator facing branches that agree can write the cheapest program that says
+so, while one facing real disagreement can write a whole verification or
+repair stage instead of being limited to a judgment in prose. Both cost the
+one firing every mediator costs at minimum — `std/escalate` builds the
+harness-shaped conveniences (`std-arbitrated-attempt`, `std-arbitrated-solve`,
+…) on top of this composition the way `std/harness` builds them on a fixed
+judge.
+
 ### `([symbol] A B …)` — deterministic mediation
 
 A mediator of **pure symbols** fires no model: the calculus judges the
@@ -770,7 +795,30 @@ and Rebis has no destructuring, so a generated program cannot be taken apart
 and rebuilt. Macro work here means *wrapping the generator*, not transforming
 its output.
 
+**Choosing the context:** a leading `:minimal` or `:full` operand picks what
+authoring context this firing gets — `:minimal` names only the core
+executable forms and says nothing about generated subsystems, self-healing,
+or self-rewrite; `:full`, or no marker at all, is the complete context every
+`><` has always had. Neither name is itself interpolated into the request.
+
+```rebis
+(>< :minimal "Write a two-stage program: work it out, then check it.")
+```
+
+Reach for `:minimal` when the firing only needs the small vocabulary — a
+short arrow, a mediator — and the full context would be unused reading at
+best and, at worst, vocabulary for a bigger job than the one asked.
+
+A quoted list of prompts, each naming one form, names exactly which forms
+instead of picking a preset size — `'("->" "%")` builds a context from only
+the arrow's and the gate's own explanations, in the order named, unrelated
+names simply absent. A lone name may be quoted by itself, `'("->")`. A name
+that does not match anything is skipped, not refused.
+
 Renders as a circle wearing `><`.
+
+It is an ordinary expression, so it may fill a mediator's bracket like any
+other — see "A generative mediator" above, under the mediator square.
 
 ### `| |` — the numeric plane
 
@@ -1259,9 +1307,86 @@ position — separating orchestration topology from worker strategy:
     "Inspect the tokenizer regression"))
 ```
 
-Rebis 0.5 has named macro symbols as arguments but **no** anonymous
-abstractions, closures, currying, partial application, mutable variables, or
-pattern matching.
+A parameter in call-head position may also be bound to an anonymous macro
+**value** (see "`~` with no name — anonymous abstraction" above) rather than
+a bare symbol, and is applied directly with no special syntax required —
+`(apply-to-both (~ (task) (-> task "check it")) "a" "b")` works exactly like
+passing `investigate` above. Passing a macro *value* (as opposed to a bare
+name) into call-head position *inside a quoted body* — `'(,worker ,x)` — is a
+distinct, older idiom the standard library's own higher-order kernel is built
+on (`std/flow.rebis`, `std/list.rebis`'s `std-map`); it still works and is
+unaffected by the direct-application case just described.
+
+Rebis has named macro symbols and anonymous abstractions as arguments, but
+**no** closures, currying, partial application, mutable variables, or pattern
+matching (see "Scope discipline" above).
+
+### An operator as a value
+
+Everything above passes a *macro* into call-head position. Operators
+themselves (`->`, `<-`, `%`, `$`, `><`, `?`, `!`, `*`, `@`, `^`) can too — a
+bare, unquoted glyph is a value in an ordinary operand position, exactly the
+way a bare macro name already was:
+
+```rebis
+(
+  (~ combine (op a b) (op a b))
+  (combine -> "Draft the migration" "Review it for safety"))
+```
+
+`op` substitutes to the glyph structurally, no different from substituting a
+macro name — and `(op a b)`, once `op` is `->`, is `(-> a b)`: identical
+cost, identical arity checking, identical diagnostics, decided at expansion
+time instead of parse time. This only changes *item* position — `(-> a b)`
+written directly is completely unaffected; `parse_group` still claims the
+token immediately after `(` before a bare-glyph reading is ever considered,
+so a written operator form parses exactly as it always has.
+
+Only the same "run these operands" combinators accept this reading —
+`->`/`<-` (two or more operands, folded left-to-right as a written chain
+would be), `%` (exactly three), `$`/`><`/`?` (one or more), `!`/`^` (exactly
+one), `*`/`@` (a topic/rule plus the body it applies to), `.` (exactly
+zero). Deliberately
+excluded: `[]` (the mediator square) has no single token to mean "the form,
+unapplied" — but needs no such path anyway, since its mediator slot is
+already a full expression, so `([m] a b)` with `m` bound to any value,
+including an anonymous macro, already works with no gap to close. `=`, `~`,
+`#`, `+` are binding/definitional forms that do not fit a flat operand list —
+the same reasoning "Scope discipline" gives for leaving closures unbuilt —
+and `~` in particular already has its own complete first-class-value story:
+`(~ (params) body)` is an anonymous macro, already a value, with no grammar
+change needed.
+
+### `(.)` — the free identity
+
+`(.)` fires nothing and answers with exactly whatever it was handed as
+input, unchanged — `None` included, not an empty string, so an identity at
+the head of a chain with nothing before it stays a true absence rather than
+a real, if empty, value. It is `->`'s neutral element: `(-> a .) ≡ a` and
+`(-> . a) ≡ a` for every `a`, proven in `docs/ALGEBRA.md`. `.` is reserved
+the same way `operate` is (see just below): it cannot be redefined with `~`
+or rebound with `=`.
+
+A mediator square's non-symbol mediator runs with the branches' own reports
+as its INPUT, so `[(.)]` is a mediator that gathers every branch's answer
+and passes it on unchanged, at zero cost — no model call, no judgement —
+which is how `src/std/parallel.rebis`'s `std-reduced` threads a square's
+whole gather forward through `->` for free.
+
+### `(operate "name" a b …)` — an operator by name, when the name is text
+
+The bare-glyph reading above is for an operator named directly in source.
+`operate` is the complementary case: the name arrived as *text* — recalled
+from memory, read from a loaded source, or a model's own generated answer —
+and needs interpreting as an operator choice rather than substituted as one.
+The mechanics are the same underneath (`combine`'s body could equally be
+`(operate op a b)`, called as `(combine "->" a b)`), and the same arity rules
+and exclusions apply. A name `operate` does not recognize, or an operand
+count that does not fit the name given, is a typed `InvalidOperate`
+diagnostic — never a panic and never a silent no-op.
+
+`operate` is a reserved name: it cannot be redefined with `~` or rebound
+with `=`, the same restriction `#` carries.
 
 ### `#` — module import (hypersigils)
 

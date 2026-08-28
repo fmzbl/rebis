@@ -220,6 +220,27 @@ pub const MAX_MODEL_CALLS: usize = 1_024;
 /// under [`orchestrate_parallel`]. `1` reproduces sequential evaluation.
 pub const MAX_CONCURRENCY: usize = 4;
 
+thread_local! {
+    /// Set for the lifetime of any OS thread spawned to run a `[]` branch
+    /// concurrently with its siblings — see [`Engine::run_branches_concurrently`].
+    static IN_CONCURRENT_BRANCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Is the calling thread currently evaluating one branch of a concurrently
+/// executed `[]`?
+///
+/// A host [`Oracle`] that pins its own external session to one conversation —
+/// a chat backend resuming a Claude/Codex session by id, say — must not do
+/// that here: sibling branches have no ordering between them, so two threads
+/// finishing their first call at once would both try to CREATE the same
+/// session id and the second would be refused. Node-scoped, one-shot
+/// semantics (no session persisted at all) are the correct behavior for a
+/// branch; only a single serial call outside any branch may safely persist.
+#[must_use]
+pub fn in_concurrent_branch() -> bool {
+    IN_CONCURRENT_BRANCH.with(std::cell::Cell::get)
+}
+
 /// Host-configurable, deterministic orchestration resource limits.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RuntimeLimits {
@@ -3041,6 +3062,7 @@ impl Engine<'_> {
                         let branch_effort = self.effort;
                         let inlet = self.inlet.shareable();
                         scope.spawn(move || {
+                            IN_CONCURRENT_BRANCH.with(|flag| flag.set(true));
                             let mut silent_observer = |_: &ExecutionEvent| {};
                             let mut engine = Engine {
                                 record: &mut branch_record,

@@ -12,8 +12,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use rebis_lang::{
-    orchestrate_parallel, orchestrate_with_limits, parse, ExecutionEvent, ExecutionScope,
-    ModuleName, ModuleResolver, Oracle, Orchestration, Record, RuntimeLimits,
+    in_concurrent_branch, orchestrate_parallel, orchestrate_with_limits, parse, ExecutionEvent,
+    ExecutionScope, ModuleName, ModuleResolver, Oracle, Orchestration, Record, RuntimeLimits,
 };
 
 /// Thread-safe scripted oracle: answers keyed by prompt head, with an
@@ -513,4 +513,50 @@ fn the_parallel_vocabulary_actually_overlaps_when_the_host_allows_it() {
         oracle.peak.load(Ordering::SeqCst) >= 2,
         "std-paired did not overlap its two workers"
     );
+}
+
+/// Marks whether each fire happened on a thread `in_concurrent_branch()`
+/// reported true for — the signal a host chat backend must consult before
+/// pinning a call to one persisted external session (see
+/// `rebis_lang::in_concurrent_branch`'s doc comment for why: two branches
+/// racing to CREATE the same session id is exactly the failure this flag
+/// lets a host avoid).
+struct BranchAwareOracle {
+    flags: Mutex<Vec<bool>>,
+}
+
+impl Oracle for BranchAwareOracle {
+    fn fire(&self, prompt: &str) -> Option<String> {
+        self.flags
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(in_concurrent_branch());
+        let head = prompt.lines().next().unwrap_or_default();
+        Some(format!("answer-for-{head}"))
+    }
+}
+
+#[test]
+fn branch_threads_report_in_concurrent_branch_but_the_calling_thread_does_not() {
+    assert!(!in_concurrent_branch());
+    let expr = parse(SQUARE).expect("parse");
+    let oracle = BranchAwareOracle {
+        flags: Mutex::new(Vec::new()),
+    };
+    let mut record = Record::from_texts::<&str>(&[]);
+    let limits = RuntimeLimits::standard();
+    let _ = orchestrate_parallel(&expr, &mut record, &oracle, &NoModules, limits, &mut |_| {});
+    let flags = oracle
+        .flags
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // Three branches, each on its own spawned thread, plus the mediator,
+    // fired afterward on the calling thread once the branches have rejoined.
+    assert_eq!(flags.len(), 4, "{flags:?}");
+    assert_eq!(
+        flags.iter().filter(|&&flag| flag).count(),
+        3,
+        "expected exactly the 3 branch calls to report in_concurrent_branch(), got {flags:?}"
+    );
+    assert!(!in_concurrent_branch());
 }

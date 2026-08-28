@@ -307,7 +307,11 @@ fn cons_refuses_anything_but_a_list_to_go_on_the_front_of() {
     // front and two elements.
     let oracle = ScriptedOracle::answers(&[]);
     let mut record: Record = empty_record();
-    let run = orchestrate(&parse(r"|([cons] 1 2)|").expect("parse"), &mut record, &oracle);
+    let run = orchestrate(
+        &parse(r"|([cons] 1 2)|").expect("parse"),
+        &mut record,
+        &oracle,
+    );
     assert!(run.output.is_none());
     assert!(
         format!("{:?}", run.diagnostics).contains("needs a list"),
@@ -332,10 +336,8 @@ fn map_applies_a_caller_to_every_element() {
 #[test]
 fn filter_keeps_what_its_judge_answers_one_for() {
     assert_eq!(
-        with_list(
-            r"((~ over-two (v) '|([more] ,v 2)|) |(std-filter over-two 1 3 2 5)|)"
-        )
-        .as_deref(),
+        with_list(r"((~ over-two (v) '|([more] ,v 2)|) |(std-filter over-two 1 3 2 5)|)")
+            .as_deref(),
         Some("(3 5)")
     );
 }

@@ -486,9 +486,7 @@ impl Engine<'_> {
                 let head = self.quantity(&branches[0], functions)?;
                 let tail = self.quantity(&branches[1], functions)?;
                 let Extent::Many(mut items) = tail else {
-                    return Err(
-                        "`cons` needs a list to put something on the front of".to_string()
-                    );
+                    return Err("`cons` needs a list to put something on the front of".to_string());
                 };
                 items.insert(0, head);
                 Ok(Extent::Many(items))

@@ -83,9 +83,7 @@ const META_AUTHORING_CONTEXT_MINIMAL: &str = "You are generating executable Rebi
 /// full `Expr`, not a bare name, with no gap to close; `=`, `~`, `#`, `+`
 /// are binding/definitional forms a flat operand list cannot express — see
 /// `apply_operator`'s and `dispatch_operator`'s own docs for the reasoning.
-const OPERATOR_NAMES: &[&str] = &[
-    "->", "<-", "%", "$", "><", "?", "!", "*", "@", "^", ".",
-];
+const OPERATOR_NAMES: &[&str] = &["->", "<-", "%", "$", "><", "?", "!", "*", "@", "^", "."];
 
 const FORM_KNOWLEDGE: &[(&str, &str)] = &[
     ("\"\"", "A quoted string fires one model call; the quoted text is the prompt."),
@@ -1647,10 +1645,7 @@ mod tests {
         let _ = orchestrate(&expr, &mut record, &oracle);
         assert_eq!(
             oracle.prompts.borrow().as_slice(),
-            [
-                "Improve this code",
-                "Improve this code\n\nINPUT:\nfirst"
-            ]
+            ["Improve this code", "Improve this code\n\nINPUT:\nfirst"]
         );
     }
 
@@ -1865,8 +1860,7 @@ mod tests {
             ]),
             prompts: RefCell::new(Vec::new()),
         };
-        let expr =
-            parse("([(>< \"decide and write a program\")] \"left\" \"right\")").unwrap();
+        let expr = parse("([(>< \"decide and write a program\")] \"left\" \"right\")").unwrap();
         let mut record = Record::from_texts::<&str>(&[]);
         let result = orchestrate(&expr, &mut record, &oracle);
         assert_eq!(result.output.as_deref(), Some("right, unanimously"));
@@ -1899,8 +1893,7 @@ mod tests {
             ]),
             prompts: RefCell::new(Vec::new()),
         };
-        let expr =
-            parse("([(>< \"decide and write a program\")] \"left\" \"right\")").unwrap();
+        let expr = parse("([(>< \"decide and write a program\")] \"left\" \"right\")").unwrap();
         let mut record = Record::from_texts::<&str>(&[]);
         let result = orchestrate(&expr, &mut record, &oracle);
         assert!(result.output.is_none());
@@ -3587,7 +3580,9 @@ impl Engine<'_> {
                     )));
                     return None;
                 }
-                Expr::Dream(Box::new(operands.into_iter().next().expect("length checked")))
+                Expr::Dream(Box::new(
+                    operands.into_iter().next().expect("length checked"),
+                ))
             }
             "^" => {
                 if operands.len() != 1 {
@@ -3597,7 +3592,9 @@ impl Engine<'_> {
                     )));
                     return None;
                 }
-                Expr::Invert(Box::new(operands.into_iter().next().expect("length checked")))
+                Expr::Invert(Box::new(
+                    operands.into_iter().next().expect("length checked"),
+                ))
             }
             "*" | "@" => {
                 if operands.len() < 2 {
@@ -4284,7 +4281,9 @@ impl Engine<'_> {
                             (META_AUTHORING_CONTEXT.to_string(), &items[1..])
                         }
                         Some(first) if quoted_form_names(first).is_some() => (
-                            scoped_authoring_context(&quoted_form_names(first).expect("checked above")),
+                            scoped_authoring_context(
+                                &quoted_form_names(first).expect("checked above"),
+                            ),
                             &items[1..],
                         ),
                         _ => (META_AUTHORING_CONTEXT.to_string(), items.as_slice()),

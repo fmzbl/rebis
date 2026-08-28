@@ -1318,11 +1318,13 @@ fn items_until(
             // other legal reading left for it is the empty pair naming the
             // form itself, exactly as `'("[]")` already could for `><`'s
             // knowledge-graph context.
-            Some(Spanned { tok: Tok::OpenSquare, .. })
-                if matches!(
-                    toks.get(*pos + 1).map(|next| &next.tok),
-                    Some(Tok::CloseSquare)
-                ) =>
+            Some(Spanned {
+                tok: Tok::OpenSquare,
+                ..
+            }) if matches!(
+                toks.get(*pos + 1).map(|next| &next.tok),
+                Some(Tok::CloseSquare)
+            ) =>
             {
                 items.push(Expr::Symbol("[]".to_string()));
                 *pos += 2;

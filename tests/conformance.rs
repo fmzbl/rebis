@@ -798,10 +798,7 @@ fn backflow_executes_right_first_and_routes_into_left() {
     );
     assert_eq!(
         oracle.prompts(),
-        [
-            "right producer",
-            "left consumer\n\nINPUT:\nright value"
-        ]
+        ["right producer", "left consumer\n\nINPUT:\nright value"]
     );
     assert_eq!(result.output.as_deref(), Some("left result"));
 }
@@ -951,11 +948,27 @@ fn a_bare_call_applies_a_lambda_value_passed_as_the_argument_directly() {
 #[test]
 fn operate_dispatches_each_supported_glyph_identically_to_the_literal_form() {
     let cases: &[(&str, &str, &[&str])] = &[
-        (r#"(operate "->" "a" "b")"#, r#"(-> "a" "b")"#, &["first", "second"]),
-        (r#"(operate "<-" "a" "b")"#, r#"(<- "a" "b")"#, &["first", "second"]),
-        (r#"(operate "%" "c" "yes" "no")"#, r#"(% "c" "yes" "no")"#, &["1", "picked yes"]),
+        (
+            r#"(operate "->" "a" "b")"#,
+            r#"(-> "a" "b")"#,
+            &["first", "second"],
+        ),
+        (
+            r#"(operate "<-" "a" "b")"#,
+            r#"(<- "a" "b")"#,
+            &["first", "second"],
+        ),
+        (
+            r#"(operate "%" "c" "yes" "no")"#,
+            r#"(% "c" "yes" "no")"#,
+            &["1", "picked yes"],
+        ),
         (r#"(operate "$" "a" "b")"#, r#"($ "a" "b")"#, &["joined"]),
-        (r#"(operate "><" "write a plan")"#, r#"(>< "write a plan")"#, &["\"finish\"", "done"]),
+        (
+            r#"(operate "><" "write a plan")"#,
+            r#"(>< "write a plan")"#,
+            &["\"finish\"", "done"],
+        ),
         (r#"(operate "!" "keep me")"#, r#"(! "keep me")"#, &["kept"]),
         (r#"(operate "^" ($ "a"))"#, r#"(^ ($ "a"))"#, &["inverted"]),
     ];
@@ -969,9 +982,16 @@ fn operate_dispatches_each_supported_glyph_identically_to_the_literal_form() {
         let mut record_b = empty_record();
         let result_b = orchestrate(&parse(literal).unwrap(), &mut record_b, &oracle_b);
 
-        assert_eq!(oracle_a.prompts(), oracle_b.prompts(), "operated: {operated}");
+        assert_eq!(
+            oracle_a.prompts(),
+            oracle_b.prompts(),
+            "operated: {operated}"
+        );
         assert_eq!(result_a.output, result_b.output, "operated: {operated}");
-        assert_eq!(result_a.diagnostics, result_b.diagnostics, "operated: {operated}");
+        assert_eq!(
+            result_a.diagnostics, result_b.diagnostics,
+            "operated: {operated}"
+        );
     }
 }
 
@@ -1048,10 +1068,7 @@ fn operate_reports_typed_diagnostics_for_a_bad_name_or_arity_rather_than_panicki
 
 #[test]
 fn operate_is_reserved_and_cannot_be_redefined_or_rebound() {
-    let cases = [
-        "(~ operate (x) x)",
-        "(= operate \"x\" \"x\")",
-    ];
+    let cases = ["(~ operate (x) x)", "(= operate \"x\" \"x\")"];
     for source in cases {
         assert!(
             parse(source).is_err(),
@@ -1079,15 +1096,31 @@ fn a_bare_operator_glyph_is_a_value_a_macro_parameter_can_hold() {
 #[test]
 fn a_bare_operator_glyph_at_call_head_behaves_identically_to_the_literal_form() {
     let cases: &[(&str, &str, &[&str])] = &[
-        (r#"((~ c (op) (op "a" "b")) (c ->))"#, r#"(-> "a" "b")"#, &["first", "second"]),
-        (r#"((~ c (op) (op "a" "b")) (c <-))"#, r#"(<- "a" "b")"#, &["first", "second"]),
+        (
+            r#"((~ c (op) (op "a" "b")) (c ->))"#,
+            r#"(-> "a" "b")"#,
+            &["first", "second"],
+        ),
+        (
+            r#"((~ c (op) (op "a" "b")) (c <-))"#,
+            r#"(<- "a" "b")"#,
+            &["first", "second"],
+        ),
         (
             r#"((~ c (op) (op "c" "yes" "no")) (c %))"#,
             r#"(% "c" "yes" "no")"#,
             &["1", "picked yes"],
         ),
-        (r#"((~ c (op) (op "a" "b")) (c $))"#, r#"($ "a" "b")"#, &["joined"]),
-        (r#"((~ c (op) (op "a" "b")) (c ><))"#, r#"(>< "a" "b")"#, &["\"finish\"", "done"]),
+        (
+            r#"((~ c (op) (op "a" "b")) (c $))"#,
+            r#"($ "a" "b")"#,
+            &["joined"],
+        ),
+        (
+            r#"((~ c (op) (op "a" "b")) (c ><))"#,
+            r#"(>< "a" "b")"#,
+            &["\"finish\"", "done"],
+        ),
         (r#"((~ c (op) (op "a")) (c !))"#, r#"(! "a")"#, &["kept"]),
     ];
     for (with_symbol, literal, answers) in cases {
@@ -1100,7 +1133,11 @@ fn a_bare_operator_glyph_at_call_head_behaves_identically_to_the_literal_form() 
         let mut record_b = empty_record();
         let result_b = orchestrate(&parse(literal).unwrap(), &mut record_b, &oracle_b);
 
-        assert_eq!(oracle_a.prompts(), oracle_b.prompts(), "case: {with_symbol}");
+        assert_eq!(
+            oracle_a.prompts(),
+            oracle_b.prompts(),
+            "case: {with_symbol}"
+        );
         assert_eq!(result_a.output, result_b.output, "case: {with_symbol}");
     }
 }
@@ -1112,11 +1149,7 @@ fn a_bare_glyph_still_heads_its_own_form_exactly_as_before() {
     // unaffected by bare glyphs now being legal as plain operands.
     let oracle = ScriptedOracle::new(&[Some("first"), Some("second")]);
     let mut record = empty_record();
-    let result = orchestrate(
-        &parse(r#"(-> "a" "b")"#).unwrap(),
-        &mut record,
-        &oracle,
-    );
+    let result = orchestrate(&parse(r#"(-> "a" "b")"#).unwrap(), &mut record, &oracle);
     assert_eq!(oracle.prompts(), ["a", "b\n\nINPUT:\nfirst"]);
     assert_eq!(result.output.as_deref(), Some("second"));
 }

@@ -84,8 +84,6 @@ mod syntax;
 mod tree;
 mod value;
 
-pub use borrow::{check_budget, Budget, BorrowDiagnostic, ContextReport};
-pub use category::{typecheck, CategoryDiagnostic, Object, Signature};
 pub use agents::{
     generates_source, in_concurrent_branch, orchestrate, orchestrate_parallel,
     orchestrate_parallel_with_inlet, orchestrate_with_inlet, orchestrate_with_limits,
@@ -93,6 +91,8 @@ pub use agents::{
     ModuleResolver, Orchestration, RuntimeDiagnostic, RuntimeLimits, MAX_CONCURRENCY,
     MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS, MAX_MODULE_IMPORTS,
 };
+pub use borrow::{check_budget, BorrowDiagnostic, Budget, ContextReport};
+pub use category::{typecheck, CategoryDiagnostic, Object, Signature};
 pub use checkpoint::{Bundle, Checkpointed, Journal, Replay};
 pub use eval::{
     eval, gate_answer, holonomy, holonomy_reflected, parse_embedded, reflect, run, Attachment,

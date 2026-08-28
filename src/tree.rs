@@ -217,7 +217,11 @@ pub fn mandala(expr: &Expr) -> String {
     }
     fn block(expr: &Expr) -> Vec<String> {
         match expr {
-            Expr::Source | Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } | Expr::Identity => {
+            Expr::Source
+            | Expr::Prompt(_)
+            | Expr::Symbol(_)
+            | Expr::Import { .. }
+            | Expr::Identity => {
                 vec![inline(expr)]
             }
             Expr::Quote(inner)

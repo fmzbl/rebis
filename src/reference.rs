@@ -39,7 +39,10 @@ pub const REFERENCE: &[Document] = &[
     ("docs/GUIDE.md", include_str!("../docs/GUIDE.md")),
     ("docs/STD.md", include_str!("../docs/STD.md")),
     ("docs/STD_API.md", include_str!("../docs/STD_API.md")),
-    ("docs/AGENT_GUIDE.md", include_str!("../docs/AGENT_GUIDE.md")),
+    (
+        "docs/AGENT_GUIDE.md",
+        include_str!("../docs/AGENT_GUIDE.md"),
+    ),
     ("docs/HOSTS.md", include_str!("../docs/HOSTS.md")),
     ("docs/PLAN_LISP.md", include_str!("../docs/PLAN_LISP.md")),
     ("docs/ALGEBRA.md", include_str!("../docs/ALGEBRA.md")),
@@ -125,7 +128,9 @@ mod tests {
         // text and the parser cannot drift apart across revisions. A spot check
         // that they agree today is what makes that claim testable at all.
         let joined = joined();
-        for form in ["(-> ", "(<- ", "(% ", "(= ", "(+ ", "(? ", "(! ", "(# ", "(~ "] {
+        for form in [
+            "(-> ", "(<- ", "(% ", "(= ", "(+ ", "(? ", "(! ", "(# ", "(~ ",
+        ] {
             assert!(joined.contains(form), "the reference never shows {form}");
         }
     }

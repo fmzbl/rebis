@@ -101,7 +101,11 @@ fn words(text: &str) -> usize {
 fn label(expr: &Expr) -> String {
     match expr {
         Expr::Prompt(text) => {
-            let mut short: String = text.split_whitespace().take(6).collect::<Vec<_>>().join(" ");
+            let mut short: String = text
+                .split_whitespace()
+                .take(6)
+                .collect::<Vec<_>>()
+                .join(" ");
             if words(text) > 6 {
                 short.push('…');
             }
@@ -267,7 +271,10 @@ fn walk(
 /// this module could reason about (whether or not it was over budget) and
 /// every violation found among them.
 #[must_use]
-pub fn check_budget(program: &Expr, budget: &Budget) -> (Vec<ContextReport>, Vec<BorrowDiagnostic>) {
+pub fn check_budget(
+    program: &Expr,
+    budget: &Budget,
+) -> (Vec<ContextReport>, Vec<BorrowDiagnostic>) {
     let mut reports = Vec::new();
     let mut diagnostics = Vec::new();
     walk(program, 0, budget, &mut reports, &mut diagnostics);

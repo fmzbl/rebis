@@ -491,9 +491,9 @@ impl<O: Oracle> Oracle for Checkpointed<'_, O> {
         if let Replay::Hit(answer) = self.journal.replay(scope, call, prompt) {
             return Ok(answer);
         }
-        let answer =
-            self.inner
-                .try_fire_effort(prompt, attached, model, thinking, effort, scope, call)?;
+        let answer = self
+            .inner
+            .try_fire_effort(prompt, attached, model, thinking, effort, scope, call)?;
         self.journal
             .record(scope, call, prompt, answer.as_deref())?;
         Ok(answer)
@@ -590,7 +590,8 @@ impl Bundle {
     /// Returns a message when the file cannot be read, is not a recognized
     /// bundle, or the declared section lengths do not match its length.
     pub fn read_from(path: &Path) -> Result<Self, String> {
-        let bytes = std::fs::read(path).map_err(|error| format!("could not read bundle: {error}"))?;
+        let bytes =
+            std::fs::read(path).map_err(|error| format!("could not read bundle: {error}"))?;
         Self::decode(&bytes)
     }
 
@@ -719,16 +720,23 @@ mod tests {
         journal
             .record(&branch, 0, "unrelated", Some("untouched"))
             .unwrap();
-        journal.record(&root, 1, "old path", Some("discarded")).unwrap();
+        journal
+            .record(&root, 1, "old path", Some("discarded"))
+            .unwrap();
 
-        assert_eq!(journal.replay(&root, 0, "stable"), Replay::Hit(Some("kept".into())));
+        assert_eq!(
+            journal.replay(&root, 0, "stable"),
+            Replay::Hit(Some("kept".into()))
+        );
         assert_eq!(journal.replay(&root, 1, "new path"), Replay::Miss);
         // The branch's own entry never touched the root's sequence.
         assert_eq!(
             journal.replay(&branch, 0, "unrelated"),
             Replay::Hit(Some("untouched".into()))
         );
-        journal.record(&root, 1, "new path", Some("kept now")).unwrap();
+        journal
+            .record(&root, 1, "new path", Some("kept now"))
+            .unwrap();
         assert_eq!(
             journal.replay(&root, 1, "new path"),
             Replay::Hit(Some("kept now".into()))
@@ -748,7 +756,9 @@ mod tests {
         let journal = Journal::new();
         let root = ExecutionScope::root();
         let branch = root.branch(0, 0);
-        journal.record(&root, 0, "answered", Some("an answer")).unwrap();
+        journal
+            .record(&root, 0, "answered", Some("an answer"))
+            .unwrap();
         journal.record(&root, 1, "failed", None).unwrap();
         journal.record(&branch, 0, "also failed", None).unwrap();
 
@@ -766,7 +776,9 @@ mod tests {
         let journal = Journal::new();
         let root = ExecutionScope::root();
         let branch = root.branch(1, 2);
-        journal.record(&root, 0, "root prompt", Some("root answer")).unwrap();
+        journal
+            .record(&root, 0, "root prompt", Some("root answer"))
+            .unwrap();
         journal
             .record(&branch, 0, "branch prompt", Some("branch answer"))
             .unwrap();

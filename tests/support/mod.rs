@@ -109,7 +109,9 @@ impl LiveModules {
     /// [`Oracle::fire`], standing in for a file edited by hand mid-run.
     pub fn set(&self, name: &str, source: &str) {
         let mut sources = self.sources.borrow_mut();
-        let fingerprint = sources.get(name).map_or(0, |(fingerprint, _)| fingerprint + 1);
+        let fingerprint = sources
+            .get(name)
+            .map_or(0, |(fingerprint, _)| fingerprint + 1);
         sources.insert(name.to_string(), (fingerprint, source.to_string()));
     }
 

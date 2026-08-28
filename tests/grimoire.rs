@@ -123,11 +123,7 @@ fn a_draft_is_written_and_not_run() {
 /// draft adapt rather than compose.
 #[test]
 fn the_book_reaches_the_next_draft() {
-    let (_, prompts, _) = run(
-        r#"(std-draft "a greeter")"#,
-        &[],
-        &["(a draft)"],
-    );
+    let (_, prompts, _) = run(r#"(std-draft "a greeter")"#, &[], &["(a draft)"]);
     assert!(
         prompts[0].contains("adapt it rather than starting over"),
         "the draft is offered what already worked: {:?}",
@@ -290,8 +286,16 @@ fn a_wish_becomes_a_spell_and_the_spell_runs() {
 fn a_session_keeps_asking() {
     let spell = "(~ g (w) ($ \"Greet \" w))\n(g \"Ada\")";
     let oracle = ScriptedOracle::answers(&[
-        Some(spell), Some("yes"), Some("1"), Some(spell), Some("first"),
-        Some(spell), Some("yes"), Some("1"), Some(spell), Some("second"),
+        Some(spell),
+        Some("yes"),
+        Some("1"),
+        Some(spell),
+        Some("first"),
+        Some(spell),
+        Some("yes"),
+        Some("1"),
+        Some(spell),
+        Some("second"),
         // the third wish is never answered: the person has gone
         None,
     ]);
@@ -309,7 +313,12 @@ fn a_session_keeps_asking() {
     // Two full turns ran before the person stopped answering, and the loop is
     // what carried the second one.
     assert!(
-        oracle.prompts().iter().filter(|p| p.contains("MACRO")).count() >= 2,
+        oracle
+            .prompts()
+            .iter()
+            .filter(|p| p.contains("MACRO"))
+            .count()
+            >= 2,
         "the session drafted only once: {}",
         oracle.prompts().len()
     );

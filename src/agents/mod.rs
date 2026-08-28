@@ -3347,6 +3347,16 @@ impl Engine<'_> {
         if name == "operate" {
             return self.apply_operator(args);
         }
+        // `category` is reserved the same way: a morphism-signature
+        // declaration read only by `src/category.rs`'s static checker,
+        // never dispatched. It is genuinely inert here — expanding to the
+        // free identity, which fires nothing and simply answers with
+        // whatever `input` already is — rather than falling through to
+        // `UndefinedMacro`, so a declaration left in a program that is
+        // actually orchestrated costs nothing and reports nothing.
+        if name == "category" {
+            return Some(Expr::Identity);
+        }
         // A bare operator glyph reaching call-head position: `(combine -> a
         // b)` with `op` bound to `Expr::Symbol("->")` substitutes the call's
         // own name to `"->"` (the same rule any bound-to-a-name parameter

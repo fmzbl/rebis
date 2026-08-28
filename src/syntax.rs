@@ -1389,6 +1389,13 @@ fn parse_function(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> R
             at,
         ));
     }
+    if !anonymous && name == "category" {
+        return Err(Error::at(
+            "`category` is reserved for a morphism signature declaration, read by \
+             the category-theoretic type checker (docs/CATEGORY.md)",
+            at,
+        ));
+    }
     if !anonymous {
         *pos += 1;
     }
@@ -1641,6 +1648,13 @@ fn parse_bind(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resul
     if name == "." {
         return Err(Error::at(
             "`.` is reserved for the free identity, `->`'s neutral element",
+            at,
+        ));
+    }
+    if name == "category" {
+        return Err(Error::at(
+            "`category` is reserved for a morphism signature declaration, read by \
+             the category-theoretic type checker (docs/CATEGORY.md)",
             at,
         ));
     }

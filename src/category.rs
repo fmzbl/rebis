@@ -36,11 +36,13 @@
 //! **Declaring a signature.** `(category f A B)` declares `f : A -> B` (a
 //! macro of one semantic input, one output — the ordinary case); `(category
 //! f (A B) C)` declares `f : (A × B) -> C`, a macro over a product, the
-//! shape a `[]` mediator has. `category` is read only by [`typecheck`]; it
-//! is inert to `orchestrate` (an ordinary, harmless `Expr::Call` to a macro
-//! nothing defines, unless the program also defines one) and requires no
-//! grammar change, no new token, and no interpreter change — the whole
-//! checker is a read of the same `Expr` tree the parser already builds.
+//! shape a `[]` mediator has. `category` is reserved the same way `operate`
+//! and `.` already are, and is read only by [`typecheck`] — but a
+//! declaration left inside a program that is actually run is genuinely
+//! inert: `expand_call` expands it to the free identity, so it fires
+//! nothing, costs nothing, and reports no diagnostic. No new token and no
+//! grammar change; the checker itself is a read of the same `Expr` tree the
+//! parser already builds.
 
 use std::collections::BTreeMap;
 
@@ -354,6 +356,25 @@ fn walk(expr: &Expr, sigs: &BTreeMap<String, Signature>, out: &mut Vec<CategoryD
         Expr::Forward(..) | Expr::Backflow(..) | Expr::Square { .. } => {
             infer(expr, sigs, out);
         }
+        // A declared macro is checked against its own promise, not only at
+        // its call sites: if `f` is declared `A -> B` and its body's own
+        // inferred type is knowable, the body's codomain must actually be
+        // `B` — a definition that structurally cannot deliver what it
+        // declared is exactly as real a mismatch as a bad call site.
+        // `infer` already recurses through everything `body` contains
+        // (composition or not), so this both fully re-checks the body and
+        // makes the extra promise-vs-delivery comparison in one pass.
+        Expr::Function { name, body, .. } => {
+            let inferred = infer(body, sigs, out);
+            if let (Some(signature), Some((_, actual))) = (sigs.get(name), inferred) {
+                if actual != signature.codomain {
+                    out.push(CategoryDiagnostic::new(format!(
+                        "`{name}` is declared to answer as `{}`, but its own body answers as `{actual}`",
+                        signature.codomain
+                    )));
+                }
+            }
+        }
         _ => {
             for child in children(expr) {
                 walk(child, sigs, out);
@@ -365,7 +386,41 @@ fn walk(expr: &Expr, sigs: &BTreeMap<String, Signature>, out: &mut Vec<CategoryD
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents::orchestrate;
+    use crate::eval::Oracle;
+    use crate::record::Record;
     use crate::syntax::parse;
+
+    struct CountFirings(std::cell::Cell<usize>);
+
+    impl Oracle for CountFirings {
+        fn fire(&self, prompt: &str) -> Option<String> {
+            self.0.set(self.0.get() + 1);
+            Some(prompt.to_string())
+        }
+    }
+
+    #[test]
+    fn a_category_declaration_left_in_an_orchestrated_program_is_inert() {
+        // Left in a program that actually runs (rather than stripped out
+        // after `typecheck`), `(category f A B)` must cost nothing, fire
+        // nothing, and report no diagnostic — the same "genuinely inert"
+        // claim `docs/CATEGORY.md` makes. The one real prompt in this
+        // program must still be the only thing that fires.
+        let expr = parse(r#"((category f A B) "the real work")"#).unwrap();
+        let mut record = Record::from_texts::<&str>(&[]);
+        let oracle = CountFirings(std::cell::Cell::new(0));
+        let result = orchestrate(&expr, &mut record, &oracle);
+        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+        assert_eq!(oracle.0.get(), 1);
+        assert_eq!(result.output.as_deref(), Some("the real work"));
+    }
+
+    #[test]
+    fn category_cannot_be_redefined_or_rebound() {
+        assert!(parse("(~ category (a b c) a)").is_err());
+        assert!(parse("(= category \"x\" category)").is_err());
+    }
 
     fn check(source: &str) -> Vec<String> {
         let expr = parse(source).unwrap_or_else(|error| panic!("{source}: {error}"));
@@ -493,6 +548,29 @@ mod tests {
         assert_eq!(diagnostics.len(), 1);
         assert!(diagnostics[0].contains('2'), "{diagnostics:?}");
         assert!(diagnostics[0].contains('1'), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_definition_that_cannot_deliver_its_own_declared_codomain_is_reported() {
+        let source = r#"
+          ((category f A B) (category h X Y)
+           (~ h (x) "h")
+           (~ f (x) (h 1)))
+        "#;
+        let diagnostics = check(source);
+        assert_eq!(diagnostics.len(), 1);
+        assert!(diagnostics[0].contains('B'), "{diagnostics:?}");
+        assert!(diagnostics[0].contains('Y'), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_definition_that_delivers_its_declared_codomain_is_silent() {
+        let source = r#"
+          ((category f A B) (category h X B)
+           (~ h (x) "h")
+           (~ f (x) (h 1)))
+        "#;
+        assert!(check(source).is_empty());
     }
 
     #[test]

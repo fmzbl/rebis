@@ -79,6 +79,14 @@ cleanly — `typecheck` reports nothing. Swap `triage`'s declared domain to
 `Plan` by mistake and the same program now reports exactly one diagnostic,
 naming both sides, before a single model call is made.
 
+`typecheck` also checks a declared macro against its own promise, not only
+against its call sites: given `(category f A B)` and `(~ f (x) body)`, if
+`body`'s own inferred type is knowable, its codomain must actually be `B`.
+A macro declared to answer `Verdict` whose body structurally composes
+through to something declared `Report` is reported at the definition, the
+same way a bad call site is — a definition that cannot deliver what it
+promised is exactly as real a mismatch.
+
 **Design constraints, deliberately narrow:**
 
 - **Opt-in and purely additive.** A program with no `category` declarations
@@ -87,11 +95,17 @@ naming both sides, before a single model call is made.
   discipline `docs/SPEC.md`'s "Scope discipline" already holds every other
   feature to: nothing here may cost or restrict a program for a shape it
   did not opt into.
-- **No grammar change.** `(category f A B)` is an ordinary, unreserved
-  `Expr::Call` — `typecheck` reads it directly out of the same parsed tree
-  `orchestrate` already builds. No new token, no interpreter change, and
-  none of `run_flow`'s, `run_square`'s, or any other runtime function's
-  behavior is touched by this module existing.
+- **No grammar change.** `(category f A B)` is an ordinary `Expr::Call` —
+  `typecheck` reads it directly out of the same parsed tree `orchestrate`
+  already builds. `category` is reserved, the same way `operate` and `.`
+  already are (`parse_function`/`parse_bind` refuse to define or bind it),
+  and `expand_call` expands a literal `(category ...)` left inside an
+  orchestrated program to the free identity — costing, firing, and
+  reporting nothing — so a declaration left in place is genuinely inert at
+  run time, not merely undefined-and-ignored. None of `run_flow`'s,
+  `run_square`'s, or any other runtime function's actual *behavior* is
+  touched by this module existing; the one small addition is this single
+  no-op expansion rule.
 - **Objects are names, not a type language.** No variables, no generics,
   no inference — checked by string equality, which is already enough to
   catch the actual failure mode (a macro's output threaded into a stage

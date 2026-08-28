@@ -84,7 +84,7 @@ mod syntax;
 mod tree;
 mod value;
 
-pub use borrow::{check_budget, BorrowDiagnostic, ContextReport};
+pub use borrow::{check_budget, Budget, BorrowDiagnostic, ContextReport};
 pub use category::{typecheck, CategoryDiagnostic, Object, Signature};
 pub use agents::{
     generates_source, orchestrate, orchestrate_parallel, orchestrate_parallel_with_inlet,

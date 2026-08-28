@@ -1389,9 +1389,9 @@ fn parse_function(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> R
             at,
         ));
     }
-    if !anonymous && name == "category" {
+    if !anonymous && name == "_" {
         return Err(Error::at(
-            "`category` is reserved for a morphism signature declaration, read by \
+            "`_` is reserved for a morphism signature declaration, read by \
              the category-theoretic type checker (docs/CATEGORY.md)",
             at,
         ));
@@ -1651,9 +1651,9 @@ fn parse_bind(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resul
             at,
         ));
     }
-    if name == "category" {
+    if name == "_" {
         return Err(Error::at(
-            "`category` is reserved for a morphism signature declaration, read by \
+            "`_` is reserved for a morphism signature declaration, read by \
              the category-theoretic type checker (docs/CATEGORY.md)",
             at,
         ));

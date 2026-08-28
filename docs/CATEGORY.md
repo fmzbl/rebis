@@ -60,27 +60,73 @@ already had.
 
 A category with unnamed objects checks nothing — "every program composes
 with every other program" is true but useless. `src/category.rs` adds
-**named objects** (a tag — `Number`, `Verdict`, `Patch` — not a structured
-type language) that a macro can be declared against, and a checker,
+**objects** that a macro can be declared against, and a checker,
 [`typecheck`], that walks a parsed program and reports every `->`/`<-`
 composition or `[]` product whose declared objects do not line up.
 
 ```rebis
-(category classify Incident Severity)
-(category triage Severity Plan)
+(_ classify Incident Severity)
+(_ triage Severity Plan)
 (~ classify (report) (-> report "What severity is this?"))
-(~ triage (severity) (-> severity "What is the response plan?"))
+(~ triage () "What is the response plan?")
 
-(-> (classify "disk full on db-3") (triage "..."))
+(-> (classify "disk full on db-3") (triage))
 ```
 
 `classify : Incident -> Severity` and `triage : Severity -> Plan` compose
-cleanly — `typecheck` reports nothing. Swap `triage`'s declared domain to
-`Plan` by mistake and the same program now reports exactly one diagnostic,
-naming both sides, before a single model call is made.
+cleanly — `typecheck` reports nothing, and `orchestrate` runs the program
+normally. Swap `triage`'s declared domain to `Plan` by mistake and
+`orchestrate` **refuses to run the program at all**: no engine is
+constructed, nothing fires, and `Orchestration::diagnostics` carries exactly
+one `RuntimeDiagnostic::TypeMismatch`, naming both sides, in place of any
+output. This is enforcement, not advice — a program that opted into `_`
+declarations is held to them.
+
+### Objects are Rebis expressions, recursively
+
+An object is not a flat tag — [`Object`] is a real recursive enum, and a
+`_` declaration's domain/codomain slot is read as an actual, arbitrarily
+nested Rebis expression, reusing the language's own operators rather than
+inventing a parallel type grammar:
+
+| Written | `Object` | Meaning |
+|---|---|---|
+| `A` | `Named("A")` | a plain object — the leaf case |
+| `(-> A B)` | `Arrow(A, B)` | the type of a **morphism itself**, from `A` to `B` — for a macro parameter or answer that IS a macro, not a value |
+| `(<- B A)` | `Arrow(A, B)` | the same, `<-`'s own dual reading (`docs/ALGEBRA.md`) |
+| `([Tag] A B)` | `Product("Tag", [A, B])` | a tagged product — `[]`'s own shape, reused: a mediator declared this way is checked branch-by-branch against `A`, `B` |
+| `(* Tag A)` | `Tagged("Tag", A)` | `A`, marked by `Tag` — `*`'s "corrected belief" reading, reused for "this object, qualified" |
+
+These compose freely, so a signature can describe something genuinely
+complex in one line:
+
+```rebis
+(_ route
+   (-> Incident ([Escalation] Severity Owner))
+   Plan)
+```
+
+`route`'s domain is itself a function type: `route` does not take an
+`Incident` directly, it takes a *worker* — a morphism — that turns an
+`Incident` into a tagged `Severity`/`Owner` pair. `Object` derives
+`PartialEq`, so two objects match only when their *entire* nested shape
+matches — `([Escalation] Severity Owner)` and `([Bundle] Severity Owner)`
+are different objects even though their factors agree, exactly as two
+differently-named leaf objects would be; a tag is part of the type, not
+decoration on it. See `src/category.rs`'s
+`a_deeply_nested_type_expression_is_read_correctly` and its neighboring
+tests for more worked cases, and `examples/typed-review.rebis` for a full
+program built on a tagged product.
+
+A tagged-product mediator that actually synthesizes an answer (rather than
+judging deterministically between branches unchanged) must be written as a
+call — `[(synthesize)]`, not `[synthesize]` — since a bare symbol mediator
+is always `run_square`'s free, deterministic judge and never dispatches to
+a macro at all. `typecheck` reads a declared product signature the same way
+regardless of which shape the mediator was written in.
 
 `typecheck` also checks a declared macro against its own promise, not only
-against its call sites: given `(category f A B)` and `(~ f (x) body)`, if
+against its call sites: given `(_ f A B)` and `(~ f (x) body)`, if
 `body`'s own inferred type is knowable, its codomain must actually be `B`.
 A macro declared to answer `Verdict` whose body structurally composes
 through to something declared `Report` is reported at the definition, the
@@ -89,33 +135,38 @@ promised is exactly as real a mismatch.
 
 **Design constraints, deliberately narrow:**
 
-- **Opt-in and purely additive.** A program with no `category` declarations
-  produces no diagnostics, ever — a mismatch is only reported between two
-  sides that *both* declared a type and disagree. This is the same
-  discipline `docs/SPEC.md`'s "Scope discipline" already holds every other
-  feature to: nothing here may cost or restrict a program for a shape it
-  did not opt into.
-- **No grammar change.** `(category f A B)` is an ordinary `Expr::Call` —
+- **Opt-in, but enforced once opted into.** A program with no `_`
+  declarations is checked (cheaply — `typecheck` is a pure read of `expr`,
+  no model calls of its own), finds nothing, and runs exactly as it always
+  did; this costs an untyped program nothing. A program that *does* declare
+  types is held to them: `run_orchestration` — the single choke point every
+  public `orchestrate*` entry point funnels through — calls `typecheck`
+  first, and a non-empty result refuses the run outright rather than
+  reporting the mismatch alongside a partial answer. This is the same
+  "measure before you spend" discipline `RuntimeLimits` already gives
+  budgets, extended to types, and it is still additive in the sense
+  `docs/SPEC.md`'s "Scope discipline" asks for: nothing is restricted for a
+  shape a program did not opt into by declaring it.
+- **No grammar change.** `(_ f A B)` is an ordinary `Expr::Call` —
   `typecheck` reads it directly out of the same parsed tree `orchestrate`
-  already builds. `category` is reserved, the same way `operate` and `.`
-  already are (`parse_function`/`parse_bind` refuse to define or bind it),
-  and `expand_call` expands a literal `(category ...)` left inside an
-  orchestrated program to the free identity — costing, firing, and
-  reporting nothing — so a declaration left in place is genuinely inert at
-  run time, not merely undefined-and-ignored. None of `run_flow`'s,
-  `run_square`'s, or any other runtime function's actual *behavior* is
-  touched by this module existing; the one small addition is this single
-  no-op expansion rule.
+  already builds. `_` is reserved the same way `operate` and `.` already
+  are (`parse_function`/`parse_bind` refuse to define or bind it), and
+  `expand_call` expands a literal `(_ ...)` left inside a program that
+  *does* pass its check to the free identity — costing, firing, and
+  reporting nothing on the way to the answer that already checked out — so
+  a declaration left in place is genuinely inert at run time, never a
+  second source of behavior beyond the refusal check itself.
 - **Objects are names, not a type language.** No variables, no generics,
-  no inference — checked by string equality, which is already enough to
-  catch the actual failure mode (a macro's output threaded into a stage
-  built for a different kind of thing entirely) without building machinery
-  a model-answer-typed language has no real use for.
-- **Products, for `[]`.** `(category merge (A B) C)` declares `merge : (A ×
-  B) -> C`; a `[]` square whose mediator is declared this way is checked
-  branch-by-branch, in source order, against the corresponding factor —
-  the same order `run_square` already labels branches' `RESULT n` blocks
-  in.
+  no inference — checked by structural equality over the whole nested
+  `Object` (see below), which is already enough to catch the actual failure
+  mode (a macro's output threaded into a stage built for a different kind
+  of thing entirely) without building unification, variables, or generics a
+  model-answer-typed language has no real use for.
+- **Products, for `[]`.** `(_ merge ([Pair] A B) C)` declares `merge : (A ×
+  B) -> C`, tagged `Pair`; a `[]` square whose mediator is declared this way
+  is checked branch-by-branch, in source order, against the corresponding
+  factor — the same order `run_square` already labels branches' `RESULT n`
+  blocks in.
 - **`(.)` is polymorphic**, exactly as its proof requires: it composes with
   any object on either side without being declared at all, since `(-> a .)
   ≡ a` and `(-> . a) ≡ a` hold for every `a`, not merely a declared one.
@@ -140,7 +191,7 @@ live-reference conflict this module needs to catch; what it tracks instead
 is the one un-bounded resource Rebis actually has: how much text a written
 program's own shape can pile into one place. "Borrowing," here, is a
 program borrowing against a token budget, and the checker is exactly as
-conservative as `category`'s: a macro call whose body is not visible
+conservative as `_`'s: a macro call whose body is not visible
 contributes an unknown, never a guessed number, and an unbounded `Budget`
 reports nothing at all.
 
@@ -157,12 +208,23 @@ already does for firing *counts*, extended here to context *size*, and
 moved into the language itself rather than staying a downstream tool's
 concern.
 
-## What neither module does
+## What each module changes about a running program
 
-Neither changes what a program does. `typecheck` and `check_budget` are
-both pure functions from `&Expr` to a list of diagnostics; nothing about
-`orchestrate`, `run_flow`, `run_square`, or any other runtime path was
-touched to build either one, and a program that never calls them behaves
-exactly as it did before they existed. This is the same guarantee
-`docs/ALGEBRA.md`'s properties themselves rest on: proven against the real
-interpreter, not layered in front of a different one.
+`check_budget` (`src/borrow.rs`) changes nothing: it is a pure function
+from `&Expr` to a list of diagnostics, called or not, entirely outside
+`orchestrate`'s own path. A program that never calls it behaves exactly as
+it did before `check_budget` existed.
+
+`typecheck` (`src/category.rs`) is different, and deliberately so: it is
+wired into `run_orchestration` itself, the one function every public
+`orchestrate*` entry point funnels through, and gates whether the program
+runs at all. The change this required was small and singular — one call to
+`typecheck` at the top of `run_orchestration`, one new
+`RuntimeDiagnostic::TypeMismatch` variant, one early return that never
+constructs an `Engine` — but it is a real change to `orchestrate`'s
+behavior, not merely an addition beside it. What did **not** change:
+`run_flow`, `run_square`, and every other function an engine actually runs
+with are untouched, and a program with no `_` declarations takes the exact
+same path through `run_orchestration` it always did, since `typecheck`
+reports nothing for one. `docs/ALGEBRA.md`'s properties themselves are
+still proven against that same, unmodified interpreter core.

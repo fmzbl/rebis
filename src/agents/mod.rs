@@ -1150,6 +1150,21 @@ pub enum RuntimeDiagnostic {
         /// What the dispatch objected to.
         message: String,
     },
+    /// A program declared at least one `(_ f A B)` morphism signature
+    /// (`src/category.rs`, `docs/CATEGORY.md`), and `typecheck` found a
+    /// composition that does not honor it.
+    ///
+    /// Unlike every other diagnostic here, this one is reported *instead of*
+    /// running the program, not alongside a partial run: a program that
+    /// opted into declared types and then violated one is refused outright —
+    /// nothing fires, nothing costs a call — the same "measure before you
+    /// spend" discipline `RuntimeLimits` already gives budgets, extended to
+    /// types. A program with no declarations is never affected: `typecheck`
+    /// reports nothing for one, so this variant is never produced for it.
+    TypeMismatch {
+        /// What `typecheck` found wrong.
+        message: String,
+    },
 }
 
 impl fmt::Display for RuntimeDiagnostic {
@@ -1228,6 +1243,9 @@ impl fmt::Display for RuntimeDiagnostic {
                 write!(formatter, "`{name}` stands for nothing: its value declined")
             }
             Self::InvalidOperate { message } => write!(formatter, "invalid `operate`: {message}"),
+            Self::TypeMismatch { message } => {
+                write!(formatter, "refused to run: {message}")
+            }
         }
     }
 }
@@ -3347,14 +3365,15 @@ impl Engine<'_> {
         if name == "operate" {
             return self.apply_operator(args);
         }
-        // `category` is reserved the same way: a morphism-signature
-        // declaration read only by `src/category.rs`'s static checker,
-        // never dispatched. It is genuinely inert here — expanding to the
-        // free identity, which fires nothing and simply answers with
-        // whatever `input` already is — rather than falling through to
-        // `UndefinedMacro`, so a declaration left in a program that is
-        // actually orchestrated costs nothing and reports nothing.
-        if name == "category" {
+        // `_` is reserved the same way: a morphism-signature declaration —
+        // `(_ f A B)` declares `f : A -> B` — read only by
+        // `src/category.rs`'s static checker, never dispatched. It is
+        // genuinely inert here — expanding to the free identity, which
+        // fires nothing and simply answers with whatever `input` already
+        // is — rather than falling through to `UndefinedMacro`, so a
+        // declaration left in a program that is actually orchestrated
+        // costs nothing and reports nothing.
+        if name == "_" {
             return Some(Expr::Identity);
         }
         // A bare operator glyph reaching call-head position: `(combine -> a
@@ -4981,6 +5000,30 @@ fn run_orchestration(
     limits: RuntimeLimits,
     observer: &mut dyn FnMut(&ExecutionEvent),
 ) -> Orchestration {
+    // A program that declared at least one `(_ f A B)` morphism signature
+    // is checked before anything else runs: `typecheck` is cheap (a pure
+    // read of `expr`, no model calls of its own) relative to the run it
+    // would otherwise gate, and a program with no declarations always
+    // reports nothing here, so this costs an untyped program exactly
+    // nothing. A violation refuses the run outright — no engine is even
+    // constructed, so nothing fires and nothing costs a call — rather than
+    // running partway and reporting the mismatch alongside a real answer.
+    let type_diagnostics = crate::category::typecheck(expr);
+    if !type_diagnostics.is_empty() {
+        return Orchestration {
+            concept: eval(expr, record),
+            output: None,
+            firings: Vec::new(),
+            events: Vec::new(),
+            diagnostics: type_diagnostics
+                .into_iter()
+                .map(|diagnostic| RuntimeDiagnostic::TypeMismatch {
+                    message: diagnostic.message,
+                })
+                .collect(),
+            kept: Vec::new(),
+        };
+    }
     let mut engine = Engine {
         record,
         oracle,

@@ -89,13 +89,21 @@ An object is not a flat tag — [`Object`] is a real recursive enum, and a
 nested Rebis expression, reusing the language's own operators rather than
 inventing a parallel type grammar:
 
-| Written | `Object` | Meaning |
-|---|---|---|
-| `A` | `Named("A")` | a plain object — the leaf case |
-| `(-> A B)` | `Arrow(A, B)` | the type of a **morphism itself**, from `A` to `B` — for a macro parameter or answer that IS a macro, not a value |
-| `(<- B A)` | `Arrow(A, B)` | the same, `<-`'s own dual reading (`docs/ALGEBRA.md`) |
-| `([Tag] A B)` | `Product("Tag", [A, B])` | a tagged product — `[]`'s own shape, reused: a mediator declared this way is checked branch-by-branch against `A`, `B` |
-| `(* Tag A)` | `Tagged("Tag", A)` | `A`, marked by `Tag` — `*`'s "corrected belief" reading, reused for "this object, qualified" |
+| Written | `Object` | Notation | Meaning |
+|---|---|---|---|
+| `A` | `Named("A")` | `A` | a plain object — the leaf case |
+| `(-> A B)` | `Arrow(A, B)` | `A → B` | the type of a **morphism itself**, from `A` to `B` — for a macro parameter or answer that IS a macro, not a value |
+| `(<- B A)` | `Arrow(A, B)` | `A → B` | the same, `<-`'s own dual reading (`docs/ALGEBRA.md`) |
+| `([Tag] A B)` | `Product("Tag", [A, B])` | `Tag⟨A, B⟩` | a tagged product — `[]`'s own shape, reused: a mediator declared this way is checked branch-by-branch against `A`, `B` |
+| `(* Tag A)` | `Tagged("Tag", A)` | `Tag A` | `A`, marked by `Tag` — `*`'s "corrected belief" reading, reused for "this object, qualified" |
+
+The "Notation" column is what a diagnostic actually prints (`Object`'s
+[`fmt::Display`]) — see "## Notation," below, for why and for the full
+correspondence, including `^`'s reading, which is not part of the object
+grammar but is part of the same picture. [`Object::to_rebis`] renders the
+same value back as the literal, parseable source in the "Written" column,
+for a message that needs to show what to *type* rather than what a shape
+*means*.
 
 These compose freely, so a signature can describe something genuinely
 complex in one line:
@@ -170,6 +178,83 @@ promised is exactly as real a mismatch.
 - **`(.)` is polymorphic**, exactly as its proof requires: it composes with
   any object on either side without being declared at all, since `(-> a .)
   ≡ a` and `(-> . a) ≡ a` hold for every `a`, not merely a declared one.
+
+## Notation
+
+Rebis's own grammar is deliberately, entirely ASCII — no glyph in the
+language needs a keyboard layout wider than the one every terminal already
+has. The type checker's diagnostics are the one place this document departs
+from that on purpose: `Object`'s [`fmt::Display`] renders real
+category-theory notation, because a person reading *why* a program was
+refused is reading mathematics, not writing source, and the standard
+symbols say it more directly than another ASCII rendering of the same
+shape would. This is a deliberate choice for this checker specifically —
+not a claim that Rebis's source syntax should look any different, and not
+a change to it: `(-> A B)` is still exactly how a caller *writes* the type,
+in the same ASCII the rest of the language uses.
+
+| Rebis source | Notation | Read as |
+|---|---|---|
+| `(-> A B)` | `A → B` | the type of a morphism from `A` to `B` |
+| `(<- B A)` | `A → B` | the same object, `<-`'s dual spelling |
+| `([Tag] A B)` | `Tag⟨A, B⟩` | a tagged categorical product |
+| `(* Tag A)` | `Tag A` | `A` under a unary type-level marker (prefix application, as in `Maybe A`) |
+| `A → B → C` | — | reads right-associatively, the standard convention: `A → (B → C)`. A domain that is itself an arrow (a genuinely higher-order parameter) is the one case that needs its own parentheses to say so, and `Display` adds them automatically: `(A → B) → C`. |
+| `^` (not an `Object` constructor) | `†` | not part of a signature's type grammar, but part of the same picture: `^` is a proven dagger over the whole language (`docs/ALGEBRA.md`, "`^` as a dagger," above) |
+
+Every diagnostic follows a Rust-compiler-shaped pattern — what was
+expected, what was actually found, and a one-line hint pointing back here —
+rather than a single flat sentence:
+
+```
+type mismatch in `->`: expected `Report` (what the next stage consumes),
+found `Verdict` (what the producer answers) — hint: the two sides of a
+composition must name the same object; declare a matching signature, or
+route through a stage that converts one into the other (docs/CATEGORY.md)
+```
+
+`kaos rebis check --help` (or `-h`) prints a condensed version of this
+table and a worked example from the terminal, for a reader who has the
+binary but not this file open.
+
+### A hypercomplex signature
+
+Every constructor nested inside every other one, twice over, in a single
+declaration — `src/category.rs`'s own
+`a_hypercomplex_signature_parses_and_a_matching_call_typechecks` and
+`a_mismatch_five_levels_deep_inside_a_hypercomplex_signature_is_still_caught`:
+
+```rebis
+(_ arbitrate
+   ([Panel]
+     (-> Evidence (* PeerReviewed ([Finding] Claim Confidence)))
+     (-> Evidence (* PeerReviewed ([Finding] Claim Confidence)))
+     (* Certified ([Verdict] Ruling Rationale)))
+   (* Notarized ([Receipt] Signature Timestamp)))
+```
+
+In notation: `arbitrate : Panel⟨(Evidence → PeerReviewed
+Finding⟨Claim, Confidence⟩), (Evidence → PeerReviewed
+Finding⟨Claim, Confidence⟩), Certified Verdict⟨Ruling, Rationale⟩⟩ →
+Notarized Receipt⟨Signature, Timestamp⟩`.
+
+`arbitrate`'s domain is a `Panel`-tagged product of three factors: two
+identical *morphisms* (not values — a reviewer worker, passed by name,
+unapplied, exactly the way `(-> Incident (...))`'s domain earlier in this
+document is itself a function type) from `Evidence` to a
+`PeerReviewed`-tagged `Finding` pair, and one already-produced
+`Certified`-tagged `Verdict` pair. Calling it correctly means passing the
+two reviewer macros bare, by name, and calling the third:
+
+```rebis
+([(arbitrate)] review review (pre-certify evidence))
+```
+
+Break the *second* reviewer's own declared answer three levels down —
+`Confidence` to `Certainty` — and `typecheck` still finds exactly the one
+factor that disagrees, buried inside an `Arrow` inside a `Tagged` inside
+the declared domain's own `Product`: nothing about the signature being
+large hides the leaf that does not match.
 
 ## The other resource: `src/borrow.rs`
 

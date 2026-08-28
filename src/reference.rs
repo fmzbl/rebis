@@ -27,9 +27,11 @@ pub type Document = (&'static str, &'static str);
 /// The reference, in reading order.
 ///
 /// `README.md` first, as the orientation anyone wants before the detail;
-/// `paper/systems-paper.md` last, as the deepest and most narrative. A host
-/// joining these end to end gets something that reads in a sensible order
-/// rather than a bag of files.
+/// `paper/systems-paper.md` last, as the deepest, most narrative account of
+/// the language as a whole — `paper/category-paper.md`, narrower and
+/// specific to the type system, sits just before it. A host joining these
+/// end to end gets something that reads in a sensible order rather than a
+/// bag of files.
 pub const REFERENCE: &[Document] = &[
     ("README.md", include_str!("../README.md")),
     ("docs/SPEC.md", include_str!("../docs/SPEC.md")),
@@ -40,6 +42,12 @@ pub const REFERENCE: &[Document] = &[
     ("docs/AGENT_GUIDE.md", include_str!("../docs/AGENT_GUIDE.md")),
     ("docs/HOSTS.md", include_str!("../docs/HOSTS.md")),
     ("docs/PLAN_LISP.md", include_str!("../docs/PLAN_LISP.md")),
+    ("docs/ALGEBRA.md", include_str!("../docs/ALGEBRA.md")),
+    ("docs/CATEGORY.md", include_str!("../docs/CATEGORY.md")),
+    (
+        "paper/category-paper.md",
+        include_str!("../paper/category-paper.md"),
+    ),
     (
         "paper/systems-paper.md",
         include_str!("../paper/systems-paper.md"),

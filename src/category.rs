@@ -56,9 +56,10 @@ use crate::syntax::Expr;
 
 /// A type — an object in the category — built recursively from Rebis's own
 /// operators rather than a separate type grammar. See the module docs for
-/// what each shape means; [`fmt::Display`] renders an `Object` back as the
-/// Rebis expression it was read from, so a diagnostic quoting one is
-/// showing real, parseable syntax.
+/// what each shape means; [`fmt::Display`] renders an `Object` in real
+/// category-theory notation (`A → B`, `Tag⟨A, B⟩`, `Tag A`) for diagnostics,
+/// and [`Object::to_rebis`] renders the same object back as the literal,
+/// parseable Rebis expression it was read from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Object {
     /// A bare name — the leaf case. Composition is checked by structural
@@ -79,19 +80,73 @@ pub enum Object {
     Tagged(String, Box<Object>),
 }
 
+/// `Object`'s [`Display`] renders real category-theory notation — `→` for
+/// [`Object::Arrow`], `⟨⟩` for [`Object::Product`], prefix application for
+/// [`Object::Tagged`] — rather than the ASCII Rebis syntax it was parsed
+/// from, so a diagnostic reads as the mathematics it is naming. The
+/// correspondence, chosen for this checker specifically (Rebis's own
+/// grammar keeps every glyph ASCII and does not use these symbols itself):
+///
+/// | Rebis source | Notation | Standard reading |
+/// |---|---|---|
+/// | `(-> A B)` | `A → B` | the type of a morphism from `A` to `B` |
+/// | `([Tag] A B)` | `Tag⟨A, B⟩` | a tagged product (categorical product, labeled) |
+/// | `(* Tag A)` | `Tag A` | `A` under a type-level marker (prefix application, as a unary type constructor) |
+///
+/// See `docs/CATEGORY.md`'s "Notation" section for the full account,
+/// including where `→`'s associativity is made explicit with parentheses
+/// below (real math convention takes `→` as right-associative — `A → B →
+/// C` reads as `A → (B → C)` — so only a domain that is itself an arrow, a
+/// genuinely higher-order parameter, needs its own parentheses to say so).
 impl fmt::Display for Object {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Object::Named(name) => formatter.write_str(name),
-            Object::Arrow(domain, codomain) => write!(formatter, "(-> {domain} {codomain})"),
-            Object::Product(tag, factors) => {
-                write!(formatter, "([{tag}]")?;
-                for factor in factors {
-                    write!(formatter, " {factor}")?;
+            Object::Arrow(domain, codomain) => {
+                if matches!(domain.as_ref(), Object::Arrow(..)) {
+                    write!(formatter, "({domain}) → {codomain}")
+                } else {
+                    write!(formatter, "{domain} → {codomain}")
                 }
-                formatter.write_str(")")
             }
-            Object::Tagged(tag, inner) => write!(formatter, "(* {tag} {inner})"),
+            Object::Product(tag, factors) => {
+                write!(formatter, "{tag}⟨")?;
+                for (index, factor) in factors.iter().enumerate() {
+                    if index > 0 {
+                        formatter.write_str(", ")?;
+                    }
+                    write!(formatter, "{factor}")?;
+                }
+                formatter.write_str("⟩")
+            }
+            Object::Tagged(tag, inner) => {
+                if matches!(inner.as_ref(), Object::Arrow(..) | Object::Tagged(..)) {
+                    write!(formatter, "{tag} ({inner})")
+                } else {
+                    write!(formatter, "{tag} {inner}")
+                }
+            }
+        }
+    }
+}
+
+impl Object {
+    /// Render `self` back as the literal, parseable Rebis source it would
+    /// have been read from — the inverse of [`parse_object`]. Used where a
+    /// message needs to show a caller exactly what to write, rather than
+    /// the mathematics it means; [`Display`] is for everything else.
+    #[must_use]
+    pub fn to_rebis(&self) -> String {
+        match self {
+            Object::Named(name) => name.clone(),
+            Object::Arrow(domain, codomain) => {
+                format!("(-> {} {})", domain.to_rebis(), codomain.to_rebis())
+            }
+            Object::Product(tag, factors) => {
+                let factors: Vec<String> = factors.iter().map(Object::to_rebis).collect();
+                format!("([{tag}] {})", factors.join(" "))
+            }
+            Object::Tagged(tag, inner) => format!("(* {tag} {})", inner.to_rebis()),
         }
     }
 }
@@ -276,6 +331,20 @@ fn infer(expr: &Expr, sigs: &BTreeMap<String, Signature>, out: &mut Vec<Category
             check_square(mediator, branches, sigs, out);
             None
         }
+        // A bare name referencing a declared macro — not calling it — is a
+        // reference to the MORPHISM ITSELF, unapplied: the value `review`
+        // (no parens, no arguments) passed where `arbitrate`'s domain
+        // declares `(-> Evidence X)` is exactly this case, and its own
+        // type is that arrow object, not `X` — `review` has not run, so it
+        // has not yet answered with anything of type `X`.
+        Expr::Symbol(name) => {
+            let signature = sigs.get(name)?;
+            let morphism = Object::Arrow(
+                Box::new(signature.domain.clone()),
+                Box::new(signature.codomain.clone()),
+            );
+            Some((morphism.clone(), morphism))
+        }
         _ => {
             for child in children(expr) {
                 infer(child, sigs, out);
@@ -312,8 +381,12 @@ fn compose(
         (Some((a_domain, a_codomain)), Some((b_domain, b_codomain))) => {
             if a_codomain != b_domain {
                 out.push(CategoryDiagnostic::new(format!(
-                    "cannot compose: the producer answers as `{a_codomain}`, \
-                     but the consumer expects `{b_domain}`"
+                    "type mismatch in `->`: expected `{b_domain}` (what the next \
+                     stage consumes), found `{a_codomain}` (what the producer \
+                     answers) — hint: the two sides of a composition must name \
+                     the same object; declare a matching signature, or route \
+                     through a stage that converts one into the other \
+                     (docs/CATEGORY.md)"
                 )));
             }
             Some((a_domain, b_codomain))
@@ -363,13 +436,17 @@ fn check_square(
         // given branches is its own kind of mismatch, worth reporting even
         // before any branch's own type is looked at.
         out.push(CategoryDiagnostic::new(format!(
-            "mediator `{name}` is declared over {} object(s) but was given {} branch(es)",
+            "arity mismatch in `[]`: mediator `{name}` is declared `{}`, a \
+             {}-factor product, but was given {} branch(es) — hint: add or \
+             remove a branch until the count matches the declared product, \
+             or correct the declaration (docs/CATEGORY.md)",
+            signature.domain,
             factors.len(),
             branches.len()
         )));
         return;
     }
-    for (branch, expected) in branches.iter().zip(factors) {
+    for (index, (branch, expected)) in branches.iter().zip(factors).enumerate() {
         if is_identity(branch) {
             continue;
         }
@@ -377,7 +454,13 @@ fn check_square(
         if let Some((_, actual)) = infer(branch, sigs, &mut branch_diagnostics) {
             if &actual != expected {
                 out.push(CategoryDiagnostic::new(format!(
-                    "mediator `{name}` expects `{expected}` here, but this branch answers as `{actual}`"
+                    "type mismatch in `[]`: mediator `{name}`'s product `{}` \
+                     expects `{expected}` at position {} (counting from 1), \
+                     found `{actual}` — hint: the branch, in source order, \
+                     must answer exactly the factor the mediator declared \
+                     there (docs/CATEGORY.md)",
+                    signature.domain,
+                    index + 1,
                 )));
             }
         }
@@ -424,8 +507,12 @@ fn walk(expr: &Expr, sigs: &BTreeMap<String, Signature>, out: &mut Vec<CategoryD
             if let (Some(signature), Some((_, actual))) = (sigs.get(name), inferred) {
                 if actual != signature.codomain {
                     out.push(CategoryDiagnostic::new(format!(
-                        "`{name}` is declared to answer as `{}`, but its own body answers as `{actual}`",
-                        signature.codomain
+                        "type mismatch in definition: `{name}` is declared `{} \
+                         → {}`, but its own body answers `{actual}`, not `{}` \
+                         — hint: a definition is checked against its own \
+                         promise, not only its call sites; correct the body, \
+                         or correct the declared codomain (docs/CATEGORY.md)",
+                        signature.domain, signature.codomain, signature.codomain
                     )));
                 }
             }
@@ -785,5 +872,62 @@ mod tests {
            (-> (produce 1) (f 2)))
         "#;
         assert_eq!(check(mismatched_leaf).len(), 1);
+    }
+
+    /// `arbitrate`'s domain, five constructors deep: a `Panel`-tagged
+    /// product of two identical higher-order reviewer morphisms and one
+    /// pre-certified verdict, answering a notarized receipt. Every
+    /// constructor this module has — `Named`, `Arrow`, `Product`,
+    /// `Tagged` — appears at least twice, nested inside one another, in
+    /// one declaration.
+    const ARBITRATE_SIGNATURE: &str = r"
+      (_ arbitrate
+         ([Panel]
+           (-> Evidence (* PeerReviewed ([Finding] Claim Confidence)))
+           (-> Evidence (* PeerReviewed ([Finding] Claim Confidence)))
+           (* Certified ([Verdict] Ruling Rationale)))
+         (* Notarized ([Receipt] Signature Timestamp)))
+    ";
+
+    #[test]
+    fn a_hypercomplex_signature_parses_and_a_matching_call_typechecks() {
+        // The first two factors are declared `(-> Evidence X)` — a
+        // MORPHISM, not a value — so `review` is passed bare, by name,
+        // unapplied; the third factor is a plain tagged value, so
+        // `pre-certify` is actually called.
+        let source = format!(
+            r#"
+              ({ARBITRATE_SIGNATURE}
+               (_ review Evidence (* PeerReviewed ([Finding] Claim Confidence)))
+               (_ pre-certify Evidence (* Certified ([Verdict] Ruling Rationale)))
+               (~ review (e) "review") (~ pre-certify (e) "certify") (~ arbitrate (panel) "rule")
+               ([(arbitrate)] review review (pre-certify 3)))
+            "#
+        );
+        assert!(check(&source).is_empty());
+    }
+
+    #[test]
+    fn a_mismatch_five_levels_deep_inside_a_hypercomplex_signature_is_still_caught() {
+        // Second reviewer's OWN declared arrow answers `([Finding] Claim
+        // Certainty)` — `Certainty`, not `Confidence` — a mismatch buried
+        // inside an Arrow inside a Tagged inside a Product inside the
+        // declared domain's own Product. Nothing about the shape being
+        // large hides the one factor that disagrees.
+        let source = format!(
+            r#"
+              ({ARBITRATE_SIGNATURE}
+               (_ review Evidence (* PeerReviewed ([Finding] Claim Confidence)))
+               (_ review-alt Evidence (* PeerReviewed ([Finding] Claim Certainty)))
+               (_ pre-certify Evidence (* Certified ([Verdict] Ruling Rationale)))
+               (~ review (e) "review") (~ review-alt (e) "review")
+               (~ pre-certify (e) "certify") (~ arbitrate (panel) "rule")
+               ([(arbitrate)] review review-alt (pre-certify 3)))
+            "#
+        );
+        let diagnostics = check(&source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Confidence"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Certainty"), "{diagnostics:?}");
     }
 }

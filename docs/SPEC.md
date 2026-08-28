@@ -1507,6 +1507,15 @@ have an identity, is `<-` really `->` with its operands swapped — is answered
 precisely, and proven against the real interpreter, in
 `docs/ALGEBRA.md`.
 
+`->`'s proven associativity and identity are exactly a category's axioms,
+and `docs/CATEGORY.md` names that structure and builds an opt-in, enforced
+type system on it: `(_ f A B)` declares a macro's signature — `A`/`B`
+themselves ordinary, recursively nested Rebis expressions built from
+`->`/`[]`/`*`, not a second type grammar — and `orchestrate` refuses to run
+a program whose own declarations disagree, before anything fires. A program
+that declares no signatures is unaffected. See `docs/REFERENCE.md`'s `_`
+entry and `paper/category-paper.md` for the full account.
+
 ## Scope discipline
 
 **Rebis is dynamically scoped, and this is a decision rather than an omission.**

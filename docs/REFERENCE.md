@@ -1373,6 +1373,49 @@ and passes it on unchanged, at zero cost — no model call, no judgement —
 which is how `src/std/parallel.rebis`'s `std-reduced` threads a square's
 whole gather forward through `->` for free.
 
+### `(_ f DOMAIN CODOMAIN)` — declaring and enforcing a morphism's type
+
+`_` declares that macro `f` consumes `DOMAIN` and answers `CODOMAIN`. It is
+read by `typecheck` (`rebis_lang::typecheck`, or `kaos rebis check` /
+`rebis typecheck` from a shell), which walks every `->`/`<-` composition and
+`[]` product `f` appears in and reports a diagnostic wherever the declared
+objects do not line up — and it is **enforced**: `orchestrate` calls
+`typecheck` before running anything, and a program whose own declarations
+disagree is refused outright, before a single model call is made. A program
+with no `_` declarations is unaffected — `typecheck` reports nothing for
+one, and the refusal check costs nothing to run.
+
+```rebis
+(_ classify Incident Severity)
+(_ triage Severity Plan)
+(~ classify (report) (-> report "What severity is this?"))
+(~ triage () "What is the response plan?")
+
+(-> (classify "disk full on db-3") (triage))
+```
+
+`DOMAIN`/`CODOMAIN` are not a separate type language — they are ordinary
+Rebis expressions, read recursively:
+
+| Written | Means |
+|---|---|
+| `A` | a plain object — the leaf case |
+| `(-> A B)` | the type of a **morphism itself**, from `A` to `B` — for a parameter or answer that IS a macro, passed by name, not a value |
+| `([Tag] A B)` | a tagged product — `[]`'s own shape, reused: a mediator declared this way is checked branch-by-branch against `A`, `B` |
+| `(* Tag A)` | `A`, marked by `Tag` — `*`'s reading, reused for "this object, qualified" |
+
+These nest freely — `(_ route (-> Incident ([Escalation] Severity Owner))
+Plan)` is one declaration, checked in full. `.` is polymorphic: `(-> a .)`
+and `(-> . a)` both equal `a`, so `.` composes with any declared object
+without itself being declared. See `docs/CATEGORY.md` and
+`paper/category-paper.md` for the categorical grounding, real-notation
+diagnostics, and worked examples up to five constructors deep.
+
+`_` is reserved the same way `operate` and `.` are: it cannot be redefined
+with `~` or rebound with `=`. Left inside a program that passes its check,
+`(_ ...)` is genuinely inert at run time — it expands to the free identity,
+firing and costing nothing.
+
 ### `(operate "name" a b …)` — an operator by name, when the name is text
 
 The bare-glyph reading above is for an operator named directly in source.

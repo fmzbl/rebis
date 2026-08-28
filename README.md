@@ -29,6 +29,12 @@ executable mediator code.
 - [Algebraic structure](docs/ALGEBRA.md) — which rewrites are provably safe:
   associativity, identities, and dualities, each proven against the real
   interpreter rather than asserted from reading it.
+- [Category-theoretic type system](docs/CATEGORY.md), and its
+  [paper](paper/category-paper.md) — `(_ f A B)` declares a macro's
+  signature, checked against every `->`/`<-`/`[]` composition it appears in
+  and enforced: a violated declaration refuses to run the program at all,
+  before a single model call is made. Opt-in, and free for the untyped
+  program that does not declare one.
 - [Standard library](docs/STD.md), [API index](docs/STD_API.md), and
   [host contract](docs/HOSTS.md).
 

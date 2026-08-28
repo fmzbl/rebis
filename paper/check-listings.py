@@ -4,7 +4,7 @@ from pathlib import Path
 import re, subprocess, tempfile
 
 root = Path(__file__).resolve().parents[1]
-papers = ["systems-paper.md", "examples-paper.md"]
+papers = ["systems-paper.md", "examples-paper.md", "category-paper.md"]
 programs = []
 for name in papers:
     found = re.findall(r"```rebis\n(.*?)\n```", (root / "paper" / name).read_text(), flags=re.S)

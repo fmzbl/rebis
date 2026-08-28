@@ -195,6 +195,13 @@ or independently supervised trust base.
 9. Keep permissions and irreversible effects outside generated text unless the
    host explicitly grants them.
 10. Read the graph. If its purpose is not visible, the program is not finished.
+11. If several macros must compose a specific way and getting it wrong would
+    be expensive to discover at run time, declare it: `(_ f A B)` for each,
+    then run `rebis typecheck FILE` (or `kaos rebis check`). A violated
+    declaration refuses the whole run before anything fires — see
+    `docs/CATEGORY.md`. Skip this for anything smaller; declaring a type for
+    every macro in a short program adds ceremony a reviewer has to read
+    without adding a mismatch it would have caught.
 
 Common failures are writing answer text as a prompt, assuming groups carry
 values, using a square as a conditional, asking an arbiter to choose without

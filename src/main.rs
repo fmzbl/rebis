@@ -16,6 +16,7 @@ usage:
   rebis \"<program>\"          evaluate against the record on stdin
   rebis tree \"<program>\"     draw the o-[]-o tree (scored when stdin is piped)
   rebis check <file>         parse a .rebis file, report ok or the error
+  rebis typecheck <file>     check (_ f A B) declarations; report ok, or every mismatch
   rebis fmt <file>           print the canonical form of a .rebis file
 
 the language:
@@ -114,6 +115,30 @@ fn check_cmd(path: &str) -> ExitCode {
     }
 }
 
+fn typecheck_cmd(path: &str) -> ExitCode {
+    let source = match read_file(path) {
+        Ok(source) => source,
+        Err(code) => return code,
+    };
+    let expr = match parse(&source) {
+        Ok(expr) => expr,
+        Err(error) => {
+            eprintln!("rebis: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let diagnostics = rebis_lang::typecheck(&expr);
+    if diagnostics.is_empty() {
+        println!("ok (declare a signature with `(_ f A B)` to check one — see docs/CATEGORY.md)");
+        ExitCode::SUCCESS
+    } else {
+        for diagnostic in &diagnostics {
+            eprintln!("rebis: {}", diagnostic.message);
+        }
+        ExitCode::FAILURE
+    }
+}
+
 fn fmt_cmd(path: &str) -> ExitCode {
     let source = match read_file(path) {
         Ok(source) => source,
@@ -144,6 +169,7 @@ fn main() -> ExitCode {
         }
         [cmd, rest @ ..] if cmd == "tree" && !rest.is_empty() => tree_cmd(&rest.join(" ")),
         [cmd, path] if cmd == "check" => check_cmd(path),
+        [cmd, path] if cmd == "typecheck" => typecheck_cmd(path),
         [cmd, path] if cmd == "fmt" => fmt_cmd(path),
         rest => eval_cmd(&rest.join(" ")),
     }

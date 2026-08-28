@@ -309,7 +309,11 @@ fn is_identity(expr: &Expr) -> bool {
 /// composed expression would have *if* every check along the way had
 /// passed — a best-effort type is still returned after a reported mismatch,
 /// so one bad edge does not silence every check downstream of it.
-fn infer(expr: &Expr, sigs: &BTreeMap<String, Signature>, out: &mut Vec<CategoryDiagnostic>) -> Inferred {
+fn infer(
+    expr: &Expr,
+    sigs: &BTreeMap<String, Signature>,
+    out: &mut Vec<CategoryDiagnostic>,
+) -> Inferred {
     match expr {
         Expr::Call { name, args } => {
             if is_identity(expr) {
@@ -329,7 +333,16 @@ fn infer(expr: &Expr, sigs: &BTreeMap<String, Signature>, out: &mut Vec<Category
         Expr::Forward(a, b) | Expr::Backflow(b, a) => compose(a, b, sigs, out),
         Expr::Square { mediator, branches } => {
             check_square(mediator, branches, sigs, out);
-            None
+            // The square's own type, for whatever composes it further: a
+            // declared mediator's codomain is exactly what leaves the
+            // square, the same way any other stage's codomain is what
+            // leaves it — so a `->` placed right after a `[]` gets the same
+            // boundary check any other two stages get, instead of treating
+            // everything the square answers with as unknowable. An
+            // undeclared mediator (or one `check_square` already declined
+            // to read, e.g. `(.)`) stays `None`, same as before.
+            mediator_signature(mediator, sigs)
+                .map(|signature| (signature.domain.clone(), signature.codomain.clone()))
         }
         // A bare name referencing a declared macro — not calling it — is a
         // reference to the MORPHISM ITSELF, unapplied: the value `review`
@@ -366,8 +379,16 @@ fn compose(
 ) -> Inferred {
     let a_identity = is_identity(a);
     let b_identity = is_identity(b);
-    let a_type = if a_identity { None } else { infer(a, sigs, out) };
-    let b_type = if b_identity { None } else { infer(b, sigs, out) };
+    let a_type = if a_identity {
+        None
+    } else {
+        infer(a, sigs, out)
+    };
+    let b_type = if b_identity {
+        None
+    } else {
+        infer(b, sigs, out)
+    };
 
     if a_identity {
         // `(-> . b) ≡ b`: the composed type is exactly `b`'s.
@@ -395,6 +416,28 @@ fn compose(
     }
 }
 
+/// The declared signature a `[]` mediator names, if any.
+///
+/// A mediator that actually synthesizes an answer (rather than judging
+/// deterministically between the branches as-is) is written as a call —
+/// `[(synthesize)]` — not a bare symbol, since a bare symbol is always read
+/// as a free, deterministic judge (`pure_symbols`/`run_square`) and never
+/// dispatches to a macro at all. Both shapes name a declared signature the
+/// same way; `(.)`/`Expr::Identity`, the free-gather mediator
+/// (`std-gather-two`), declares nothing and is silently unread here, same as
+/// any other undeclared name.
+fn mediator_signature<'a>(
+    mediator: &Expr,
+    sigs: &'a BTreeMap<String, Signature>,
+) -> Option<&'a Signature> {
+    let name = match mediator {
+        Expr::Symbol(name) => name,
+        Expr::Call { name, .. } if !is_identity(mediator) => name,
+        _ => return None,
+    };
+    sigs.get(name)
+}
+
 /// Check a `[]` mediator whose declared domain is a product: each branch's
 /// own codomain must match the corresponding factor, in source order —
 /// the same order `run_square` already gives branches their `RESULT n`
@@ -408,21 +451,14 @@ fn check_square(
     for branch in branches {
         infer(branch, sigs, out);
     }
-    // A mediator that actually synthesizes an answer (rather than judging
-    // deterministically between the branches as-is) is written as a call —
-    // `[(synthesize)]` — not a bare symbol, since a bare symbol is always
-    // read as a free, deterministic judge (`pure_symbols`/`run_square`) and
-    // never dispatches to a macro at all. Both shapes name a declared
-    // signature the same way; `(.)`/`Expr::Identity`, the free-gather
-    // mediator (`std-gather-two`), declares nothing and is silently
-    // unchecked here, same as any other undeclared name.
-    let name = match mediator {
-        Expr::Symbol(name) => name,
-        Expr::Call { name, .. } if !is_identity(mediator) => name,
-        _ => return,
-    };
-    let Some(signature) = sigs.get(name) else {
+    let Some(signature) = mediator_signature(mediator, sigs) else {
         return;
+    };
+    // Only reachable with a name in hand, for the arity-mismatch message
+    // below — `mediator_signature` already resolved it, so recover it the
+    // same way rather than re-matching.
+    let (Expr::Symbol(name) | Expr::Call { name, .. }) = mediator else {
+        unreachable!("mediator_signature only returns Some for Symbol/Call");
     };
     let Object::Product(_, factors) = &signature.domain else {
         // Declared, but not as a product — a `[]` square is not the shape
@@ -803,6 +839,45 @@ mod tests {
            (~ classify (x) "c")
            (~ route (x) "r")
            (-> (classify 1) (route 2)))
+        "#;
+        assert!(check(source).is_empty());
+    }
+
+    #[test]
+    fn a_squares_declared_codomain_is_checked_against_the_next_stage() {
+        // `synth`'s declared codomain (Assessment) must match `decide`'s
+        // declared domain (Report, deliberately wrong here) - the boundary
+        // right after a `[]`, which `infer`'s Square arm used to report as
+        // `None` and therefore never check at all.
+        let source = r#"
+          ((_ gather-a Repo Diff)
+           (_ gather-b Repo TestReport)
+           (_ synth ([Findings] Diff TestReport) Assessment)
+           (_ decide Report Verdict)
+           (~ gather-a (x) "a")
+           (~ gather-b (x) "b")
+           (~ synth () "s")
+           (~ decide () "d")
+           (-> ([(synth)] (gather-a 1) (gather-b 1)) (decide)))
+        "#;
+        let diagnostics = check(source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Assessment"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Report"), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_square_whose_declared_codomain_matches_the_next_stage_is_silent() {
+        let source = r#"
+          ((_ gather-a Repo Diff)
+           (_ gather-b Repo TestReport)
+           (_ synth ([Findings] Diff TestReport) Assessment)
+           (_ decide Assessment Verdict)
+           (~ gather-a (x) "a")
+           (~ gather-b (x) "b")
+           (~ synth () "s")
+           (~ decide () "d")
+           (-> ([(synth)] (gather-a 1) (gather-b 1)) (decide)))
         "#;
         assert!(check(source).is_empty());
     }

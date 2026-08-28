@@ -67,7 +67,7 @@ fn every_embedded_module_parses_and_imports_cleanly() {
 }
 
 #[test]
-fn the_inventory_is_forty_modules_and_three_hundred_and_five_macros() {
+fn the_inventory_is_forty_modules_and_three_hundred_and_seven_macros() {
     assert_eq!(std_modules().len(), 40);
     // Definitions, counted where a definition can be: at the head of a line.
     // Counting `(~ ` anywhere counted the language's own grammar wherever a
@@ -82,7 +82,7 @@ fn the_inventory_is_forty_modules_and_three_hundred_and_five_macros() {
                 .count()
         })
         .sum();
-    assert_eq!(macros, 305);
+    assert_eq!(macros, 307);
 }
 
 #[test]
@@ -143,7 +143,7 @@ fn importing_std_loads_the_whole_standard_library_folder() {
     assert!(result.events.iter().any(|event| matches!(
         event,
         ExecutionEvent::ModuleLoaded { module, definitions }
-            if module.as_str() == "std" && *definitions == 303
+            if module.as_str() == "std" && *definitions == 305
     )));
 }
 
@@ -1876,5 +1876,3 @@ fn parallel_reduced_ends_in_work_rather_than_in_a_judgement() {
     );
     assert_eq!(result.output.as_deref(), Some("the-note"));
 }
-
-

@@ -36,6 +36,20 @@ per non-terminal round; runtime budgets are the hard bound.
 
     (std-repair-until improve attack repair settled draft)
 
+std-bounded(worker, reviser, max) fires worker, then hands the answer to
+reviser and rechecks, until the answer's `[length]` actually fits max
+characters — the check is free, so a round costs exactly the revision.
+Runtime budgets are the hard bound; there is no separate attempt counter.
+
+    (std-bounded draft-summary shorten-summary 280)
+
+std-bounded-retry(reviser, max, previous) is std-bounded's own loop, exposed
+for a caller that already has a first draft in hand (say, one a `[]` mediator
+just produced) and wants to bound it without paying for a redundant first
+firing.
+
+    (std-bounded-retry shorten-summary 280 first-draft)
+
 ### std/flow
 
 std-apply(worker, value) calls one higher-order worker on one value. Cost: the

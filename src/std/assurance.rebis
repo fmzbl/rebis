@@ -103,4 +103,55 @@
         (-> (,worker ,value)
             (,critic ,value)
             (,repairer ,value)))))
+
+  ; (std-bounded worker reviser max) — fire `worker`, then keep handing the
+  ; answer to `reviser` until the answer actually fits `max` characters.
+  ;
+  ;   worker    a zero-argument caller macro producing the first draft.
+  ;   reviser   a one-argument caller macro; receives the over-budget draft
+  ;             as INPUT and returns a shorter attempt. The instruction is
+  ;             the caller's own words, same as every role above — this
+  ;             module stays structural, so it never bakes in a phrasing —
+  ;             rewrite this to fit N characters reads very differently
+  ;             for a tweet than for a legal notice, and the caller is the
+  ;             one who knows which).
+  ;   max       the character ceiling, checked with `[length]` — exact, and
+  ;             free: measuring a real answer costs no model call, so the
+  ;             budget is enforced without spending anything to find out
+  ;             whether it needs to be.
+  ;
+  ; The narrower, cheaper cousin of `std-repair-until` above: that macro
+  ; spends a stop call plus three role firings every round because its
+  ; condition is itself a model judgment. Here the condition is a free
+  ; comparison, so a round costs exactly one firing — the revision itself.
+  ;
+  ; Unbounded, the same way `std-repair-until` is: there is no attempt
+  ; counter, because the runtime's own `macro_expansions` limit is already
+  ; the hard stop every unbounded library recursion relies on, and adding a
+  ; second, redundant counter here would just be a second number to keep in
+  ; sync with it.
+  ;
+  ; Cost: one firing to draft, then one more per round that was over budget.
+  ;
+  ; Example:
+  ;   (std-bounded draft-summary shorten-summary 280)
+  (~ std-bounded (worker reviser max)
+    '(= _drafted (,worker)
+      (% |([more] ([length] _drafted) ,max)|
+        (std-bounded-retry ,reviser ,max _drafted)
+        _drafted)))
+
+  ; (std-bounded-retry reviser max previous) — `std-bounded`'s own loop,
+  ; exposed so a caller that already has a first draft in hand (say, one a
+  ; `[]` mediator just produced) can start bounding it without paying for a
+  ; second, redundant first firing.
+  ;
+  ;   previous   the most recent draft, already known to be over budget.
+  ;
+  ; Cost: one firing per round, same as `std-bounded`.
+  (~ std-bounded-retry (reviser max previous)
+    '(= _revised (,reviser ,previous)
+      (% |([more] ([length] _revised) ,max)|
+        (std-bounded-retry ,reviser ,max _revised)
+        _revised)))
 )

@@ -80,7 +80,7 @@ the resolution architecture, and what each module is for.
 | strategy | `std/evolve` | `std-evolve` `std-ascend` | judged hill-climbing — the self-improvement kernel, pure |
 | strategy | `std/debate` | `std-debate` `std-panel-three` `std-cross-examine` `std-red-team` | adversarial structures |
 | strategy | `std/dialectic` | `std-diamond` `std-reversible` `std-synthesis` `std-face` `std-anneal` | the reconciliation geometry; self-similar growth |
-| strategy | `std/assurance` | `std-verified` `std-review` `std-repair-until` | verified review, repair, and evidence protocols |
+| strategy | `std/assurance` | `std-verified` `std-review` `std-repair-until` `std-bounded` `std-bounded-retry` | verified review, repair, evidence, and length-bounded protocols |
 | strategy | `std/canon` | `std-binary` `std-agreed` `std-reconciled` `std-invert` `std-steelman` `std-preface` `std-substantive` | **phrasal** — judgment protocol, and the two wordings memory needs |
 | strategy | `std/shape` | `std-final-only` `std-one-word` `std-stepwise` `std-with-evidence` | **phrasal** — answer contracts |
 | figure | `std/geometry` | `std-edge` `std-circuit` `std-holonomy` `std-triangle` `std-radial` | closed circuits, holonomy, order-invariance, the hub-and-spoke wheel |

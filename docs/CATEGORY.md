@@ -371,12 +371,48 @@ already does for firing *counts*, extended here to context *size*, and
 moved into the language itself rather than staying a downstream tool's
 concern.
 
+## A third static reader: `src/guard.rs`
+
+A category answers "does this composition make sense" and a budget answers
+"is this too big." Neither says anything about **risk** — specifically, the
+one place Rebis lets a model's own words become executable structure: `><`.
+`docs/AGENT_GUIDE.md` already says what to do about it in prose ("bound it
+with a lazy gate, imaginary space, expansion budget, supervisor port, or
+invariant"); `src/guard.rs`'s [`check_generation_guards`] makes three of
+those five checkable rather than merely written down — a `%` gate (lazy: the
+branch never even fires unless chosen), a `{}` imaginary space (bounded: a
+bad generation's blast radius is contained to the space), and an `@`
+invariant (checked: every arrow the generation's output might route through
+is verified). An expansion budget and a supervisor port are runtime concepts
+with no shape in the parse tree, so this module does not claim to check
+them — only what a static reader can actually see.
+
+```rebis
+(% "is the plan settled?"
+   (>< "write the next step as a program")
+   "not yet")
+```
+
+Guarded: the generation only fires if the gate selects that branch. Remove
+the `%` and call `><` bare at the top level, and `check_generation_guards`
+reports it — the same diagnostic `kaos rebis check`'s `guards` line prints.
+
+**Purely advisory, like `check_budget`, not enforced like `typecheck`.** An
+unguarded `><` is a real risk, not a broken promise the way a type mismatch
+is — a caller may have already bounded it some other way (an expansion
+limit, a supervisor inlet) this module cannot see, and refusing to run on a
+static heuristic alone would be exactly the false confidence `docs/SPEC.md`'s
+"Scope discipline" warns against building. `check_generation_guards` is
+never called from `run_orchestration`; a program with an unguarded `><` runs
+exactly as it always did unless a host chooses to call this and act on it.
+
 ## What each module changes about a running program
 
-`check_budget` (`src/borrow.rs`) changes nothing: it is a pure function
-from `&Expr` to a list of diagnostics, called or not, entirely outside
-`orchestrate`'s own path. A program that never calls it behaves exactly as
-it did before `check_budget` existed.
+`check_budget` (`src/borrow.rs`) and `check_generation_guards`
+(`src/guard.rs`) change nothing: both are pure functions from `&Expr` to a
+list of diagnostics, called or not, entirely outside `orchestrate`'s own
+path. A program that never calls either behaves exactly as it did before
+they existed.
 
 `typecheck` (`src/category.rs`) is different, and deliberately so: it is
 wired into `run_orchestration` itself, the one function every public

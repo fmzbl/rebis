@@ -76,6 +76,7 @@ mod category;
 mod checkpoint;
 mod eval;
 mod extent;
+mod guard;
 mod number;
 mod record;
 pub mod reference;
@@ -93,6 +94,7 @@ pub use agents::{
 };
 pub use borrow::{check_budget, BorrowDiagnostic, Budget, ContextReport};
 pub use category::{signatures, typecheck, CategoryDiagnostic, Object, Signature};
+pub use guard::{check_generation_guards, GuardDiagnostic};
 pub use checkpoint::{Bundle, Checkpointed, Journal, Replay};
 pub use eval::{
     eval, gate_answer, holonomy, holonomy_reflected, parse_embedded, reflect, run, Attachment,

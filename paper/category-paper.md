@@ -409,6 +409,18 @@ has already answered, which is why it could not be `check_budget`'s to
 report and had to be checked where `typecheck`'s own enforcement already
 lives.
 
+A third pure, opt-in reader, `src/guard.rs`'s `check_generation_guards`,
+completes the family by naming what neither shape nor size covers: risk. A
+`><` form runs a model's own answer as executable structure the moment it
+parses, and `docs/AGENT_GUIDE.md` already prescribes bounding it with a
+lazy gate, an imaginary space, an expansion budget, a supervisor port, or
+an invariant — three of which (`%`, `{}`, `@`) are visible in the parse
+tree and checkable the same way a composition or a word count is. Like
+`check_budget` and unlike `typecheck`, it is advisory: an unguarded `><`
+is a risk a caller may have already bounded some other way this reader
+cannot see (an expansion limit, a supervisor inlet), not a broken promise,
+so it is never wired into `run_orchestration`.
+
 ## 7. What was deliberately not built
 
 - **No unification, no type variables, no generics.** Composition is
@@ -491,6 +503,14 @@ Every property this paper states as proven is guarded by a named test:
   (`tests/std_bounded.rs`) — §4.3's `std-bounded` alternative, proven
   against a scripted oracle that returns two over-budget answers before a
   valid one.
+- `a_generation_inside_a_gates_branch_is_guarded`,
+  `a_generation_as_the_gates_own_condition_is_not_guarded_by_it`,
+  `a_generation_inside_an_imaginary_space_is_guarded`,
+  `a_generation_inside_an_invariants_body_is_guarded`, and
+  `a_generation_as_the_invariants_own_check_is_not_guarded_by_it`
+  (`src/guard.rs`) — §6's third checker: each of the three static guards
+  actually guards, and each form's own condition/check position (which
+  always fires) correctly does not.
 
 `paper/check-listings.py` additionally parses every Rebis listing in this
 paper with the same `rebis check` a caller would run, so a listing here

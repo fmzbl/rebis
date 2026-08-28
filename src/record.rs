@@ -90,6 +90,22 @@ pub struct Record {
     /// the same split an imaginary space draws between evidence and account.
     buried: Vec<bool>,
     stopwords: BTreeSet<String>,
+    /// Every token's line ids — an ordinary inverted index, kept in step
+    /// with `lines`/`raw`/`buried` by `append_text` alone (the only place
+    /// any of the four ever grows).
+    ///
+    /// What this exists to avoid: `related`, `recall`, and `evidence` each
+    /// used to scan every line in the record to find the ones mentioning a
+    /// term — correct, and O(record size) per call regardless of how few
+    /// lines actually matched. A run with many recalls threaded through a
+    /// large record paid that scan on every single one. The index turns
+    /// "which lines mention this term" into a direct lookup, so each of the
+    /// three now costs time proportional to how many lines actually
+    /// qualify, not how many the record holds. Burial is deliberately NOT
+    /// reflected here — a buried line still co-occurs with everything it
+    /// always did, and each caller that needs to exclude buried lines
+    /// already does so itself, exactly as before this index existed.
+    index: BTreeMap<String, BTreeSet<usize>>,
 }
 
 impl Record {
@@ -114,6 +130,7 @@ impl Record {
             raw: Vec::new(),
             buried: Vec::new(),
             stopwords: stopwords.into_iter().collect(),
+            index: BTreeMap::new(),
         };
         for text in texts {
             record.append_text(text.as_ref());
@@ -145,11 +162,30 @@ impl Record {
         for line in text.lines() {
             let toks = content_tokens_with(line, &self.stopwords);
             if !toks.is_empty() {
+                let id = self.lines.len();
+                for token in &toks {
+                    self.index.entry(token.clone()).or_default().insert(id);
+                }
                 self.lines.push(toks);
                 self.raw.push(line.trim().to_string());
                 self.buried.push(false);
             }
         }
+    }
+
+    /// Line ids mentioning at least one of `terms`, from the inverted index.
+    ///
+    /// Buried lines are included — burial is a fact each caller applies for
+    /// itself (`related` never has, `recall` and `evidence` always have),
+    /// not a fact this lookup knows.
+    fn candidates(&self, terms: &BTreeSet<String>) -> BTreeSet<usize> {
+        let mut out = BTreeSet::new();
+        for term in terms {
+            if let Some(ids) = self.index.get(term) {
+                out.extend(ids.iter().copied());
+            }
+        }
+        out
     }
 
     /// Whether this text is already evidence, line for line.
@@ -181,12 +217,11 @@ impl Record {
     /// the collider's `related()` scoped to this record.
     fn related(&self, term: &str) -> Vec<(String, u32)> {
         let mut weights: BTreeMap<String, u32> = BTreeMap::new();
-        for line in &self.lines {
-            if line.contains(term) {
-                for other in line {
-                    if other != term {
-                        *weights.entry(other.clone()).or_insert(0) += 1;
-                    }
+        let asked: BTreeSet<String> = std::iter::once(term.to_string()).collect();
+        for id in self.candidates(&asked) {
+            for other in &self.lines[id] {
+                if other != term {
+                    *weights.entry(other.clone()).or_insert(0) += 1;
                 }
             }
         }
@@ -223,14 +258,19 @@ impl Record {
     pub fn recall(&self, topic: &str, limit: usize, budget: usize) -> Flashback {
         let asked = self.tokens(topic);
         let terms = self.broaden(&asked);
+        // Every line with nonzero weight mentions at least one term in
+        // `terms` (`terms` ⊇ `asked`, and weight is built entirely from
+        // matches against the two), so the index's candidates for `terms`
+        // are exactly the lines worth scoring at all — nothing a full scan
+        // would have found is missed.
         let mut ranked: Vec<(usize, usize)> = self
-            .lines
-            .iter()
-            .enumerate()
-            .filter_map(|(id, line)| {
+            .candidates(&terms)
+            .into_iter()
+            .filter_map(|id| {
                 if self.buried[id] {
                     return None;
                 }
+                let line = &self.lines[id];
                 let direct = asked.iter().filter(|t| line.contains(*t)).count();
                 let associated = terms
                     .iter()
@@ -269,11 +309,9 @@ impl Record {
 
     /// The evidence of a term set: line ids mentioning any term.
     pub(crate) fn evidence(&self, terms: &BTreeSet<String>) -> BTreeSet<usize> {
-        self.lines
-            .iter()
-            .enumerate()
-            .filter(|(id, line)| !self.buried[*id] && terms.iter().any(|t| line.contains(t)))
-            .map(|(id, _)| id)
+        self.candidates(terms)
+            .into_iter()
+            .filter(|id| !self.buried[*id])
             .collect()
     }
 

@@ -237,6 +237,23 @@ Three shapes are checked:
    be — a definition that cannot deliver what it promised is exactly as
    real a mismatch.
 
+Item 3's honesty depends on one more rule, easy to get wrong: a
+composition's domain is its first stage's and its codomain is its last
+stage's, so when the LAST stage of a chain is undeclared, the chain's
+codomain is genuinely unknown — not silently equal to whatever an
+earlier, declared stage happened to answer. `compose` returns `None` for
+the whole pair whenever either side is unknown, rather than falling back
+to whichever side happened to be known. The earlier behavior did fall
+back this way, and it produced a real false positive: `(_ f Built
+Verdict)` with body `(-> (step) (wrap ...))`, where `step` is declared to
+answer `Measurement` and `wrap` is an undeclared effort rung, was reported
+as `f` failing to deliver `Verdict` — because the chain's inferred
+codomain was silently taken to be `step`'s (`Measurement`), attributing
+`wrap`'s entire, invisible transformation to the identity. A macro that
+routes its real answer through one untyped wrapper — an ordinary, common
+shape, not an edge case — was punished for a promise it never had the
+chance to break.
+
 A bare reference to a declared macro's own name — not calling it — types as
 the macro's own signature, read as an `Arrow`: passing `review` (no
 parentheses, no arguments) where a domain factor declares `(-> Evidence X)`
@@ -491,6 +508,10 @@ Every property this paper states as proven is guarded by a named test:
   `a_square_whose_declared_codomain_matches_the_next_stage_is_silent`
   (`src/category.rs`) — §4's claim that a `[]` square carries a checkable
   type of its own, not only its branches.
+- `a_declared_macros_own_promise_is_not_falsely_broken_by_an_undeclared_wrapper`
+  (`src/category.rs`) — §4's composition-through-an-undeclared-stage fix:
+  a chain ending in an untyped wrapper infers as unknown, not as whatever
+  an earlier, declared stage happened to answer.
 - `an_answer_over_the_declared_budget_declines_and_is_reported`,
   `an_answer_within_the_declared_budget_is_untouched_and_silent`,
   `a_declared_signature_with_no_fourth_operand_is_never_budget_checked`,

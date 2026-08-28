@@ -141,6 +141,19 @@ through to something declared `Report` is reported at the definition, the
 same way a bad call site is — a definition that cannot deliver what it
 promised is exactly as real a mismatch.
 
+**"Knowable" is honest about what a composition through an undeclared
+stage actually tells you.** A chain's domain is its first stage's; its
+codomain is its last stage's — but when the last stage is undeclared (an
+effort wrapper, a log line, anything a caller chose not to type), the
+codomain is genuinely unknown, not silently equal to whatever an earlier,
+declared stage happened to answer. `(-> (known-stage) (undeclared-wrapper
+...))` infers as `None` as a whole, even though `known-stage` has a real
+signature — attributing its codomain to the entire chain would let a
+macro that routes its real answer through one untyped wrapper be reported
+as failing to deliver a promise it never had the chance to break, since
+the wrapper's own transformation was silently assumed to be the identity.
+See `a_declared_macros_own_promise_is_not_falsely_broken_by_an_undeclared_wrapper`.
+
 A `[]` square with a declared mediator has its own output type too, not
 only its branches: `infer` resolves the mediator's declared signature (the
 same lookup `check_square` uses to check the branches) and reports the

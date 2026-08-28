@@ -457,7 +457,23 @@ fn compose(
             }
             Some((a_domain, b_codomain))
         }
-        (a_type, b_type) => a_type.or(b_type),
+        // Composition's domain is the first stage's; its codomain is the
+        // last stage's — but `Inferred` is one (domain, codomain) pair, and
+        // when either stage is undeclared, only HALF of that pair is
+        // actually knowable. Returning the known side's own pair here used
+        // to claim to know the other half too: `(-> known undeclared)`
+        // reported the known stage's own codomain as the WHOLE chain's
+        // codomain, when the real codomain is whatever the undeclared last
+        // stage actually answers — invisible to this checker by
+        // definition. A declared macro whose body routes its real answer
+        // through one undeclared wrapper (an effort rung, a log line) was
+        // then flagged for "not delivering" a promise it never had the
+        // chance to break, since the wrapper's own transformation was
+        // silently assumed to be the identity. `None` here is the honest
+        // reading: an unknown stage anywhere in a chain makes the whole
+        // chain's type unknown too, exactly as undeclared already means
+        // everywhere else in this module.
+        (_, _) => None,
     }
 }
 
@@ -718,6 +734,28 @@ mod tests {
         assert_eq!(diagnostics.len(), 1);
         assert!(diagnostics[0].contains("Verdict"), "{diagnostics:?}");
         assert!(diagnostics[0].contains("Report"), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_declared_macros_own_promise_is_not_falsely_broken_by_an_undeclared_wrapper() {
+        // A composition's codomain is the LAST stage's — but when that last
+        // stage is undeclared (an effort wrapper, a log line, anything a
+        // caller chose not to type), the whole chain's type is unknown, not
+        // silently equal to whatever the earlier, declared stage answered.
+        // `f`'s own declared codomain here (Verdict) is entirely different
+        // from what its first internal stage (`step`) answers (Measurement)
+        // — correctly so, since `wrap` is what actually produces the real
+        // answer, and `wrap` is deliberately undeclared. This used to be
+        // reported as `f` failing to deliver its own promise, when in truth
+        // nothing about `f`'s body is actually knowable past `step`.
+        let source = r#"
+          ((_ step X Measurement)
+           (_ f Built Verdict)
+           (~ step (x) "s")
+           (~ f (built) (-> (step) (wrap "judge")))
+           (f 1))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
     }
 
     #[test]

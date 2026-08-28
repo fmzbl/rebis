@@ -159,6 +159,15 @@ pub struct Signature {
     pub domain: Object,
     /// What `f` answers with.
     pub codomain: Object,
+    /// An optional character ceiling on `f`'s own answer: `(_ f A B MAX)`,
+    /// where `MAX` is a bare unsigned integer. Orthogonal to `domain`/
+    /// `codomain` on purpose — how long an answer may be is a resource
+    /// constraint on a morphism's implementation, not a fact about its
+    /// categorical shape, so it is carried beside the type rather than
+    /// folded into `Object`'s own recursive grammar. Checked at runtime,
+    /// not here: [`typecheck`] cannot know an answer's length before one
+    /// exists. See `run_orchestration`'s use of this field.
+    pub max_chars: Option<usize>,
 }
 
 /// One violation this checker found, reported the same way a runtime
@@ -279,18 +288,54 @@ fn parse_object(expr: &Expr) -> Option<Object> {
 fn collect_signatures(program: &Expr, out: &mut BTreeMap<String, Signature>) {
     if let Expr::Call { name, args } = program {
         if name == "_" {
-            if let [Expr::Symbol(target), domain_expr, codomain_expr] = args.as_slice() {
-                if let (Some(domain), Some(codomain)) =
-                    (parse_object(domain_expr), parse_object(codomain_expr))
-                {
-                    out.insert(target.clone(), Signature { domain, codomain });
+            // Three operands: an ordinary signature. Four: the trailing one
+            // is read as a character budget IF it parses as a bare unsigned
+            // integer — anything else there is not guessed at, the same
+            // conservatism `check_square` already applies to a mediator
+            // declared over a non-product domain: a shape this reader does
+            // not recognize is left undeclared rather than misread.
+            let (target, domain_expr, codomain_expr, max_chars) = match args.as_slice() {
+                [Expr::Symbol(target), domain_expr, codomain_expr] => {
+                    (target, domain_expr, codomain_expr, None)
                 }
+                [Expr::Symbol(target), domain_expr, codomain_expr, Expr::Symbol(max)] => {
+                    match max.parse::<usize>() {
+                        Ok(max_chars) => (target, domain_expr, codomain_expr, Some(max_chars)),
+                        Err(_) => return,
+                    }
+                }
+                _ => return,
+            };
+            if let (Some(domain), Some(codomain)) =
+                (parse_object(domain_expr), parse_object(codomain_expr))
+            {
+                out.insert(
+                    target.clone(),
+                    Signature {
+                        domain,
+                        codomain,
+                        max_chars,
+                    },
+                );
             }
         }
     }
     for child in children(program) {
         collect_signatures(child, out);
     }
+}
+
+/// The declared signatures in `program`, for a host that wants to enforce
+/// [`Signature::max_chars`] at runtime rather than merely read the
+/// composition diagnostics [`typecheck`] reports.
+///
+/// A pure read of `program`, same as [`typecheck`] — no model calls, cheap
+/// on a program with no `_` declarations at all (an empty map).
+#[must_use]
+pub fn signatures(program: &Expr) -> BTreeMap<String, Signature> {
+    let mut out = BTreeMap::new();
+    collect_signatures(program, &mut out);
+    out
 }
 
 /// Whether `expr` is the free identity — written `(.)`, or already

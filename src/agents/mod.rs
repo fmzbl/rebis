@@ -1186,6 +1186,25 @@ pub enum RuntimeDiagnostic {
         /// What `typecheck` found wrong.
         message: String,
     },
+    /// A macro declared `(_ f A B MAX)` answered with more than `MAX`
+    /// characters (`src/category.rs`'s `Signature::max_chars`).
+    ///
+    /// Unlike [`Self::TypeMismatch`], this cannot be known before the call
+    /// runs — nothing refuses in advance, and nothing else in the run is
+    /// affected. The call's OWN answer becomes nothing rather than a
+    /// silently truncated fragment: this module never guesses at what a
+    /// caller did not ask for, and cutting a model's words at an arbitrary
+    /// character is exactly that guess. A caller who wants a shorter answer
+    /// instead of a declined one composes `std-bounded`
+    /// (`std/assurance.rebis`) explicitly, in their own words.
+    OverBudget {
+        /// The declared macro whose answer was over budget.
+        name: String,
+        /// The declared ceiling.
+        max_chars: usize,
+        /// How long the actual answer was.
+        actual_chars: usize,
+    },
 }
 
 impl fmt::Display for RuntimeDiagnostic {
@@ -1267,6 +1286,15 @@ impl fmt::Display for RuntimeDiagnostic {
             Self::TypeMismatch { message } => {
                 write!(formatter, "refused to run: {message}")
             }
+            Self::OverBudget {
+                name,
+                max_chars,
+                actual_chars,
+            } => write!(
+                formatter,
+                "`{name}` declined: its answer was {actual_chars} characters, over the \
+                 declared {max_chars}-character budget (docs/CATEGORY.md)"
+            ),
         }
     }
 }
@@ -2428,6 +2456,14 @@ struct Engine<'a> {
     /// Resolved here rather than at parse time because a tree containing
     /// itself is not a tree.
     root: &'a Expr,
+    /// Every `(_ f A B)` (or `(_ f A B MAX)`) declared anywhere in the
+    /// program, for enforcing [`crate::category::Signature::max_chars`] at
+    /// the point a declared macro's own call resolves to an answer — see
+    /// [`Engine::run_node`]'s use of this. `typecheck` (run once, before
+    /// `Engine` is even constructed) already checked composition; this is
+    /// the one thing about a declaration that cannot be known until an
+    /// answer exists.
+    signatures: &'a BTreeMap<String, crate::category::Signature>,
     /// Set when an invariant has refused an edge, and cleared when the scope
     /// that declared it closes.
     ///
@@ -3039,6 +3075,7 @@ impl Engine<'_> {
                         let branch_shifts = self.shifts.clone();
                         let nesting_limit = self.nesting_limit;
                         let branch_root = self.root;
+                        let branch_signatures = self.signatures;
                         let branch_invariants = self.invariants.clone();
                         let branch_imaginary = self.imaginary;
                         let branch_imagined = self.imagined.clone();
@@ -3079,6 +3116,7 @@ impl Engine<'_> {
                                 nesting: 0,
                                 nesting_limit,
                                 root: branch_root,
+                                signatures: branch_signatures,
                                 broken: false,
                                 invariants: branch_invariants,
                                 // A branch inside a space is still inside it,
@@ -4108,9 +4146,46 @@ impl Engine<'_> {
         if !self.enter() {
             return silent(eval(expr, self.record));
         }
-        let result = self.run_node_inner(expr, abstraction, input, functions);
+        let mut result = self.run_node_inner(expr, abstraction, input, functions);
         self.leave();
+        self.enforce_budget(expr, &mut result);
         result
+    }
+
+    /// `(_ f A B MAX)`'s runtime half: `typecheck` cannot know how long an
+    /// answer will be before one exists, so a declared character budget is
+    /// checked here, once `expr`'s own call has resolved to a value.
+    ///
+    /// A violation does not truncate the answer — this codebase never
+    /// guesses at what a caller did not ask for (`[round]`'s docs, this
+    /// module's own `category` gate, `borrow.rs`'s "an unknown contributes
+    /// an unknown, never a guess"), and silently cutting a model's own words
+    /// is exactly that kind of guess, made worse by how it can land mid-word
+    /// or mid-token. Instead the call's answer becomes nothing — the same
+    /// "declined" reading `=` already gives an unbound value — and the
+    /// violation is reported, so a caller who wants a shorter answer INSTEAD
+    /// of a declined one reaches for `std-bounded` (`std/assurance.rebis`),
+    /// which revises in the caller's own words rather than mutilating text.
+    fn enforce_budget(&mut self, expr: &Expr, result: &mut NodeResult) {
+        let Expr::Call { name, .. } = expr else {
+            return;
+        };
+        let Some(max_chars) = self.signatures.get(name).and_then(|sig| sig.max_chars) else {
+            return;
+        };
+        let Some(Value::Text(text)) = &result.output else {
+            return;
+        };
+        let actual_chars = text.chars().count();
+        if actual_chars <= max_chars {
+            return;
+        }
+        self.diagnose(RuntimeDiagnostic::OverBudget {
+            name: name.clone(),
+            max_chars,
+            actual_chars,
+        });
+        result.output = None;
     }
 
     // The interpreter proper: one match over every executable form, plus the
@@ -5047,6 +5122,9 @@ fn run_orchestration(
             kept: Vec::new(),
         };
     }
+    // Cheap the same way `typecheck` is: a pure read of `expr`, empty for a
+    // program with no `_` declarations at all.
+    let signatures = crate::category::signatures(expr);
     let mut engine = Engine {
         record,
         oracle,
@@ -5055,6 +5133,7 @@ fn run_orchestration(
         thinking: crate::eval::Thinking::Unsaid,
         effort: None,
         root: expr,
+        signatures: &signatures,
         broken: false,
         invariants: Vec::new(),
         scope: ExecutionScope::root(),

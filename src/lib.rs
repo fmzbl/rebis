@@ -92,7 +92,7 @@ pub use agents::{
     MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS, MAX_MODULE_IMPORTS,
 };
 pub use borrow::{check_budget, BorrowDiagnostic, Budget, ContextReport};
-pub use category::{typecheck, CategoryDiagnostic, Object, Signature};
+pub use category::{signatures, typecheck, CategoryDiagnostic, Object, Signature};
 pub use checkpoint::{Bundle, Checkpointed, Journal, Replay};
 pub use eval::{
     eval, gate_answer, holonomy, holonomy_reflected, parse_embedded, reflect, run, Attachment,

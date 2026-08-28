@@ -19,8 +19,11 @@ is opt-in — an untyped program pays nothing and is never flagged — but
 enforced once a program opts in: `run_orchestration`, the single choke point
 every public `orchestrate*` entry point funnels through, refuses to run a
 program whose own declared types disagree, before a single model call is
-made. The paper states what is proven, what is a design choice, and what
-this checker deliberately does not attempt.
+made. A declaration may also carry one fact `typecheck` cannot check in
+advance — a character ceiling on the macro's own answer — enforced instead
+at the one later point it becomes knowable, once an answer exists. The
+paper states what is proven, what is a design choice, and what this
+checker deliberately does not attempt.
 
 ## 1. Motivation and scope
 
@@ -218,7 +221,12 @@ Three shapes are checked:
    corresponding factor — the same order `run_square` already labels
    branches' `RESULT n` blocks in. A mediator declared over a different
    arity than it was actually given branches is reported before any
-   branch's own type is examined.
+   branch's own type is examined. The square as a whole also carries a
+   type of its own, for whatever composes it further: when the mediator
+   has a declared signature, the square's inferred type is that
+   signature's `(domain, codomain)`, so a `->` placed immediately after a
+   `[]` is checked against what the mediator actually promised, the same
+   as any other two composed stages.
 3. **A definition against its own promise.** Given `(_ f A B)` and `(~ f
    (params) body)`, if `body`'s own inferred type is knowable, its codomain
    must actually be `B`. This is checked once per definition
@@ -287,6 +295,42 @@ firing nothing, costing nothing, reporting nothing — rather than falling
 through to an `UndefinedMacro` diagnostic. Deleting every `_` declaration
 from a program that already type-checks changes nothing about what it does.
 
+### 4.3 A fourth operand: a runtime-checked answer length
+
+A declaration may carry one more fact about `f`, orthogonal to its shape:
+`(_ f A B MAX)`, where `MAX` is a bare unsigned integer, declares a
+character ceiling on `f`'s own answer. This is the one part of the `_`
+system that cannot be checked by `typecheck` — a composition's shape is
+knowable before anything runs, but an answer's length is not knowable
+until the answer exists — so it is checked at the one later point where it
+becomes knowable: `Engine::run_node`, once a declared macro's call has
+resolved to a value, compares its length (the free, exact `[length]`
+reading — no token estimate) against `MAX`.
+
+Within budget, nothing changes. Over budget, `f`'s answer becomes nothing
+— the same "declined" reading an unbound `=` value already receives —
+and a new `RuntimeDiagnostic::OverBudget` names `f`, the declared ceiling,
+and the actual length. The answer is never truncated: this checker's
+conservatism runs in both directions — it never guesses a type for an
+undeclared name, and it never guesses at a shortened form of an answer a
+caller did not ask it to produce. Cutting a model's own words at an
+arbitrary character boundary is exactly the kind of invented answer
+`typecheck` refuses to construct elsewhere, and it would commonly land
+mid-word or mid-token.
+
+A three-operand declaration is never budget-checked — nothing about an
+existing, undeclared-length program changes — and a fourth operand that is
+not a bare unsigned integer is left undeclared entirely, the same
+conservatism §4's `Product`-domain check already applies to an
+unrecognized shape. A caller who wants a *shorter* answer instead of a
+*declined* one has a standard-library alternative that needed no
+interpreter change at all: `std-bounded`/`std-bounded-retry`
+(`std/assurance.rebis`) hand an over-budget draft to a caller-supplied
+reviser and recheck with the same free `[length]` comparison, recursing
+— an ordinary `%` gate over a macro, the same shape every other unbounded
+library recursion already relies on the runtime's `macro_expansions` limit
+to bound.
+
 ## 5. Notation
 
 Rebis's own grammar is deliberately, entirely ASCII. The type checker's
@@ -351,6 +395,19 @@ policy (what counts as "too many words" is not a fact about the program the
 way a type mismatch is), and is offered as a tool a host applies under its
 own judgment rather than as a second thing every `orchestrate*` call is
 implicitly held to.
+
+§4.3's answer-length budget sits between these two, and is worth placing
+precisely: like `check_budget`, it is about size, not shape. Like
+`typecheck`, it is enforced, wired into the same `_` declaration and the
+same `run_orchestration` path, not an opt-in second call a host may or may
+not make. The distinction that keeps both designs coherent rather than
+redundant is *when* the relevant fact becomes knowable: `check_budget`'s
+word/fan-in counts are static — visible in the source before anything
+runs, which is exactly why they can be a pure, optional pre-flight
+function — while an answer's actual length is not knowable until a model
+has already answered, which is why it could not be `check_budget`'s to
+report and had to be checked where `typecheck`'s own enforcement already
+lives.
 
 ## 7. What was deliberately not built
 
@@ -418,6 +475,22 @@ Every property this paper states as proven is guarded by a named test:
 - `a_declaration_left_in_an_orchestrated_program_is_inert` — §4.2's
   inertness claim, with a firing counter proving the one real prompt in the
   program is the only thing that runs.
+- `a_squares_declared_codomain_is_checked_against_the_next_stage` and
+  `a_square_whose_declared_codomain_matches_the_next_stage_is_silent`
+  (`src/category.rs`) — §4's claim that a `[]` square carries a checkable
+  type of its own, not only its branches.
+- `an_answer_over_the_declared_budget_declines_and_is_reported`,
+  `an_answer_within_the_declared_budget_is_untouched_and_silent`,
+  `a_declared_signature_with_no_fourth_operand_is_never_budget_checked`,
+  and `a_fourth_operand_that_is_not_a_bare_unsigned_integer_is_never_guessed_at`
+  (`tests/max_chars_budget.rs`) — §4.3's runtime budget: decline-not-
+  truncate, silence within budget, and both conservatism claims about the
+  fourth operand's shape.
+- `a_draft_over_budget_is_retried_until_it_actually_fits` and
+  `a_draft_already_within_budget_is_never_revised`
+  (`tests/std_bounded.rs`) — §4.3's `std-bounded` alternative, proven
+  against a scripted oracle that returns two over-budget answers before a
+  valid one.
 
 `paper/check-listings.py` additionally parses every Rebis listing in this
 paper with the same `rebis check` a caller would run, so a listing here

@@ -141,6 +141,14 @@ through to something declared `Report` is reported at the definition, the
 same way a bad call site is — a definition that cannot deliver what it
 promised is exactly as real a mismatch.
 
+A `[]` square with a declared mediator has its own output type too, not
+only its branches: `infer` resolves the mediator's declared signature (the
+same lookup `check_square` uses to check the branches) and reports the
+square as an object of that signature's `(domain, codomain)` — so a `->`
+placed right after a `[]` gets the same boundary check any other two
+stages get, rather than treating the square's own answer as unknowable.
+See `a_squares_declared_codomain_is_checked_against_the_next_stage`.
+
 **Design constraints, deliberately narrow:**
 
 - **Opt-in, but enforced once opted into.** A program with no `_`
@@ -256,6 +264,76 @@ factor that disagrees, buried inside an `Arrow` inside a `Tagged` inside
 the declared domain's own `Product`: nothing about the signature being
 large hides the leaf that does not match.
 
+## A fourth operand: `(_ f A B MAX)`
+
+A declaration may name one more thing about `f`, orthogonal to its shape:
+how long its own answer is allowed to be, in characters.
+
+```rebis
+(_ headline Report Summary 80)
+(~ headline (r) (-> r "Write a one-line headline."))
+(headline "Q3 numbers came in ahead of plan across every region.")
+```
+
+`typecheck` cannot enforce this the way it enforces domain/codomain — a
+composition's shape is known before anything runs, but an answer's length
+is not knowable until the answer exists. So this is the one part of the
+`_` system checked at *run* time rather than parse time: once `headline`'s
+call resolves to a value, `Engine::run_node` compares its length (in
+characters, the free and exact `[length]` reading, not a token estimate)
+against `80`. Within budget, nothing changes. Over budget, `headline`'s
+answer becomes nothing — the same "declined" reading an unbound `=` value
+already gets — and `RuntimeDiagnostic::OverBudget` names the macro, the
+declared ceiling, and the actual length.
+
+**Declined, never truncated.** This module refuses to guess at what a
+caller did not ask for — `[round]` never picks a precision nobody named,
+`check_square` never guesses which factor an unrecognized shape was meant
+to be, and cutting a model's own words at an arbitrary character is
+exactly that kind of guess, made worse by how naturally it lands mid-word
+or mid-token. A caller who wants a *shorter* answer instead of a *declined*
+one reaches for `std-bounded` (`std/assurance.rebis`, next section)
+explicitly, which revises in the caller's own words rather than mutilating
+the model's.
+
+**Only ever additive to the fourth operand.** A `(_ f A B)` declaration —
+three operands, no budget — is never budget-checked; nothing about
+existing programs changes. A fourth operand that is not a bare unsigned
+integer is left undeclared entirely, the same conservatism `check_square`
+already applies to a mediator declared over a non-product domain: an
+unrecognized shape is never guessed at, only skipped.
+
+`crate::category::signatures(program)` exposes every declared `Signature`
+(including `max_chars`) to a host that wants to enforce or inspect the
+same budgets outside `orchestrate` — `run_orchestration` itself is just
+its first, built-in caller.
+
+## Bounding an answer without declaring a type: `std-bounded`
+
+A caller who wants a length ceiling without committing to `_`'s
+composition checking at all has a second, standard-library route:
+`std-bounded`/`std-bounded-retry` (`std/assurance.rebis`). Where `(_ f A B
+MAX)` *declines* an over-budget answer, `std-bounded` *retries* — a
+caller-supplied `reviser` gets the over-budget draft as `INPUT` and
+returns a shorter attempt, checked again with the same free `[length]`
+comparison, until one actually fits:
+
+```rebis
+(# std/assurance)
+(~ draft () "Write a product announcement.")
+(~ shorten (text) (-> text "Rewrite this to fit the limit, keeping the meaning."))
+(std-bounded draft shorten 280)
+```
+
+No interpreter changes were needed for this — it is ordinary Rebis, a
+`%` gate over a `[length]` comparison recursing through itself, the same
+shape every other unbounded library recursion (`std-repair-until`,
+`std/linear`'s `std-power-of`) already relies on the runtime's
+`macro_expansions` limit to bound. Pick `_`'s `MAX` when an answer that
+cannot be shortened should refuse rather than loop; pick `std-bounded`
+when a caller-supplied revision is an acceptable, even expected, part of
+reaching a valid answer.
+
 ## The other resource: `src/borrow.rs`
 
 A category answers "does this composition make sense." It says nothing
@@ -313,3 +391,10 @@ with are untouched, and a program with no `_` declarations takes the exact
 same path through `run_orchestration` it always did, since `typecheck`
 reports nothing for one. `docs/ALGEBRA.md`'s properties themselves are
 still proven against that same, unmodified interpreter core.
+
+`(_ f A B MAX)`'s runtime half touches one more place, deliberately
+small: `Engine::run_node` reads `f`'s declared `max_chars` (if any) off
+the same signature map `typecheck` already built, once, before `Engine`
+is constructed, and compares it against the actual answer after a call
+resolves. A program with no fourth operand anywhere is unaffected — the
+comparison is only ever made when a signature declares one.

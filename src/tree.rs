@@ -9,6 +9,35 @@ use crate::record::Record;
 use crate::syntax::Expr;
 use std::fmt::Write;
 
+/// `(_ f A B)` or `(_ f A B MAX)`, read the same way
+/// `crate::category::collect_signatures` reads it, rendered in the same
+/// real category-theory notation the type checker's own diagnostics use
+/// (`docs/CATEGORY.md`'s "Notation" table) — so a declaration is drawn as
+/// the promise it makes, not as an anonymous call to a macro named `_`.
+/// `None` for anything else, including a malformed declaration: the tree
+/// never guesses at a shape it cannot read, the same conservatism the
+/// checker itself applies.
+fn declaration_label(args: &[Expr]) -> Option<String> {
+    let (target, domain_expr, codomain_expr, max_chars) = match args {
+        [Expr::Symbol(target), domain_expr, codomain_expr] => {
+            (target, domain_expr, codomain_expr, None)
+        }
+        [Expr::Symbol(target), domain_expr, codomain_expr, Expr::Symbol(max)] => {
+            // An unparseable fourth operand is exactly what
+            // `collect_signatures` leaves undeclared entirely, never
+            // downgraded to a plain three-operand reading.
+            (target, domain_expr, codomain_expr, Some(max.parse::<usize>().ok()?))
+        }
+        _ => return None,
+    };
+    let domain = crate::category::parse_object(domain_expr)?;
+    let codomain = crate::category::parse_object(codomain_expr)?;
+    Some(match max_chars {
+        Some(max_chars) => format!("{target} : {domain} → {codomain}  (≤ {max_chars} chars)"),
+        None => format!("{target} : {domain} → {codomain}"),
+    })
+}
+
 /// Node glyphs: the drawing alphabet of the symbol.
 fn glyph(expr: &Expr) -> (&'static str, String) {
     match expr {
@@ -39,6 +68,10 @@ fn glyph(expr: &Expr) -> (&'static str, String) {
         Expr::Backflow(..) => ("←", "backflow".to_string()),
         Expr::Identity => ("·", "identity".to_string()),
         Expr::Function { name, .. } => ("λ", format!("macro {name}")),
+        Expr::Call { name, args } if name == "_" => match declaration_label(args) {
+            Some(label) => ("⊢", label),
+            None => ("@", "call _".to_string()),
+        },
         Expr::Call { name, .. } => ("@", format!("call {name}")),
         Expr::Import { module } => ("⇲", format!("import {module}")),
         Expr::Ask => ("&", "input".to_string()),
@@ -107,6 +140,16 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         Expr::Invariant { check, body } => vec![check.as_ref(), body.as_ref()],
         Expr::Model { body, .. } | Expr::Function { body, .. } => {
             vec![body]
+        }
+        // A recognized declaration is a leaf: its "operands" are the type
+        // itself, already folded into the one label `glyph` draws for it,
+        // so recursing into them would draw the promise twice — once as
+        // the label, once as a tree of its own pieces. An unrecognized
+        // `_` call (bad shape) still falls through to the generic arm
+        // below and shows its operands plainly, since there is no label
+        // to have folded them into.
+        Expr::Call { name, args } if name == "_" && declaration_label(args).is_some() => {
+            Vec::new()
         }
         Expr::Call { args, .. } => args.iter().collect(),
     }
@@ -182,6 +225,10 @@ pub fn mandala(expr: &Expr) -> String {
             Expr::Unquote(_) => ", unquote".to_string(),
             Expr::Invert(_) => "^ syntax inverter".to_string(),
             Expr::Function { name, params, .. } => format!("~[{name}({})]", params.join(", ")),
+            Expr::Call { name, args } if name == "_" => match declaration_label(args) {
+                Some(label) => format!("⊢[{label}]"),
+                None => "[_]─o".to_string(),
+            },
             Expr::Call { name, .. } => format!("[{name}]─o"),
             Expr::Ask => "&[input]".to_string(),
             Expr::Load(_) => "&:[load]".to_string(),
@@ -335,6 +382,12 @@ pub fn mandala(expr: &Expr) -> String {
                 out.extend(indented(block(body), "└─ ", "   "));
                 out
             }
+            // A declaration is a leaf, not a call with real inputs: its
+            // "operands" are the type itself, already folded into the one
+            // label `inline` draws, so drawing them again as sub-blocks
+            // would show the promise twice, once as prose and once as a
+            // tree of its own pieces.
+            Expr::Call { name, .. } if name == "_" => vec![inline(expr)],
             Expr::Call { name, args } => {
                 let mut out = vec![format!("inputs for [{name}]")];
                 for (i, arg) in args.iter().enumerate() {

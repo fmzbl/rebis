@@ -1373,7 +1373,7 @@ and passes it on unchanged, at zero cost — no model call, no judgement —
 which is how `src/std/parallel.rebis`'s `std-reduced` threads a square's
 whole gather forward through `->` for free.
 
-### `(_ f DOMAIN CODOMAIN)` — declaring and enforcing a morphism's type
+### `(_ f DOMAIN CODOMAIN [MAX])` — declaring and enforcing a morphism's type
 
 `_` declares that macro `f` consumes `DOMAIN` and answers `CODOMAIN`. It is
 read by `typecheck` (`rebis_lang::typecheck`, or `kaos rebis check` /
@@ -1415,6 +1415,21 @@ diagnostics, and worked examples up to five constructors deep.
 with `~` or rebound with `=`. Left inside a program that passes its check,
 `(_ ...)` is genuinely inert at run time — it expands to the free identity,
 firing and costing nothing.
+
+An optional fourth operand, a bare unsigned integer, declares a character
+ceiling on `f`'s own answer: `(_ headline Report Summary 80)`. Unlike
+`DOMAIN`/`CODOMAIN`, this cannot be checked by `typecheck` — an answer's
+length is not knowable before the answer exists — so it is checked at
+*run* time, once `f`'s call resolves to a value. Within budget, nothing
+changes; over budget, the answer becomes nothing (the same "declined"
+reading an unbound `=` value gets) and `RuntimeDiagnostic::OverBudget`
+reports the name, the declared ceiling, and the actual length — never a
+silent truncation. A three-operand declaration is never budget-checked,
+and a fourth operand that is not a bare unsigned integer is left
+undeclared rather than guessed at. See `docs/CATEGORY.md`'s "A fourth
+operand" section, and `std/assurance.rebis`'s `std-bounded` for the
+*retry*-instead-of-*decline* alternative when a caller wants a shorter
+answer rather than a refused one.
 
 ### `(operate "name" a b …)` — an operator by name, when the name is text
 

@@ -246,7 +246,7 @@ fn children(expr: &Expr) -> Vec<&Expr> {
 /// unparseable `[]` mediator name gets elsewhere in the interpreter — this
 /// checker only ever adds information, never refuses a program for a shape
 /// it did not ask this module to understand.
-fn parse_object(expr: &Expr) -> Option<Object> {
+pub(crate) fn parse_object(expr: &Expr) -> Option<Object> {
     match expr {
         Expr::Symbol(name) => Some(Object::Named(name.clone())),
         Expr::Forward(domain, codomain) => Some(Object::Arrow(

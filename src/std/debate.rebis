@@ -35,6 +35,9 @@
   ;
   ; Example:
   ;   (std-debate strongest-case argue-for argue-against ship-on-friday)
+  (_ std-debate
+     ([Debate] (var J) (-> (var C) (var A)) (-> (var C) (var A)) (var C))
+     (var A))
   (~ std-debate (judge advocate critic claim)
     '([,judge] (,advocate ,claim) (,critic ,claim)))
 
@@ -57,6 +60,9 @@
   ; Example:
   ;   (std-panel-three one-account read-for-safety read-for-cost
   ;                    read-for-latency the-proposal)
+  (_ std-panel-three
+     ([Lenses] (var J) (-> (var T) (var A)) (-> (var T) (var A)) (-> (var T) (var A)) (var T))
+     (var A))
   (~ std-panel-three (judge lens-a lens-b lens-c task)
     '([,judge] (,lens-a ,task) (,lens-b ,task) (,lens-c ,task)))
 
@@ -102,6 +108,9 @@
   ;
   ; Example:
   ;   (std-red-team strongest-safe-plan design attack repair rollout-plan)
+  (_ std-red-team
+     ([RedTeam] (var J) (-> (var T) (var A)) (-> (var T) (var F)) (-> (var F) (var A)) (var T))
+     (var A))
   (~ std-red-team (judge builder attacker repairer task)
     '([,judge]
       (,builder ,task)

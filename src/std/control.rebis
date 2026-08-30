@@ -35,6 +35,7 @@
   ;
   ; Example:
   ;   (std-if (ready task) (ship task) (hold task))
+  (_ std-if ([Branching] (var C) (var A) (var A)) (var A))
   (~ std-if (condition when-one when-zero)
     '(% (std-binary ,condition) ,when-one ,when-zero))
 
@@ -51,6 +52,7 @@
   ;
   ; Example:
   ;   (std-when (approved patch) (deploy patch))
+  (_ std-when ([Guarded] (var C) (var A)) (var A))
   (~ std-when (condition body)
     '(% (std-binary ,condition) ,body nothing))
 
@@ -66,6 +68,7 @@
   ;
   ; Example:
   ;   (std-unless (healthy service) (open-incident service))
+  (_ std-unless ([Guarded] (var C) (var A)) (var A))
   (~ std-unless (condition body)
     '(% (std-binary ,condition) nothing ,body))
 
@@ -84,6 +87,7 @@
   ;
   ; Example:
   ;   (std-guard (valid input) (accept input) (reject input))
+  (_ std-guard ([Policy] (var C) (var A) (var A)) (var A))
   (~ std-guard (condition success failure)
     '(% (std-binary ,condition) ,success ,failure))
 )

@@ -70,6 +70,11 @@
   ; Example:
   ;   (std-share agreed-risk assess-blast-radius assess-detection
   ;     assess-rollback (diagnose the-incident))
+  (_ std-share
+     ([Sharing] (-> ([Triple] (var A) (var A) (var A)) (var R))
+                (-> (var S) (var A)) (-> (var S) (var A)) (-> (var S) (var A))
+                (var S))
+     (var R))
   (~ std-share (judge first second third subject)
     '(= seen ,subject
         ([,judge] (,first seen) (,second seen) (,third seen))))
@@ -161,6 +166,7 @@
   ;
   ; Example:
   ;   (std-invariant orientation-holds (-> the-claim derive-consequences))
+  (_ std-invariant ([Invariance] (-> ([Pair] (var A) (var A)) (var R)) (var A)) (var R))
   (~ std-invariant (judge work)
     '(= direct ,work
         ([,judge] direct (^ (^ ,work)))))
@@ -251,6 +257,9 @@
   ;
   ; Example:
   ;   (std-corresponds unchanged-by-memory the-retry-queue diagnose)
+  (_ std-corresponds
+     ([Correspondence] (-> ([Pair] (var A) (var A)) (var R)) Topic (-> Topic (var A)))
+     (var R))
   (~ std-corresponds (judge topic work)
     '(= bare (,work ,topic)
         ([,judge] bare (std-grounded ,topic ,work))))

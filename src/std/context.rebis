@@ -66,6 +66,7 @@
   ;   (std-performed (write-the-checkpoint))
   ;
   ; Cost: exactly what work costs. The boundary and the quantity are free.
+  (_ std-performed (var A) Verdict)
   (~ std-performed (work) '{(-> ,work |1|)})
 
   ; (std-obtained work source) — press a button, then read the exact value it
@@ -183,6 +184,7 @@
   ;   (std-compacted the-retry-queue)
   ;
   ; Cost: one firing to reduce. The recall, the supersede and the dream are free.
+  (_ std-compacted Topic Memory)
   (~ std-compacted (topic)
     '(* ,topic (! (std-established (? ,topic)))))
 
@@ -204,6 +206,7 @@
   ;   (std-compacted-by the-measurements keep-only-the-figures)
   ;
   ; Cost: one firing for `work`. The recall, the supersede and the dream are free.
+  (_ std-compacted-by ([Compaction] Topic (-> Memory Memory)) Memory)
   (~ std-compacted-by (topic work)
     '(* ,topic (! (,work (? ,topic)))))
 
@@ -236,6 +239,7 @@
   ; parameter as that arrow's input and never reads the enclosing one, so the
   ; extract silently arrived empty. A binding hands it over as an argument, which
   ; every working reads the same way.
+  (_ std-narrowed ([Narrowing] Topic Question (-> Memory (var A))) (var A))
   (~ std-narrowed (topic question work)
     '(= narrowed {(std-bearing-on ,question (? ,topic))}
         (,work narrowed)))
@@ -258,6 +262,9 @@
   ;
   ; Cost: three firings — one narrowing per subject, then the working. Both
   ; recalls and the boundaries are free.
+  (_ std-narrowed-two
+     ([Double-Narrowing] Topic Topic Question (-> ([Pair] Memory Memory) (var A)))
+     (var A))
   (~ std-narrowed-two (topic-a topic-b question work)
     '(= narrowed-a {(std-bearing-on ,question (? ,topic-a))}
         (= narrowed-b {(std-bearing-on ,question (? ,topic-b))}

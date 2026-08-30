@@ -78,6 +78,7 @@
   ;
   ; Example:
   ;   (std-recall the-retry-queue)
+  (_ std-recall Topic Memory)
   (~ std-recall (topic) '(? ,topic))
 
   ; (std-informed topic work) — run `work` with what the record holds on
@@ -134,6 +135,7 @@
   ;   (std-recalled the-retry-queue
   ;     (std-informed the-retry-queue propose-a-fix)
   ;     investigate-the-retry-queue)
+  (_ std-recalled ([Recalled] Topic (var A) (var A)) (var A))
   (~ std-recalled (topic remembered forgotten)
     '(% (std-substantive (? ,topic)) ,remembered ,forgotten))
 
@@ -154,6 +156,7 @@
   ;
   ; Example:
   ;   (std-continuity the-retry-queue survey)
+  (_ std-continuity ([Continuity] Topic (-> (var P) (var A))) (var A))
   (~ std-continuity (topic work)
     '(-> (,work ,topic) (std-grounded ,topic ,work)))
 
@@ -175,6 +178,9 @@
   ;
   ; Example:
   ;   (std-arc the-retry-queue reproduce diagnose repair)
+  (_ std-arc
+     ([Arc] Topic (-> (var P) (var A)) (-> (var Q) (var B)) (-> (var R) (var C)))
+     (var C))
   (~ std-arc (topic first second third)
     '(-> (std-grounded ,topic ,first)
          (std-grounded ,topic ,second)
@@ -196,6 +202,7 @@
   ;
   ; Example:
   ;   (std-keep the-retry-queue diagnose)
+  (_ std-keep ([Keep] Topic (-> (var P) (var A))) (var A))
   (~ std-keep (topic work)
     '(! (std-grounded ,topic ,work)))
 
@@ -219,6 +226,7 @@
   ;
   ; Example:
   ;   (std-keep-if the-retry-queue diagnose std-substantive)
+  (_ std-keep-if ([KeepIf] Topic (-> (var P) (var A)) (-> (var A) Verdict)) (var A))
   (~ std-keep-if (topic work judge)
     '(= finding (std-grounded ,topic ,work)
         (% (,judge finding) (! finding) finding)))

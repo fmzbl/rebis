@@ -34,6 +34,7 @@
   ;
   ; Example:
   ;   (std-diamond std-reconciled state-the-cause state-the-symptom)
+  (_ std-diamond ([Diamond] (var J) (var A) (var A)) (var A))
   (~ std-diamond (reconcile premise consequence)
     '([,reconcile] (-> ,premise ,consequence) (<- ,premise ,consequence)))
 
@@ -54,6 +55,7 @@
   ;
   ; Example:
   ;   (std-reversible the-rollback-was-safe std-invert)
+  (_ std-reversible ([Reversible] (var A) (-> (var I) (var A))) (var A))
   (~ std-reversible (claim inverter) '(<- ,claim (,inverter ,claim)))
 
   ; (std-synthesis synthesizer thesis antithesis) — thesis, antithesis, and a
@@ -75,6 +77,7 @@
   ;
   ; Example:
   ;   (std-synthesis std-reconciled ship-now hold-for-review)
+  (_ std-synthesis ([Synthesis] (var J) (var A) (var A)) (var A))
   (~ std-synthesis (synthesizer thesis antithesis)
     '([,synthesizer] ,thesis (<- ,antithesis ,thesis)))
 
@@ -102,6 +105,7 @@
   ; Example:
   ;   (std-face state-the-invariant std-reconciled
   ;             read-the-spec read-the-code read-the-tests)
+  (_ std-face ([Face] (var N) (var J) (var A) (var A) (var A)) (var N))
   (~ std-face (name reconcile a b c)
     '(<- ,name
       ([,reconcile]

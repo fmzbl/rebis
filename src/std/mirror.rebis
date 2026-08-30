@@ -33,6 +33,7 @@
   ;
   ; Example:
   ;   (std-mirror (std-diamond std-reconciled state-the-cause state-the-symptom))
+  (_ std-mirror (var A) (var A))
   (~ std-mirror (work) '(^ ,work))
 
   ; (std-both-ways judge work) — run a working in both orientations and converge
@@ -48,6 +49,7 @@
   ; Example:
   ;   (std-both-ways supported-reading
   ;     (-> gather-the-evidence state-the-conclusion))
+  (_ std-both-ways ([BothWays] (var J) (var A)) (var A))
   (~ std-both-ways (judge work) '([,judge] ,work (^ ,work)))
 
   ; (std-obverse judge worker value) — the same shape for a worker applied to a
@@ -64,6 +66,7 @@
   ;
   ; Example:
   ;   (std-obverse supported-reading trace-the-dependency the-failing-module)
+  (_ std-obverse ([Obverse] (var J) (-> (var A) (var B)) (var A)) (var B))
   (~ std-obverse (judge worker value)
     '([,judge] (,worker ,value) (^ (,worker ,value))))
 

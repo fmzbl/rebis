@@ -72,6 +72,9 @@
   ;
   ; Example:
   ;   (std-duel strongest-case argue-for argue-against ship-on-friday)
+  (_ std-duel
+     ([Duel] (var J) (-> (var C) (var A)) (-> (var C) (var A)) (var C))
+     (var A))
   (~ std-duel (judge advocate critic claim)
     '([,judge]
       (std-exchange ,advocate ,critic ,claim)

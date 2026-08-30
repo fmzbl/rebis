@@ -37,6 +37,7 @@
   ;
   ; Example:
   ;   (std-tournament-four verified-plan draft-the-migration)
+  (_ std-tournament-four ([Bracket] (var J) (var A)) (var A))
   (~ std-tournament-four (judge work)
     '([,judge] (std-best-of-two ,judge ,work) (std-best-of-two ,judge ,work)))
 
@@ -58,6 +59,7 @@
   ;   (std-playoff verified-plan
   ;     (std-best-of-three verified-plan draft-fast)
   ;     draft-carefully)
+  (_ std-playoff ([Final] (var J) (var A) (var A)) (var A))
   (~ std-playoff (judge semi-a semi-b) '([,judge] ,semi-a ,semi-b))
 
   ; (std-consensus-three reconciler work) — selection's counterpart: three
@@ -77,6 +79,7 @@
   ;
   ; Example:
   ;   (std-consensus-three std-reconciled list-the-failure-modes)
+  (_ std-consensus-three ([Consensus] (var R) (var A)) (var A))
   (~ std-consensus-three (reconciler work)
     '([,reconciler] ,work ,work ,work))
 )

@@ -76,6 +76,7 @@
   ;   (std-vetted (a-program-for the-task) (ship it) (fall-back-to the-task))
   ;
   ; Cost: the write, the run, then one branch. The verdict is free.
+  (_ std-vetted ([Vetted] (var W) (var A) (var A)) (var A))
   (~ std-vetted (writing accepted rejected)
     '(std-gated-by (>< ,writing) ,accepted ,rejected))
 

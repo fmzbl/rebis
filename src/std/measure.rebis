@@ -19,6 +19,13 @@
 ; observation, whether a cause is the right one. Those still cost a call, and
 ; should.
 (
+  ; ── the objects ─────────────────────────────────────────────────────────
+  ;
+  ; One object runs through this whole module — a quantity on the numeric
+  ; plane — and most macros here take two of them. `Quantities` names that
+  ; pair once so the declarations below do not spell it out twenty times.
+  (_ Quantities ([Operands] Number Number))
+
   ; ── the ladder ──────────────────────────────────────────────────────────
   ;
   ; Addition is the plane's own; everything above it is a fold of the level
@@ -29,6 +36,7 @@
   ;   a b   quantities.
   ;
   ; Cost: nothing.
+  (_ std-add Quantities Number)
   (~ std-add (a b) '|($ ,a ,b)|)
 
   ; (std-less-one n) — the predecessor, and the step every loop here takes.
@@ -39,6 +47,7 @@
   ; assembles, so taking one away is adding minus one.
   ;
   ; Cost: nothing.
+  (_ std-less-one Number Number)
   (~ std-less-one (n) '|($ ,n (^ 1))|)
 
   ; (std-fold-times op unit n x) — apply `op` to `x` exactly `n` times.
@@ -66,11 +75,13 @@
   ; (std-times n x) — `x` added `n` times.
   ;
   ; Cost: nothing.
+  (_ std-times Quantities Number)
   (~ std-times (n x) '(std-fold-times std-add 0 ,n ,x))
 
   ; (std-power n x) — `x` multiplied `n` times.
   ;
   ; Cost: nothing.
+  (_ std-power Quantities Number)
   (~ std-power (n x) '(std-fold-times std-times 1 ,n ,x))
 
   ; (std-shifted by body) — add a quantity to everything written inside.
@@ -87,6 +98,7 @@
   ;   (std-shifted 10 |([sum] 1 2 3)|)     ; 36, not 16
   ;
   ; Cost: nothing.
+  (_ std-shifted Quantities Number)
   (~ std-shifted (by body) '|(+ ,by ,body)|)
 
   ; (std-centred mean body) — every quantity inside, as a distance from `mean`.
@@ -104,6 +116,7 @@
   ;   (std-centred 5 |([sum] 3 5 7)|)      ; 0
   ;
   ; Cost: nothing.
+  (_ std-centred Quantities Number)
   (~ std-centred (mean body) '|(+ (^ ,mean) ,body)|)
 
   ; (std-divide a b) — a over b.
@@ -113,16 +126,19 @@
   ; of a third of a third assembled back IS one.
   ;
   ; Cost: nothing.
+  (_ std-divide Quantities Number)
   (~ std-divide (a b) '|([product] ,a ([reciprocal] ,b))|)
 
   ; (std-abs n) — the magnitude.
   ;
   ; Cost: nothing.
+  (_ std-abs Number Number)
   (~ std-abs (n) '|([abs] ,n)|)
 
   ; (std-gap a b) — how far apart two quantities are, without a sign.
   ;
   ; Cost: nothing.
+  (_ std-gap Quantities Number)
   (~ std-gap (a b) '|([abs] ($ ,a (^ ,b)))|)
 
   ; (std-coarse n limit) — the nearest quantity whose denominator fits `limit`.
@@ -144,6 +160,7 @@
   ;   (std-coarse (std-divide 76293945313 25431315104) 100)    ; 3
   ;
   ; Cost: nothing.
+  (_ std-coarse Quantities Number)
   (~ std-coarse (n limit) '|([round] ,n ,limit)|)
 
   ; ── comparison ──────────────────────────────────────────────────────────
@@ -156,11 +173,13 @@
   ;
   ; Cost: nothing. Compare this with a model asked which of two numbers is
   ; larger, which costs a call and is wrong often enough to matter.
+  (_ std-under Quantities Number)
   (~ std-under (a b) '|([less] ,a ,b)|)
 
   ; (std-over a b) — is `a` greater than `b`?
   ;
   ; Cost: nothing.
+  (_ std-over Quantities Number)
   (~ std-over (a b) '|([more] ,a ,b)|)
 
   ; (std-equal a b) — are they the same quantity?
@@ -169,6 +188,7 @@
   ; assembled from thirds IS two thirds, and the comparison says so.
   ;
   ; Cost: nothing.
+  (_ std-equal Quantities Number)
   (~ std-equal (a b) '|([same] ,a ,b)|)
 
   ; (std-at-least n floor) — is `n` at or above a threshold?
@@ -180,6 +200,7 @@
   ; express at all: not whether there is ANY, but whether there is ENOUGH.
   ;
   ; Cost: nothing.
+  (_ std-at-least Quantities Number)
   (~ std-at-least (n floor) '|(% ([less] ,n ,floor) 0 1)|)
 
   ; ── reduction ───────────────────────────────────────────────────────────
@@ -208,6 +229,7 @@
   ;   (std-root 38)                        ; 2
   ;
   ; Cost: nothing.
+  (_ std-root Number Number)
   (~ std-root (n)
     '|(% ([same] ,n 0) 0 ($ 1 (/ 9 ($ ,n (^ 1)))))|)
 
@@ -225,6 +247,7 @@
   ; compare its own price to anything.
   ;
   ; Cost: nothing.
+  (_ std-spent (var A) Number)
   (~ std-spent () '|([calls] <>)|)
 
   ; (std-known topic) — how many lines the record holds on a subject.
@@ -236,11 +259,13 @@
   ; able to express a threshold rather than only a yes.
   ;
   ; Cost: nothing. The recall underneath was always free; only the judging cost.
+  (_ std-known (var T) Number)
   (~ std-known (topic) '|([lines] (? ,topic))|)
 
   ; (std-size) — how long this program is.
   ;
   ; Cost: nothing.
+  (_ std-size (var A) Number)
   (~ std-size () '|([atoms] <>)|)
 
   ; (std-weight text) — the numeric reading of text.
@@ -253,6 +278,7 @@
   ; deterministic shard, a fixed selection that survives a re-run.
   ;
   ; Cost: nothing.
+  (_ std-weight (var T) Number)
   (~ std-weight (text) '|([gematria] ,text)|)
 
   ; ── the gate the counting is for ────────────────────────────────────────
@@ -271,6 +297,7 @@
   ;   (std-enough the-retry-queue 3 (build-on-it) (investigate-it))
   ;
   ; Cost: exactly one branch. The counting and the gate are both free.
+  (_ std-enough ([Enough] (var T) Number (var A) (var A)) (var A))
   (~ std-enough (topic floor known unknown)
     '(% (std-at-least (std-known ,topic) ,floor) ,known ,unknown))
 
@@ -292,6 +319,7 @@
   ;   (std-cheaper-than baseline (a-rewrite-of <>) (adopt) (keep))
   ;
   ; Cost: whatever `work` costs, plus one branch. Every measurement is free.
+  (_ std-cheaper-than ([Cheaper] Number (var W) (var A) (var A)) (var A))
   (~ std-cheaper-than (old work accepted rejected)
     '(= before (std-spent)
         (= spent {,work (std-add (std-spent) |(^ before)|)}

@@ -59,6 +59,9 @@
   ; Example:
   ;   (std-attempt pick-the-agreed
   ;     step-by-step second-method restate-constraints the-question)
+  (_ std-attempt
+     ([Attempt] (var J) (var L) (var L) (var L) (var T))
+     (var C))
   (~ std-attempt (judge lead-a lead-b lead-c task)
     '([,judge]
       ($ ,lead-a ,task)
@@ -79,6 +82,9 @@
   ; are easy to skim past, and the attempts keep missing different ones.
   ;
   ; Cost: five firings — the brief, three attempts, one mediation.
+  (_ std-briefed-attempt
+     ([Briefed] (var B) (var J) (var L) (var L) (var L) (var T))
+     (var C))
   (~ std-briefed-attempt (brief judge lead-a lead-b lead-c task)
     '(-> ($ ,brief ,task)
          (std-attempt ,judge ,lead-a ,lead-b ,lead-c ,task)))
@@ -118,6 +124,10 @@
   ;
   ; Cost: eight firings — brief, three attempts, mediation, verify, gate, and
   ; one branch.
+  (_ std-solve
+     ([Solve] (var B) (var J) (var L) (var L) (var L)
+              (var V) (var G) (var A) (var A) (var T))
+     (var C))
   (~ std-solve (brief judge lead-a lead-b lead-c verify gate accept repair task)
     '(std-checked ,verify ,gate ,accept ,repair
        (std-briefed-attempt ,brief ,judge ,lead-a ,lead-b ,lead-c ,task)))

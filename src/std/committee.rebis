@@ -40,6 +40,10 @@
   ; Example:
   ;   (std-chaired-panel set-the-criteria one-account
   ;     read-for-safety read-for-cost read-for-latency the-proposal)
+  (_ std-chaired-panel
+     ([Chaired] (var K) (-> ([Triple] (var A) (var A) (var A)) (var R))
+              (var W) (var W) (var W) (var T))
+     (var R))
   (~ std-chaired-panel (chair judge a b c task)
     '(-> (,chair ,task) ([,judge] (,a ,task) (,b ,task) (,c ,task))))
 
@@ -64,6 +68,9 @@
   ; Example:
   ;   (std-quorum std-agreed ship-and-write-rollout hold-and-write-evidence
   ;               implementation-evidence operations-evidence)
+  (_ std-quorum
+     ([Quorum] (-> ([Pair] (var P) (var P)) Verdict) (var A) (var A) (var P) (var P))
+     (var A))
   (~ std-quorum (agree proceed abort left right)
     '(% (,agree ,left ,right) ,proceed ,abort))
 

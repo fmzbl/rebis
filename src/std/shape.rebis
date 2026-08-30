@@ -27,6 +27,7 @@
   ;
   ; Example:
   ;   (std-gate verified-root-cause (std-final-only explain-the-outage))
+  (_ std-final-only (var A) (var A))
   (~ std-final-only (work)
     '(-> ,work "Reply with only the final result, nothing else."))
 
@@ -71,6 +72,7 @@
   ;
   ; Example:
   ;   (std-with-evidence summarize-the-incident)
+  (_ std-with-evidence (var A) (var A))
   (~ std-with-evidence (work)
     '(-> ,work "For every claim, quote the evidence it rests on."))
 )

@@ -18,6 +18,10 @@
 ; Structural module: no prompt text — every judge is a caller parameter, and
 ; `nothing` is the language's inert no-output symbol.
 (
+  ; The recurring notion in this module: a one-argument judge over the shared
+  ; value, answering the 0/1 protocol.
+  (_ SieveJudge (-> (var V) (var C)))
+
   ; (std-when-both first second value body) — run `body` only when both judges
   ; answer 1.
   ;
@@ -32,6 +36,7 @@
   ;
   ; Example:
   ;   (std-when-both compiles tested patch (ship patch))
+  (_ std-when-both ([Sieve] SieveJudge SieveJudge (var V) (var A)) (var A))
   (~ std-when-both (first second value body)
     '(% (,first ,value) (% (,second ,value) ,body nothing) nothing))
 
@@ -49,6 +54,7 @@
   ;
   ; Example:
   ;   (std-when-either owner-approved deadline-passed patch (ship patch))
+  (_ std-when-either ([Sieve] SieveJudge SieveJudge (var V) (var A)) (var A))
   (~ std-when-either (first second value body)
     '(% (,first ,value) ,body (% (,second ,value) ,body nothing)))
 
@@ -67,6 +73,7 @@
   ;
   ; Example:
   ;   (std-guard-both compiles tested patch (ship patch) (open-issue patch))
+  (_ std-guard-both ([Sieve-Guard] SieveJudge SieveJudge (var V) (var A) (var A)) (var A))
   (~ std-guard-both (first second value accepted rejected)
     '(% (,first ,value) (% (,second ,value) ,accepted ,rejected) ,rejected))
 
@@ -85,6 +92,7 @@
   ; Example:
   ;   (std-guard-either owner-approved deadline-passed patch
   ;                     (ship patch) (hold patch))
+  (_ std-guard-either ([Sieve-Guard] SieveJudge SieveJudge (var V) (var A) (var A)) (var A))
   (~ std-guard-either (first second value accepted rejected)
     '(% (,first ,value) ,accepted (% (,second ,value) ,accepted ,rejected)))
 
@@ -104,6 +112,7 @@
   ;
   ; Example:
   ;   (std-sieve-three compiles tested reviewed patch (ship patch))
+  (_ std-sieve-three ([Sieve-Three] SieveJudge SieveJudge SieveJudge (var V) (var A)) (var A))
   (~ std-sieve-three (first second third value body)
     '(% (,first ,value)
         (% (,second ,value)

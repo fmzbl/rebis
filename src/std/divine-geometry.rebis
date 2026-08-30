@@ -44,6 +44,7 @@
   ;
   ; Example, with tally seeds supplied by the caller:
   ;   (std-next eight thirteen)      ; the twenty-one rung, no model call
+  (_ std-next ([Next] (var A) (var A)) (var A))
   (~ std-next (a b) '($ ,a ,b))
 
   ; (std-vesica reconcile a b) — the vesica piscis: two circles, each drawn
@@ -75,6 +76,7 @@
   ;
   ; Example:
   ;   (std-vesica shared-ground read-the-spec read-the-implementation)
+  (_ std-vesica ([Vesica] (var J) (var A) (var A)) (var A))
   (~ std-vesica (reconcile a b)
     '(= whole-a ,a
         (= whole-b ,b
@@ -103,6 +105,7 @@
   ;
   ; Example:
   ;   (std-triquetra shared-ground read-the-spec read-the-code read-the-tests)
+  (_ std-triquetra ([Triquetra] (var J) (var A) (var A) (var A)) (var A))
   (~ std-triquetra (reconcile a b c)
     '([,reconcile]
       (std-vesica ,reconcile ,a ,b)
@@ -129,6 +132,7 @@
   ; Example:
   ;   (std-inscribe write-the-migration-plan
   ;     list-the-constraints derive-the-ordering)
+  (_ std-inscribe ([Inscribe] (var A) (var A) (var A)) (var A))
   (~ std-inscribe (outer inner work) '(<- ,outer (-> ,inner ,work)))
 
   ; (std-section combine major minor whole) — one cut. A whole divided into its
@@ -150,6 +154,9 @@
   ;
   ; Example:
   ;   (std-section one-account load-bearing-part remainder incident-report)
+  (_ std-section
+     ([Section] (var J) (-> (var W) (var A)) (-> (var W) (var A)) (var W))
+     (var A))
   (~ std-section (combine major minor whole)
     '([,combine] (,major ,whole) (,minor ,whole)))
 

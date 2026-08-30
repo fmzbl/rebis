@@ -63,6 +63,7 @@
   ;
   ; Cost: exactly what `work` costs. The wrapper is free — what it changes is
   ; how the call is spent, never how many are made.
+  (_ std-terse (var A) (var A))
   (~ std-terse (work) '(>-< ,work))
 
   ; (std-decided question) — a 0/1 verdict, asked the cheap way.
@@ -90,6 +91,7 @@
   ;   right   the second result.
   ;
   ; Cost: two firings plus one mediation.
+  (_ std-sorted ([Sorted] (var J) (var A) (var A)) (var B))
   (~ std-sorted (judge left right)
     '(>-< ([,judge] ,left ,right)))
 
@@ -104,6 +106,7 @@
   ; not pay for it.
   ;
   ; Cost: exactly what `work` costs.
+  (_ std-reasoned (var A) (var A))
   (~ std-reasoned (work) '(<-> ,work))
 
   ; (std-accountable work) — a decision that must be explainable afterwards.
@@ -117,6 +120,7 @@
   ; summary written afterwards by something that was not there.
   ;
   ; Cost: exactly what `work` costs.
+  (_ std-accountable (var A) (var A))
   (~ std-accountable (work) '(<-> ,work))
 
   ; ── the shape a whole run wants ─────────────────────────────────────────
@@ -152,6 +156,7 @@
   ;
   ; Cost: the same call. What changes is what the call is allowed to spend on
   ; thinking, which on a reasoning model is most of what it spends.
+  (_ std-hard (var A) (var A))
   (~ std-hard (work) '(: max ,work))
 
   ; (std-deliberated work) — think as hard as possible, and keep why.
@@ -164,6 +169,7 @@
   ; expensive way to learn nothing.
   ;
   ; Cost: exactly what `work` costs.
+  (_ std-deliberated (var A) (var A))
   (~ std-deliberated (work) '(: max (<-> ,work)))
 
   ; (std-panel judge a b c) — three readings deliberated, one verdict not.
@@ -176,6 +182,7 @@
   ; an argument. A symbol judge makes that mediation free as well as terse.
   ;
   ; Cost: three firings, plus the mediation if the judge is a prompt.
+  (_ std-panel ([Panel] (var J) (var A) (var A) (var A)) (var A))
   (~ std-panel (judge a b c)
     '(>-< ([,judge] (<-> ,a) (<-> ,b) (<-> ,c))))
 )

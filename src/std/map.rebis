@@ -30,6 +30,7 @@
   ;
   ; Example:
   ;   (std-map-two one-account audit parser-module tokenizer-module)
+  (_ std-map-two ([MapTwo] (var M) (-> (var A) (var B)) (var A) (var A)) (var C))
   (~ std-map-two (merge worker a b) '([,merge] (,worker ,a) (,worker ,b)))
 
   ; (std-map-three merge worker a b c) — one worker over three inputs, merged.
@@ -46,6 +47,9 @@
   ; Example:
   ;   (std-map-three one-account audit
   ;     parser-module tokenizer-module evaluator-module)
+  (_ std-map-three
+     ([MapThree] (var M) (-> (var A) (var B)) (var A) (var A) (var A))
+     (var C))
   (~ std-map-three (merge worker a b c)
     '([,merge] (,worker ,a) (,worker ,b) (,worker ,c)))
 
@@ -65,6 +69,9 @@
   ;
   ; Example:
   ;   (std-zip one-account read-for-safety read-for-performance the-patch)
+  (_ std-zip
+     ([Zip] (var M) (-> (var A) (var B)) (-> (var A) (var C)) (var A))
+     (var D))
   (~ std-zip (merge left-worker right-worker value)
     '([,merge] (,left-worker ,value) (,right-worker ,value)))
 )

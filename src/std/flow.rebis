@@ -79,6 +79,7 @@
   ;
   ; Example:
   ;   (std-twice tighten-the-argument)
+  (_ std-twice (var A) (var A))
   (~ std-twice (work) '(-> ,work ,work))
 
   ; (std-fan judge left right) — two different branches converged by a judge.
@@ -95,6 +96,7 @@
   ;
   ; Example:
   ;   (std-fan best-account read-the-logs read-the-diff)
+  (_ std-fan ([Fan] (var J) (var A) (var A)) (var A))
   (~ std-fan (judge left right) '([,judge] ,left ,right))
 
   ; (std-fan-three judge a b c) — three-way std-fan, same judge semantics.
@@ -112,5 +114,6 @@
   ;
   ; Example:
   ;   (std-fan-three best-account read-the-logs read-the-diff read-the-tests)
+  (_ std-fan-three ([FanThree] (var J) (var A) (var A) (var A)) (var A))
   (~ std-fan-three (judge a b c) '([,judge] ,a ,b ,c))
 )

@@ -72,8 +72,47 @@ struct Documented {
 /// Walks backward from the definition through the comment block and stops at
 /// the first line that is neither a comment nor blank, so a macro cannot
 /// accidentally inherit the cost of the one before it.
+/// Which lines of `source` belong to a `(_ ...)` type declaration.
+///
+/// A declaration sits between a macro's doc comment and its definition, so
+/// the upward scan for `; Cost:` has to walk past one exactly as it walks
+/// past a comment — a declaration is part of what documents a macro, not a
+/// separator between one macro and the next. Declarations span several
+/// lines often enough (a nested signature does not fit on one) that
+/// matching a line prefix is not enough; this tracks paren depth forward,
+/// ignoring parens inside quoted text.
+fn declaration_lines(source: &str) -> std::collections::BTreeSet<usize> {
+    let mut inside = std::collections::BTreeSet::new();
+    let mut depth = 0usize;
+    let mut in_string = false;
+    for (index, line) in source.lines().enumerate() {
+        if depth == 0 && !line.trim_start().starts_with("(_ ") {
+            continue;
+        }
+        inside.insert(index);
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' if in_string => {
+                    chars.next();
+                }
+                '"' => in_string = !in_string,
+                ';' if !in_string => break,
+                '(' if !in_string => depth += 1,
+                ')' if !in_string => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        if depth == 0 {
+            in_string = false;
+        }
+    }
+    inside
+}
+
 fn documented(source: &str) -> Vec<Documented> {
     let lines: Vec<&str> = source.lines().collect();
+    let declarations = declaration_lines(source);
     let mut found = Vec::new();
     for (index, line) in lines.iter().enumerate() {
         let trimmed = line.trim_start();
@@ -93,6 +132,9 @@ fn documented(source: &str) -> Vec<Documented> {
 
         let mut cost = String::new();
         for earlier in (0..index).rev() {
+            if declarations.contains(&earlier) {
+                continue;
+            }
             let above = lines[earlier].trim_start();
             if let Some(stated) = above.strip_prefix("; Cost:") {
                 cost = stated.trim().to_string();

@@ -43,6 +43,7 @@
   ;
   ; Example:
   ;   (std-await (-> seam summarize-the-delivered-value))
+  (_ std-await (var A) (var A))
   (~ std-await (body) '(= seam (&) ,body))
 
   ; (std-received work) — run `work`, then take the host's delivered value as
@@ -83,6 +84,7 @@
   ;
   ; Example:
   ;   (std-gated-by run-the-tests ship-it open-an-issue)
+  (_ std-gated-by ([Gated] (var W) (var A) (var A)) (var A))
   (~ std-gated-by (work accepted rejected)
     '(= seam (&) (% (-> ,work seam) ,accepted ,rejected)))
 
@@ -123,6 +125,7 @@
   ;
   ; Example:
   ;   (std-reading ./failing.log diagnose)
+  (_ std-reading ([Reading] Source (-> (var V) (var A))) (var A))
   (~ std-reading (source work) '(= read (&: ,source) (,work read)))
 
   ; (std-framed-by source body) — put a named source in front of everything the
@@ -142,6 +145,7 @@
   ;
   ; Example:
   ;   (std-framed-by ./CONTEXT.md (audit-security))
+  (_ std-framed-by ([Framed] Source (var A)) (var A))
   (~ std-framed-by (source body) '(+ (&: ,source) ,body))
 
   ; (std-under-direction body) — frame a body with what the host says it is
@@ -158,5 +162,6 @@
   ;
   ; Example:
   ;   (std-under-direction (survey) (propose) (decide))
+  (_ std-under-direction (var A) (var A))
   (~ std-under-direction (body) '(+ (&) ,body))
 )

@@ -1268,7 +1268,45 @@ signature for it from its own body.
 answer into a stage that consumes something else is caught — with no `_`
 line written for `f` at all.
 
-### 20.1 Dependency order
+### 20.1 Typing a macro's parameters
+
+Inference of a *codomain* needs only a body. Inference of a **domain**
+needs the body's parameters to mean something, and that takes a rule.
+
+**One parameter** is bound to the macro's own domain — the same
+identification §17's call check already makes from the caller's side. With
+it, `(~ f (x) '(g ,x))` where `g : Verdict → Report` solves `f` to `Verdict
+→ Report`; without it, `f`'s domain stays an unconstrained variable and
+"inference" infers half a type.
+
+**Several parameters** bind positionally against a product domain of
+matching arity. A parameter list is an ordered tuple of what a macro is
+handed, which is what `[]`'s product shape already describes — so the same
+constructor serves twice, once for a mediator's branches and once for a
+parameter list:
+
+```rebis
+(_ std-gate ([Gate] Topic (var A)) (var A))
+(~ std-gate (topic work) '([,topic] ,work))
+```
+
+Call sites are checked the same way, naming the position that disagrees.
+Without this rule every multi-parameter macro is untypeable, which is most
+of any structural library.
+
+A mediator is unaffected: it takes one parameter, the gathered reports,
+while declaring a product over its *branches*, so the arities do not match
+and the whole-domain rule applies instead.
+
+One subtlety keeps this honest. A parameter is *syntax substituted* at each
+call site, so `'(-> (a ,x) (b ,x))` legitimately hands one argument to two
+stages that consume different objects. A conflict there is not the author's
+mistake — it is inference discovering the parameter is used at two types —
+so a bare parameter argument is unified but never reported on. The first
+use solves the domain; a genuine disagreement still surfaces at the
+composition or conditional that owns it.
+
+### 20.2 Dependency order
 
 Solving is done **callees before callers**. The checker builds the call
 graph over macro definitions, orders it by depth-first post-order, and
@@ -1285,7 +1323,7 @@ its own cost, which keeps both the solver and the cost floor of §15 sound.
 
 [[FIGURE:57_solving_order.svg|Solving in dependency order. Callees are solved and generalized before any caller is considered, so source order never decides what gets inferred.]]
 
-### 20.2 Generality
+### 20.3 Generality
 
 A declaration may quantify over an object:
 
@@ -2098,7 +2136,7 @@ nested `%`-tree with three leaves. Regulators are not optional, and the
 declaration says so.
 
 **Attestation is generic.** `attest : ∀A. A → Attested A` is declared once
-and instantiated fresh wherever it is used (§20.2), so the same audit stamp
+and instantiated fresh wherever it is used (§20.3), so the same audit stamp
 applies to a coded case and to a filed dossier without either use
 constraining the other, and without the obligation being written twice.
 
@@ -2348,8 +2386,9 @@ against the real interpreter, not asserted from reading source:
 - The enrichment (§13, §14) is checked against the interpreter's own accounting: the identity fires nothing, a prompt fires once, composition and a product's branches sum, and a coproduct's branches take a minimum. The product/coproduct asymmetry is exercised directly on the same two branches, priced both ways.
 - The floor's soundness (§15) is exercised where it matters most — an expensive branch inside a coproduct is not charged against a declared ceiling the program stays within, and a product whose branches provably exceed one is refused before any call is made.
 - Totality (§19) is exercised by an undeclared host wrapper mid-chain, which must not break the surrounding macro's promise; the error object is exercised by a four-stage chain with one bad boundary, which must report exactly once.
-- Dependency-ordered solving (§20.1) is exercised by a program whose macro is defined before the one it calls, which must solve identically to the reverse arrangement; generality (§20.2) by one signature instantiated at two different concrete objects in the same program.
+- Dependency-ordered solving (§20.2) is exercised by a program whose macro is defined before the one it calls, which must solve identically to the reverse arrangement; generality (§20.3) by one signature instantiated at two different concrete objects in the same program.
 - System H (§31) is checked end to end by the real `rebis typecheck`, not by inspection: the clean program solves 16 declared and 2 inferred signatures, and each of the four mistakes in §31.5 is a single edit to that program producing exactly the diagnostic quoted. Its cost table in §31.6 is the checker's own output.
+- The laws this paper states are checked as LAWS, not only as examples: a property suite generates hundreds of programs and asserts that the checker never panics, that a program declaring nothing is never refused, that composition sums cost and the identity is neutral in it, that a coproduct never costs more than the product of the same branches, that a higher effort rung never costs less, that solving does not depend on the order definitions were written in, and that a transparent alias never changes what is reported.
 - Every listing in this paper — every system in Part V — is parsed by the same checker a caller would run on it, as part of this paper's own build, so a listing here that failed to parse would fail the repository's own build, not merely this prose.
 
 ## Conclusion

@@ -85,6 +85,7 @@
   ; Example:
   ;   (-> (std-gather-two (read-the-logs) (read-the-diff))
   ;       write-one-report-citing-both)
+  (_ std-gather-two ([Pair] (var A) (var B)) ([Pair] (var A) (var B)))
   (~ std-gather-two (a b) '([(.)] ,a ,b))
 
   ; (std-gather-three a b c) — the same, over three branches.
@@ -94,6 +95,7 @@
   ; Example:
   ;   (-> (std-gather-three (read-the-logs) (read-the-diff) (read-the-tests))
   ;       write-one-report-citing-all-three)
+  (_ std-gather-three ([Triple] (var A) (var B) (var C)) ([Triple] (var A) (var B) (var C)))
   (~ std-gather-three (a b c) '([(.)] ,a ,b ,c))
 
   ; (std-case condition when-true when-false) — %, named: a coproduct's case
@@ -117,6 +119,7 @@
   ;
   ; Example:
   ;   (std-case (published) (deliver-the-release) (queue-for-review))
+  (_ std-case ([Case] (var C) (var A) (var A)) (var A))
   (~ std-case (condition when-true when-false)
     '(% ,condition ,when-true ,when-false))
 

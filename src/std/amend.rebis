@@ -38,6 +38,7 @@
   ;   (std-corrected the-retry-queue (look-again-at the-retry-queue))
   ;
   ; Cost: exactly what work costs. The burial is a scan, not a call.
+  (_ std-corrected ([Correction] Topic (var A)) (var A))
   (~ std-corrected (topic work) '(* ,topic ,work))
 
   ; (std-corrected-if judge topic work) — correct only when something says the
@@ -57,6 +58,7 @@
   ; replace it with the same thing.
   ;
   ; Cost: the work once, the judge once, and the burial only on acceptance.
+  (_ std-corrected-if ([Guarded-Correction] (-> (var A) Verdict) Topic (var A)) (var A))
   (~ std-corrected-if (judge topic work)
     '(= candidate ,work
         (% (,judge candidate) (* ,topic candidate) candidate)))
@@ -69,6 +71,7 @@
   ; The bare operator named, so a caller can pass hold-this-rule around.
   ;
   ; Cost: one check per arrow in the scope, and nothing if it has none.
+  (_ std-holding ([Holding] (var R) (var A)) (var A))
   (~ std-holding (rule work) '(@ ,rule ,work))
 
   ; (std-holding-mechanically work) — the same, judged by the host.
@@ -86,6 +89,7 @@
   ;   (std-holding-mechanically (-> subject (transform) (transform-again)))
   ;
   ; Cost: nothing beyond the work. Every check is a port read.
+  (_ std-holding-mechanically (var A) (var A))
   (~ std-holding-mechanically (work) '(@ (&) ,work))
 
   ; (std-amended topic rule work) — hold a rule through the work, and record
@@ -107,5 +111,6 @@
   ;   (std-amended the-route balanced (-> subject (step) (step-again)))
   ;
   ; Cost: the work, one check per arrow, and the burial free.
+  (_ std-amended ([Amendment] Topic (var R) (var A)) (var A))
   (~ std-amended (topic rule work)
     '(* ,topic (@ ,rule ,work))))

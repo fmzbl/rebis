@@ -64,6 +64,7 @@
   ;   (std-turn (std-turn (std-turn (std-turn |3|))))     ; 3
   ;
   ; Cost: nothing.
+  (_ std-turn Number Number)
   (~ std-turn (n) '|([product] ,n i)|)
 
   ; (std-half-turn n) — two quarter turns, which is negation.
@@ -76,6 +77,7 @@
   ; picked by where it is written.
   ;
   ; Cost: nothing.
+  (_ std-half-turn Number Number)
   (~ std-half-turn (n) '|(^ ,n)|)
 
   ; (std-conjugated n) — the reflection that fixes the flat quantities.
@@ -87,6 +89,7 @@
   ; quantity you started with.
   ;
   ; Cost: nothing.
+  (_ std-conjugated Number Number)
   (~ std-conjugated (n) '|([conjugate] ,n)|)
 
   ; (std-norm-of n) — a quantity times its own reflection.
@@ -100,6 +103,7 @@
   ; respects composition.
   ;
   ; Cost: nothing.
+  (_ std-norm-of Number Number)
   (~ std-norm-of (n) '|([norm] ,n)|)
 
   ; (std-flat-part n) — the part of a quantity that conjugation fixes.
@@ -116,6 +120,7 @@
   ; working, where it is a question rather than an identity.
   ;
   ; Cost: nothing.
+  (_ std-flat-part Number Number)
   (~ std-flat-part (n) '|([flat] ,n)|)
 
   ; (std-turned-part n) — the part conjugation negates.
@@ -127,6 +132,7 @@
   ; changes the sign of the second.
   ;
   ; Cost: nothing.
+  (_ std-turned-part Number Number)
   (~ std-turned-part (n) '|([turned] ,n)|)
 
   ; ── the orbit, as a fan-out ─────────────────────────────────────────────
@@ -150,6 +156,7 @@
   ;
   ; Example:
   ;   (std-orbit-three stable-reading rephrase the-question)
+  (_ std-orbit-three ([Orbit] (var J) (-> (var A) (var A)) (var A)) (var A))
   (~ std-orbit-three (judge act work)
     '([,judge] ,work (,act ,work) (,act (,act ,work))))
 
@@ -161,6 +168,7 @@
   ;
   ; Cost: four firings of `work` under zero to three applications of `act`,
   ; plus `act`'s own cost, plus the mediation if the judge is a prompt.
+  (_ std-orbit-four ([OrbitFour] (var J) (-> (var A) (var A)) (var A)) (var A))
   (~ std-orbit-four (judge act work)
     '([,judge] ,work (,act ,work) (,act (,act ,work))
                (,act (,act (,act ,work)))))
@@ -185,6 +193,7 @@
   ;
   ; Example:
   ;   (std-fixes same-verdict reorder-the-evidence weigh-the-case)
+  (_ std-fixes ([Fixes] (var J) (-> (var A) (var A)) (var A)) (var A))
   (~ std-fixes (judge act work) '([,judge] ,work (,act ,work)))
 
   ; (std-frame-invariant judge frame work) — does the surrounding sentence
@@ -208,6 +217,7 @@
   ;
   ; Example:
   ;   (std-frame-invariant unchanged-finding as-a-competitor audit-the-patch)
+  (_ std-frame-invariant ([Framing] (var J) (var F) (var A)) (var A))
   (~ std-frame-invariant (judge frame work)
     '([,judge] ,work (+ ,frame ,work)))
 
@@ -223,6 +233,7 @@
   ;
   ; Cost: two firings plus twice `act`'s cost, plus the mediation if the judge
   ; is a prompt.
+  (_ std-order-two ([OrderTwo] (var J) (-> (var A) (var A)) (var A)) (var A))
   (~ std-order-two (judge act work)
     '([,judge] ,work (,act (,act ,work))))
 
@@ -230,6 +241,7 @@
   ;
   ; Cost: two firings plus three times `act`'s cost, plus the mediation if the
   ; judge is a prompt.
+  (_ std-order-three ([OrderThree] (var J) (-> (var A) (var A)) (var A)) (var A))
   (~ std-order-three (judge act work)
     '([,judge] ,work (,act (,act (,act ,work)))))
 
@@ -258,6 +270,7 @@
   ;
   ; Example:
   ;   (std-commutator same-either-way summarise translate the-report)
+  (_ std-commutator ([Commutator] (var J) (var S) (var S) (var A)) (var A))
   (~ std-commutator (judge a b work)
     '([,judge] (-> ,work ,a ,b) (-> ,work ,b ,a)))
 
@@ -282,6 +295,7 @@
   ;
   ; Example:
   ;   (std-flat settled state-the-invariant derive-consequences check-the-code)
+  (_ std-flat ([Flat] (var J) (var A) (var A) (var A)) (var A))
   (~ std-flat (judge origin a b)
     '([,judge] (std-circuit ,origin ,a ,b)
                (-> ,origin ,a ,b)

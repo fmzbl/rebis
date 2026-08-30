@@ -4,6 +4,9 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
+mod common;
+use common::declaration_lines;
+
 use rebis_lang::{
     orchestrate, orchestrate_with_inlet, orchestrate_with_runtime, parse, std_modules,
     ExecutionEvent, Inlet, ModuleName, ModuleResolver, Oracle, Orchestration, Record,
@@ -761,8 +764,14 @@ fn every_macro_documents_its_cost() {
     // Every macro therefore states its cost at the definition. Enforced here
     // because a rule that lives only in prose is a rule that rots.
     for (name, source) in std_modules() {
+        let declarations = declaration_lines(source);
         let mut comment = String::new();
-        for line in source.lines() {
+        for (index, line) in source.lines().enumerate() {
+            // A declaration documents the macro below it; it must not
+            // clear the comment block that documents the same macro.
+            if declarations.contains(&index) {
+                continue;
+            }
             let trimmed = line.trim_start();
             if let Some(rest) = trimmed.strip_prefix(';') {
                 comment.push_str(rest);
@@ -787,8 +796,12 @@ fn every_macro_documents_each_of_its_parameters() {
     // have, and how often it fires. Every parameter is named in the comment
     // block above its definition.
     for (name, source) in std_modules() {
+        let declarations = declaration_lines(source);
         let mut comment = String::new();
-        for line in source.lines() {
+        for (index, line) in source.lines().enumerate() {
+            if declarations.contains(&index) {
+                continue;
+            }
             let trimmed = line.trim_start();
             if let Some(rest) = trimmed.strip_prefix(';') {
                 comment.push_str(rest);
@@ -1875,4 +1888,56 @@ fn parallel_reduced_ends_in_work_rather_than_in_a_judgement() {
         "the reduce reads the gathered whole: {reduce}"
     );
     assert_eq!(result.output.as_deref(), Some("the-note"));
+}
+
+/// The whole standard library type-checks as one program.
+///
+/// Every module is verified on its own during authoring, but a module
+/// alone cannot see a conflict with a module it never mentions — and the
+/// library is loaded as ONE merged program, so a tag used at two arities
+/// in two different files refuses every program that imports `std`. That
+/// is exactly what happened while the library was being typed: `[Panel]`
+/// was declared over six factors in `std/committee` and four in
+/// `std/thought`, each file clean by itself and the pair fatal together.
+///
+/// This test exists so that class of mistake is caught by intent rather
+/// than as a side effect of a test about name shadowing.
+#[test]
+fn the_whole_standard_library_typechecks_as_one_program() {
+    let source = "((# std) (.))";
+    let expr = parse(source).expect("parse");
+    let oracle = Scripted::new(&[]);
+    let mut record = Record::from_texts::<&str>(&[]);
+    let run = orchestrate(&expr, &mut record, &oracle);
+    let refusals: Vec<&RuntimeDiagnostic> = run
+        .diagnostics
+        .iter()
+        .filter(|d| matches!(d, RuntimeDiagnostic::TypeMismatch { .. }))
+        .collect();
+    assert!(
+        refusals.is_empty(),
+        "the standard library does not type-check as a whole:\n{refusals:#?}"
+    );
+}
+
+/// The library actually carries types, rather than passing the check above
+/// by declaring nothing at all.
+///
+/// A floor, not a target: it exists so that deleting declarations wholesale
+/// fails loudly. Raise it when the library is typed further.
+#[test]
+fn the_standard_library_declares_types_for_its_own_macros() {
+    let declared: usize = std_modules()
+        .iter()
+        .map(|(_, source)| {
+            source
+                .lines()
+                .filter(|line| line.trim_start().starts_with("(_ "))
+                .count()
+        })
+        .sum();
+    assert!(
+        declared >= 120,
+        "only {declared} type declarations across the standard library"
+    );
 }

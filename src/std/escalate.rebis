@@ -49,6 +49,7 @@
   ;
   ; Example:
   ;   (std-arbitrated decide-and-write-it-back (approach-one x) (approach-two x))
+  (_ std-arbitrated ([Arbitration] (var W) (var A) (var A)) (var A))
   (~ std-arbitrated (writing a b)
     '([(>< ,writing)] ,a ,b))
 
@@ -60,6 +61,7 @@
   ;
   ; Cost: three branch firings, one generation call, plus the generated
   ; program's own.
+  (_ std-arbitrated-three ([Arbitration-Three] (var W) (var A) (var A) (var A)) (var A))
   (~ std-arbitrated-three (writing a b c)
     '([(>< ,writing)] ,a ,b ,c))
 
@@ -82,6 +84,9 @@
   ; Example:
   ;   (std-arbitrated-attempt decide-and-write-it-back
   ;     step-by-step second-method restate-constraints the-question)
+  (_ std-arbitrated-attempt
+     ([Arbitrated] (var W) (var L) (var L) (var L) (var T))
+     (var C))
   (~ std-arbitrated-attempt (writing lead-a lead-b lead-c task)
     '([(>< ,writing)]
       ($ ,lead-a ,task)
@@ -98,6 +103,9 @@
   ;
   ; Cost: the brief, three attempts, one generation call, plus the generated
   ; program's own firing or firings.
+  (_ std-briefed-arbitration
+     ([Briefed-Arbitration] (var B) (var W) (var L) (var L) (var L) (var T))
+     (var C))
   (~ std-briefed-arbitration (brief writing lead-a lead-b lead-c task)
     '(-> ($ ,brief ,task)
          (std-arbitrated-attempt ,writing ,lead-a ,lead-b ,lead-c ,task)))
@@ -122,6 +130,9 @@
   ; Example:
   ;   (std-arbitrated-solve set-the-terms decide-and-write-it-back
   ;     step-by-step second-method restate-constraints the-question)
+  (_ std-arbitrated-solve
+     ([Arbitrated-Solve] (var B) (var W) (var L) (var L) (var L) (var T))
+     (var C))
   (~ std-arbitrated-solve (brief writing lead-a lead-b lead-c task)
     '(std-briefed-arbitration ,brief ,writing ,lead-a ,lead-b ,lead-c ,task))
 )

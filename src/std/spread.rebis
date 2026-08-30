@@ -27,6 +27,7 @@
   ;
   ; Example:
   ;   (std-best-of-two verified-plan draft-the-migration)
+  (_ std-best-of-two ([Spread] (var J) (var A)) (var A))
   (~ std-best-of-two (judge work) '([,judge] ,work ,work))
 
   ; (std-best-of-three judge work) — three attempts, best one kept.
@@ -40,6 +41,7 @@
   ;
   ; Example:
   ;   (std-best-of-three verified-plan draft-the-migration)
+  (_ std-best-of-three ([Spread] (var J) (var A)) (var A))
   (~ std-best-of-three (judge work) '([,judge] ,work ,work ,work))
 
   ; (std-best-of-five judge work) — five attempts, best one kept.
@@ -55,5 +57,6 @@
   ;
   ; Example:
   ;   (std-best-of-five verified-plan draft-the-migration)
+  (_ std-best-of-five ([Spread] (var J) (var A)) (var A))
   (~ std-best-of-five (judge work) '([,judge] ,work ,work ,work ,work ,work))
 )

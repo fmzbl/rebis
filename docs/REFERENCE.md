@@ -1428,6 +1428,16 @@ generalizing the result exactly as it generalizes a declared `(var …)`
 generic. `rebis typecheck` prints every signature it solved, marking an
 inferred one with `?`.
 
+**Parameters are typed.** A macro with one parameter has it bound to the
+macro's whole domain, so using it inside the body infers what the macro
+consumes. A macro with several parameters has them bound positionally
+against a product domain of matching arity — `(_ f ([Args] A B) C)` with
+`(~ f (x y) ...)` binds `x:A` and `y:B` — and call sites are checked the
+same way, naming the position that disagrees. A parameter passed bare to
+two stages that consume different objects is not an error: a parameter is
+syntax substituted per call site, so the first use solves the domain and a
+real disagreement surfaces at the composition that owns it.
+
 **Cost is part of the type.** Every expression also carries a provable
 *floor* on the model calls it cannot avoid firing: `(.)` is free, a prompt
 costs one, `->` sums its stages, a `[]` product **sums** its branches

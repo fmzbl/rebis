@@ -38,6 +38,9 @@
   ;
   ; Example:
   ;   (std-verified verified-deployment design check migration-task)
+  (_ std-verified
+     ([Verification] (-> ([Pair] (var A) (var A)) (var R)) (var W) (var V) (var T))
+     (var R))
   (~ std-verified (judge worker verifier task)
     '([,judge]
       (,worker ,task)
@@ -65,6 +68,9 @@
   ;
   ; Example:
   ;   (std-review strongest-safe-plan design attack repair retry-queue-task)
+  (_ std-review
+     ([Reviewing] (-> ([Pair] (var A) (var A)) (var R)) (var W) (var C) (var P) (var T))
+     (var R))
   (~ std-review (judge worker critic repairer task)
     '([,judge]
       (,worker ,task)

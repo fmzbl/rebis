@@ -36,6 +36,7 @@
   ;
   ; Example:
   ;   (std-gate verified-root-cause explain-the-outage)
+  (_ std-gate ([Gate] Topic (var A)) (var A))
   (~ std-gate (topic work) '([,topic] ,work))
 
   ; (std-or-else topic primary fallback) — first-choice-with-a-backstop.
@@ -56,6 +57,7 @@
   ;
   ; Example:
   ;   (std-or-else migration-plan derive-from-schema derive-from-changelog)
+  (_ std-or-else ([OrElse] Topic (var A) (var A)) (var A))
   (~ std-or-else (topic primary fallback) '([,topic] ,primary ,fallback))
 
   ; (std-audit judge work redo) — converge two independent derivations of the
@@ -76,5 +78,6 @@
   ;
   ; Example:
   ;   (std-audit agreed-total sum-from-ledger sum-from-invoices)
+  (_ std-audit ([Audit] (var J) (var A) (var A)) (var A))
   (~ std-audit (judge work redo) '([,judge] ,work ,redo))
 )

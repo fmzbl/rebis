@@ -69,6 +69,7 @@
   ;
   ; Example:
   ;   (std-draft (std-wish))
+  (_ std-wish (var A) Wish)
   (~ std-wish () '(&))
 
   ; (std-lore wish) — what the book already holds for a wish of this kind.
@@ -84,6 +85,7 @@
   ;
   ; Example:
   ;   (std-lore "review a pull request")
+  (_ std-lore Wish Spell)
   (~ std-lore (wish) '(? spell ,wish))
 
   ; (std-keep draft) — put a spell in the book.
@@ -110,6 +112,7 @@
   ;
   ; Example:
   ;   (std-keep settled)
+  (_ std-keep Spell Spell)
   (~ std-keep (draft) '(! ,draft))
 
   ; (std-draft wish) — write a macro for this wish, as text nobody has run.
@@ -131,6 +134,7 @@
   ;
   ; Example:
   ;   (std-draft "review a pull request for security problems")
+  (_ std-draft Wish Spell any 1)
   (~ std-draft (wish)
     '($ "Write one Rebis MACRO for this, and one call to it:\n\n" ,wish
         "\n\nA spell that already worked for a wish of this kind, if any — "
@@ -179,6 +183,7 @@
   ;
   ; Example:
   ;   (std-revise the-draft "make the ticket id a parameter")
+  (_ std-revise ([Revision] Spell Note) Spell any 1)
   (~ std-revise (draft note)
     '($ "Here is a Rebis spell:\n\n" ,draft
         "\n\nThe person who asked for it says:\n\n" ,note
@@ -197,6 +202,7 @@
   ;
   ; Example:
   ;   (% (std-approve the-draft) the-draft (std-revise the-draft (&)))
+  (_ std-approve Spell Verdict)
   (~ std-approve (draft)
     '(= said (&) (std-binary ($ ,draft "\n\nThe person said: " said))))
 
@@ -245,6 +251,7 @@
   ;
   ; Example:
   ;   (std-cast (std-settle the-wish (std-draft the-wish)))
+  (_ std-cast Spell (var A))
   (~ std-cast (draft)
     '(>< "Return exactly this Rebis source, unchanged and with nothing added:"
          "\n\n" ,draft))
@@ -273,6 +280,7 @@
   ; written AGAIN, differently, when approval selects it — they say yes to one
   ; program and receive another. Bound, the thing they approved is the thing
   ; that comes back.
+  (_ std-scribe Wish Spell)
   (~ std-scribe (wish)
     '(std-imagined
        (= first (std-draft ,wish)
@@ -303,6 +311,7 @@
   ; expression into the crossing: nothing is drafted, nobody is asked, and the
   ; generator is handed the text of a macro call to parse. Bound, `std-cast`
   ; receives the settled source, which is the only thing it was ever for.
+  (_ std-spell Wish (var A))
   (~ std-spell (wish)
     '(= settled (std-scribe ,wish) (std-cast settled)))
 

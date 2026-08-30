@@ -17,6 +17,11 @@
 ; deterministically and fires no model; a prompt or program mediator mediates
 ; conventionally and costs one call.
 (
+  ; Two recurring notions in this module: a one-argument 0/1 judge over the
+  ; subject, and a one-argument specialist over the same subject.
+  (_ SearchJudge (-> (var T) (var C)))
+  (_ SearchRoute (-> (var T) (var A)))
+
   ; (std-try-else accept primary fallback) — first choice, with a backstop that
   ; expands only on rejection.
   ;
@@ -37,6 +42,7 @@
   ;
   ; Example:
   ;   (std-try-else on-topic derive-from-schema derive-from-changelog)
+  (_ std-try-else ([Try-Else] (-> (var A) (var C)) (var A) (var A)) (var A))
   (~ std-try-else (accept primary fallback)
     (% (accept primary) primary fallback))
 
@@ -58,6 +64,7 @@
   ;
   ; Example:
   ;   (std-route-two is-a-crash debug-the-crash explain-the-behaviour the-report)
+  (_ std-route-two ([Route-Two] SearchJudge SearchRoute SearchRoute (var T)) (var A))
   (~ std-route-two (first-kind specialist-a specialist-b task)
     (% (first-kind task) (specialist-a task) (specialist-b task)))
 
@@ -80,6 +87,9 @@
   ; Example:
   ;   (std-route-three is-a-crash is-a-regression
   ;     debug-the-crash bisect-the-regression explain-the-behaviour the-report)
+  (_ std-route-three
+     ([Route-Three] SearchJudge SearchJudge SearchRoute SearchRoute SearchRoute (var T))
+     (var A))
   (~ std-route-three (first-kind second-kind a b c task)
     (= subject task
        (% (first-kind subject)
@@ -108,6 +118,9 @@
   ; Example:
   ;   (std-dnc the-migration small-enough migrate-it
   ;            schema-half data-half std-reconciled)
+  (_ std-dnc
+     ([Dnc] (var T) SearchJudge SearchRoute (-> (var T) (var T)) (-> (var T) (var T)) (var M))
+     (var A))
   (~ std-dnc (task simple direct left right merger)
     (% (simple task)
       (direct task)

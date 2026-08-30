@@ -34,6 +34,7 @@
   ; tokens spent deciding to say `1` are three hundred the reply does not get.
   ; The question itself is left alone — whether IT is worth thinking about is
   ; the caller's business, and this wraps only the normalisation.
+  (_ std-binary (var A) Verdict)
   (~ std-binary (question)
     '(-> ,question
          (>-< ($ "Return exactly one token: 0 or 1. "
@@ -56,6 +57,7 @@
   ;
   ; The comparison is `>-<` for the reason `std-binary` is: the mediator's whole
   ; job is to emit one digit about two answers it has already been handed.
+  (_ std-agreed ([Pair] (var A) (var A)) Verdict)
   (~ std-agreed (left right)
     '(>-< (["Do the two results agree in substance? Answer exactly 0 or 1. Return only 1 for agreement or 0 for disagreement."]
            ,left ,right)))
@@ -73,6 +75,7 @@
   ;
   ; Example:
   ;   (std-reconciled read-the-logs read-the-diff)
+  (_ std-reconciled ([Pair] (var A) (var A)) (var A))
   (~ std-reconciled (left right)
     '(["Do the results agree? Reconcile them into one account."] ,left ,right))
 
@@ -133,6 +136,7 @@
   ;
   ; Example:
   ;   (std-preface "the retry queue" (? "the retry queue"))
+  (_ std-preface ([Preface] Topic (var A)) (var B))
   (~ std-preface (topic memory)
     '($ ,topic
         "\n\nWhat this run has already established, as evidence to reason from "
@@ -153,6 +157,7 @@
   ;
   ; Example:
   ;   (std-substantive (? "the retry queue"))
+  (_ std-substantive (var A) Verdict)
   (~ std-substantive (text)
     '($ "Answer with exactly one token: 1 or 0. Return 1 if the text below "
         "contains substantive information, or 0 if it is empty, blank, or says "
@@ -177,6 +182,7 @@
   ;
   ; Example:
   ;   (std-established (? "the retry queue"))
+  (_ std-established Memory Memory)
   (~ std-established (memory)
     '($ "Below is everything one run has recorded on a single subject, "
         "accumulated in the order it was learned.\n\n"
@@ -207,6 +213,7 @@
   ;
   ; Example:
   ;   (std-bearing-on "does it lose messages on restart" (? "the retry queue"))
+  (_ std-bearing-on ([Extraction] Question Memory) Memory)
   (~ std-bearing-on (question memory)
     '($ "A question and a body of recorded evidence are given.\n\nQuestion:\n"
         ,question

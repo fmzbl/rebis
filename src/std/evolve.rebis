@@ -36,6 +36,7 @@
   ;
   ; Example:
   ;   (std-evolve testable-plan add-a-verification-step migration-plan)
+  (_ std-evolve ([Evolve] (var J) (-> (var I) (var A)) (var A)) (var A))
   (~ std-evolve (judge improver value) '([,judge] ,value (,improver ,value)))
 
   ; (std-ascend value improver judge stop) — iterate std-evolve to a judged stop.

@@ -111,7 +111,64 @@ inventing a parallel type grammar:
 | `(<- B A)` | `Arrow(A, B)` | `A → B` | the same, `<-`'s own dual reading (`docs/ALGEBRA.md`) |
 | `([Tag] A B)` | `Product("Tag", [A, B])` | `Tag⟨A, B⟩` | a tagged product — `[]`'s own shape, reused: a mediator declared this way is checked branch-by-branch against `A`, `B` |
 | `(* Tag A)` | `Tagged("Tag", A)` | `Tag A` | `A`, marked by `Tag` — `*`'s "corrected belief" reading, reused for "this object, qualified" |
-| `(Coproduct (* X A) (* Y B))` | `Coproduct([("X",A),("Y",B)])` | `X A + Y B` | an n-ary tagged sum — see "## Coproducts and exhaustiveness," below |
+| `(Coproduct (* X A) (* Y B))` | `Coproduct([("X",A),("Y",B)])` | `X A + Y B` | an n-ary tagged sum — see "## Typing a macro's parameters
+
+A macro's parameters are bound to its own declared type, so using a
+parameter inside the body says something about the macro rather than being
+opaque. Two rules, by arity.
+
+**One parameter** is bound to the whole domain. This is the same
+identification the call check already makes from the other side — `(f arg)`
+checks `arg` against `f`'s domain — and it is what lets a domain be
+*inferred* rather than left as an unconstrained variable:
+
+```rebis
+(_ g Verdict Report)
+(~ g (x) '(-> ,x "g"))
+(~ f (x) '(g ,x))        ; f is never declared
+```
+
+`f`'s parameter flows straight into `g`, so `f` solves to `Verdict →
+Report` — both halves, with no `_` line for `f` at all.
+
+**Several parameters** are bound positionally against a product domain of
+matching arity. A parameter list is an ordered tuple of what a macro is
+handed, which is exactly what `[]`'s product shape already describes:
+
+```rebis
+(_ std-gate ([Gate] Topic (var A)) (var A))
+(~ std-gate (topic work) '([,topic] ,work))
+```
+
+The first parameter is a `Topic`, the second is a working answering `A`,
+and the macro answers that same `A`. Call sites are checked the same way,
+naming the position that disagrees:
+
+```
+type mismatch in call: `std-gate` is declared to consume `Topic` at
+position 1 (counting from 1), but this argument answers `Finding`
+```
+
+Without this, every multi-parameter macro is untypeable — which is most of
+a structural standard library.
+
+**A mediator macro is unaffected.** It takes one parameter (the gathered
+reports) while declaring a product domain over its *branches*, so the
+arities do not match and the whole-domain rule applies instead. Anything
+else gets fresh variables, which commit to nothing.
+
+**A parameter used at two types is not an error.** `'(-> (a ,x) (b ,x))`
+legitimately hands one argument to two stages that consume different
+objects, because a parameter is *syntax substituted* per call site. So a
+bare parameter argument is unified but never reported on: the first use
+solves the domain, and a genuine disagreement still surfaces at the
+structural check that owns it.
+
+**One tag, one shape.** Because a tag is part of the type, the same tag may
+not name products of different arities — `([Sieve] a b c)` and `([Sieve] a
+b c d)` are a kind mismatch, reported as one. Give each shape its own name.
+
+## Coproducts and exhaustiveness," below |
 | `(var A)` | `Var(id)` | `?a` | an explicit, universally quantified type variable — see "## Generics," below |
 
 The "Notation" column is what a diagnostic actually prints (`Object`'s
@@ -578,6 +635,63 @@ per-parameter shape, and guessing which of several arguments that would be
 is exactly the guess this module has always refused to make. See
 `a_plain_call_with_one_argument_is_now_checked_against_the_declared_domain`
 and `a_call_with_zero_or_several_arguments_is_not_checked_positionally`.
+
+## Typing a macro's parameters
+
+A macro's parameters are bound to its own declared type, so using a
+parameter inside the body says something about the macro rather than being
+opaque. Two rules, by arity.
+
+**One parameter** is bound to the whole domain. This is the same
+identification the call check already makes from the other side — `(f arg)`
+checks `arg` against `f`'s domain — and it is what lets a domain be
+*inferred* rather than left as an unconstrained variable:
+
+```rebis
+(_ g Verdict Report)
+(~ g (x) '(-> ,x "g"))
+(~ f (x) '(g ,x))        ; f is never declared
+```
+
+`f`'s parameter flows straight into `g`, so `f` solves to `Verdict →
+Report` — both halves, with no `_` line for `f` at all.
+
+**Several parameters** are bound positionally against a product domain of
+matching arity. A parameter list is an ordered tuple of what a macro is
+handed, which is exactly what `[]`'s product shape already describes:
+
+```rebis
+(_ std-gate ([Gate] Topic (var A)) (var A))
+(~ std-gate (topic work) '([,topic] ,work))
+```
+
+The first parameter is a `Topic`, the second is a working answering `A`,
+and the macro answers that same `A`. Call sites are checked the same way,
+naming the position that disagrees:
+
+```
+type mismatch in call: `std-gate` is declared to consume `Topic` at
+position 1 (counting from 1), but this argument answers `Finding`
+```
+
+Without this, every multi-parameter macro is untypeable — which is most of
+a structural standard library.
+
+**A mediator macro is unaffected.** It takes one parameter (the gathered
+reports) while declaring a product domain over its *branches*, so the
+arities do not match and the whole-domain rule applies instead. Anything
+else gets fresh variables, which commit to nothing.
+
+**A parameter used at two types is not an error.** `'(-> (a ,x) (b ,x))`
+legitimately hands one argument to two stages that consume different
+objects, because a parameter is *syntax substituted* per call site. So a
+bare parameter argument is unified but never reported on: the first use
+solves the domain, and a genuine disagreement still surfaces at the
+structural check that owns it.
+
+**One tag, one shape.** Because a tag is part of the type, the same tag may
+not name products of different arities — `([Sieve] a b c)` and `([Sieve] a
+b c d)` are a kind mismatch, reported as one. Give each shape its own name.
 
 ## Coproducts and exhaustiveness
 

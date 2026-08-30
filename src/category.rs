@@ -772,6 +772,11 @@ struct Ctx {
     /// The macro body currently being checked, so a self-reference costs
     /// nothing rather than recursing forever.
     solving: BTreeSet<String>,
+    /// How many parameters each macro takes. A macro has TWO input
+    /// channels — its arguments, and whatever `->` routes into it — and
+    /// which one a declared domain describes depends on this count. See
+    /// `routed_domain`.
+    arity: BTreeMap<String, usize>,
     /// This body's parameters, bound to fresh variables.
     locals: BTreeMap<String, Object>,
     subst: Subst,
@@ -875,6 +880,37 @@ fn lookup(ctx: &mut Ctx, name: &str) -> Option<(Object, Object)> {
 fn is_identity(expr: &Expr) -> bool {
     matches!(expr, Expr::Identity)
         || matches!(expr, Expr::Call { name, args } if name == "." && args.is_empty())
+}
+
+/// What a call to `name` consumes *through an arrow*, as opposed to
+/// through its arguments.
+///
+/// Rebis feeds a macro two ways, and they are not the same channel. `(f a
+/// b)` substitutes arguments into the body; `(-> p (f))` routes `p`'s
+/// answer in as the call's input. One declared domain cannot always
+/// describe both.
+///
+/// For a macro of **zero or one** parameter the two coincide in practice —
+/// what it is handed is what it works on — and the declared domain is used
+/// for both, which is what every `->` boundary check in this module relies
+/// on.
+///
+/// For a macro of **several** parameters whose domain is a product of
+/// matching arity, the domain describes the PARAMETER LIST (§"Typing a
+/// macro's parameters"), not the routed input. Checking an arrow against
+/// it would demand that a caller route in the whole tuple, which is never
+/// what such a macro means, so the routed domain is a fresh variable
+/// instead: the arguments are still checked positionally, and the arrow
+/// composes freely.
+fn routed_domain(ctx: &mut Ctx, name: &str, declared: &Object) -> Object {
+    let arity = ctx.arity.get(name).copied().unwrap_or(0);
+    if arity <= 1 {
+        return declared.clone();
+    }
+    match resolve(&ctx.subst, declared) {
+        Object::Product(_, factors) if factors.len() == arity => ctx.fresh(),
+        _ => declared.clone(),
+    }
 }
 
 fn mediator_name(mediator: &Expr) -> Option<&str> {
@@ -1102,7 +1138,7 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
                 ));
                 return (error, codomain);
             }
-            (domain, codomain)
+            (routed_domain(ctx, name, &domain), codomain)
         }
         // `(<- b a) ≡ (-> a b)`, so `Backflow` checks identically with its
         // operands pre-swapped.
@@ -1167,7 +1203,11 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
         }
         // A group's answer is its last item's — everything before it is
         // checked, but what leaves the group is what left the last stage.
+        // Unless the group is really an APPLICATION: see `applied`.
         Expr::Program(items) | Expr::Compose(items) => {
+            if let Some(result) = applied(items, ctx) {
+                return result;
+            }
             let mut last = None;
             for item in items {
                 let ty = infer(item, ctx);
@@ -1190,6 +1230,69 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
         }
     }
 }
+
+/// A group whose head is a **parameter holding a morphism** is an
+/// application, not a group: `'(,worker ,value)` calls the worker.
+///
+/// `crate::agents::normalize` rewrites `(f x)` into a call only when `f`
+/// is a bare symbol, because that is the reading the evaluator commits to
+/// — an unquoted head is a runtime value, not a name it can resolve ahead
+/// of time. At the type level the head's type IS known: if a parameter is
+/// declared `(-> A B)`, applying it to an `A` answers a `B`, and reading
+/// the form as an ordinary group instead collapses the answer onto the
+/// argument's type.
+///
+/// This is what makes the higher-order idiom typeable — `std-apply`,
+/// `std-compose`, and every combinator that receives a working and calls
+/// it — rather than only inferring a degenerate signature for it. `None`
+/// when the head is not a morphism-typed parameter, which leaves the
+/// ordinary group reading in place.
+fn applied(items: &[Expr], ctx: &mut Ctx) -> Option<(Object, Object)> {
+    fn parameter(expr: &Expr) -> Option<&str> {
+        match expr {
+            Expr::Quote(inner) | Expr::Unquote(inner) => parameter(inner),
+            Expr::Symbol(name) => Some(name),
+            _ => None,
+        }
+    }
+    let [head, arguments @ ..] = items else {
+        return None;
+    };
+    let name = parameter(head)?.to_string();
+    let bound = ctx.locals.get(&name).cloned()?;
+    let Object::Arrow(domain, codomain) = resolve(&ctx.subst, &bound) else {
+        return None;
+    };
+
+    let supplied: Vec<((Object, Object), bool)> = arguments
+        .iter()
+        .map(|argument| {
+            let bare = is_bare_parameter(argument, ctx);
+            (infer(argument, ctx), !bare)
+        })
+        .collect();
+
+    // One argument is the shape a declared `(-> A B)` describes. With
+    // several, which one the arrow consumes is not something to guess at,
+    // so they are checked for their own sake and the application still
+    // answers the arrow's codomain.
+    if let [((_, actual), report)] = supplied.as_slice() {
+        let want = ctx.show(&domain);
+        let got = ctx.show(actual);
+        if !unify(&mut ctx.subst, &domain, actual) && *report {
+            let error = ctx.fail(format!(
+                "type mismatch in application: `{name}` is declared to consume `{want}`, \
+                 but this argument answers `{got}` — hint: a parameter holding a morphism \
+                 is applied to its argument, and the two must agree exactly as they would \
+                 at an ordinary call (docs/CATEGORY.md)"
+            ));
+            return Some((error, *codomain));
+        }
+    }
+    let consumed = ctx.fresh();
+    Some((consumed, *codomain))
+}
+
 
 /// Check one `(-> a b)`: the object `a` answers must unify with the object
 /// `b` consumes.
@@ -1686,11 +1789,18 @@ pub fn solve(program: &Expr) -> Solved {
         }
     }
 
+    let mut params_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    collect_params(program, &mut params_of);
+
     let mut ctx = Ctx {
         schemes: BTreeMap::new(),
         declared: declared.clone(),
         costs: BTreeMap::new(),
         solving: BTreeSet::new(),
+        arity: params_of
+            .iter()
+            .map(|(name, params)| (name.clone(), params.len()))
+            .collect(),
         locals: BTreeMap::new(),
         subst: Subst::new(),
         next_var,
@@ -1733,8 +1843,6 @@ pub fn solve(program: &Expr) -> Solved {
     // and is generalized once its body is solved.
     let mut definitions = Vec::new();
     collect_definitions(program, &mut definitions);
-    let mut params_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    collect_params(program, &mut params_of);
 
     for (name, _) in &definitions {
         if !ctx.schemes.contains_key(*name) {

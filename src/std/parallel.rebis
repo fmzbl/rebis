@@ -76,6 +76,9 @@
   ;
   ; Example:
   ;   (std-paired one-report audit parser-module benchmark tokenizer-module)
+  (_ std-paired
+     ([Paired] (var M) (-> (var A) (var C)) (var A) (-> (var B) (var D)) (var B))
+     (var R))
   (~ std-paired (merge left-worker left-value right-worker right-value)
     '([,merge] (,left-worker ,left-value) (,right-worker ,right-value)))
 
@@ -137,6 +140,7 @@
   ;
   ; Example:
   ;   (std-reconvened one-account estimate frontend-work backend-work)
+  (_ std-reconvened ([Reconvened] (var M) (-> (var A) (var B)) (var A) (var A)) (var B))
   (~ std-reconvened (merge worker a b)
     '(-> ([,merge] (,worker ,a) (,worker ,b))
          ([,merge] (,worker ,a) (,worker ,b))))
@@ -160,6 +164,9 @@
   ; Example:
   ;   (std-reconvened-three one-account estimate
   ;     frontend-work backend-work migration-work)
+  (_ std-reconvened-three
+     ([Reconvened3] (var M) (-> (var A) (var B)) (var A) (var A) (var A))
+     (var B))
   (~ std-reconvened-three (merge worker a b c)
     '(-> ([,merge] (,worker ,a) (,worker ,b) (,worker ,c))
          ([,merge] (,worker ,a) (,worker ,b) (,worker ,c))))
@@ -190,6 +197,9 @@
   ; Example:
   ;   (std-reduced write-the-release-note audit
   ;     parser-module tokenizer-module evaluator-module)
+  (_ std-reduced
+     ([Reduced] (var R) (-> (var A) (var B)) (var A) (var A) (var A))
+     (var R))
   (~ std-reduced (reduce worker a b c)
     '(-> ([(.)] (,worker ,a) (,worker ,b) (,worker ,c)) ,reduce))
 )

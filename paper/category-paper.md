@@ -760,6 +760,35 @@ the natural numbers extended with infinity, ordered by greater-than-or-equal,
 tensored by addition, with unit `0` — Lawvere's quantale from §6.3,
 restricted to whole numbers because model calls are not divisible.
 
+### 13.1 One call is not one price
+
+Counting calls alone understates exactly the programs that spend most. A
+`(: max …)` deliberation and a one-token classification both fire once and
+cost very differently, so a budget denominated in calls says nothing about
+the difference between them.
+
+Rebis's effort ladder has four rungs, and they are written in the source,
+which makes the difference *statically visible*. So the enrichment is taken
+over a **product quantale** — a product of quantales is a quantale, with `⊗`
+and `⊕` componentwise — carrying two numbers rather than one:
+
+- `fires`, the model calls, and
+- `weight`, the same calls each multiplied by the deliberation its enclosing rung asks for: `low` 1, `medium` 2, `high` 4, `max` 8.
+
+Nothing in §14 changes: componentwise `+` is still `+`, componentwise `min`
+is still `min`, and every proof below holds in each component
+independently. A rung resolved at run time (`,name`) is unknown at check
+time and is charged the cheapest rung, as is a call under no rung at all —
+because a floor may under-count and must never over-count. With no effort
+declared anywhere, `weight` equals `fires` exactly, which is why the second
+component costs nothing to a program that never asked for it.
+
+The componentwise minimum is the product quantale's meet, and it is worth
+being precise about what that buys: it is a sound floor in each component,
+though a sharply asymmetric coproduct may take its two components from
+different branches. That is the price of a lattice rather than a total
+order, and it is the honest one.
+
 **Claim.** Rebis's category is enriched over `V`, where `Hom(A, B)` is the
 number of model calls a morphism from `A` to `B` cannot avoid making.
 
@@ -880,10 +909,28 @@ number of model calls fired is at least `cost(e)`.
 *Proof.* By structural induction. Prompts fire once. `(.)` fires nothing.
 The composition and product cases add over sub-executions that all occur.
 The coproduct case takes a minimum over the only two families of execution
-available. Every remaining case either passes its body's cost through
-unchanged — an effort rung, a model binding, a context prefix, an invariant
-do not change *what* runs, only how — or contributes `0`, which is a lower
-bound on any non-negative quantity. ∎
+available. The **interpolating** forms — `$`, `><`, and `*`'s topic — fire
+once for the assembled string and *not once per operand*, because their
+operands contribute text rather than running. Every remaining case either
+passes its body's cost through unchanged — an effort rung, a model binding,
+a context prefix do not change *what* runs, only how — or contributes `0`,
+which is a lower bound on any non-negative quantity. ∎
+
+The interpolating clause is worth flagging, because an earlier version of
+this checker did not have it: `$` and `><` summed their operands, so
+`($ "a" "b" "c")` was priced at three calls when it makes one. That is an
+**over**-count, and a floor that over-counts is not a floor — it would
+refuse a program a budget for spending the program never does, which is
+precisely the false alarm this section promises cannot happen. The error was
+found by auditing the checker against the interpreter rather than against
+this paper's own prose, which is the only direction that finds it. A
+sound-by-construction argument is only as good as its case analysis.
+
+One boundary the claim does not cross: the floor is a statement about
+executions that run to completion, not about executions cut short. Every
+model call in Rebis is claimed from a runtime budget, and an exhausted
+budget stops a program wherever it stands. Reading that as "any program may
+fire zero times" would make the floor vacuous and is not what is meant.
 
 The one-sidedness is the point. A floor supports exactly one kind of
 statement, and it is the useful one:
@@ -921,6 +968,12 @@ estimate; the program cannot avoid spending it.
 
 The program is refused before it runs — no engine constructed, nothing
 fired — exactly as a type mismatch is refused (§22).
+
+The ceiling is checked against the **weighted** count of §13.1, which is
+what makes it a claim about spending rather than about arithmetic: three
+calls at `max` are charged twenty-four, and a budget of three refuses them.
+For a program that declares no effort, weight and calls coincide and the
+check reads exactly as it always did.
 
 The contrast with the character ceiling is instructive, because the two
 budgets are checked at opposite moments and the reason is structural. An

@@ -220,30 +220,75 @@ impl Object {
 
 // ── cost: the enrichment ────────────────────────────────────────────────
 
-/// What running a morphism provably spends, in model calls.
+/// What running a morphism provably spends.
 ///
 /// A **floor**, never a guess: anything the checker cannot see through
 /// contributes [`Cost::FREE`] rather than an invented number, so a
 /// violation reported against a declared ceiling can never be a false
 /// alarm — the program genuinely cannot avoid spending that much.
 ///
-/// Two monoid structures live on this type, and Rebis's own semantics pick
-/// which one applies where: [`Cost::then`] (`+`, identity `0`) for
-/// everything that runs in sequence or in full — composition, and a
-/// product's branches — and [`Cost::choose`] (`min`, the same identity)
-/// for a coproduct's branches, where exactly one of them ever runs.
+/// Two components, because "one model call" is not one price. A `(: max
+/// …)` deliberation and a one-token classification both fire once and
+/// cost wildly different amounts, so counting calls alone understates
+/// exactly the programs that spend the most:
+///
+/// - `fires` — model calls, the count.
+/// - `weight` — the same calls, each multiplied by the deliberation its
+///   enclosing effort rung asks for.
+///
+/// This is a **product quantale**: a product of quantales is a quantale,
+/// with `⊗` and `⊕` taken componentwise, so the enrichment of
+/// `docs/CATEGORY.md` extends to the pair unchanged. [`Cost::then`] (`+`,
+/// identity `0`) applies to everything that runs in sequence or in full —
+/// composition, and a product's branches — and [`Cost::choose`] (`min`)
+/// to a coproduct's branches, where exactly one of them ever runs. The
+/// componentwise minimum is the quantale's meet: still a sound floor in
+/// every component, though a very asymmetric coproduct may take its two
+/// components from different branches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Cost {
     /// Model calls this morphism cannot avoid firing.
     pub fires: u32,
+    /// The same calls, weighted by the deliberation each one asks for.
+    /// Equal to `fires` for a program that declares no effort at all,
+    /// which is what keeps a declared budget's meaning unchanged for
+    /// every program written before weighting existed.
+    pub weight: u32,
 }
 
 impl Cost {
     /// The identity of both monoids: what `(.)` costs, and what anything
     /// the checker cannot see through contributes.
-    pub const FREE: Cost = Cost { fires: 0 };
-    /// One model call — what a single prompt costs.
-    pub const ONE: Cost = Cost { fires: 1 };
+    pub const FREE: Cost = Cost {
+        fires: 0,
+        weight: 0,
+    };
+
+    /// The deliberation multiplier for one effort rung. Doubling per rung:
+    /// the ladder is four wide and each step is a real step, so a `max`
+    /// call is treated as eight ordinary ones rather than as one.
+    ///
+    /// An effort selector resolved at run time (`,name`) is unknown here,
+    /// and an unwrapped call takes the host's own default — both are
+    /// charged [`Cost::UNWEIGHTED`], the cheapest rung, because a floor
+    /// may under-count and must never over-count.
+    pub const UNWEIGHTED: u32 = 1;
+
+    #[must_use]
+    const fn rung(level: crate::syntax::Effort) -> u32 {
+        match level {
+            crate::syntax::Effort::Low => 1,
+            crate::syntax::Effort::Medium => 2,
+            crate::syntax::Effort::High => 4,
+            crate::syntax::Effort::Max => 8,
+        }
+    }
+
+    /// One model call, at the given deliberation weight.
+    #[must_use]
+    pub const fn one(weight: u32) -> Cost {
+        Cost { fires: 1, weight }
+    }
 
     /// Sequential composition: both run, so both are paid for. The monoid
     /// operation for `->`, `<-`, and a `[]` product's branches.
@@ -251,6 +296,7 @@ impl Cost {
     pub fn then(self, other: Cost) -> Cost {
         Cost {
             fires: self.fires.saturating_add(other.fires),
+            weight: self.weight.saturating_add(other.weight),
         }
     }
 
@@ -260,16 +306,19 @@ impl Cost {
     pub fn choose(self, other: Cost) -> Cost {
         Cost {
             fires: self.fires.min(other.fires),
+            weight: self.weight.min(other.weight),
         }
     }
 }
 
 impl fmt::Display for Cost {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.fires {
-            0 => formatter.write_str("free"),
-            1 => formatter.write_str("1 call"),
-            n => write!(formatter, "{n} calls"),
+        match (self.fires, self.weight) {
+            (0, _) => formatter.write_str("free"),
+            (1, 1) => formatter.write_str("1 call"),
+            (n, w) if n == w => write!(formatter, "{n} calls"),
+            (1, w) => write!(formatter, "1 call, weight {w}"),
+            (n, w) => write!(formatter, "{n} calls, weight {w}"),
         }
     }
 }
@@ -868,9 +917,15 @@ fn is_bare_parameter(expr: &Expr, ctx: &Ctx) -> bool {
 /// contributes [`Cost::FREE`], so this never invents a cost that might not
 /// be paid. See the module docs' table for why each case is what it is.
 fn cost_of(expr: &Expr, ctx: &Ctx) -> Cost {
+    cost_at(expr, ctx, Cost::UNWEIGHTED)
+}
+
+/// [`cost_of`], carrying the deliberation weight of the enclosing effort
+/// rung so each prompt is charged what its own rung asks for.
+fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32) -> Cost {
     match expr {
         // One prompt is one model call — the whole reason cost exists.
-        Expr::Prompt(_) => Cost::ONE,
+        Expr::Prompt(_) => Cost::one(weight),
         // `run_identity` fires nothing: the identity of the cost monoid.
         Expr::Identity => Cost::FREE,
         // A reference to a macro, not a call to one. Nothing runs.
@@ -881,15 +936,48 @@ fn cost_of(expr: &Expr, ctx: &Ctx) -> Cost {
         // `?` recalls from the record and `+` only prefixes context —
         // neither fires on its own (`docs/SPEC.md`).
         Expr::Flashback(_) => Cost::FREE,
-        Expr::Context { body, .. } => cost_of(body, ctx),
+        Expr::Context { body, .. } => cost_at(body, ctx, weight),
+        // `$` INTERPOLATES its operands into one string — "pure text
+        // construction, nothing inside it fires" (`run_node`'s own words)
+        // — and that one assembled string then fires once, exactly as a
+        // written literal would. Summing the operands over-counts, which
+        // a floor may never do: a caller would be refused a budget for
+        // calls the program never makes.
+        //
+        // One further case keeps this sound rather than merely closer.
+        // When every operand is a LIST, `$` is the list monoid instead
+        // and fires nothing at all. Which it is depends on runtime
+        // values, so the floor is `1` only when some operand is a literal
+        // prompt — that rules list-append out — and `0` otherwise.
+        Expr::Concat(items) => {
+            if items.iter().any(|item| matches!(item, Expr::Prompt(_))) {
+                Cost::one(weight)
+            } else {
+                Cost::FREE
+            }
+        }
+        // `><` interpolates its operands to one prompt exactly as `$`
+        // does and fires that once. What the generated program then costs
+        // is unknowable here — it does not exist yet — so it contributes
+        // nothing, which is the floor's own discipline.
+        Expr::Meta(_) => Cost::one(weight),
+        // `*`'s topic interpolates by `$`'s rules and never fires
+        // (`run_node` calls `interpolate` on it); only the body runs.
+        Expr::Supersede { body, .. } => cost_at(body, ctx, weight),
+        // Only the body is counted. Whether an invariant's own check
+        // fires is not something this module should assume, and
+        // under-counting is sound where over-counting is not.
+        Expr::Invariant { body, .. } => cost_at(body, ctx, weight),
         // Composition: both stages run, so both are paid for.
-        Expr::Forward(a, b) | Expr::Backflow(a, b) => cost_of(a, ctx).then(cost_of(b, ctx)),
+        Expr::Forward(a, b) | Expr::Backflow(a, b) => {
+            cost_at(a, ctx, weight).then(cost_at(b, ctx, weight))
+        }
         // A product runs EVERY branch — `run_square`'s proven isolation
         // means all of them, independently — so their costs sum.
         Expr::Square { mediator, branches } => branches
             .iter()
-            .fold(cost_of(mediator, ctx), |total, branch| {
-                total.then(cost_of(branch, ctx))
+            .fold(cost_at(mediator, ctx, weight), |total, branch| {
+                total.then(cost_at(branch, ctx, weight))
             }),
         // A coproduct runs EXACTLY ONE branch, lazily: the floor is
         // whichever branch spends least, plus the condition that chooses.
@@ -897,7 +985,8 @@ fn cost_of(expr: &Expr, ctx: &Ctx) -> Cost {
             condition,
             when_yes,
             when_no,
-        } => cost_of(condition, ctx).then(cost_of(when_yes, ctx).choose(cost_of(when_no, ctx))),
+        } => cost_at(condition, ctx, weight)
+            .then(cost_at(when_yes, ctx, weight).choose(cost_at(when_no, ctx, weight))),
         // A call costs whatever the callee's own body provably costs. A
         // self- or mutually-recursive reference contributes nothing, which
         // keeps the floor sound (a floor may under-count; it may never
@@ -912,14 +1001,25 @@ fn cost_of(expr: &Expr, ctx: &Ctx) -> Cost {
                 ctx.costs.get(name).copied().unwrap_or(Cost::FREE)
             };
             args.iter()
-                .fold(callee, |total, arg| total.then(cost_of(arg, ctx)))
+                .fold(callee, |total, arg| total.then(cost_at(arg, ctx, weight)))
         }
         // A definition does not run where it is written.
         Expr::Function { .. } => Cost::FREE,
         // Everything else passes its cost through from what it wraps.
+        // An effort rung re-weights every model call inside it: this is
+        // the one form that changes what a call costs rather than whether
+        // it happens. A rung named at run time (`,name`) is unknown here,
+        // so it charges the cheapest rung, keeping the floor sound.
+        Expr::Effort { level, body } => {
+            let inner = match level {
+                crate::syntax::EffortSelector::Said(rung) => Cost::rung(*rung),
+                crate::syntax::EffortSelector::Named(_) => Cost::UNWEIGHTED,
+            };
+            cost_at(body, ctx, inner)
+        }
         _ => children(expr)
             .into_iter()
-            .fold(Cost::FREE, |total, child| total.then(cost_of(child, ctx))),
+            .fold(Cost::FREE, |total, child| total.then(cost_at(child, ctx, weight))),
     }
 }
 
@@ -1424,14 +1524,27 @@ fn solve_macro(name: &str, body: &Expr, params: &[String], ctx: &mut Ctx) {
     // A declared firing ceiling is checkable ahead of the run, unlike a
     // character ceiling: refuse only when the provable floor ALREADY
     // exceeds it, which can never be a false alarm.
+    // A declared ceiling is checked against the WEIGHTED count, which is
+    // the honest measure: a `(: max …)` call and a one-token
+    // classification both fire once and cost very differently. With no
+    // effort declared anywhere, weight equals fires, so this is exactly
+    // the old check for every program written before weighting existed.
     if let Some(ceiling) = ctx.declared.get(name).and_then(|sig| sig.max_fires) {
-        if cost.fires > ceiling {
+        if cost.weight > ceiling {
+            let measure = if cost.weight == cost.fires {
+                format!("at least {}", cost.fires)
+            } else {
+                format!(
+                    "at least {} weighted ({} call(s), deliberating above the lowest rung)",
+                    cost.weight, cost.fires
+                )
+            };
             ctx.fail(format!(
                 "budget exceeded in `{name}`: declared to fire at most {ceiling} model \
-                 call(s), but its own structure guarantees at least {} — hint: this is a \
+                 call(s), but its own structure guarantees {measure} — hint: this is a \
                  floor, not an estimate; the program cannot avoid spending it. Lower the \
-                 work, or raise the declared ceiling (docs/CATEGORY.md)",
-                cost.fires
+                 work, drop an effort rung, or raise the declared ceiling \
+                 (docs/CATEGORY.md)"
             ));
         }
     }
@@ -1825,6 +1938,31 @@ mod tests {
     }
 
     #[test]
+    fn an_interpolating_form_costs_one_call_not_one_per_operand() {
+        // The floor must never OVER-count, or a budget is refused for
+        // spending the program will not do. `$` assembles its operands
+        // into one string — nothing inside it fires — and that one string
+        // fires once. `><` interpolates the same way and fires once to
+        // generate. `?` answers from the record and fires nothing. Each of
+        // these was previously charged once per operand.
+        assert_eq!(cost(r#"($ "one" "two" "three")"#), 1);
+        assert_eq!(cost(r#"(>< "make" "a" "program")"#), 1);
+        assert_eq!(cost(r#"(? "topic" "other")"#), 0);
+        // `*`'s topic interpolates by the same rules and never fires;
+        // only the body runs.
+        assert_eq!(cost(r#"(* "a topic" "the body")"#), 1);
+    }
+
+    #[test]
+    fn a_list_append_fires_nothing_so_its_floor_is_zero() {
+        // `$` over lists is the list monoid, not a prompt — it fires
+        // nothing. Which reading applies depends on runtime values, so the
+        // floor is 1 only when a literal prompt rules list-append out.
+        assert_eq!(cost("($ '(1 2) '(3 4))"), 0);
+        assert_eq!(cost(r#"($ "text=" '(1 2))"#), 1);
+    }
+
+    #[test]
     fn a_macros_cost_flows_into_its_callers() {
         let source = r#"
           ((~ pair () ([judge] "a" "b"))
@@ -1835,6 +1973,56 @@ mod tests {
         let solved = solve(&expr);
         assert_eq!(solved.costs["pair"].fires, 2);
         assert_eq!(solved.costs["twice"].fires, 4);
+    }
+
+    #[test]
+    fn an_effort_rung_reweights_every_call_inside_it() {
+        // The critique this answers: counting calls alone says a `(: max
+        // …)` deliberation and a one-token classification cost the same,
+        // which is exactly backwards for the programs that spend most.
+        let plain = r#"((~ f () ([j] "a" "b" "c")) (f))"#;
+        let expr = parse(plain).unwrap();
+        let solved = solve(&expr);
+        assert_eq!(solved.costs["f"].fires, 3);
+        assert_eq!(solved.costs["f"].weight, 3, "no rung declared is the cheapest rung");
+
+        for (rung, weight) in [("low", 3), ("medium", 6), ("high", 12), ("max", 24)] {
+            let source = format!(r#"((~ f () (: {rung} ([j] "a" "b" "c"))) (f))"#);
+            let expr = parse(&source).unwrap();
+            let solved = solve(&expr);
+            assert_eq!(solved.costs["f"].fires, 3, "{rung}");
+            assert_eq!(solved.costs["f"].weight, weight, "{rung}");
+        }
+    }
+
+    #[test]
+    fn a_rung_named_at_run_time_is_charged_the_cheapest_rung() {
+        // Unknown here, so it must under-count rather than over-count —
+        // the floor's whole discipline.
+        let source = r#"((= level "max" (~ f () (: ,level ([j] "a" "b")))) (f))"#;
+        let expr = parse(source).unwrap();
+        let solved = solve(&expr);
+        assert_eq!(solved.costs["f"].weight, solved.costs["f"].fires);
+    }
+
+    #[test]
+    fn a_budget_is_checked_against_the_weighted_count() {
+        // Three calls at the lowest rung sit inside a ceiling of three.
+        let cheap = r#"
+          ((_ cheap A B any 3)
+           (~ cheap (x) '(-> ,x ([j] "a" "b" "c"))))
+        "#;
+        assert!(check(cheap).is_empty(), "{:?}", check(cheap));
+
+        // The same three calls, deliberated at the top rung, do not.
+        let costly = r#"
+          ((_ costly A B any 3)
+           (~ costly (x) '(: max (-> ,x ([j] "a" "b" "c")))))
+        "#;
+        let diagnostics = check(costly);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("budget exceeded"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("24"), "{diagnostics:?}");
     }
 
     #[test]

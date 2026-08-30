@@ -242,6 +242,13 @@ None of the cost operations below are invented for the checker. Each one is
 | `(-> a b)` | `cost(a) + cost(b)` | Composition runs both stages, in order. |
 | `([m] a b …)` | `cost(m) + Σ cost(branch)` | A product runs **every** branch — `[]`'s proven isolation means all of them, independently. |
 | `(% c y n)` | `cost(c) + min(cost(y), cost(n))` | A coproduct runs **exactly one** branch, lazily. The other never fires. |
+| `($ a b …)` | `1` | `$` assembles its operands into ONE string — nothing inside it fires — and that string fires once. |
+| `(>< a b …)` | `1` | `><` interpolates the same way and fires once to generate; what it generates does not exist yet to be counted. |
+| `(? …)`, `(+ ctx …)`, `(* topic …)`'s topic | `0` | Recall answers from the record; a context prefix frames; a supersede topic interpolates. None of them fire. |
+
+An interpolating form costs **one**, not one per operand. Summing them would
+be an *over*-count, and a floor that over-counts is not a floor — it refuses
+a program a budget for spending the program never does.
 
 **A product sums; a coproduct mins.** That is not decoration on top of the
 categorical duality — it *is* the duality, now carrying weight. The
@@ -255,9 +262,39 @@ bill.
 
 Cost inference computes a **provable lower bound**: the model calls this
 program cannot avoid firing. Anything the checker cannot see through — a
-host builtin, a `><` generation, an unresolved module, a recursive
+host builtin, what a `><` generates, an unresolved module, a recursive
 self-reference — contributes `0` rather than an invented number, so the
-floor is always sound.
+floor is always sound. (The floor describes executions that run to
+completion. Every call is claimed from a runtime budget, and an exhausted
+budget stops a program wherever it stands; reading that as "any program may
+fire zero times" would make the floor vacuous and is not what is meant.)
+
+### One call is not one price
+
+Counting calls alone understates exactly the programs that spend most: a
+`(: max …)` deliberation and a one-token classification both fire once. The
+effort ladder is written in the source, so the difference is statically
+visible, and the enrichment is taken over a **product quantale** carrying
+two numbers:
+
+- `fires` — the model calls;
+- `weight` — the same calls, each multiplied by its enclosing rung: `low` 1, `medium` 2, `high` 4, `max` 8.
+
+A product of quantales is a quantale with `⊗` and `⊕` componentwise, so
+every rule above holds in each component unchanged. A rung named at run time
+(`,name`), and a call under no rung at all, are charged the cheapest rung —
+a floor may under-count, never over-count. With no effort declared anywhere
+`weight` equals `fires`, so the second component costs nothing to a program
+that never asked for it.
+
+**A declared budget is checked against `weight`**, which is what makes it a
+claim about spending rather than about arithmetic:
+
+```
+budget exceeded in `costly`: declared to fire at most 3 model call(s),
+but its own structure guarantees at least 24 weighted (3 call(s),
+deliberating above the lowest rung)
+```
 
 That soundness is what makes the check worth enforcing. A fifth operand
 declares a firing ceiling:

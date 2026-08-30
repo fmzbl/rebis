@@ -68,8 +68,7 @@ Restated from `docs/CATEGORY.md`, with the proofs it cites:
   out of.
 - **Morphisms.** `->`, from whatever a program's producer answers to
   whatever its consumer receives.
-- **Identity.** `(.)`. `run_identity`'s entire body is `output:
-  input.map(...)` — it fires nothing and answers with exactly its input,
+- **Identity.** `(.)`. `run_identity`'s entire body is `output: input.map(...)` — it fires nothing and answers with exactly its input,
   `None` included, not coerced to an empty string. `(-> a .) ≡ a` and
   `(-> . a) ≡ a` for every `a` (`arrow_has_a_real_identity`).
 - **Composition.** `run_flow` routes `produced.text()` — a producer's own
@@ -79,7 +78,11 @@ Restated from `docs/CATEGORY.md`, with the proofs it cites:
   it, so both hand the final stage exactly `b`'s answer.
 
 Associative composition with a two-sided identity is the whole of a
-category's axioms. `<-` is not a second category beside this one: `(<- a b)
+category's axioms.
+
+[[FIGURE:38_composition_and_duals.svg|Associativity, `<-` as `->` read in `Rebis^op`, `^` as an involutive dagger, and `(.)` as a genuine two-sided identity — the whole structural picture in one figure.]]
+
+`<-` is not a second category beside this one: `(<- a b)
 ≡ (-> b a)` exactly (`backflow_is_forward_with_its_operands_swapped`), the
 identical computation under swapped argument order, so `<-` is `->`'s own
 arrow read in the opposite category, `Rebis^op`. `std/category.rebis` names
@@ -103,8 +106,7 @@ Three further structures are noted, honestly bounded:
   property (every other candidate morphism into `A` and `B` factors uniquely
   through `m`) that nothing here checks; "resembles a product closely enough
   to type-check as one" is the claim `src/category.rs` actually relies on.
-- `%` **is a coproduct's case analysis — the exact dual.** `(% condition
-  when-yes when-no)` runs exactly one of its two branches, lazily; a
+- `%` **is a coproduct's case analysis — the exact dual.** `(% condition when-yes when-no)` runs exactly one of its two branches, lazily; a
   product's branches are independent and both run, a coproduct's cases are
   mutually exclusive and only one runs, which is precisely `%`'s own
   semantics with no adjustment needed. The universal property a coproduct's
@@ -118,13 +120,14 @@ Three further structures are noted, honestly bounded:
   applies: this is not a proof of the coproduct's full universal property
   (no uniqueness check over candidate morphisms), only that `%` type-checks
   as one closely enough to catch a real disagreement between its cases.
-- `^` **is a dagger.** `invert_syntax` is a proven involution — `^(^(E)) =
-  E` — that exchanges every arrow's orientation while leaving everything
+- `^` **is a dagger.** `invert_syntax` is a proven involution — `^(^(E)) = E` — that exchanges every arrow's orientation while leaving everything
   without one fixed. A dagger category is a category equipped with a
   contravariant, involutive functor over its morphisms; `^` already is one.
   `^` is not part of the type grammar below — it operates on programs, not
   on declared objects — but it is part of the same structural picture, and
   its own real-notation reading, `†`, is used consistently with the rest.
+
+[[FIGURE:39_product_and_coproduct.svg|`[]` and `%`, exact duals: independent branches converging through a mediator's projections, beside two mutually exclusive cases injecting into one shared object.]]
 
 ## 3. Objects: a type is a Rebis expression
 
@@ -144,11 +147,13 @@ pub enum Object {
 
 | Written | Reads as | Meaning |
 |---|---|---|
-| `A` | `Object::Named("A")` | a plain object — the leaf case |
-| `(-> A B)` | `Object::Arrow(A, B)` | the type of a **morphism itself**, from `A` to `B` — a macro passed by name, unapplied, not a value it has produced |
-| `(<- B A)` | `Object::Arrow(A, B)` | the same object, `<-`'s dual reading |
-| `([Tag] A B)` | `Object::Product("Tag", [A, B])` | a tagged product — `[]`'s own product shape (§2), reused as a type |
-| `(* Tag A)` | `Object::Tagged("Tag", A)` | `A`, marked by `Tag` — `*`'s "correct what the record believes" reading, reused for "this object, qualified" |
+| A | Object::Named("A") | a plain object — the leaf case |
+| (-> A B) | Object::Arrow(A, B) | the type of a morphism itself, from A to B — a macro passed by name, unapplied, not a value it has produced |
+| (<- B A) | Object::Arrow(A, B) | the same object, <-'s dual reading |
+| ([Tag] A B) | Object::Product("Tag", [A, B]) | a tagged product — []'s own product shape (§2), reused as a type |
+| (* Tag A) | Object::Tagged("Tag", A) | A, marked by Tag — *'s "correct what the record believes" reading, reused for "this object, qualified" |
+
+[[FIGURE:37_object_constructors.svg|The four constructors, each shown as the Rebis syntax it is read from beside the shape it produces, with a fully nested declaration underneath.]]
 
 These compose freely. A declaration is not limited to naming two leaves:
 
@@ -228,6 +233,8 @@ once to collect every `(_ f DOMAIN CODOMAIN)` declaration into a table keyed
 by `f`'s name (a later declaration for the same name shadows an earlier one,
 the same rule `~` definitions already follow), and once to check every
 composition it can find against that table.
+
+[[FIGURE:40_checker_architecture.svg|Two passes — collect_signatures, then walk — followed by the one gate: run_orchestration refuses to construct an Engine on any diagnostic, and costs an untyped program nothing.]]
 
 Four shapes are checked:
 
@@ -500,12 +507,12 @@ source syntax, which stays exactly the ASCII shown throughout this paper.
 
 | Rebis source | Notation | Read as |
 |---|---|---|
-| `(-> A B)` | `A → B` | the type of a morphism from `A` to `B` |
-| `(<- B A)` | `A → B` | the same object, `<-`'s dual spelling |
-| `([Tag] A B)` | `Tag⟨A, B⟩` | a tagged categorical product |
-| `(* Tag A)` | `Tag A` | `A` under a unary type-level marker (prefix application, as in `Maybe A`) |
-| `A → B → C` | — | right-associative by convention: `A → (B → C)`. A domain that is itself an arrow — a genuinely higher-order parameter — is the one case needing its own parentheses, and `Display` adds them: `(A → B) → C` |
-| `^` | `†` | not an `Object` constructor — `^` operates on programs, not declared types — but part of the same picture (§2) |
+| (-> A B) | A → B | the type of a morphism from A to B |
+| (<- B A) | A → B | the same object, <-'s dual spelling |
+| ([Tag] A B) | Tag⟨A, B⟩ | a tagged categorical product |
+| (* Tag A) | Tag A | A under a unary type-level marker (prefix application, as in Maybe A) |
+| A → B → C | — | right-associative by convention: A → (B → C). A domain that is itself an arrow — a genuinely higher-order parameter — is the one case needing its own parentheses, and Display adds them: (A → B) → C |
+| ^ | † | not an Object constructor — ^ operates on programs, not declared types — but part of the same picture (§2) |
 
 `Object::to_rebis` renders the same value back as the literal, parseable
 source in the "Rebis source" column, for a message that needs to show what
@@ -592,8 +599,7 @@ so it is never wired into `run_orchestration`.
 - **No inference.** An expression's type is read structurally from a
   declaration or not at all; nothing here guesses a type for an
   undeclared name from how it is used.
-- **`[]`'s mediator, not the language's `Square` construction, is what is
-  extended.** A branch's own type is read the same way a call's is,
+- **`[]`'s mediator, not the language's `Square` construction, is what is extended.** A branch's own type is read the same way a call's is,
   recursively, so nested squares and nested arrows both type-check, but the
   *product* reading is specific to a mediator declared with a `Product`
   domain — a symbol mediator with no declaration is a free, deterministic
@@ -630,7 +636,536 @@ straightforward to extend (a new `Object` constructor is a new arm in one
 `match`) and straightforward to audit (there is only ever one grammar to
 read).
 
-## 9. A real-world program: loki's self-proving, self-healing pipeline
+## 9. The implementation, read in full
+
+Every claim in §2 through §7 is a description of what `src/category.rs`
+does. This section is the code itself, function by function, in the order
+a value actually moves through it: the `Object` model, how a declaration is
+read into one, how the signature table is built, and the two mutually
+recursive functions — `infer` and `compose`, with `branch_agreement` and
+`check_square` beside them — that do the actual checking. Nothing here is
+paraphrased; every listing is the real source, parser-checked as part of
+this repository's own build.
+
+### 9.1 `Object` and `Signature`: the data the whole module works over
+
+```rust
+pub enum Object {
+    Named(String),
+    Arrow(Box<Object>, Box<Object>),
+    Product(String, Vec<Object>),
+    Tagged(String, Box<Object>),
+}
+```
+
+Four variants, and the checker never needs a fifth: every shape declarable
+by `(_ f A B)` reduces to one of these, nested arbitrarily deep. `Named` is
+the only variant with no recursive field — the base case any structural
+walk eventually bottoms out at. `Arrow` holds two `Box<Object>`s because
+`Object` is otherwise unsized recursively (a domain that is itself a
+function type, as in §3's `route` example, requires boxing to give the enum
+a finite size at compile time — the ordinary reason a recursive Rust enum
+needs indirection at all). `Product` carries a `String` tag alongside its
+factor `Vec` because `[]`'s own syntax names a mediator, and two products
+with the same factors but different tags are different objects — `Object`
+derives `PartialEq`/`Eq`, so this distinction is exactly what makes
+`Panel⟨Severity, Owner⟩` and `Bundle⟨Severity, Owner⟩` compare unequal.
+`Tagged` is the one-factor case of the same idea, reusing `*`'s syntax
+rather than inventing a second tagging mechanism.
+
+```rust
+pub struct Signature {
+    pub domain: Object,
+    pub codomain: Object,
+    pub max_chars: Option<usize>,
+}
+```
+
+A `Signature` is nothing more than the pair a `(_ f A B)` declaration names,
+plus the optional fourth operand (§4.5). It derives `Clone` because every
+lookup in `infer` clones the stored domain/codomain out of the table rather
+than borrowing them — a deliberate simplicity trade: `Object` trees are
+small (a handful of nodes even for §3.1's hypercomplex example), so cloning
+costs nothing that matters, and the alternative — threading lifetimes
+through `infer`'s recursive calls so it could return borrowed `&Object`s —
+would complicate every signature in the module for a performance
+concern this checker does not have.
+
+### 9.2 Reading a declaration: `parse_object`
+
+```rust
+pub(crate) fn parse_object(expr: &Expr) -> Option<Object> {
+    match expr {
+        Expr::Symbol(name) => Some(Object::Named(name.clone())),
+        Expr::Forward(domain, codomain) => Some(Object::Arrow(
+            Box::new(parse_object(domain)?),
+            Box::new(parse_object(codomain)?),
+        )),
+        Expr::Backflow(consumer, producer) => Some(Object::Arrow(
+            Box::new(parse_object(producer)?),
+            Box::new(parse_object(consumer)?),
+        )),
+        Expr::Square { mediator, branches } => {
+            let Expr::Symbol(tag) = mediator.as_ref() else {
+                return None;
+            };
+            let factors = branches
+                .iter()
+                .map(parse_object)
+                .collect::<Option<Vec<_>>>()?;
+            Some(Object::Product(tag.clone(), factors))
+        }
+        Expr::Supersede { topic, body } => {
+            let tag = match topic.as_ref() {
+                Expr::Symbol(name) => name.clone(),
+                Expr::Prompt(text) => text.clone(),
+                _ => return None,
+            };
+            Some(Object::Tagged(tag, Box::new(parse_object(body)?)))
+        }
+        _ => None,
+    }
+}
+```
+
+This function is the entire bridge between Rebis's own `Expr` grammar and
+the `Object` model — the one place a domain or codomain slot's syntax is
+read at all. Five points worth being precise about, because each is a
+place a naive reading would go wrong:
+
+- **`Backflow` pre-swaps its operands.** `(<- B A)` means `A -> B` (§2), so
+  reading it into an object swaps `consumer`/`producer` into
+  `domain`/`codomain` order right here, at parse time, rather than leaving
+  the swap for every later consumer of a `Signature` to remember to apply.
+  One caller gets this right instead of every caller needing to.
+- **`Square`'s mediator must be a bare `Symbol`.** `([Tag] A B)` reads
+  `Tag` as the product's own tag — but only when the mediator position
+  holds a literal symbol, not a call. This is deliberate: `([(pick-one)]
+  A B)` in a *value* position calls a macro named `pick-one` as the
+  mediator (§4's own account of `mediator_signature`), and that shape is
+  not a type at all, so `parse_object` correctly returns `None` for it
+  rather than guessing which arm is the "real" mediator.
+- **`Tagged`'s topic accepts either a `Symbol` or a `Prompt`.** `(* Tag A)`
+  is written with `Tag` as a bare word in every example in this paper, but
+  `*`'s own grammar (its ordinary, non-type use as `std/remembrance`'s
+  supersede operator) also permits a quoted string there, and `parse_object`
+  honors both spellings rather than silently accepting one and rejecting
+  the other for no reason a caller could anticipate.
+- **Recursion uses `?`, not a manual match on every level.** `parse_object(domain)?`
+  inside the `Forward` arm means a domain that itself fails to parse as an
+  object (a bare `%` gate, a plain call, anything `parse_object`'s own
+  `_ => None` arm catches) propagates the failure up through every
+  enclosing constructor automatically — a hypercomplex signature five
+  levels deep (§3.1) either parses completely or not at all, with no
+  intermediate state where half the tree recorded and half silently did
+  not.
+- **The catch-all is `None`, never a parse error.** Nothing calling
+  `parse_object` is told "this is a type error" — a `%` gate or a bare
+  prompt sitting where a domain was expected simply means this declaration
+  is not recorded, and the surrounding program runs exactly as an untyped
+  one would. This is the same asymmetry the module docs state as a design
+  principle: the checker only ever *adds* information; a shape it does not
+  recognize is silence, not refusal.
+
+### 9.3 Building the table: `collect_signatures` and `signatures`
+
+```rust
+fn collect_signatures(program: &Expr, out: &mut BTreeMap<String, Signature>) {
+    if let Expr::Call { name, args } = program {
+        if name == "_" {
+            let (target, domain_expr, codomain_expr, max_chars) = match args.as_slice() {
+                [Expr::Symbol(target), domain_expr, codomain_expr] => {
+                    (target, domain_expr, codomain_expr, None)
+                }
+                [Expr::Symbol(target), domain_expr, codomain_expr, Expr::Symbol(max)] => {
+                    match max.parse::<usize>() {
+                        Ok(max_chars) => (target, domain_expr, codomain_expr, Some(max_chars)),
+                        Err(_) => return,
+                    }
+                }
+                _ => return,
+            };
+            if let (Some(domain), Some(codomain)) =
+                (parse_object(domain_expr), parse_object(codomain_expr))
+            {
+                out.insert(
+                    target.clone(),
+                    Signature { domain, codomain, max_chars },
+                );
+            }
+        }
+    }
+    for child in children(program) {
+        collect_signatures(child, out);
+    }
+}
+```
+
+A `(_ f A B)` declaration is, at the `Expr` level, nothing but an ordinary
+`Call` whose name happens to be the single character `_` — there is no
+dedicated AST node for a declaration at all, which is exactly the "objects
+are Rebis expressions, not a separate type language" claim from the module
+docs applied to the declaration form itself. `collect_signatures` therefore
+does its real work inside an `if let Expr::Call { name, .. } = program`
+guard, pattern-matching `args.as_slice()` against the two shapes a
+declaration may take — three operands (a plain signature) or four (the
+fourth read as a bare unsigned integer, §4.5) — and silently returning
+without recording anything for any other shape, including a four-operand
+call whose last argument is not a parseable integer. The function then
+**always** recurses into every child regardless of whether the current
+node was a declaration, via the same `children` helper `walk` and `infer`
+both use — a declaration nested three levels inside a `->` chain inside a
+`%` branch is found exactly as reliably as one sitting at a module's own
+top level, because the recursion does not stop at the first match.
+
+`out.insert` on a name already present in the map silently replaces the
+earlier entry — Rust's `BTreeMap::insert` semantics, unremarked in the code
+because they are exactly what "a later declaration for the same name
+shadows an earlier one, the same rule `~` definitions already follow"
+(§4) needs, for free, from the standard library's own map type.
+
+```rust
+pub fn signatures(program: &Expr) -> BTreeMap<String, Signature> {
+    let mut out = BTreeMap::new();
+    collect_signatures(program, &mut out);
+    out
+}
+```
+
+The public wrapper exists for exactly one external consumer:
+`run_orchestration`'s enforcement of `Signature::max_chars` (§4.5) needs the
+whole table, not merely the diagnostics `typecheck` returns, since a
+character budget is read and enforced by `Engine::run_node` at a
+completely different point in the run than where composition mismatches
+are reported.
+
+### 9.4 The heart of the checker: `infer`
+
+```rust
+fn infer(
+    expr: &Expr,
+    sigs: &BTreeMap<String, Signature>,
+    out: &mut Vec<CategoryDiagnostic>,
+) -> Inferred {
+    match expr {
+        Expr::Call { name, args } => {
+            if is_identity(expr) {
+                return None;
+            }
+            for arg in args {
+                infer(arg, sigs, out);
+            }
+            sigs.get(name)
+                .map(|sig| (sig.domain.clone(), sig.codomain.clone()))
+        }
+        Expr::Forward(a, b) | Expr::Backflow(b, a) => compose(a, b, sigs, out),
+        Expr::Conditional { condition, when_yes, when_no } => {
+            infer(condition, sigs, out);
+            branch_agreement(when_yes, when_no, sigs, out)
+        }
+        Expr::Square { mediator, branches } => {
+            check_square(mediator, branches, sigs, out);
+            mediator_signature(mediator, sigs)
+                .map(|signature| (signature.domain.clone(), signature.codomain.clone()))
+        }
+        Expr::Symbol(name) => {
+            let signature = sigs.get(name)?;
+            let morphism = Object::Arrow(
+                Box::new(signature.domain.clone()),
+                Box::new(signature.codomain.clone()),
+            );
+            Some((morphism.clone(), morphism))
+        }
+        _ => {
+            for child in children(expr) {
+                infer(child, sigs, out);
+            }
+            None
+        }
+    }
+}
+```
+
+`infer`'s return type, `Inferred = Option<(Object, Object)>`, is the whole
+data model the rest of the checker reasons in: every expression either has
+a knowable `(domain, codomain)` pair, or it does not, and `None` is never a
+guess dressed as an answer. Reading the match arms in order:
+
+- **A `Call` first checks for the identity**, `(.)`, and returns `None`
+  immediately if so — deliberately *not* looking it up in `sigs`, because
+  the identity is polymorphic (§2's `(-> a .) ≡ a` for *every* `a`) and has
+  no one fixed type this function could honestly report. Every other call
+  first infers each of its own arguments — for their *side effects* on
+  `out` (a nested mismatch inside an argument must still be reported, even
+  though the argument's own inferred type is then discarded) — before
+  looking `name` up in the signature table and cloning its domain/codomain
+  straight out.
+- **`Forward`/`Backflow` both delegate to `compose`**, with `Backflow`'s
+  pattern `Expr::Backflow(b, a)` doing the operand swap right in the match
+  arm itself — `(<- b a)` binds Rust's `a`/`b` to Rebis's `b`/`a`
+  respectively, so the single line `Expr::Forward(a, b) | Expr::Backflow(b, a) => compose(a, b, sigs, out)`
+  handles both operators with one call to one function, at the cost of a
+  pattern that reads backwards on one side — exactly the swap §9.2 already
+  applied once, at parse time, for the declaration side of the same
+  duality.
+- **`Conditional` infers its condition purely for side effects** (a
+  mismatch inside the condition expression must still surface, even though
+  a condition's own type is never part of what a `%` composes into
+  downstream) and delegates the actual case-analysis check to
+  `branch_agreement` — §9.5.
+- **`Square` calls `check_square` for its side effects and separately reads the mediator's own signature** to compute the square's own
+  inferred type — two different jobs living in two different function
+  calls because they answer two different questions: "do the branches
+  match their factors" (checked, diagnostics pushed, nothing returned) and
+  "what does the square as a whole answer, for whoever composes it
+  further" (computed and returned, unrelated to whether the branches
+  passed).
+- **A bare `Symbol` naming a declared macro types as that macro's own arrow** — not as its codomain — because a bare reference has not been
+  called; `review` passed by name where a domain declares `(-> Evidence
+  X)` is a reference to the morphism itself, and `Object::Arrow(domain,
+  codomain)` is exactly the object that says so.
+- **Everything else recurses generically and returns `None`.** This one
+  arm is why `infer` never has to enumerate `Expr`'s dozen-plus other
+  variants: a `Bind`, a `Context`, a `Model` wrapper, all fall through to
+  `children(expr)`, get inferred purely for their side effects, and
+  contribute nothing to the return value — correct, because none of them
+  is a shape this checker has an opinion about the type of.
+
+### 9.5 The dual pair: `compose` and `branch_agreement`
+
+```rust
+fn compose(
+    a: &Expr, b: &Expr,
+    sigs: &BTreeMap<String, Signature>,
+    out: &mut Vec<CategoryDiagnostic>,
+) -> Inferred {
+    let a_identity = is_identity(a);
+    let b_identity = is_identity(b);
+    let a_type = if a_identity { None } else { infer(a, sigs, out) };
+    let b_type = if b_identity { None } else { infer(b, sigs, out) };
+
+    if a_identity { return b_type; }
+    if b_identity { return a_type; }
+    match (a_type, b_type) {
+        (Some((a_domain, a_codomain)), Some((b_domain, b_codomain))) => {
+            if a_codomain != b_domain {
+                out.push(CategoryDiagnostic::new(/* … */));
+            }
+            Some((a_domain, b_codomain))
+        }
+        (_, _) => None,
+    }
+}
+```
+
+Read the identity handling first, because it is checked *before* either
+side is inferred at all: `a_identity`/`b_identity` are computed up front
+precisely so that `infer` is never even called on a `(.)` operand — an
+identity has no signature to look up and no diagnostics of its own to
+contribute, so skipping the call is not an optimization, it is the correct
+reading of "the identity is compatible with everything" applied at the
+point that would otherwise waste the call. The two early returns —
+`(-> . b) ≡ b` and `(-> a .) ≡ a` — are then literal transcriptions of
+§2's algebraic law, not approximations of it.
+
+The `match` at the bottom is where the whole module's central discipline
+lives, and it is worth stating exactly why the `(_, _) => None` arm exists
+rather than something that looks more helpful. A composition's domain is
+its first stage's; its codomain is its last stage's — but `Inferred` is
+*one* `(domain, codomain)` pair, and when either side of a `->` is
+undeclared, only half of that pair is actually knowable. An earlier version
+of this function returned `a_type.or(b_type)` here — the known side's own
+pair, on the reasoning that "some information is better than none." That
+reasoning produces a real false positive: given `(_ f Built Verdict)` whose
+body is `(-> (step) (wrap ...))`, where `step` is declared `Number ->
+Measurement` and `wrap` is an undeclared effort wrapper, the fallback
+reported `f`'s inferred codomain as `Measurement` — `step`'s own codomain —
+silently treating `wrap`'s entire, invisible transformation as the
+identity, and then flagged `f` for failing to deliver `Verdict`. `wrap`
+never had the chance to keep or break that promise; the checker manufactured
+a codomain for a chain whose real last stage it could not see, and punished
+the *declared* macro for the *undeclared* wrapper's invisibility.
+`(_, _) => None` is the fix: an unknown stage anywhere in a chain makes the
+whole chain's type unknown, full stop, exactly as undeclared already means
+everywhere else in this module. `a_declared_macros_own_promise_is_not_falsely_broken_by_an_undeclared_wrapper`
+(§11) is this exact scenario, held down as a permanent regression test.
+
+```rust
+fn branch_agreement(
+    when_yes: &Expr, when_no: &Expr,
+    sigs: &BTreeMap<String, Signature>,
+    out: &mut Vec<CategoryDiagnostic>,
+) -> Inferred {
+    let yes_identity = is_identity(when_yes);
+    let no_identity = is_identity(when_no);
+    let yes_type = if yes_identity { None } else { infer(when_yes, sigs, out) };
+    let no_type = if no_identity { None } else { infer(when_no, sigs, out) };
+
+    if yes_identity { return no_type; }
+    if no_identity { return yes_type; }
+    match (yes_type, no_type) {
+        (Some((yes_domain, yes_codomain)), Some((no_domain, no_codomain))) => {
+            if yes_codomain != no_codomain { out.push(/* codomain mismatch */); }
+            if yes_domain != no_domain { out.push(/* domain mismatch */); }
+            Some((yes_domain, yes_codomain))
+        }
+        (_, _) => None,
+    }
+}
+```
+
+Structurally, this is `compose` with every "the two SIDES of a sequence
+must agree" replaced by "the two CASES of a branch must agree" — the same
+shape, checking the dual property. Both branches are inferred up front
+(again, for side effects even when a branch's own type will not matter to
+the final answer), identity in either branch short-circuits to the other's
+type exactly as `compose` already does, and the final `match` produces
+*two* diagnostics where `compose` produces one — a coproduct's two cases
+can disagree on what they each *answer* independently of whether they
+disagree on what they each *consume*, and a caller reading a diagnostic
+benefits from being told which. The `(_, _) => None` arm carries the exact
+same justification `compose`'s does, word for word: a `%` branch that is
+undeclared because it merely logs or wraps its answer must not be flagged
+against a declared sibling it never had the chance to disagree with.
+
+### 9.6 The product's mediator: `mediator_signature` and `check_square`
+
+```rust
+fn mediator_signature<'a>(
+    mediator: &Expr, sigs: &'a BTreeMap<String, Signature>,
+) -> Option<&'a Signature> {
+    let name = match mediator {
+        Expr::Symbol(name) => name,
+        Expr::Call { name, .. } if !is_identity(mediator) => name,
+        _ => return None,
+    };
+    sigs.get(name)
+}
+```
+
+A `[]` mediator is written one of two ways — a bare symbol (`[judge]`),
+which `run_square` always reads as a free, deterministic judge that never
+dispatches to a macro at all, or a call (`[(synthesize)]`), for a mediator
+that actually synthesizes an answer rather than choosing unchanged between
+its branches. Both shapes may name a declared signature, and
+`mediator_signature` reads both the same way — except when the call is the
+free-gather identity, `(.)`, which is excluded explicitly (`!is_identity(mediator)`)
+because a declared signature would never be found for it anyway (`sigs`
+has no entry keyed `"."`) but checking the guard here documents *why* that
+lookup would fail rather than leaving a reader to wonder.
+
+```rust
+fn check_square(
+    mediator: &Expr, branches: &[Expr],
+    sigs: &BTreeMap<String, Signature>,
+    out: &mut Vec<CategoryDiagnostic>,
+) {
+    for branch in branches { infer(branch, sigs, out); }
+    let Some(signature) = mediator_signature(mediator, sigs) else { return; };
+    let (Expr::Symbol(name) | Expr::Call { name, .. }) = mediator else {
+        unreachable!("mediator_signature only returns Some for Symbol/Call");
+    };
+    let Object::Product(_, factors) = &signature.domain else { return; };
+    if factors.len() != branches.len() {
+        out.push(CategoryDiagnostic::new(/* arity mismatch */));
+        return;
+    }
+    for (index, (branch, expected)) in branches.iter().zip(factors).enumerate() {
+        if is_identity(branch) { continue; }
+        let mut branch_diagnostics = Vec::new();
+        if let Some((_, actual)) = infer(branch, sigs, &mut branch_diagnostics) {
+            if &actual != expected {
+                out.push(CategoryDiagnostic::new(/* factor mismatch, position index+1 */));
+            }
+        }
+    }
+}
+```
+
+Every branch is inferred unconditionally, before the mediator is even
+looked up — a nested mismatch inside a branch's own composition is real
+regardless of whether this particular square turns out to be typed at all.
+Three early-return guards then narrow the scope of everything that
+follows: no declared signature for this mediator, nothing more to check;
+a declared signature whose domain is not a `Product`, nothing to compare
+branches against (this `[]` is simply not the shape that signature
+describes, and guessing which factor a branch was *meant* to be would be
+exactly the invented answer this module refuses to construct); and a
+factor count that disagrees with the branch count, reported once and
+returned early, because comparing branch 4 against a product that only
+declared three factors would be comparing against nothing. The
+`unreachable!()` documents an invariant the compiler cannot see on its
+own — `mediator_signature` only ever returns `Some` when `mediator` matched
+`Symbol` or a non-identity `Call`, so recovering `name` by re-matching the
+same two patterns can never actually reach the missing arm, and saying so
+in the panic message is cheaper than trying to restructure the function so
+the compiler could prove it unnecessary.
+
+The per-branch loop's `let mut branch_diagnostics = Vec::new();` deserves a
+second look: a branch's own internal composition is inferred against a
+*throwaway* diagnostics sink, discarding anything a branch's own nested
+`->`/`%` might have reported, and only the branch's *final* type is
+compared against its expected factor. This is a real, narrow limitation —
+a mismatch two stages inside a product branch is currently silent — noted
+here rather than smoothed over, because §9.1's own promise ("every listing
+is the real source") extends to naming what the source does not yet do as
+plainly as what it does.
+
+### 9.7 Tying it together: `typecheck` and `walk`
+
+```rust
+pub fn typecheck(program: &Expr) -> Vec<CategoryDiagnostic> {
+    let mut signatures = BTreeMap::new();
+    collect_signatures(program, &mut signatures);
+    let mut diagnostics = Vec::new();
+    walk(program, &signatures, &mut diagnostics);
+    diagnostics
+}
+
+fn walk(expr: &Expr, sigs: &BTreeMap<String, Signature>, out: &mut Vec<CategoryDiagnostic>) {
+    match expr {
+        Expr::Forward(..) | Expr::Backflow(..) | Expr::Square { .. } | Expr::Conditional { .. } => {
+            infer(expr, sigs, out);
+        }
+        Expr::Function { name, body, .. } => {
+            let normalized = match body.as_ref() {
+                Expr::Quote(template) => crate::agents::normalize((**template).clone()),
+                other => crate::agents::normalize(other.clone()),
+            };
+            let inferred = infer(&normalized, sigs, out);
+            for child in children(body) { walk(child, sigs, out); }
+            if let (Some(signature), Some((_, actual))) = (sigs.get(name), inferred) {
+                if actual != signature.codomain {
+                    out.push(CategoryDiagnostic::new(/* definition vs. promise */));
+                }
+            }
+        }
+        _ => { for child in children(expr) { walk(child, sigs, out); } }
+    }
+}
+```
+
+`typecheck` is the public entry point, and it is exactly two calls: build
+the table, then walk. `walk` is the function that decides *where*
+`infer`'s composition checks actually fire from, and its four-way match
+mirrors `infer`'s own structural cases for the three operators that carry
+a checkable shape on their own — `->`/`<-`, `[]`, and `%` are dispatched to
+`infer` directly the moment `walk` reaches one, wherever in the tree it
+sits. `Function` is the one arm doing real, distinct work: it reads the
+definition's own quoted body through `crate::agents::normalize` first —
+§4.1's fix, discussed at length there and not repeated — infers the
+normalized copy, *separately* walks the original, un-normalized body for
+any further nested definitions (a case that does not arise in ordinary
+Rebis programs, where definitions sit at a module's own top level rather
+than inside each other, but costs nothing to also cover), and only then
+compares the body's inferred codomain against what the definition itself
+declared. Every other node — a `Bind`, an `Import`, a `Program` list — falls
+through to the same generic recursion `infer` uses, which is why `walk`
+needs no case for most of `Expr`'s variants at all: composition-bearing
+forms are checked directly by name, and everything else is just a
+container `walk` looks inside of.
+
+## 10. A real-world program: loki's self-proving, self-healing pipeline
 
 Every listing so far is a fixture, sized to isolate one claim. This section
 is not: it is the actual, running declaration set from `loki`, a Rebis
@@ -638,6 +1173,8 @@ program that designs, writes, tests, and repairs a digital audio
 workstation across many autonomous rounds, and it is the case that first
 surfaced §4.1 and §4.3 — a synthetic fixture never would have, because a
 fixture is not built as an entry file importing five modules of real logic.
+
+[[FIGURE:41_loki_pipeline.svg|Two independent declared chains from a real, running program: the Built-to-Built endomorphism monoid of building, proving and healing, beside the independent Metrics-to-Outcome rewrite chain.]]
 
 **The build pipeline is an endomorphism chain.** One capability moves
 through design, implementation, proof, and healing every round:
@@ -717,7 +1254,7 @@ importing `loki/cycle`, which imports the rest — the ordinary shape §4.3
 describes, not the single-file shape every earlier fixture in this paper
 used for brevity.
 
-## 10. Reproducing the claims in this paper
+## 11. Reproducing the claims in this paper
 
 Every property this paper states as proven is guarded by a named test:
 

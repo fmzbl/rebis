@@ -82,7 +82,13 @@ Associative composition with a two-sided identity is the whole of a
 category's axioms. `<-` is not a second category beside this one: `(<- a b)
 ≡ (-> b a)` exactly (`backflow_is_forward_with_its_operands_swapped`), the
 identical computation under swapped argument order, so `<-` is `->`'s own
-arrow read in the opposite category, `Rebis^op`.
+arrow read in the opposite category, `Rebis^op`. `std/category.rebis` names
+this vocabulary for a reader arriving from it rather than from the source —
+`std-opposite` for `<-`, `std-dagger` for `^` below, `std-case` for `%` once
+§4 gives it a real check to name, and `std-bimap`, a product's own functor
+action (mapping a *different* morphism over each factor of a `[]`-built
+pair, rather than the same worker over both) — without re-defining any of
+the language forms themselves.
 
 Three further structures are noted, honestly bounded:
 
@@ -265,7 +271,7 @@ Four shapes are checked:
    `Report` is caught at the definition, the same way a bad call site would
    be — a definition that cannot deliver what it promised is exactly as
    real a mismatch. `body` is read through `crate::agents::normalize` first
-   (§4.1a): an ordinary macro definition's body is a *quoted* template, and
+   (§4.1): an ordinary macro definition's body is a *quoted* template, and
    inside a quote `(g x)` parses as a bare structural group of two symbols,
    not as `Expr::Call`, because nothing at parse time yet knows `g` names a
    macro — normalizing first is the same structural reading `expand_macro`
@@ -394,7 +400,49 @@ program with no `_` declarations takes the exact same path through
 one — the enforcement is real, but it is not a tax on the language's
 existing, overwhelming majority of untyped programs.
 
-### 4.2 Reservation and inertness
+### 4.3 Declarations across module boundaries
+
+A real program is not one file. `main.rebis` in a typical build is a short
+entry point that imports the modules holding the actual logic, and every
+declaration worth writing lives in one of those imported files, not in the
+entry file itself. Two further gaps, independent of §4.1's, meant a
+declaration written exactly this way — the ordinary way — was never checked
+either, and both are fixed the same way: by making the checker see what the
+real evaluator would see, one step earlier.
+
+**A module could not contain a declaration at all.** `Engine::compile_module`
+validates a module's top-level shape before importing it: only `~`
+definitions and `#` imports were recognized, a rule written before `_`
+declarations existed and never revisited once they did. A module whose top
+level held `(_ f A B)` beside its `~ f` — the ordinary way to write one —
+was rejected outright as "not shaped like a module," so nothing in that
+file imported successfully: not the declaration, not the definition beside
+it, nothing. `is_type_declaration` now names this one additional shape a
+module's top level may hold, exported as nothing (a declaration names no
+callable macro) but no longer a reason to refuse the whole file.
+
+**A resolved declaration still was not where the checker looked.**
+`run_orchestration` calls `typecheck`/`signatures` on `expr` — the raw
+parsed entry file — before an `Engine` exists to resolve anything. An entry
+file that only imports another module never itself contains a `_`
+declaration; every one it needs lives in a file `expr` alone does not
+reach. `resolve_for_typecheck` (used inside `run_orchestration`) and its
+public counterpart `resolve_modules` (used by the standalone `rebis`
+binary's `check`/`typecheck` commands) now recursively resolve every
+`(# module)` reachable from the entry program — respecting the same
+module-import budget and cache the real `Engine` uses, so nothing is
+resolved twice — and fold each module's definitions AND declarations into
+one merged program before `typecheck`/`signatures` ever run. A declaration
+found three imports deep is exactly as real a promise as one written at the
+top of `main.rebis`.
+
+`a_type_declaration_living_in_an_imported_module_is_still_enforced`
+(`tests/conformance.rs`) proves the whole path end to end, in the ordinary
+shape a real program is written in — an entry file importing a module that
+holds the logic — both accepting a correct pipeline and refusing a broken
+one before a single prompt fires.
+
+### 4.4 Reservation and inertness
 
 `_` is reserved the same way `operate` and `.` already are:
 `parse_function`/`parse_bind` refuse to define or bind a macro named `_`, so
@@ -405,7 +453,7 @@ firing nothing, costing nothing, reporting nothing — rather than falling
 through to an `UndefinedMacro` diagnostic. Deleting every `_` declaration
 from a program that already type-checks changes nothing about what it does.
 
-### 4.3 A fourth operand: a runtime-checked answer length
+### 4.5 A fourth operand: a runtime-checked answer length
 
 A declaration may carry one more fact about `f`, orthogonal to its shape:
 `(_ f A B MAX)`, where `MAX` is a bare unsigned integer, declares a
@@ -506,7 +554,7 @@ way a type mismatch is), and is offered as a tool a host applies under its
 own judgment rather than as a second thing every `orchestrate*` call is
 implicitly held to.
 
-§4.3's answer-length budget sits between these two, and is worth placing
+§4.5's answer-length budget sits between these two, and is worth placing
 precisely: like `check_budget`, it is about size, not shape. Like
 `typecheck`, it is enforced, wired into the same `_` declaration and the
 same `run_orchestration` path, not an opt-in second call a host may or may
@@ -550,12 +598,13 @@ so it is never wired into `run_orchestration`.
   *product* reading is specific to a mediator declared with a `Product`
   domain — a symbol mediator with no declaration is a free, deterministic
   judge exactly as it always was, entirely untouched.
-- **No attempt to type `$`, `?`, `!`, `%`, or the numeric plane.** `$`'s
-  monoid structure, `?`/`!`'s asymmetric idempotence, and `%`'s lazy gate
-  are documented in `docs/ALGEBRA.md` but are not, at this writing, given
-  their own object-level treatment; a caller can still declare a category
-  signature for a macro built from any of them; the reasoning is over the
-  macro's boundary, not its internals.
+- **No attempt to type `$`, `?`, `!`, or the numeric plane.** `%` has since
+  gained its own object-level treatment (§2, §4 item 3) — a coproduct's case
+  analysis, checked the same way `[]`'s product reading is. `$`'s monoid
+  structure and `?`/`!`'s asymmetric idempotence remain outside this
+  checker's scope; a caller can still declare a category signature for a
+  macro built from either, and the reasoning stays over the macro's
+  boundary, not its internals.
 
 Each of these is a decision, not an oversight, made the way `docs/SPEC.md`'s
 "Scope discipline" already makes them elsewhere in the language: build
@@ -581,20 +630,107 @@ straightforward to extend (a new `Object` constructor is a new arm in one
 `match`) and straightforward to audit (there is only ever one grammar to
 read).
 
-## 9. Reproducing the claims in this paper
+## 9. A real-world program: loki's self-proving, self-healing pipeline
+
+Every listing so far is a fixture, sized to isolate one claim. This section
+is not: it is the actual, running declaration set from `loki`, a Rebis
+program that designs, writes, tests, and repairs a digital audio
+workstation across many autonomous rounds, and it is the case that first
+surfaced §4.1 and §4.3 — a synthetic fixture never would have, because a
+fixture is not built as an entry file importing five modules of real logic.
+
+**The build pipeline is an endomorphism chain.** One capability moves
+through design, implementation, proof, and healing every round:
+
+```rebis
+(_ b-shape Capability Shape)
+(_ b-write Shape Built)
+(_ b-build Capability Built)
+(_ p-prove Built Built)
+(_ h-guard Built Built)
+```
+
+`b-build`'s codomain and `p-prove`/`h-guard`'s shared domain and codomain
+are the same object, `Built`, deliberately — proving and healing a round's
+output does not change what KIND of thing is flowing through the round,
+only whether it is allowed to reach the ledger next. `p-prove` and
+`h-guard` are each declared `Built → Built`: in the vocabulary of §1,
+these are two *endomorphisms* of the same object, and `loki/cycle`
+composes them directly, `(h-guard (p-prove built))`, exactly the way the
+endomorphisms of any one object in a category form a monoid under
+composition, with `(.)` as the identity a round that changed nothing
+would be. Declaring `p-prove`/`h-guard` this way and then chaining them
+means a real category law — associativity — is what makes it correct to
+read `(h-guard (p-prove built))` as one combined repair-and-proof step
+without caring how it associates with whatever ran before `b-build`.
+
+**Healing is where the coproduct check actually earns its place.**
+`h-guard`'s own definition is a `%`:
+
+```rebis
+(~ h-guard (proven)
+  '(= result ,proven
+      (% (p-passed)
+         result
+         (h-heal result))))
+```
+
+Both cases must answer `Built` — the passing case answers `result` (already
+known `Built`, since `proven`'s own call site is `p-prove`'s output), and
+the healing case answers whatever `h-heal` produces. Before §4.1's fix,
+neither branch was visible to the checker at all: this body is a quoted
+template like every other, `result` and `(h-heal result)` were each a bare
+structural group, and `h-guard`'s declared `Built → Built` was accepted
+in total silence regardless of whether `h-heal` actually delivered a
+`Built` — silence that read exactly like a passing check. `h-heal` is left
+deliberately undeclared (it is a bounded recursion through `h-attempt`, not
+one fixed shape — declaring a shape merely observed, rather than one
+genuinely promised, is exactly what §7 declines to do elsewhere), so
+`branch_agreement` correctly reports nothing for this particular
+definition today — but it now REACHES that conclusion by actually reading
+both branches, rather than by never looking, and a version of `h-heal`
+that gained a declared, disagreeing signature tomorrow would be caught the
+same round it was written.
+
+**The rewrite pipeline is a second, independent chain, through the same
+discipline:**
+
+```rebis
+(_ w-shape-of-failure Metrics Weakness)
+(_ w-what-to-change   Weakness Proposal)
+(_ w-rehearse         Proposal RehearsalVerdict)
+(_ w-apply            Proposal Applied)
+(_ w-adopt-or-revert  Applied Outcome)
+(_ w-evolve           Proposal Outcome)
+```
+
+`w-adopt-or-revert` is the interesting case for §4 item 3, the coproduct
+check: its body's top form is a three-way `%` — a touched-protected-file
+refusal, a failed-health-check refusal, and a judged keep-or-revert — and
+every case must still answer `Outcome`, whichever one actually ran. Two
+independently declared, independently written chains (`b-*`/`p-*`/`h-*`
+building and proving; `w-*` rewriting the prompts that do the building and
+proving) share not one macro, only the discipline: sixteen `(_ f A B)`
+declarations across five imported modules, all now genuinely read by the
+same one checker, because `main.rebis` itself is a two-line entry file
+importing `loki/cycle`, which imports the rest — the ordinary shape §4.3
+describes, not the single-file shape every earlier fixture in this paper
+used for brevity.
+
+## 10. Reproducing the claims in this paper
 
 Every property this paper states as proven is guarded by a named test:
 
 - `arrow_composition_is_associative`, `arrow_has_a_real_identity`,
   `backflow_is_forward_with_its_operands_swapped` (`docs/ALGEBRA.md`,
   `tests/conformance.rs`) — the categorical structure §2 describes.
-- `a_declared_type_mismatch_refuses_to_run_at_all` — enforcement (§4.1):
+- `a_declared_type_mismatch_refuses_to_run_at_all` — enforcement (§4.2):
   zero firings, `output: None`, one `TypeMismatch` diagnostic.
 - `a_hypercomplex_signature_parses_and_a_matching_call_typechecks` and
   `a_mismatch_five_levels_deep_inside_a_hypercomplex_signature_is_still_caught`
   (`src/category.rs`) — §3.1's worked example, both the accepting and the
   refusing case.
-- `a_declaration_left_in_an_orchestrated_program_is_inert` — §4.2's
+- `a_declaration_left_in_an_orchestrated_program_is_inert` — §4.4's
   inertness claim, with a firing counter proving the one real prompt in the
   program is the only thing that runs.
 - `a_squares_declared_codomain_is_checked_against_the_next_stage` and
@@ -605,16 +741,33 @@ Every property this paper states as proven is guarded by a named test:
   (`src/category.rs`) — §4's composition-through-an-undeclared-stage fix:
   a chain ending in an untyped wrapper infers as unknown, not as whatever
   an earlier, declared stage happened to answer.
+- `a_mismatch_inside_a_quoted_macro_body_is_reported` and
+  `a_quoted_bodys_own_codomain_is_checked_against_its_declaration`
+  (`src/category.rs`) — §4.1's normalize-before-inferring fix: a mismatch
+  nested inside a real, quoted macro body is caught, and a quoted body's own
+  inferred codomain is compared against its declaration, where neither ever
+  fired before regardless of what was declared.
+- `percent_is_a_coproducts_case_analysis` and
+  `percent_with_an_undeclared_branch_reports_nothing` (`src/category.rs`) —
+  §2 and §4 item 3's coproduct check: matching branches are silent,
+  a codomain or domain disagreement between them is caught with the
+  disagreeing objects named, and an undeclared branch reports nothing rather
+  than being flagged against its declared sibling.
+- `a_type_declaration_living_in_an_imported_module_is_still_enforced`
+  (`tests/conformance.rs`) — §4.3's module-boundary fix, end to end: a
+  pipeline split across an entry file and an imported module both runs
+  correctly when its declarations agree and is refused, with zero firings,
+  when they do not.
 - `an_answer_over_the_declared_budget_declines_and_is_reported`,
   `an_answer_within_the_declared_budget_is_untouched_and_silent`,
   `a_declared_signature_with_no_fourth_operand_is_never_budget_checked`,
   and `a_fourth_operand_that_is_not_a_bare_unsigned_integer_is_never_guessed_at`
-  (`tests/max_chars_budget.rs`) — §4.3's runtime budget: decline-not-
+  (`tests/max_chars_budget.rs`) — §4.5's runtime budget: decline-not-
   truncate, silence within budget, and both conservatism claims about the
   fourth operand's shape.
 - `a_draft_over_budget_is_retried_until_it_actually_fits` and
   `a_draft_already_within_budget_is_never_revised`
-  (`tests/std_bounded.rs`) — §4.3's `std-bounded` alternative, proven
+  (`tests/std_bounded.rs`) — §4.5's `std-bounded` alternative, proven
   against a scripted oracle that returns two over-budget answers before a
   valid one.
 - `a_generation_inside_a_gates_branch_is_guarded`,

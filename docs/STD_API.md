@@ -8,6 +8,20 @@ Module paths stay under `std/...`; public macro symbols always use the
 `std-` prefix so importing standard modules cannot silently collide with
 collection or user macros.
 
+Most macros in this library now carry a type declaration in their own
+source. `rebis typecheck src/std/<module>.rebis` prints every signature the
+checker solved, and `((# std) (.))` checked as one program prints the whole
+library's — declared and inferred alike, each with the model calls it
+provably spends. Where a signature and this sheet disagree, the signature
+is the one the checker enforces.
+
+A signature here reads in Rebis's own object grammar: a bare name is a
+leaf, `(-> A B)` is a morphism passed rather than called, `([Tag] A B)` is
+an ordered tuple, `(var A)` is generic. A domain written as a product of
+the macro's own arity describes its PARAMETER LIST — which is the common
+shape in this library, because a structural combinator names its subject
+through parameters and leaves what an arrow routes in free.
+
 Structural macros do not contain prompt text. The examples use placeholder
 symbols such as inspect or task; define those in a surrounding program before
 running an example. A worker, judge, merger, or stop argument is normally a

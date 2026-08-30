@@ -60,14 +60,14 @@
 
     <rect x="20" y="426" width="1280" height="120" class="rowalt"/>
     <text x="40" y="460" class="cell" font-weight="700">Rebis</text>
-    <text x="370" y="460" class="cell">Does this macro's declared shape</text>
-    <text x="370" y="480" class="cell">agree with how it is composed —</text>
-    <text x="370" y="500" class="cell">structurally, exactly, once?</text>
+    <text x="370" y="460" class="cell">Does this morphism's shape agree</text>
+    <text x="370" y="480" class="cell">with how it is composed — and what</text>
+    <text x="370" y="500" class="cell">does it provably spend?</text>
     <text x="780" y="460" class="cell">Ahead of time, over</text>
-    <text x="780" y="480" class="cell">the declared shape only</text>
-    <text x="1060" y="460" class="cell">Exact structural</text>
-    <text x="1060" y="480" class="cell">equality, no hierarchy</text>
+    <text x="780" y="480" class="cell">shape AND cost</text>
+    <text x="1060" y="460" class="cell">Structural, up to</text>
+    <text x="1060" y="480" class="cell">unification; no hierarchy</text>
 
-    <text x="40" y="566" class="cell" font-style="italic">Rebis asks the narrowest of the four questions, and asks it only of code that opted in — §25.</text>
+    <text x="40" y="566" class="cell" font-style="italic">Only Rebis asks the second half of its question: no other discipline here prices a morphism — §32.</text>
   </g>
 </svg>

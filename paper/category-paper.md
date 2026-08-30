@@ -1468,16 +1468,24 @@ untyped use.
 - **No functor laws are checked.** §2 develops functors as mathematics; the checker does not verify that a macro claiming to act like one preserves identity and composition.
 - **The cost floor bounds below, never above.** §15 argues this is the sound direction and the useful one. A ceiling on spending is not available, and is not claimed.
 - **Exhaustiveness over a coproduct is positional.** A macro declared over `(Coproduct …)` whose body is a `%`-tree is checked for one leaf per declared variant, in order. `%`'s condition is an ordinary boolean carrying no tag, so the checker cannot correlate a particular leaf with a particular variant; it counts, and requires the branches to agree. Name-correlated matching would require the language to grow pattern syntax over a coproduct's tags.
-- **No attempt to type `$`, `?`, or `!`.** Their own algebraic and memory semantics stay outside this checker. A caller may still declare a signature for a macro built from them; the reasoning is over the macro's boundary, not over what happens inside it.
+- **Nothing is typed about the record.** `*` buries what the record held on a subject and `?` recalls it; whether a stage depends on evidence a later stage supersedes is a real, checkable question, and this checker does not ask it. The most substantial thing on this list.
+- **No attempt to type `$` or `!` structurally.** They are priced (§14) but their own algebraic and memory semantics stay outside the object model. A caller may still declare a signature for a macro built from them; the reasoning is over the macro's boundary, not over what happens inside it.
 
 Each is a decision about what a concrete case needs rather than an
 oversight. The list is notably shorter than it was: unification, type
-variables, generics, and inference all appear in earlier drafts of this
-section as things deliberately not built, and all four are now built —
-because the enrichment of Part III made the checker's coverage matter. A
-type system that only checks what you remember to declare can afford to
-leave most of a program alone. One that also tells you what a program will
-cost has to see the whole of it.
+variables, generics, inference, and multi-parameter signatures all appear
+in earlier drafts of this section as things deliberately not built, and all
+of them are now built — because two things forced the checker's coverage to
+matter. The enrichment of Part III meant a program's price could only be
+computed if its whole shape was visible. And typing a real standard library
+(§34) turned every convenient gap into a macro somebody actually needed to
+declare.
+
+That second pressure is worth naming, because it is the one that found the
+mistakes. A type system that only checks what you remember to declare can
+afford to leave most of a program alone; one asked to describe four hundred
+existing macros cannot, and each thing it could not describe turned out to
+be a defect in the checker rather than a limit of the language.
 
 [[FIGURE:48_correspondence_summary.svg|The complete correspondence: every concept developed in Parts I through III, matched to the Rebis operator or syntax that realizes it, with the section where each is developed.]]
 
@@ -2411,6 +2419,7 @@ against the real interpreter, not asserted from reading source:
 - Totality (§19) is exercised by an undeclared host wrapper mid-chain, which must not break the surrounding macro's promise; the error object is exercised by a four-stage chain with one bad boundary, which must report exactly once.
 - Dependency-ordered solving (§20.2) is exercised by a program whose macro is defined before the one it calls, which must solve identically to the reverse arrangement; generality (§20.3) by one signature instantiated at two different concrete objects in the same program.
 - System H (§31) is checked end to end by the real `rebis typecheck`, not by inspection: the clean program solves 16 declared and 2 inferred signatures, and each of the four mistakes in §31.5 is a single edit to that program producing exactly the diagnostic quoted. Its cost table in §31.6 is the checker's own output.
+- The type system is exercised against a real corpus, not only against this paper's own examples: the whole 40-module standard library and a separate 15-module collection are declared and checked, as one merged program in each case — which is how each is loaded, and which is the only way a conflict between two modules that never mention each other can surface at all.
 - The laws this paper states are checked as LAWS, not only as examples: a property suite generates hundreds of programs and asserts that the checker never panics, that a program declaring nothing is never refused, that composition sums cost and the identity is neutral in it, that a coproduct never costs more than the product of the same branches, that a higher effort rung never costs less, that solving does not depend on the order definitions were written in, and that a transparent alias never changes what is reported.
 - Every listing in this paper — every system in Part V — is parsed by the same checker a caller would run on it, as part of this paper's own build, so a listing here that failed to parse would fail the repository's own build, not merely this prose.
 

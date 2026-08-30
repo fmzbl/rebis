@@ -462,10 +462,11 @@ fn draw(expr: &Expr, types: Option<&crate::category::Solved>) -> String {
         }
     }
     let header = match types {
-        Some(solved) => format!(
-            "o-[]-o-[]-o   ⊢ this program fires at least {}\n",
-            solved.program_cost
-        ),
+        Some(solved) => match solved.program_cost.fires {
+            0 => "o-[]-o-[]-o   ⊢ nothing fires at the top level\n".to_string(),
+            1 => "o-[]-o-[]-o   ⊢ this program fires at least 1 model call\n".to_string(),
+            n => format!("o-[]-o-[]-o   ⊢ this program fires at least {n} model calls\n"),
+        },
         None => "o-[]-o-[]-o\n".to_string(),
     };
     format!("{header}{}\n", block(types, expr).join("\n"))

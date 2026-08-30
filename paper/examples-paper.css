@@ -17,6 +17,14 @@ code,pre { font-family:SFMono-Regular,Menlo,Consolas,monospace; }
 code { color:#704b06; font-size:.88em; }
 pre { margin:3mm 0 5mm; padding:3.5mm; border:.5pt solid var(--line); border-left:2pt solid var(--gold); background:#f6f1e8; font-size:8pt; line-height:1.35; white-space:pre-wrap; break-inside:avoid; page-break-inside:avoid; }
 .table-source { margin:0; padding:1.2mm 2mm; border-left:.5pt solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:3mm 0; font-size:8.4pt;
+        break-inside:avoid; page-break-inside:avoid; }
+thead th { text-align:left; font-weight:700; padding:1.4mm 2mm;
+           border-bottom:.9pt solid var(--ink); vertical-align:bottom; }
+tbody td { text-align:left; padding:1.3mm 2mm; vertical-align:top;
+           border-bottom:.35pt solid var(--line); }
+tbody tr:last-child td { border-bottom:none; }
+table code { font-size:7.9pt; }
 figure.full { break-before:page; page-break-before:always; break-after:page; page-break-after:always; min-height:245mm; margin:0; display:flex; flex-direction:column; justify-content:center; }
 figure.full img { display:block; width:100%; max-height:222mm; object-fit:contain; }
 figure.full figcaption { margin:5mm auto 0; max-width:150mm; color:var(--muted); font:8.5pt/1.45 monospace; text-align:center; }

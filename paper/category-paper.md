@@ -39,8 +39,9 @@ scaling: from a single declared pair, through product- and coproduct-shaped
 systems, higher-order signatures whose domain is itself a function type,
 generic signatures instantiated at several concrete types, and systems
 combining two structures at the seam where one's output becomes another's
-input — seven complete worked systems, building in complexity, each priced
-as well as typed. Every category-theoretic claim is stated as mathematics;
+input, and finally one complete regulated pipeline whose deepest
+declaration nests five constructors — eight worked systems, building in
+complexity, each priced as well as typed. Every category-theoretic claim is stated as mathematics;
 every Rebis claim is stated as the language's current behavior, checked
 against the real interpreter.
 
@@ -77,7 +78,7 @@ against the real interpreter.
 22. Enforcement
 23. Scope: what is not built
 
-**Part V — Scaling Up: Seven Worked Systems**
+**Part V — Scaling Up: Eight Worked Systems**
 24. System A — a sequential pipeline (incident triage)
 25. System B — a product (an editorial review board)
 26. System C — a coproduct (a moderation pipeline)
@@ -85,11 +86,12 @@ against the real interpreter.
 28. System E — combining structures (a deployment pipeline)
 29. System F — combining structures (a coproduct of strategies)
 30. System G — scaling the coproduct (three cases from two)
+31. System H — a complete regulated pipeline (drug-safety case processing)
 
 **Part VI — Context and Reproducibility**
-31. Notation
-32. Relation to other type disciplines
-33. Reproducing the claims in this paper
+32. Notation
+33. Relation to other type disciplines
+34. Reproducing the claims in this paper
 
 # Part I — Category Theory
 
@@ -1323,9 +1325,9 @@ Parts I through III have been theory and machinery; Part V puts both to
 work, in seven complete systems of increasing structural complexity.
 
 
-# Part V — Scaling Up: Seven Worked Systems
+# Part V — Scaling Up: Eight Worked Systems
 
-The seven systems in this Part are ordered by which categorical structure
+The eight systems in this Part are ordered by which categorical structure
 each one exercises, not by size: System A uses only sequential
 composition, System B introduces the product, System C introduces the
 coproduct, System D introduces a higher-order signature whose domain is
@@ -1333,7 +1335,9 @@ itself a function type, Systems E and F each combine two of the preceding
 structures into one pipeline, at the seam where one structure's output
 becomes another's input, and System G shows the same coproduct rule
 applied twice, nested, to reach three cases from a construct that is only
-ever binary. Each is a complete, runnable Rebis program in its own right —
+ever binary, and System H puts every one of these into a single regulated
+pipeline whose deepest declaration nests five constructors. Each is a
+complete, runnable Rebis program in its own right —
 parser-checked as part of this paper's own build, the same way every other
 listing in it is — not a fragment isolating one line of syntax.
 
@@ -1793,9 +1797,306 @@ larger structure. Depth changes nothing about which rule applies.
 [[FIGURE:49_nested_coproduct.svg|A three-way decision built from two nested binary coproducts: every leaf, at every depth, is still required to answer the one shared object — the same rule applied twice, not a third construct.]]
 
 
+## 31. System H — a complete regulated pipeline: drug-safety case processing
+
+Systems A through G each isolate one structure. This one uses all of them
+at once, on a domain where the cost of getting it wrong is not
+hypothetical.
+
+### 31.1 The domain
+
+When a patient or a clinician reports a suspected adverse reaction to a
+medicine, the manufacturer is legally obliged to turn that report into a
+regulatory case. The obligations are specific, and they are the reason this
+example is worth typing:
+
+- Every reaction must be coded to a controlled vocabulary, not left as free text, because regulators aggregate across cases and free text does not aggregate.
+- Seriousness determines a reporting clock. A serious case is expedited on a statutory deadline; a non-serious one goes into a periodic aggregate report. Getting this branch wrong is a compliance failure, not a bug.
+- Causality must be assessed by a named, auditable method — Naranjo, WHO-UMC — and in practice by more than one, reconciled.
+- Different regulators take different submissions, and none of them may be skipped.
+- The whole file is auditable, so provenance travels with the data.
+
+Each of those obligations is a statement about *shape*, and each is
+therefore something a type system can hold. The last one — provenance
+travelling with the data — is the case for generality: the same attestation
+applies to a coded case, to a causality score, and to a filed dossier, and
+writing it three times would be three chances to write it differently.
+
+### 31.2 The type vocabulary
+
+The leaf objects are the domain's own nouns:
+
+| Object | What it is |
+|---|---|
+| Report | the raw inbound text, unstructured |
+| Narrative, Reporter, Product | the three things extracted from it |
+| Term, Seriousness | a controlled-vocabulary code and its severity determination |
+| Score, Rationale | a causality assessment and its justification |
+| Clock, Receipt | the statutory deadline and the transmission record |
+| Acknowledgement | what a regulator returns |
+
+The composite objects are where the domain's structure lives, and they nest
+because the domain nests:
+
+| Object | Reading |
+|---|---|
+| ([Intake] Narrative Reporter Product) | the three extractions, as one product |
+| (* Triaged ([Intake] ...)) | that product, marked as having passed triage |
+| ([Reaction] Term Seriousness) | one coded reaction |
+| ([Case] Narrative ([Reaction] Term Seriousness)) | a case: narrative plus coded reaction |
+| (* Coded ([Case] ...)) | that case, marked as coded |
+| (* Scored ([Causality] Score Rationale)) | an assessment, marked as scored |
+
+The deepest declaration in the system is `adjudicate`'s domain, five
+constructors down: a `Assessment`-tagged **product** of three factors, the
+first two of which are **arrows** — causality methods, passed by name and
+unapplied — whose own codomains are **tagged** **products**. Written out,
+it is a single expression in the language's ordinary grammar:
+
+```rebis
+(_ adjudicate
+   ([Assessment]
+     (-> (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
+         (* Scored ([Causality] Score Rationale)))
+     (-> (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
+         (* Scored ([Causality] Score Rationale)))
+     (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+   (* Scored ([Causality] Score Rationale)))
+```
+
+In notation: `adjudicate : Assessment⟨(Coded Case⟨Narrative, Reaction⟨Term,
+Seriousness⟩⟩ → Scored Causality⟨Score, Rationale⟩), (Coded Case⟨Narrative,
+Reaction⟨Term, Seriousness⟩⟩ → Scored Causality⟨Score, Rationale⟩), Coded
+Case⟨Narrative, Reaction⟨Term, Seriousness⟩⟩⟩ → Scored Causality⟨Score,
+Rationale⟩`. It says exactly what the domain requires: to reconcile a
+causality assessment you need two *methods* and one *case*, and the methods
+are things you run, not things you have already run.
+
+### 31.3 The system
+
+```rebis
+(
+  (_ read-narrative Report Narrative)
+  (_ read-reporter  Report Reporter)
+  (_ read-product   Report Product)
+  (_ triage ([Intake] Narrative Reporter Product)
+            (* Triaged ([Intake] Narrative Reporter Product)))
+
+  (_ code-reaction (* Triaged ([Intake] Narrative Reporter Product))
+                   (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+
+  (_ naranjo (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
+             (* Scored ([Causality] Score Rationale)))
+  (_ who-umc (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
+             (* Scored ([Causality] Score Rationale)))
+
+  (_ adjudicate
+     ([Assessment]
+       (-> (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
+           (* Scored ([Causality] Score Rationale)))
+       (-> (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
+           (* Scored ([Causality] Score Rationale)))
+       (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+     (* Scored ([Causality] Score Rationale)))
+
+  (_ expedite  (* Scored ([Causality] Score Rationale))
+               (* Filed ([Dossier] Clock Receipt)) any 6)
+  (_ aggregate (* Scored ([Causality] Score Rationale))
+               (* Filed ([Dossier] Clock Receipt)) any 1)
+  (_ route     (* Scored ([Causality] Score Rationale))
+               (* Filed ([Dossier] Clock Receipt)) any 2)
+
+  (_ attest (var A) (* Attested (var A)))
+
+  (_ submit-fda  (* Filed ([Dossier] Clock Receipt)) Acknowledgement)
+  (_ submit-ema  (* Filed ([Dossier] Clock Receipt)) Acknowledgement)
+  (_ submit-pmda (* Filed ([Dossier] Clock Receipt)) Acknowledgement)
+  (_ file-with (Coproduct (* FDA  (* Filed ([Dossier] Clock Receipt)))
+                          (* EMA  (* Filed ([Dossier] Clock Receipt)))
+                          (* PMDA (* Filed ([Dossier] Clock Receipt))))
+               Acknowledgement)
+
+  (~ read-narrative (r) '(-> ,r "Extract the clinical narrative only."))
+  (~ read-reporter  (r) '(-> ,r "Extract the reporter's qualification only."))
+  (~ read-product   (r) '(-> ,r "Extract the suspect product only."))
+  (~ triage (parts) '(-> ,parts "Assemble one case record."))
+  (~ code-reaction (c) '(-> ,c "Code the reaction to a controlled term."))
+  (~ naranjo (c) '(-> ,c "Score causality by the Naranjo algorithm."))
+  (~ who-umc (c) '(-> ,c "Score causality by WHO-UMC categories."))
+  (~ adjudicate (panel) '(-> ,panel "Reconcile the two causality scores."))
+  (~ attest (x) '(-> ,x "Stamp with reporter, timestamp, and method."))
+  (~ submit-fda  (d) '(-> ,d "Transmit to FDA FAERS."))
+  (~ submit-ema  (d) '(-> ,d "Transmit to EMA EudraVigilance."))
+  (~ submit-pmda (d) '(-> ,d "Transmit to PMDA."))
+
+  (~ file-with (d)
+    '(% (is-fda)
+        (submit-fda ,d)
+        (% (is-ema) (submit-ema ,d) (submit-pmda ,d))))
+
+  (~ expedite (s)
+    '(-> ,s
+         ([submit] "Draft the 15-day expedited narrative."
+                   "Confirm the reporting clock start date."
+                   "Assemble the regulator submission package."
+                   "Validate every mandatory field."
+                   "Record the transmission receipt.")))
+
+  (~ aggregate (s) '(-> ,s "Add one line to the periodic aggregate report."))
+
+  (~ route (s) '(% (is-serious) (expedite ,s) (aggregate ,s)))
+
+  (~ intake (r)
+    '([(triage)] (read-narrative ,r) (read-reporter ,r) (read-product ,r)))
+
+  (~ process (r)
+    '(-> ([(adjudicate)] naranjo who-umc (code-reaction (intake ,r)))
+         (route)))
+
+  (process "Patient reports rash 3 days after starting therapy.")
+)
+```
+
+### 31.4 Reading it
+
+**Intake is a product.** `intake` fans one report out to three extractors
+that must not see each other's work — the narrative reader must not be
+influenced by the reporter's qualification — and converges them through
+`triage`, whose domain declares the three factors in the order the branches
+supply them. This is System B's structure on a domain that genuinely
+requires the isolation.
+
+**Assessment is a product with morphisms in it.** `process` hands
+`adjudicate` two methods, by name and unapplied, alongside one coded case.
+Because a bare reference to a declared macro types as that macro's own
+signature (§21), `naranjo` and `who-umc` are legal in factor positions that
+declare arrow types, and the third branch — an actual call — supplies the
+case. Swapping a method for the case, or supplying a method with the wrong
+shape, is a factor mismatch at a named position.
+
+**Routing is a coproduct.** `route` commits to exactly one of expedited or
+periodic handling. Both are declared over the same domain and the same
+codomain, which is §12's requirement and, here, a regulatory one: whatever
+reads a filed case downstream must not need to know which clock it came in
+on.
+
+**Filing is an n-ary coproduct with a declared exhaustiveness obligation.**
+`file-with`'s domain is a three-variant `Coproduct`, and its body is a
+nested `%`-tree with three leaves. Regulators are not optional, and the
+declaration says so.
+
+**Attestation is generic.** `attest : ∀A. A → Attested A` is declared once
+and instantiated fresh wherever it is used (§20.2), so the same audit stamp
+applies to a coded case and to a filed dossier without either use
+constraining the other, and without the obligation being written twice.
+
+### 31.5 What the checker catches
+
+Four mistakes, each one a plausible first draft rather than a contrived
+error, and each reported before any model call is made.
+
+**A dropped regulator.** Removing the `PMDA` leaf from `file-with`'s
+dispatch tree, while leaving its declared domain at three variants:
+
+```
+inexhaustive dispatch in `file-with`: its domain is declared as a
+3-variant coproduct, but its body's `%`-tree has 2 leaf branch(es)
+```
+
+**A method whose own answer drifted.** Declaring `who-umc` to answer
+`(* Scored ([Causality] Score Certainty))` rather than `Rationale` — one
+leaf, five constructors deep, inside an arrow, inside a product:
+
+```
+type mismatch in `[]`: mediator `adjudicate`'s product
+Assessment⟨… → Scored Causality⟨Score, Rationale⟩, … , …⟩ expects
+Coded Case⟨…⟩ → Scored Causality⟨Score, Rationale⟩ at position 2
+(counting from 1), found
+Coded Case⟨…⟩ → Scored Causality⟨Score, Certainty⟩
+```
+
+Nothing about the signature being large hides the one leaf that disagrees,
+and the diagnostic names the position rather than leaving a reader to
+compare two long objects by eye.
+
+**Two paths that stopped agreeing.** Changing `aggregate`'s codomain to a
+`Queued` batch — an entirely reasonable refactor in isolation, and a
+coproduct violation in context:
+
+```
+type mismatch in `%`: the two branches of a conditional must answer with
+the same object, since only one of them actually runs — found
+Filed Dossier⟨Clock, Receipt⟩ when the condition holds and
+Queued Batch⟨Clock, Receipt⟩ when it does not
+```
+
+**A budget that no longer holds.** Tightening `expedite`'s declared ceiling
+to four while its body is a five-branch product:
+
+```
+budget exceeded in `expedite`: declared to fire at most 4 model call(s),
+but its own structure guarantees at least 5 — this is a floor, not an
+estimate; the program cannot avoid spending it.
+```
+
+### 31.6 What it costs
+
+This is the system where Part III earns its place, because the two
+structures price differently inside one program and the difference is
+large. The checker reports:
+
+| Macro | Structure | Floor |
+|---|---|---|
+| intake | product of three extractors, plus a mediator | 4 calls |
+| expedite | product of five submission steps | 5 calls |
+| aggregate | one line into a periodic report | 1 call |
+| route | coproduct over expedite and aggregate | 1 call |
+| process | the whole pipeline | 7 calls |
+
+`intake` costs `4` because a product runs everything: three extractors and
+the mediator that converges them, and no execution avoids any of them
+(§14.2). `route` costs `1` — despite containing `expedite`, a five-call
+branch — because a coproduct runs exactly one branch, and the floor is what
+every execution must spend, which is the cheaper one (§14.3). The expensive
+path is real, and on a serious case it will be taken; it is simply not
+*guaranteed*, and a floor reports only what is.
+
+That distinction is the practical content of the enrichment. A checker that
+summed the coproduct would price `route` at `6` and refuse the declaration
+`(_ route … any 2)` — pushing an author to either raise a budget that is
+not actually being spent or abandon the construct that is saving the money.
+The correct arithmetic is not a nicety; it is what makes a declared budget
+something an author can write honestly.
+
+The whole pipeline's floor of `7` is likewise a claim about what cannot be
+avoided: four for intake, one to code the reaction, one to adjudicate, one
+for the cheaper routing path. Every serious case will cost more. No case
+will cost less, and that is the sentence a budget can be written against.
+
+### 31.7 What it demonstrates
+
+Every mechanism in this paper appears here, in one program, on one domain:
+sequential composition, a product, a product containing morphisms, a binary
+coproduct, an n-ary coproduct with exhaustiveness, a generic signature
+instantiated at more than one type, inferred signatures for the macros left
+undeclared, and both budget kinds. Nothing needed to be added to the type
+system to reach this scale — the same object constructors and the same
+checked shapes that handled System A's two-stage chain handle a five-deep
+declaration without extension.
+
+What changes with scale is not the machinery but the value of it. In System
+A a reader can verify the composition by looking at it. Here, `adjudicate`'s
+domain does not fit on one line, three of the objects differ only in a leaf
+several levels down, and the difference between a case that is filed and one
+that is queued is invisible in the prose of a prompt. That is the point at
+which a type system stops being a formality and starts being the only
+practical way to know the pipeline is wired correctly — and the point at
+which knowing what it will cost, before it is run, stops being a curiosity.
+
+
 # Part VI — Context and Reproducibility
 
-## 31. Notation
+## 32. Notation
 
 Rebis's own grammar is deliberately, entirely ASCII. This paper's own
 notation departs from that on purpose — a mathematical claim is
@@ -1821,7 +2122,7 @@ composition must name the same object; declare a matching signature, or
 route through a stage that converts one into the other
 ```
 
-## 32. Relation to other type disciplines
+## 33. Relation to other type disciplines
 
 Rebis's checker is a structural type system with unification-based
 inference and let-polymorphism — in the ML family by mechanism — carrying
@@ -1893,7 +2194,7 @@ nothing outside it happens — whereas §15 argues that for an unbounded,
 generative, model-calling language the only sound direction is a floor, and
 that a floor is the direction that supports the check worth making.
 
-## 33. Reproducing the claims in this paper
+## 34. Reproducing the claims in this paper
 
 Every categorical claim in Part I is standard — stated the way any
 category theory text states it, checkable against any of the usual
@@ -1932,6 +2233,7 @@ against the real interpreter, not asserted from reading source:
 - The floor's soundness (§15) is exercised where it matters most — an expensive branch inside a coproduct is not charged against a declared ceiling the program stays within, and a product whose branches provably exceed one is refused before any call is made.
 - Totality (§19) is exercised by an undeclared host wrapper mid-chain, which must not break the surrounding macro's promise; the error object is exercised by a four-stage chain with one bad boundary, which must report exactly once.
 - Dependency-ordered solving (§20.1) is exercised by a program whose macro is defined before the one it calls, which must solve identically to the reverse arrangement; generality (§20.2) by one signature instantiated at two different concrete objects in the same program.
+- System H (§31) is checked end to end by the real `rebis typecheck`, not by inspection: the clean program solves 16 declared and 2 inferred signatures, and each of the four mistakes in §31.5 is a single edit to that program producing exactly the diagnostic quoted. Its cost table in §31.6 is the checker's own output.
 - Every listing in this paper — every system in Part V — is parsed by the same checker a caller would run on it, as part of this paper's own build, so a listing here that failed to parse would fail the repository's own build, not merely this prose.
 
 ## Conclusion
@@ -2003,11 +2305,11 @@ Category Theory* (1982) is the standard systematic treatment, and covers
 the monoidal and quantale machinery §6 states without proof. Readers coming
 from programming languages rather than from mathematics may find the
 graded-monad and effect-system literature a more familiar entry to the same
-structure, though §32 notes where its direction differs from this one's.
+structure, though §33 notes where its direction differs from this one's.
 
 None of the Rebis
 material in Parts II through V has an external reference — it is checked
-directly against the real interpreter, as §33 states — but the category
+directly against the real interpreter, as §34 states — but the category
 theory it is built on has been settled mathematics for decades, and reading
 it from a source written for its own sake, rather than for the sake of one
 language's type checker, is worth doing regardless of what brought a reader

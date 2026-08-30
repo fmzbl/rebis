@@ -192,10 +192,14 @@ fn typecheck_cmd(path: &str) -> ExitCode {
             println!("  {label}");
         }
     }
-    println!(
-        "ok ({declared} declared, {inferred} inferred; this program fires at least {})",
-        solved.program_cost
-    );
+    let floor = solved.program_cost.fires;
+    let spend = if floor == 0 {
+        "nothing fires at the top level".to_string()
+    } else {
+        let plural = if floor == 1 { "" } else { "s" };
+        format!("fires at least {floor} model call{plural}")
+    };
+    println!("ok ({declared} declared, {inferred} inferred; {spend})");
     ExitCode::SUCCESS
 }
 

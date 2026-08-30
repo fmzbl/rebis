@@ -5,7 +5,7 @@
 <p>Rebis is an S-expression language whose primitive effect is a language-model call. <code>-&gt;</code> is an associative composition operator with a two-sided identity; <code>&lt;-</code> reads the same composition from the opposite side; <code>[]</code> and <code>%</code> approximate a categorical product and coproduct; <code>^</code> is an involutive dagger. Together these give Rebis the structure of a category.</p>
 <p>Most type systems built on such a structure ask <em>what shape is this value?</em> For Rebis that question is close to vacuous: every value is a model&#x27;s answer, and every model&#x27;s answer is text. This paper argues that the question worth asking instead is the one a language whose primitive operation costs money must answer — <em>what does this morphism promise, and what does it spend to keep that promise?</em> — and that the answer has an exact mathematical form. Rebis&#x27;s category is <strong>enriched</strong> over a cost monoid, in Kelly&#x27;s and Lawvere&#x27;s established sense, and the enrichment is not decorative: each of its operations is forced by a semantics already proven of the interpreter. The identity morphism fires nothing and costs the monoid&#x27;s unit. Composition sums. A product <strong>sums</strong> its branches, because a product runs every branch. A coproduct <strong>mins</strong> its branches, because a coproduct runs exactly one. The duality that governs the objects governs the prices too.</p>
 <p>Cost so defined is a provable <em>floor</em>, never an estimate: constructs the checker cannot see through contribute the unit rather than an invented number. This makes the enrichment enforceable in the one direction that matters — a program whose own structure already guarantees more model calls than it declared is refused before making the first — while a lazily-chosen expensive branch is never charged for.</p>
-<p>The paper has three purposes. The first is to give category theory its own proper treatment — categories, functors, natural transformations, universal properties, and enrichment — grounded in standard mathematical examples before any of it is applied. The second is to establish the enrichment precisely, and prove the sum/min asymmetry from the operational semantics rather than asserting it. The third is to show the resulting type system scaling: from a single declared pair, through product- and coproduct-shaped systems, higher-order signatures whose domain is itself a function type, generic signatures instantiated at several concrete types, and systems combining two structures at the seam where one&#x27;s output becomes another&#x27;s input — seven complete worked systems, building in complexity, each priced as well as typed. Every category-theoretic claim is stated as mathematics; every Rebis claim is stated as the language&#x27;s current behavior, checked against the real interpreter.</p>
+<p>The paper has three purposes. The first is to give category theory its own proper treatment — categories, functors, natural transformations, universal properties, and enrichment — grounded in standard mathematical examples before any of it is applied. The second is to establish the enrichment precisely, and prove the sum/min asymmetry from the operational semantics rather than asserting it. The third is to show the resulting type system scaling: from a single declared pair, through product- and coproduct-shaped systems, higher-order signatures whose domain is itself a function type, generic signatures instantiated at several concrete types, and systems combining two structures at the seam where one&#x27;s output becomes another&#x27;s input, and finally one complete regulated pipeline whose deepest declaration nests five constructors — eight worked systems, building in complexity, each priced as well as typed. Every category-theoretic claim is stated as mathematics; every Rebis claim is stated as the language&#x27;s current behavior, checked against the real interpreter.</p>
 <h2>Table of contents</h2>
 <p><strong>Part I — Category Theory</strong></p>
 <ol>
@@ -42,7 +42,7 @@
 <li>Enforcement</li>
 <li>Scope: what is not built</li>
 </ol>
-<p><strong>Part V — Scaling Up: Seven Worked Systems</strong></p>
+<p><strong>Part V — Scaling Up: Eight Worked Systems</strong></p>
 <ol>
 <li>System A — a sequential pipeline (incident triage)</li>
 <li>System B — a product (an editorial review board)</li>
@@ -51,6 +51,7 @@
 <li>System E — combining structures (a deployment pipeline)</li>
 <li>System F — combining structures (a coproduct of strategies)</li>
 <li>System G — scaling the coproduct (three cases from two)</li>
+<li>System H — a complete regulated pipeline (drug-safety case processing)</li>
 </ol>
 <p><strong>Part VI — Context and Reproducibility</strong></p>
 <ol>
@@ -273,15 +274,7 @@ estimate; the program cannot avoid spending it.</code></pre>
 <h1>Part IV — The Object Model and the Checker</h1>
 <h2>17. Objects are Rebis expressions</h2>
 <p>A declared type is not a new grammar bolted onto the language; it is an ordinary Rebis expression, read in a position the interpreter would otherwise evaluate. Six shapes are recognized, and every declarable type reduces to one of them, nested arbitrarily:</p>
-<pre class="table-source">| Written | Category-theoretic reading | Notation |</pre>
-<pre class="table-source">|---|---|---|</pre>
-<pre class="table-source">| A | a plain object — the leaf case | A |</pre>
-<pre class="table-source">| (-&gt; A B) | the type of a morphism itself, from A to B — a macro passed by name, unapplied, not a value it has produced | A → B |</pre>
-<pre class="table-source">| (&lt;- B A) | the same object, read through §8&#x27;s swap | A → B |</pre>
-<pre class="table-source">| ([Tag] A B) | a Tag-labeled product of factors — §11&#x27;s structure, reused as a type | Tag&lt;A, B&gt; |</pre>
-<pre class="table-source">| (* Tag A) | A, marked by Tag — a qualified object | Tag A |</pre>
-<pre class="table-source">| (Coproduct (* X A) (* Y B)) | an n-ary tagged sum — §12&#x27;s structure, reused as a type | X A + Y B |</pre>
-<pre class="table-source">| (var A) | a variable, quantified over the declaration it appears in — §20 | ?a |</pre>
+<table><thead><tr><th>Written</th><th>Category-theoretic reading</th><th>Notation</th></tr></thead><tbody><tr><td>A</td><td>a plain object — the leaf case</td><td>A</td></tr><tr><td>(-&gt; A B)</td><td>the type of a morphism itself, from A to B — a macro passed by name, unapplied, not a value it has produced</td><td>A → B</td></tr><tr><td>(&lt;- B A)</td><td>the same object, read through §8&#x27;s swap</td><td>A → B</td></tr><tr><td>([Tag] A B)</td><td>a Tag-labeled product of factors — §11&#x27;s structure, reused as a type</td><td>Tag&lt;A, B&gt;</td></tr><tr><td>(* Tag A)</td><td>A, marked by Tag — a qualified object</td><td>Tag A</td></tr><tr><td>(Coproduct (<em> X A) (</em> Y B))</td><td>an n-ary tagged sum — §12&#x27;s structure, reused as a type</td><td>X A + Y B</td></tr><tr><td>(var A)</td><td>a variable, quantified over the declaration it appears in — §20</td><td>?a</td></tr></tbody></table>
 <figure class="full"><img src="assets/37_object_constructors.svg" alt=""><figcaption>The four constructors, each shown as the Rebis syntax it is read from beside the shape it produces, with a fully nested declaration underneath.</figcaption></figure>
 <p>These compose freely, because each is defined recursively in terms of the others. A declaration is not limited to naming two leaves:</p>
 <pre><code>(_ route
@@ -384,8 +377,8 @@ estimate; the program cannot avoid spending it.</code></pre>
 <p>Each is a decision about what a concrete case needs rather than an oversight. The list is notably shorter than it was: unification, type variables, generics, and inference all appear in earlier drafts of this section as things deliberately not built, and all four are now built — because the enrichment of Part III made the checker&#x27;s coverage matter. A type system that only checks what you remember to declare can afford to leave most of a program alone. One that also tells you what a program will cost has to see the whole of it.</p>
 <figure class="full"><img src="assets/48_correspondence_summary.svg" alt=""><figcaption>The complete correspondence: every concept developed in Parts I through III, matched to the Rebis operator or syntax that realizes it, with the section where each is developed.</figcaption></figure>
 <p>Parts I through III have been theory and machinery; Part V puts both to work, in seven complete systems of increasing structural complexity.</p>
-<h1>Part V — Scaling Up: Seven Worked Systems</h1>
-<p>The seven systems in this Part are ordered by which categorical structure each one exercises, not by size: System A uses only sequential composition, System B introduces the product, System C introduces the coproduct, System D introduces a higher-order signature whose domain is itself a function type, Systems E and F each combine two of the preceding structures into one pipeline, at the seam where one structure&#x27;s output becomes another&#x27;s input, and System G shows the same coproduct rule applied twice, nested, to reach three cases from a construct that is only ever binary. Each is a complete, runnable Rebis program in its own right — parser-checked as part of this paper&#x27;s own build, the same way every other listing in it is — not a fragment isolating one line of syntax.</p>
+<h1>Part V — Scaling Up: Eight Worked Systems</h1>
+<p>The eight systems in this Part are ordered by which categorical structure each one exercises, not by size: System A uses only sequential composition, System B introduces the product, System C introduces the coproduct, System D introduces a higher-order signature whose domain is itself a function type, Systems E and F each combine two of the preceding structures into one pipeline, at the seam where one structure&#x27;s output becomes another&#x27;s input, and System G shows the same coproduct rule applied twice, nested, to reach three cases from a construct that is only ever binary, and System H puts every one of these into a single regulated pipeline whose deepest declaration nests five constructors. Each is a complete, runnable Rebis program in its own right — parser-checked as part of this paper&#x27;s own build, the same way every other listing in it is — not a fragment isolating one line of syntax.</p>
 <p>Each system is also <strong>priced</strong>. Part III established that a Rebis type has two components, and the systems below exercise both: what each morphism promises, and what reaching it provably costs. Systems B and C are the pair to compare — structurally dual, and dual in their bills for exactly the reason §14 gives.</p>
 <figure class="full"><img src="assets/50_seven_systems_overview.svg" alt=""><figcaption>Seven systems, seven categorical shapes: four base structures, two combinations of them, and one depth extension — the whole of Part V at a glance, before working through each one in full.</figcaption></figure>
 <h2>24. System A — a sequential pipeline: incident triage</h2>
@@ -614,22 +607,160 @@ estimate; the program cannot avoid spending it.</code></pre>
 <p><code>triage</code>&#x27;s outer <code>%</code> has two branches: <code>page-immediately</code> on one side, and an entire <em>nested</em> <code>%</code> on the other. The checker&#x27;s coproduct rule (§12, §21 item 3) is applied twice, once at each level, and each application is ordinary: the <em>inner</em> <code>%</code>&#x27;s own two branches, <code>schedule-response</code> and <code>file-for-later</code>, must agree — both are declared <code>Incident → Plan</code>, so they do — which gives the inner <code>%</code> itself an inferred type of <code>Incident → Plan</code>, exactly as if it were a single declared macro. The <em>outer</em> <code>%</code> then compares <code>page-immediately</code>&#x27;s type against the inner <code>%</code>&#x27;s own inferred type, the same comparison it would make between any two ordinary branches. Three leaves, two coproduct checks, no third construct — <code>n</code> cases need <code>n - 1</code> nested <code>%</code> forms and exactly that many applications of the one rule already stated in §12. This is the same move Example 4 makes in the other direction: a monoid&#x27;s binary operation extends to combine any finite sequence of elements by repeated pairwise application, never needing a dedicated <code>n</code>-ary operation of its own. <code>%</code>&#x27;s binary case scales to three outcomes, five, or fifty the identical way — by nesting, not by a new primitive — which is the sense in which &quot;the checker verifies each nesting level exactly the way it verifies any other <code>%</code>&quot; is not merely a convenience of this particular implementation, but a direct consequence of what an associative binary operation already gives for free.</p>
 <p>Changing <code>file-for-later</code>&#x27;s declared codomain to <code>Ticket</code> is caught at the <em>inner</em> level, independent of the outer one entirely: the inner <code>%</code>&#x27;s two branches, <code>schedule-response : Incident → Plan</code> and <code>file-for-later : Incident → Ticket</code>, disagree, and the diagnostic names that disagreement before the outer <code>%</code> is ever reached — because the inner <code>%</code> is checked as its own complete coproduct, not merely as a piece of the outer one&#x27;s own larger structure. Depth changes nothing about which rule applies.</p>
 <figure class="full"><img src="assets/49_nested_coproduct.svg" alt=""><figcaption>A three-way decision built from two nested binary coproducts: every leaf, at every depth, is still required to answer the one shared object — the same rule applied twice, not a third construct.</figcaption></figure>
+<h2>31. System H — a complete regulated pipeline: drug-safety case processing</h2>
+<p>Systems A through G each isolate one structure. This one uses all of them at once, on a domain where the cost of getting it wrong is not hypothetical.</p>
+<h3>31.1 The domain</h3>
+<p>When a patient or a clinician reports a suspected adverse reaction to a medicine, the manufacturer is legally obliged to turn that report into a regulatory case. The obligations are specific, and they are the reason this example is worth typing:</p>
+<ul>
+<li>Every reaction must be coded to a controlled vocabulary, not left as free text, because regulators aggregate across cases and free text does not aggregate.</li>
+<li>Seriousness determines a reporting clock. A serious case is expedited on a statutory deadline; a non-serious one goes into a periodic aggregate report. Getting this branch wrong is a compliance failure, not a bug.</li>
+<li>Causality must be assessed by a named, auditable method — Naranjo, WHO-UMC — and in practice by more than one, reconciled.</li>
+<li>Different regulators take different submissions, and none of them may be skipped.</li>
+<li>The whole file is auditable, so provenance travels with the data.</li>
+</ul>
+<p>Each of those obligations is a statement about <em>shape</em>, and each is therefore something a type system can hold. The last one — provenance travelling with the data — is the case for generality: the same attestation applies to a coded case, to a causality score, and to a filed dossier, and writing it three times would be three chances to write it differently.</p>
+<h3>31.2 The type vocabulary</h3>
+<p>The leaf objects are the domain&#x27;s own nouns:</p>
+<table><thead><tr><th>Object</th><th>What it is</th></tr></thead><tbody><tr><td>Report</td><td>the raw inbound text, unstructured</td></tr><tr><td>Narrative, Reporter, Product</td><td>the three things extracted from it</td></tr><tr><td>Term, Seriousness</td><td>a controlled-vocabulary code and its severity determination</td></tr><tr><td>Score, Rationale</td><td>a causality assessment and its justification</td></tr><tr><td>Clock, Receipt</td><td>the statutory deadline and the transmission record</td></tr><tr><td>Acknowledgement</td><td>what a regulator returns</td></tr></tbody></table>
+<p>The composite objects are where the domain&#x27;s structure lives, and they nest because the domain nests:</p>
+<table><thead><tr><th>Object</th><th>Reading</th></tr></thead><tbody><tr><td>([Intake] Narrative Reporter Product)</td><td>the three extractions, as one product</td></tr><tr><td>(* Triaged ([Intake] ...))</td><td>that product, marked as having passed triage</td></tr><tr><td>([Reaction] Term Seriousness)</td><td>one coded reaction</td></tr><tr><td>([Case] Narrative ([Reaction] Term Seriousness))</td><td>a case: narrative plus coded reaction</td></tr><tr><td>(* Coded ([Case] ...))</td><td>that case, marked as coded</td></tr><tr><td>(* Scored ([Causality] Score Rationale))</td><td>an assessment, marked as scored</td></tr></tbody></table>
+<p>The deepest declaration in the system is <code>adjudicate</code>&#x27;s domain, five constructors down: a <code>Assessment</code>-tagged <strong>product</strong> of three factors, the first two of which are <strong>arrows</strong> — causality methods, passed by name and unapplied — whose own codomains are <strong>tagged</strong> <strong>products</strong>. Written out, it is a single expression in the language&#x27;s ordinary grammar:</p>
+<pre><code>(_ adjudicate
+   ([Assessment]
+     (-&gt; (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
+         (* Scored ([Causality] Score Rationale)))
+     (-&gt; (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
+         (* Scored ([Causality] Score Rationale)))
+     (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+   (* Scored ([Causality] Score Rationale)))</code></pre>
+<p>In notation: <code>adjudicate : Assessment⟨(Coded Case⟨Narrative, Reaction⟨Term, Seriousness⟩⟩ → Scored Causality⟨Score, Rationale⟩), (Coded Case⟨Narrative, Reaction⟨Term, Seriousness⟩⟩ → Scored Causality⟨Score, Rationale⟩), Coded Case⟨Narrative, Reaction⟨Term, Seriousness⟩⟩⟩ → Scored Causality⟨Score, Rationale⟩</code>. It says exactly what the domain requires: to reconcile a causality assessment you need two <em>methods</em> and one <em>case</em>, and the methods are things you run, not things you have already run.</p>
+<h3>31.3 The system</h3>
+<pre><code>(
+  (_ read-narrative Report Narrative)
+  (_ read-reporter  Report Reporter)
+  (_ read-product   Report Product)
+  (_ triage ([Intake] Narrative Reporter Product)
+            (* Triaged ([Intake] Narrative Reporter Product)))
+
+  (_ code-reaction (* Triaged ([Intake] Narrative Reporter Product))
+                   (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+
+  (_ naranjo (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
+             (* Scored ([Causality] Score Rationale)))
+  (_ who-umc (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
+             (* Scored ([Causality] Score Rationale)))
+
+  (_ adjudicate
+     ([Assessment]
+       (-&gt; (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
+           (* Scored ([Causality] Score Rationale)))
+       (-&gt; (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
+           (* Scored ([Causality] Score Rationale)))
+       (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+     (* Scored ([Causality] Score Rationale)))
+
+  (_ expedite  (* Scored ([Causality] Score Rationale))
+               (* Filed ([Dossier] Clock Receipt)) any 6)
+  (_ aggregate (* Scored ([Causality] Score Rationale))
+               (* Filed ([Dossier] Clock Receipt)) any 1)
+  (_ route     (* Scored ([Causality] Score Rationale))
+               (* Filed ([Dossier] Clock Receipt)) any 2)
+
+  (_ attest (var A) (* Attested (var A)))
+
+  (_ submit-fda  (* Filed ([Dossier] Clock Receipt)) Acknowledgement)
+  (_ submit-ema  (* Filed ([Dossier] Clock Receipt)) Acknowledgement)
+  (_ submit-pmda (* Filed ([Dossier] Clock Receipt)) Acknowledgement)
+  (_ file-with (Coproduct (* FDA  (* Filed ([Dossier] Clock Receipt)))
+                          (* EMA  (* Filed ([Dossier] Clock Receipt)))
+                          (* PMDA (* Filed ([Dossier] Clock Receipt))))
+               Acknowledgement)
+
+  (~ read-narrative (r) &#x27;(-&gt; ,r &quot;Extract the clinical narrative only.&quot;))
+  (~ read-reporter  (r) &#x27;(-&gt; ,r &quot;Extract the reporter&#x27;s qualification only.&quot;))
+  (~ read-product   (r) &#x27;(-&gt; ,r &quot;Extract the suspect product only.&quot;))
+  (~ triage (parts) &#x27;(-&gt; ,parts &quot;Assemble one case record.&quot;))
+  (~ code-reaction (c) &#x27;(-&gt; ,c &quot;Code the reaction to a controlled term.&quot;))
+  (~ naranjo (c) &#x27;(-&gt; ,c &quot;Score causality by the Naranjo algorithm.&quot;))
+  (~ who-umc (c) &#x27;(-&gt; ,c &quot;Score causality by WHO-UMC categories.&quot;))
+  (~ adjudicate (panel) &#x27;(-&gt; ,panel &quot;Reconcile the two causality scores.&quot;))
+  (~ attest (x) &#x27;(-&gt; ,x &quot;Stamp with reporter, timestamp, and method.&quot;))
+  (~ submit-fda  (d) &#x27;(-&gt; ,d &quot;Transmit to FDA FAERS.&quot;))
+  (~ submit-ema  (d) &#x27;(-&gt; ,d &quot;Transmit to EMA EudraVigilance.&quot;))
+  (~ submit-pmda (d) &#x27;(-&gt; ,d &quot;Transmit to PMDA.&quot;))
+
+  (~ file-with (d)
+    &#x27;(% (is-fda)
+        (submit-fda ,d)
+        (% (is-ema) (submit-ema ,d) (submit-pmda ,d))))
+
+  (~ expedite (s)
+    &#x27;(-&gt; ,s
+         ([submit] &quot;Draft the 15-day expedited narrative.&quot;
+                   &quot;Confirm the reporting clock start date.&quot;
+                   &quot;Assemble the regulator submission package.&quot;
+                   &quot;Validate every mandatory field.&quot;
+                   &quot;Record the transmission receipt.&quot;)))
+
+  (~ aggregate (s) &#x27;(-&gt; ,s &quot;Add one line to the periodic aggregate report.&quot;))
+
+  (~ route (s) &#x27;(% (is-serious) (expedite ,s) (aggregate ,s)))
+
+  (~ intake (r)
+    &#x27;([(triage)] (read-narrative ,r) (read-reporter ,r) (read-product ,r)))
+
+  (~ process (r)
+    &#x27;(-&gt; ([(adjudicate)] naranjo who-umc (code-reaction (intake ,r)))
+         (route)))
+
+  (process &quot;Patient reports rash 3 days after starting therapy.&quot;)
+)</code></pre>
+<h3>31.4 Reading it</h3>
+<p><strong>Intake is a product.</strong> <code>intake</code> fans one report out to three extractors that must not see each other&#x27;s work — the narrative reader must not be influenced by the reporter&#x27;s qualification — and converges them through <code>triage</code>, whose domain declares the three factors in the order the branches supply them. This is System B&#x27;s structure on a domain that genuinely requires the isolation.</p>
+<p><strong>Assessment is a product with morphisms in it.</strong> <code>process</code> hands <code>adjudicate</code> two methods, by name and unapplied, alongside one coded case. Because a bare reference to a declared macro types as that macro&#x27;s own signature (§21), <code>naranjo</code> and <code>who-umc</code> are legal in factor positions that declare arrow types, and the third branch — an actual call — supplies the case. Swapping a method for the case, or supplying a method with the wrong shape, is a factor mismatch at a named position.</p>
+<p><strong>Routing is a coproduct.</strong> <code>route</code> commits to exactly one of expedited or periodic handling. Both are declared over the same domain and the same codomain, which is §12&#x27;s requirement and, here, a regulatory one: whatever reads a filed case downstream must not need to know which clock it came in on.</p>
+<p><strong>Filing is an n-ary coproduct with a declared exhaustiveness obligation.</strong> <code>file-with</code>&#x27;s domain is a three-variant <code>Coproduct</code>, and its body is a nested <code>%</code>-tree with three leaves. Regulators are not optional, and the declaration says so.</p>
+<p><strong>Attestation is generic.</strong> <code>attest : ∀A. A → Attested A</code> is declared once and instantiated fresh wherever it is used (§20.2), so the same audit stamp applies to a coded case and to a filed dossier without either use constraining the other, and without the obligation being written twice.</p>
+<h3>31.5 What the checker catches</h3>
+<p>Four mistakes, each one a plausible first draft rather than a contrived error, and each reported before any model call is made.</p>
+<p><strong>A dropped regulator.</strong> Removing the <code>PMDA</code> leaf from <code>file-with</code>&#x27;s dispatch tree, while leaving its declared domain at three variants:</p>
+<pre><code>inexhaustive dispatch in `file-with`: its domain is declared as a
+3-variant coproduct, but its body&#x27;s `%`-tree has 2 leaf branch(es)</code></pre>
+<p><strong>A method whose own answer drifted.</strong> Declaring <code>who-umc</code> to answer <code>(* Scored ([Causality] Score Certainty))</code> rather than <code>Rationale</code> — one leaf, five constructors deep, inside an arrow, inside a product:</p>
+<pre><code>type mismatch in `[]`: mediator `adjudicate`&#x27;s product
+Assessment⟨… → Scored Causality⟨Score, Rationale⟩, … , …⟩ expects
+Coded Case⟨…⟩ → Scored Causality⟨Score, Rationale⟩ at position 2
+(counting from 1), found
+Coded Case⟨…⟩ → Scored Causality⟨Score, Certainty⟩</code></pre>
+<p>Nothing about the signature being large hides the one leaf that disagrees, and the diagnostic names the position rather than leaving a reader to compare two long objects by eye.</p>
+<p><strong>Two paths that stopped agreeing.</strong> Changing <code>aggregate</code>&#x27;s codomain to a <code>Queued</code> batch — an entirely reasonable refactor in isolation, and a coproduct violation in context:</p>
+<pre><code>type mismatch in `%`: the two branches of a conditional must answer with
+the same object, since only one of them actually runs — found
+Filed Dossier⟨Clock, Receipt⟩ when the condition holds and
+Queued Batch⟨Clock, Receipt⟩ when it does not</code></pre>
+<p><strong>A budget that no longer holds.</strong> Tightening <code>expedite</code>&#x27;s declared ceiling to four while its body is a five-branch product:</p>
+<pre><code>budget exceeded in `expedite`: declared to fire at most 4 model call(s),
+but its own structure guarantees at least 5 — this is a floor, not an
+estimate; the program cannot avoid spending it.</code></pre>
+<h3>31.6 What it costs</h3>
+<p>This is the system where Part III earns its place, because the two structures price differently inside one program and the difference is large. The checker reports:</p>
+<table><thead><tr><th>Macro</th><th>Structure</th><th>Floor</th></tr></thead><tbody><tr><td>intake</td><td>product of three extractors, plus a mediator</td><td>4 calls</td></tr><tr><td>expedite</td><td>product of five submission steps</td><td>5 calls</td></tr><tr><td>aggregate</td><td>one line into a periodic report</td><td>1 call</td></tr><tr><td>route</td><td>coproduct over expedite and aggregate</td><td>1 call</td></tr><tr><td>process</td><td>the whole pipeline</td><td>7 calls</td></tr></tbody></table>
+<p><code>intake</code> costs <code>4</code> because a product runs everything: three extractors and the mediator that converges them, and no execution avoids any of them (§14.2). <code>route</code> costs <code>1</code> — despite containing <code>expedite</code>, a five-call branch — because a coproduct runs exactly one branch, and the floor is what every execution must spend, which is the cheaper one (§14.3). The expensive path is real, and on a serious case it will be taken; it is simply not <em>guaranteed</em>, and a floor reports only what is.</p>
+<p>That distinction is the practical content of the enrichment. A checker that summed the coproduct would price <code>route</code> at <code>6</code> and refuse the declaration <code>(_ route … any 2)</code> — pushing an author to either raise a budget that is not actually being spent or abandon the construct that is saving the money. The correct arithmetic is not a nicety; it is what makes a declared budget something an author can write honestly.</p>
+<p>The whole pipeline&#x27;s floor of <code>7</code> is likewise a claim about what cannot be avoided: four for intake, one to code the reaction, one to adjudicate, one for the cheaper routing path. Every serious case will cost more. No case will cost less, and that is the sentence a budget can be written against.</p>
+<h3>31.7 What it demonstrates</h3>
+<p>Every mechanism in this paper appears here, in one program, on one domain: sequential composition, a product, a product containing morphisms, a binary coproduct, an n-ary coproduct with exhaustiveness, a generic signature instantiated at more than one type, inferred signatures for the macros left undeclared, and both budget kinds. Nothing needed to be added to the type system to reach this scale — the same object constructors and the same checked shapes that handled System A&#x27;s two-stage chain handle a five-deep declaration without extension.</p>
+<p>What changes with scale is not the machinery but the value of it. In System A a reader can verify the composition by looking at it. Here, <code>adjudicate</code>&#x27;s domain does not fit on one line, three of the objects differ only in a leaf several levels down, and the difference between a case that is filed and one that is queued is invisible in the prose of a prompt. That is the point at which a type system stops being a formality and starts being the only practical way to know the pipeline is wired correctly — and the point at which knowing what it will cost, before it is run, stops being a curiosity.</p>
 <h1>Part VI — Context and Reproducibility</h1>
-<h2>31. Notation</h2>
+<h2>32. Notation</h2>
 <p>Rebis&#x27;s own grammar is deliberately, entirely ASCII. This paper&#x27;s own notation departs from that on purpose — a mathematical claim is communicated as mathematics, not as a request to be typed back into a program — and the correspondence is fixed:</p>
-<pre class="table-source">| Rebis source | Notation | Read as |</pre>
-<pre class="table-source">|---|---|---|</pre>
-<pre class="table-source">| (-&gt; A B) | A -&gt; B | the type of a morphism from A to B |</pre>
-<pre class="table-source">| (&lt;- B A) | A -&gt; B | the same object, &lt;-&#x27;s dual spelling |</pre>
-<pre class="table-source">| ([Tag] A B) | Tag&lt;A, B&gt; | a Tag-labeled categorical product |</pre>
-<pre class="table-source">| (* Tag A) | Tag A | A under a unary type-level marker |</pre>
-<pre class="table-source">| ^ | (dagger) | not an Object constructor; operates on programs, not declared types |</pre>
+<table><thead><tr><th>Rebis source</th><th>Notation</th><th>Read as</th></tr></thead><tbody><tr><td>(-&gt; A B)</td><td>A -&gt; B</td><td>the type of a morphism from A to B</td></tr><tr><td>(&lt;- B A)</td><td>A -&gt; B</td><td>the same object, &lt;-&#x27;s dual spelling</td></tr><tr><td>([Tag] A B)</td><td>Tag&lt;A, B&gt;</td><td>a Tag-labeled categorical product</td></tr><tr><td>(* Tag A)</td><td>Tag A</td><td>A under a unary type-level marker</td></tr><tr><td>^</td><td>(dagger)</td><td>not an Object constructor; operates on programs, not declared types</td></tr></tbody></table>
 <p>Every diagnostic this checker reports follows one shape — what was expected, what was actually found, and a one-line hint naming the fix — rather than a flat sentence:</p>
 <pre><code>type mismatch in `-&gt;`: expected `Report` (what the next stage consumes),
 found `Verdict` (what the producer answers) — hint: the two sides of a
 composition must name the same object; declare a matching signature, or
 route through a stage that converts one into the other</code></pre>
-<h2>32. Relation to other type disciplines</h2>
+<h2>33. Relation to other type disciplines</h2>
 <p>Rebis&#x27;s checker is a structural type system with unification-based inference and let-polymorphism — in the ML family by mechanism — carrying one component no member of that family has: a cost, checked statically alongside the shape.</p>
 <p>Two things distinguish it operationally. The first is where the type language comes from: there is no separate grammar for types, parsed by different code, living beside the language&#x27;s own expression grammar the way a type-declaration file lives beside an implementation file elsewhere. An object is read by reinterpreting the same expression a <code>-&gt;</code>/<code>[]</code>/<code>*</code>-headed sub-program already parses to, in a position the interpreter is not asked to run it. The type language is exactly as powerful, and exactly as constrained, as the fragment of Rebis&#x27;s own expression grammar this reading recognizes. The second is Part III: a signature states a price as well as a shape, and both are enforced before the program runs.</p>
 <figure class="full"><img src="assets/51_comparison.svg" alt=""><figcaption>Four disciplines, one question each: what is checked, when, and what counts as &quot;the same type&quot; — Hindley-Milner inference, nominal subtyping, design-by-contract, and Rebis&#x27;s own enriched check.</figcaption></figure>
@@ -638,7 +769,7 @@ route through a stage that converts one into the other</code></pre>
 <p><strong>Against design-by-contract.</strong> A contract system (Eiffel&#x27;s pre- and postconditions) checks a predicate about runtime behavior, often only on the executions a test suite happens to exercise. A <code>(_ f A B)</code> declaration checks something narrower and checks it before any execution: not &quot;does <code>f</code> behave correctly,&quot; but &quot;does <code>f</code>&#x27;s declared shape agree with how it is composed.&quot;</p>
 <p>The comparison is more interesting for the <em>budgets</em>, because there Rebis sits on both sides at once, and the split is principled rather than accidental. The character ceiling <code>MAX</code> is genuinely a contract: it is a predicate about an answer, and an answer does not exist until the program runs, so it is checked then. The firing ceiling <code>FIRES</code> looks like the same kind of promise but is not — it is a property of the program&#x27;s structure, derivable before anything runs, and so it is checked statically, with the type. §16 makes the argument; the general form is that enrichment turns a class of resource claims from contracts into types.</p>
 <p><strong>Against effect systems.</strong> The closest relative to Part III is the effect-and-coeffect literature: type systems tracking what a computation <em>does</em> or <em>requires</em> alongside what it returns, and graded monads, where a type is annotated by an element of a monoid that composition multiplies out. Rebis&#x27;s cost is a graded structure of exactly that kind. What differs is the grading&#x27;s direction and its motive. Most effect systems over-approximate — an effect annotation is a ceiling, a promise that nothing outside it happens — whereas §15 argues that for an unbounded, generative, model-calling language the only sound direction is a floor, and that a floor is the direction that supports the check worth making.</p>
-<h2>33. Reproducing the claims in this paper</h2>
+<h2>34. Reproducing the claims in this paper</h2>
 <p>Every categorical claim in Part I is standard — stated the way any category theory text states it, checkable against any of the usual references. Every Rebis claim in Parts II through IV is checked directly against the real interpreter, not asserted from reading source:</p>
 <ul>
 <li><code>-&gt;</code>&#x27;s associativity and <code>(.)</code>&#x27;s identity laws are proven properties of</li>
@@ -657,6 +788,7 @@ route through a stage that converts one into the other</code></pre>
 <li>The floor&#x27;s soundness (§15) is exercised where it matters most — an expensive branch inside a coproduct is not charged against a declared ceiling the program stays within, and a product whose branches provably exceed one is refused before any call is made.</li>
 <li>Totality (§19) is exercised by an undeclared host wrapper mid-chain, which must not break the surrounding macro&#x27;s promise; the error object is exercised by a four-stage chain with one bad boundary, which must report exactly once.</li>
 <li>Dependency-ordered solving (§20.1) is exercised by a program whose macro is defined before the one it calls, which must solve identically to the reverse arrangement; generality (§20.2) by one signature instantiated at two different concrete objects in the same program.</li>
+<li>System H (§31) is checked end to end by the real <code>rebis typecheck</code>, not by inspection: the clean program solves 16 declared and 2 inferred signatures, and each of the four mistakes in §31.5 is a single edit to that program producing exactly the diagnostic quoted. Its cost table in §31.6 is the checker&#x27;s own output.</li>
 <li>Every listing in this paper — every system in Part V — is parsed by the same checker a caller would run on it, as part of this paper&#x27;s own build, so a listing here that failed to parse would fail the repository&#x27;s own build, not merely this prose.</li>
 </ul>
 <h2>Conclusion</h2>
@@ -667,5 +799,5 @@ route through a stage that converts one into the other</code></pre>
 <p>Scaling the resulting system past a single declared pair needs no new machinery: the same object constructors and the same checked shapes cover a sequential pipeline, a product, a coproduct, a higher-order signature, two systems combining these at a shared seam, and one nesting a binary construct to reach three cases. What the enrichment adds is that each of them now also has a price, derived rather than estimated, and visible before it is paid.</p>
 <h2>Further reading</h2>
 <p>Every definition in Part I is standard and can be found, stated more completely and with proofs this paper omits as out of scope, in any of the usual references: Saunders Mac Lane&#x27;s <em>Categories for the Working Mathematician</em> is the classical, terse treatment the field measures itself against; Steve Awodey&#x27;s <em>Category Theory</em> is a gentler, more example-driven introduction covering the same ground as Part I and considerably further, including the limits and colimits §4&#x27;s extension only gestures at, and adjoint functors, which this paper does not develop at all; Emily Riehl&#x27;s <em>Category Theory in Context</em> is a modern treatment aimed at readers who already know some abstract algebra or topology, with the concrete examples in §1 and §2 drawn from exactly the areas it assumes.</p>
-<p>Part III&#x27;s enrichment has its own literature, and two references carry it. F. William Lawvere&#x27;s <em>Metric spaces, generalized logic, and closed categories</em> (1973) is the paper that observed metric spaces are categories enriched over the non-negative reals — the observation §6.3 and §13 are built on, and the reason a triangle inequality and a composition axiom turn out to be the same statement. G. M. Kelly&#x27;s <em>Basic Concepts of Enriched Category Theory</em> (1982) is the standard systematic treatment, and covers the monoidal and quantale machinery §6 states without proof. Readers coming from programming languages rather than from mathematics may find the graded-monad and effect-system literature a more familiar entry to the same structure, though §32 notes where its direction differs from this one&#x27;s.</p>
-<p>None of the Rebis material in Parts II through V has an external reference — it is checked directly against the real interpreter, as §33 states — but the category theory it is built on has been settled mathematics for decades, and reading it from a source written for its own sake, rather than for the sake of one language&#x27;s type checker, is worth doing regardless of what brought a reader to this paper.</p></article></body></html>
+<p>Part III&#x27;s enrichment has its own literature, and two references carry it. F. William Lawvere&#x27;s <em>Metric spaces, generalized logic, and closed categories</em> (1973) is the paper that observed metric spaces are categories enriched over the non-negative reals — the observation §6.3 and §13 are built on, and the reason a triangle inequality and a composition axiom turn out to be the same statement. G. M. Kelly&#x27;s <em>Basic Concepts of Enriched Category Theory</em> (1982) is the standard systematic treatment, and covers the monoidal and quantale machinery §6 states without proof. Readers coming from programming languages rather than from mathematics may find the graded-monad and effect-system literature a more familiar entry to the same structure, though §33 notes where its direction differs from this one&#x27;s.</p>
+<p>None of the Rebis material in Parts II through V has an external reference — it is checked directly against the real interpreter, as §34 states — but the category theory it is built on has been settled mathematics for decades, and reading it from a source written for its own sake, rather than for the sake of one language&#x27;s type checker, is worth doing regardless of what brought a reader to this paper.</p></article></body></html>

@@ -944,40 +944,63 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
             (any.clone(), any)
         }
         Expr::Call { name, args } => {
-            // A call's single argument is checked against the callee's
-            // declared domain — the same boundary a composition gets.
-            // Only the one-argument shape, and only when the argument is
-            // itself a typed expression rather than a bare parameter
-            // whose type is decided per call site: `domain` names what a
-            // macro consumes, not a per-parameter shape, and guessing
-            // which of several arguments that would be is exactly the
-            // guess this module refuses to make.
-            let checkable_arg = match args.as_slice() {
-                [only] if !is_bare_parameter(only, ctx) => Some(infer(only, ctx)),
-                _ => {
-                    for arg in args {
-                        infer(arg, ctx);
-                    }
-                    None
-                }
-            };
+            // A call's arguments are checked against what the callee
+            // declared it consumes: one argument against the whole domain,
+            // several against a product domain of matching arity — the
+            // same positional reading `solve_macro` gives a parameter list,
+            // from the caller's side.
+            //
+            // A bare parameter is unified but NOT reported. A parameter is
+            // syntax substituted per call site, so `'(-> (a ,x) (b ,x))`
+            // legitimately hands the same argument to two stages that
+            // consume different objects, and a conflict there is not the
+            // author's mistake — it is inference discovering the parameter
+            // is used at two types. The real disagreement, if there is one,
+            // surfaces at the structural check (`compose`,
+            // `branch_agreement`) that owns it. Unifying silently is what
+            // lets the FIRST such use solve the macro's own domain.
+            let arguments: Vec<((Object, Object), bool)> = args
+                .iter()
+                .map(|arg| {
+                    let bare = is_bare_parameter(arg, ctx);
+                    (infer(arg, ctx), !bare)
+                })
+                .collect();
             let Some((domain, codomain)) = lookup(ctx, name) else {
                 let d = ctx.fresh();
                 let c = ctx.fresh();
                 return (d, c);
             };
-            if let Some((_, arg_codomain)) = checkable_arg {
-                let want = ctx.show(&domain);
-                let got = ctx.show(&arg_codomain);
-                if !unify(&mut ctx.subst, &domain, &arg_codomain) {
-                    let error = ctx.fail(format!(
-                        "type mismatch in call: `{name}` is declared to consume `{want}`, \
-                         but this argument answers `{got}` — hint: a call's own argument \
-                         is checked against the callee's declared domain, the same way a \
-                         `->` composition's boundary is (docs/CATEGORY.md)"
-                    ));
-                    return (error.clone(), codomain);
+            let expected: Vec<Object> = match arguments.len() {
+                0 => Vec::new(),
+                1 => vec![domain.clone()],
+                n => match resolve(&ctx.subst, &domain) {
+                    Object::Product(_, factors) if factors.len() == n => factors,
+                    _ => Vec::new(),
+                },
+            };
+            let positional = expected.len() > 1;
+            for (index, (expect, ((_, actual), report))) in
+                expected.iter().zip(&arguments).enumerate()
+            {
+                let want = ctx.show(expect);
+                let got = ctx.show(actual);
+                if unify(&mut ctx.subst, expect, actual) || !report {
+                    continue;
                 }
+                let where_ = if positional {
+                    format!(" at position {} (counting from 1)", index + 1)
+                } else {
+                    String::new()
+                };
+                let error = ctx.fail(format!(
+                    "type mismatch in call: `{name}` is declared to consume \
+                     `{want}`{where_}, but this argument answers `{got}` — hint: a \
+                     call's own arguments are checked against the callee's declared \
+                     domain, the same way a `->` composition's boundary is \
+                     (docs/CATEGORY.md)"
+                ));
+                return (error, codomain);
             }
             (domain, codomain)
         }
@@ -1325,9 +1348,43 @@ fn solve_macro(name: &str, body: &Expr, params: &[String], ctx: &mut Ctx) {
     };
 
     let saved = std::mem::take(&mut ctx.locals);
-    for param in params {
-        let fresh = ctx.fresh();
-        ctx.locals.insert(param.clone(), fresh);
+    // Bind this macro's parameters, so a use of one inside the body says
+    // something about the macro's own type rather than being opaque.
+    //
+    // One parameter is bound to the macro's whole domain: that is the same
+    // identification the single-argument call check already makes — `(f
+    // arg)` checks `arg` against `f`'s domain — applied from the other
+    // side, and it is what turns codomain-only inference into inference of
+    // both halves.
+    //
+    // SEVERAL parameters are bound positionally against a product domain
+    // of matching arity: `(_ std-gate ([Gate] Topic (var A)) (var A))`
+    // says the first parameter is a Topic and the second is a working
+    // answering `A`. This is `[]`'s own product shape reused a second
+    // time — it already describes a mediator's branches, and a parameter
+    // list is the same kind of thing: an ordered tuple of what a macro is
+    // handed. Without it, every multi-parameter macro is untypeable, which
+    // is most of a structural standard library.
+    //
+    // A mediator macro is unaffected: it takes ONE parameter (the gathered
+    // reports) while declaring a product domain over its BRANCHES, so its
+    // arity does not match and the whole-domain rule applies instead.
+    // Anything else gets fresh variables, which commit to nothing.
+    let own_domain = ctx.schemes.get(name).map(|scheme| scheme.domain.clone());
+    let factors = match (&own_domain, params.len()) {
+        (Some(domain), n) if n > 1 => match resolve(&ctx.subst, domain) {
+            Object::Product(_, factors) if factors.len() == n => Some(factors),
+            _ => None,
+        },
+        _ => None,
+    };
+    for (index, param) in params.iter().enumerate() {
+        let ty = match (&factors, &own_domain) {
+            (Some(factors), _) => factors[index].clone(),
+            (None, Some(domain)) if params.len() == 1 => domain.clone(),
+            _ => ctx.fresh(),
+        };
+        ctx.locals.insert(param.clone(), ty);
     }
     ctx.solving.insert(name.to_string());
 
@@ -2616,11 +2673,53 @@ mod tests {
 
     #[test]
     fn an_alias_carries_a_generic_variable_through() {
+        // `Boxed`'s own `(var A)` shares the scope of the declaration that
+        // expands it, so `wrap : ?a -> Box ?a` ties its two halves the way
+        // the caller meant.
+        let source = r#"
+          ((_ Boxed (* Box (var A)))
+           (_ wrap (var A) Boxed)
+           (~ wrap (x) '(-> ,x "box it")))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
+    }
+
+    #[test]
+    fn a_body_that_merely_returns_its_argument_cannot_claim_to_have_wrapped_it() {
+        // The dual of the test above, and a real lie the checker catches
+        // only once a parameter is bound to its macro's own domain: `wrap`
+        // answers exactly what it was handed, so `?a -> Box ?a` cannot
+        // hold — no substitution makes `?a` equal `Box ?a`, which is what
+        // the occurs check is for.
         let source = r#"
           ((_ Boxed (* Box (var A)))
            (_ wrap (var A) Boxed)
            (~ wrap (x) x))
         "#;
-        assert!(check(source).is_empty(), "{:?}", check(source));
+        let diagnostics = check(source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Box"), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_macros_own_domain_is_inferred_from_how_its_parameter_is_used() {
+        // Before a parameter was bound to its macro's domain, both of
+        // these solved only their codomain and left the domain an
+        // unconstrained variable — "inference" that inferred half a type.
+        let source = r#"
+          ((_ g Verdict Report)
+           (~ g (x) '(-> ,x "g"))
+           (~ f (x) '(g ,x))
+           (_ a Alpha Beta) (_ b Beta Gamma)
+           (~ a (x) '(-> ,x "a")) (~ b (x) '(-> ,x "b"))
+           (~ h (x) '(-> (a ,x) (b ,x))))
+        "#;
+        let expr = parse(source).unwrap();
+        let solved = solve(&expr);
+        assert!(solved.diagnostics.is_empty(), "{:?}", solved.diagnostics);
+        assert_eq!(solved.types["f"].domain, Object::Named("Verdict".into()));
+        assert_eq!(solved.types["f"].codomain, Object::Named("Report".into()));
+        assert_eq!(solved.types["h"].domain, Object::Named("Alpha".into()));
+        assert_eq!(solved.types["h"].codomain, Object::Named("Gamma".into()));
     }
 }

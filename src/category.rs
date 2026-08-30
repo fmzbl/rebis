@@ -890,22 +890,45 @@ fn is_identity(expr: &Expr) -> bool {
 /// answer in as the call's input. One declared domain cannot always
 /// describe both.
 ///
-/// For a macro of **zero or one** parameter the two coincide in practice —
-/// what it is handed is what it works on — and the declared domain is used
-/// for both, which is what every `->` boundary check in this module relies
-/// on.
+/// Which channel a domain describes is decided by its SHAPE, so a caller
+/// chooses:
 ///
-/// For a macro of **several** parameters whose domain is a product of
-/// matching arity, the domain describes the PARAMETER LIST (§"Typing a
-/// macro's parameters"), not the routed input. Checking an arrow against
-/// it would demand that a caller route in the whole tuple, which is never
-/// what such a macro means, so the routed domain is a fresh variable
-/// instead: the arguments are still checked positionally, and the arrow
-/// composes freely.
+/// - A **plain** domain describes what the macro consumes, by whichever
+///   channel it uses. `(_ classify Incident Severity)` reads the ordinary
+///   way, and every `->` boundary check in this module rests on it.
+/// - A domain that is a **product of exactly the macro's own arity**
+///   describes the PARAMETER LIST instead (§"Typing a macro's
+///   parameters"). Then the arguments are checked positionally and the
+///   routed input is left free, because a macro that names its own
+///   subject through a parameter does not also constrain what an arrow
+///   may hand it.
+///
+/// The second reading matters at arity one as much as at arity three. An
+/// effort rung `(~ l-considered (work) '(: high ,work))` answers whatever
+/// `work` answers and ignores what is routed in, which `(_ l-considered
+/// ([Rung] (var A)) (var A))` says exactly and `(_ l-considered (var A)
+/// (var A))` gets wrong — the latter claims the routed input is the
+/// answer, and refuses `(-> shape (l-considered ...))` for producing
+/// something other than a shape.
+///
+/// Checking an arrow against a parameter product would demand that a
+/// caller route in the whole tuple, which is never what such a macro
+/// means, so the routed domain is a fresh variable there.
 fn routed_domain(ctx: &mut Ctx, name: &str, declared: &Object) -> Object {
-    let arity = ctx.arity.get(name).copied().unwrap_or(0);
-    if arity <= 1 {
+    let Some(&arity) = ctx.arity.get(name) else {
         return declared.clone();
+    };
+    // Nothing to name a parameter with, so the domain can only be what an
+    // arrow routes in.
+    if arity == 0 {
+        return declared.clone();
+    }
+    // An INFERRED domain was solved from how the parameter is used, so it
+    // describes the parameter — the solver had nothing else to solve it
+    // from. Only a domain a caller wrote by hand, plainly, is a statement
+    // about what an arrow may deliver.
+    if !ctx.declared.contains_key(name) {
+        return ctx.fresh();
     }
     match resolve(&ctx.subst, declared) {
         Object::Product(_, factors) if factors.len() == arity => ctx.fresh(),
@@ -1107,13 +1130,20 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
                 let c = ctx.fresh();
                 return (d, c);
             };
-            let expected: Vec<Object> = match arguments.len() {
-                0 => Vec::new(),
-                1 => vec![domain.clone()],
-                n => match resolve(&ctx.subst, &domain) {
-                    Object::Product(_, factors) if factors.len() == n => factors,
+            // A parameter product is read factor-by-factor; a plain
+            // domain describes what one argument supplies. The product
+            // reading is tried first at every arity, so a one-factor
+            // product — an effort rung, a wrapper that answers whatever
+            // its working answers — is checked against its factor rather
+            // than against the tuple that names it.
+            let expected: Vec<Object> = if arguments.is_empty() {
+                Vec::new()
+            } else {
+                match resolve(&ctx.subst, &domain) {
+                    Object::Product(_, factors) if factors.len() == arguments.len() => factors,
+                    _ if arguments.len() == 1 => vec![domain.clone()],
                     _ => Vec::new(),
-                },
+                }
             };
             let positional = expected.len() > 1;
             for (index, (expect, ((_, actual), report))) in
@@ -1575,7 +1605,7 @@ fn solve_macro(name: &str, body: &Expr, params: &[String], ctx: &mut Ctx) {
     // Anything else gets fresh variables, which commit to nothing.
     let own_domain = ctx.schemes.get(name).map(|scheme| scheme.domain.clone());
     let factors = match (&own_domain, params.len()) {
-        (Some(domain), n) if n > 1 => match resolve(&ctx.subst, domain) {
+        (Some(domain), n) if n >= 1 => match resolve(&ctx.subst, domain) {
             Object::Product(_, factors) if factors.len() == n => Some(factors),
             _ => None,
         },

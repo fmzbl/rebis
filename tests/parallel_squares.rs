@@ -93,9 +93,31 @@ fn shape(run: &Orchestration) -> (Vec<String>, Vec<String>, Option<String>) {
     let events = run
         .events
         .iter()
-        .map(|event| format!("{event:?}"))
+        .map(|event| budget_agnostic(&format!("{event:?}")))
         .collect();
     (firings, events, run.output.clone())
+}
+
+/// One rendered event, with the shared expansion budget's remaining count
+/// masked out.
+///
+/// `MacroExpanded` carries how much of the expansion budget was left when
+/// that macro was expanded. The budget is one counter shared by every
+/// branch, so under real concurrency the VALUE each expansion happens to
+/// observe depends on which branch claimed first — three sibling branches
+/// legitimately read 253, 254, 252 on one run and 254, 253, 252 on the
+/// next. The order of the events, their kinds, the macros named, the
+/// prompts sent and the answers returned are all deterministic and are all
+/// still compared; only this one field is not, and it is not what "reads
+/// the same at any concurrency" means. Comparing it made this test fail
+/// intermittently on a difference no reader could act on.
+fn budget_agnostic(event: &str) -> String {
+    let Some(start) = event.find("remaining: ") else {
+        return event.to_string();
+    };
+    let digits = start + "remaining: ".len();
+    let end = digits + event[digits..].find(|c: char| !c.is_ascii_digit()).unwrap_or(0);
+    format!("{}remaining: _{}", &event[..digits], &event[end..])
 }
 
 const SQUARE: &str = r#"(["judge"] "alpha" "beta" "gamma")"#;

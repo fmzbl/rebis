@@ -534,6 +534,13 @@ pub(crate) fn parse_object(
 /// meaning "no ceiling here" — which is what lets a caller declare a
 /// firing ceiling without also declaring a character one:
 /// `(_ f A B any 3)`.
+///
+/// The two layers answer two different questions, which is why they are
+/// not collapsed: the outer says whether this operand is a budget at all
+/// (`None` leaves the whole declaration unrecorded, the same conservatism
+/// applied to every shape this module does not recognize), and the inner
+/// says whether that budget names a ceiling or declines to.
+#[allow(clippy::option_option)]
 fn parse_budget(expr: &Expr) -> Option<Option<usize>> {
     match expr {
         Expr::Symbol(word) if word == "any" => Some(None),
@@ -545,6 +552,7 @@ fn parse_budget(expr: &Expr) -> Option<Option<usize>> {
 /// Collect every `(_ f DOMAIN CODOMAIN [MAX [FIRES]])` declaration
 /// reachable in `program`, keyed by `f`. A name declared twice keeps its
 /// last declaration, the same shadowing rule `~` already follows.
+#[allow(clippy::match_same_arms)]
 fn collect_signatures(
     program: &Expr,
     next_var: &mut u32,
@@ -981,6 +989,12 @@ fn cost_of(expr: &Expr, ctx: &Ctx) -> Cost {
 
 /// [`cost_of`], carrying the deliberation weight of the enclosing effort
 /// rung so each prompt is charged what its own rung asks for.
+///
+/// Several arms answer [`Cost::FREE`] and are still written separately:
+/// each states WHY that particular form is free, and the reasons are not
+/// the same reason. Collapsing them would delete the argument and leave a
+/// list of names.
+#[allow(clippy::match_same_arms)]
 fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32) -> Cost {
     match expr {
         // One prompt is one model call — the whole reason cost exists.
@@ -1088,6 +1102,7 @@ fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32) -> Cost {
 /// type, and where one is not yet known the result is a fresh unification
 /// variable rather than a silent "unchecked": an unknown composes by being
 /// solved, not by being skipped.
+#[allow(clippy::too_many_lines, clippy::match_same_arms)]
 fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
     match expr {
         // `(.)` is genuinely polymorphic — one fresh variable on both
@@ -1190,16 +1205,12 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
             if let Some(local) = ctx.locals.get(name).cloned() {
                 return (local.clone(), local);
             }
-            match lookup(ctx, name) {
-                Some((domain, codomain)) => {
-                    let morphism = Object::Arrow(Box::new(domain), Box::new(codomain));
-                    (morphism.clone(), morphism)
-                }
-                None => {
-                    let any = ctx.fresh();
-                    (any.clone(), any)
-                }
-            }
+            let Some((domain, codomain)) = lookup(ctx, name) else {
+                let any = ctx.fresh();
+                return (any.clone(), any);
+            };
+            let morphism = Object::Arrow(Box::new(domain), Box::new(codomain));
+            (morphism.clone(), morphism)
         }
         // Wrappers pass their body's type straight through: an effort
         // rung, a model binding, a context prefix, an invariant, a dream
@@ -1557,6 +1568,11 @@ fn collect_definitions<'a>(expr: &'a Expr, out: &mut Vec<(&'a str, &'a Expr)>) {
 
 /// Every macro name `expr` references, so the solver can order callees
 /// before callers.
+///
+/// A call and a bare mention are both references and record the same
+/// thing, but they are different shapes — one runs the macro, one passes
+/// it — and the graph wants both, so the arms stay apart.
+#[allow(clippy::match_same_arms)]
 fn referenced_names(expr: &Expr, out: &mut BTreeSet<String>) {
     match expr {
         Expr::Call { name, .. } => {
@@ -1791,6 +1807,7 @@ impl Solved {
 /// every macro in dependency order, then check everything left at the top
 /// level.
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn solve(program: &Expr) -> Solved {
     let mut next_var = 0u32;
     let mut aliases = Aliases::new();
@@ -1954,9 +1971,8 @@ fn visit<'a>(
     state: &mut BTreeMap<&'a str, u8>,
     order: &mut Vec<&'a str>,
 ) {
-    match state.get(name) {
-        Some(1 | 2) => return,
-        _ => {}
+    if matches!(state.get(name), Some(1 | 2)) {
+        return;
     }
     state.insert(name, 1);
     if let Some(referenced) = graph.get(name) {

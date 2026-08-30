@@ -35,13 +35,11 @@ impl Rng {
 /// can predict costs independently of the checker.
 fn expression(rng: &mut Rng, depth: u32, leaves: &mut u32) -> String {
     if depth == 0 {
-        return match rng.below(3) {
-            0 => "(.)".to_string(),
-            _ => {
-                *leaves += 1;
-                format!("\"p{}\"", rng.below(1000))
-            }
-        };
+        if rng.below(3) == 0 {
+            return "(.)".to_string();
+        }
+        *leaves += 1;
+        return format!("\"p{}\"", rng.below(1000));
     }
     match rng.below(7) {
         0 => {
@@ -71,8 +69,10 @@ fn expression(rng: &mut Rng, depth: u32, leaves: &mut u32) -> String {
             expression(rng, depth - 1, leaves)
         ),
         _ => {
-            let rung = ["low", "medium", "high", "max"][rng.below(4) as usize];
-            format!("(: {rung} {})", expression(rng, depth - 1, leaves))
+            // `below(4)` is 0..4, so the index is in range on any target.
+            let level =
+                ["low", "medium", "high", "max"][usize::try_from(rng.below(4)).unwrap_or(0)];
+            format!("(: {level} {})", expression(rng, depth - 1, leaves))
         }
     }
 }
@@ -89,7 +89,7 @@ fn generated(seed: u64, count: usize, depth: u32) -> Vec<String> {
 
 #[test]
 fn the_checker_never_panics_on_anything_that_parses() {
-    for source in generated(0x5EED, 600, 4) {
+    for source in generated(0x5EED_5EED, 600, 4) {
         let Ok(expr) = parse(&source) else { continue };
         // Both entry points, since `typecheck` is the enforced one and
         // `solve` is what the CLI and the mandala read.
@@ -103,7 +103,7 @@ fn an_undeclared_program_is_never_refused() {
     // The central promise of an opt-in checker: a program that declares
     // nothing pays nothing and is refused for nothing. If this ever
     // fails, every untyped Rebis program in existence broke.
-    for source in generated(0xC0FFEE, 600, 4) {
+    for source in generated(0x00C0_FFEE, 600, 4) {
         let Ok(expr) = parse(&source) else { continue };
         let diagnostics = typecheck(&expr);
         assert!(
@@ -117,7 +117,7 @@ fn an_undeclared_program_is_never_refused() {
 fn composition_sums_cost_and_the_identity_is_neutral() {
     // `(-> a b)` costs `cost(a) + cost(b)`, and `(-> a .)` costs exactly
     // what `a` costs — the enrichment's unit law, checked as a law.
-    for source in generated(0xBEEF, 300, 3) {
+    for source in generated(0xBEEF_BEEF, 300, 3) {
         let Ok(alone) = parse(&source) else { continue };
         let alone = solve(&alone).program_cost;
 
@@ -141,7 +141,7 @@ fn a_coproduct_never_costs_more_than_the_product_of_the_same_branches() {
     // The paper's central asymmetry, as an inequality that must hold for
     // every pair of branches: choosing between two things cannot cost
     // more than doing both of them.
-    let mut rng = Rng(0xD06);
+    let mut rng = Rng(0x0D06_0D06);
     for _ in 0..300 {
         let mut leaves = 0;
         let yes = expression(&mut rng, 3, &mut leaves);
@@ -166,7 +166,7 @@ fn a_coproduct_never_costs_more_than_the_product_of_the_same_branches() {
 fn a_higher_effort_rung_never_costs_less() {
     // Weighting must be monotone in the ladder, or a budget could be
     // satisfied by asking for MORE deliberation.
-    for source in generated(0x11FE, 200, 3) {
+    for source in generated(0x11FE_11FE, 200, 3) {
         let mut previous = 0;
         for rung in ["low", "medium", "high", "max"] {
             let wrapped = format!("(: {rung} {source})");
@@ -268,7 +268,7 @@ fn every_diagnostic_names_both_sides_and_points_somewhere() {
         r#"((_ f A B) (_ g X C) (~ f (x) "f") (~ g (x) "g") (-> (f 1) (g 2)))"#,
         r#"((_ m ([pair] A B) X) ([m] "one"))"#,
         r#"((_ y X V) (_ n Y V) (~ y (x) '"y") (~ n (x) '"n") (~ h (v) '(% ,v (y v) (n v))))"#,
-        r#"((_ f X ([P] A B)) (_ g ([P] A B C) Y))"#,
+        "((_ f X ([P] A B)) (_ g ([P] A B C) Y))",
         r#"((_ L (* W L)) (_ f L V) (~ f (x) "f"))"#,
         r#"((_ p A B any 1) (~ p (x) '([j] "a" "b" "c")))"#,
     ];

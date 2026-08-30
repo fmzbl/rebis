@@ -96,6 +96,8 @@ inventing a parallel type grammar:
 | `(<- B A)` | `Arrow(A, B)` | `A → B` | the same, `<-`'s own dual reading (`docs/ALGEBRA.md`) |
 | `([Tag] A B)` | `Product("Tag", [A, B])` | `Tag⟨A, B⟩` | a tagged product — `[]`'s own shape, reused: a mediator declared this way is checked branch-by-branch against `A`, `B` |
 | `(* Tag A)` | `Tagged("Tag", A)` | `Tag A` | `A`, marked by `Tag` — `*`'s "corrected belief" reading, reused for "this object, qualified" |
+| `(Coproduct (* X A) (* Y B))` | `Coproduct([("X",A),("Y",B)])` | `X A + Y B` | an n-ary tagged sum — see "## Coproducts and exhaustiveness," below |
+| `(var A)` | `Var(id)` | `?a` | an explicit, universally quantified type variable — see "## Generics," below |
 
 The "Notation" column is what a diagnostic actually prints (`Object`'s
 [`fmt::Display`]) — see "## Notation," below, for why and for the full
@@ -185,12 +187,14 @@ See `a_squares_declared_codomain_is_checked_against_the_next_stage`.
   reporting nothing on the way to the answer that already checked out — so
   a declaration left in place is genuinely inert at run time, never a
   second source of behavior beyond the refusal check itself.
-- **Objects are names, not a type language.** No variables, no generics,
-  no inference — checked by structural equality over the whole nested
-  `Object` (see below), which is already enough to catch the actual failure
-  mode (a macro's output threaded into a stage built for a different kind
-  of thing entirely) without building unification, variables, or generics a
-  model-answer-typed language has no real use for.
+- **Objects are checked by unification, not raw equality — but generics
+  stay opt-in and let-bound.** Two concrete objects still have to agree
+  exactly, structurally, the same as always; `(var Name)` and inference for
+  undeclared macros (see "## Generics," below) add unification variables
+  underneath that equality, not a general type language on top of it. There
+  is still no subtyping, no higher-kinded polymorphism, and no dependent
+  typing — a variable is generalized only where a caller wrote `_` or
+  `(var ...)` by hand, never inferred as a sweeping default.
 - **Products, for `[]`.** `(_ merge ([Pair] A B) C)` declares `merge : (A ×
   B) -> C`, tagged `Pair`; a `[]` square whose mediator is declared this way
   is checked branch-by-branch, in source order, against the corresponding
@@ -220,6 +224,8 @@ in the same ASCII the rest of the language uses.
 | `(<- B A)` | `A → B` | the same object, `<-`'s dual spelling |
 | `([Tag] A B)` | `Tag⟨A, B⟩` | a tagged categorical product |
 | `(* Tag A)` | `Tag A` | `A` under a unary type-level marker (prefix application, as in `Maybe A`) |
+| `(Coproduct (* X A) (* Y B))` | `X A + Y B` | a tagged categorical sum |
+| `(var A)` | `?a` | a universally quantified type variable, generalized at the declaration and freshly instantiated at every use |
 | `A → B → C` | — | reads right-associatively, the standard convention: `A → (B → C)`. A domain that is itself an arrow (a genuinely higher-order parameter) is the one case that needs its own parentheses to say so, and `Display` adds them automatically: `(A → B) → C`. |
 | `^` (not an `Object` constructor) | `†` | not part of a signature's type grammar, but part of the same picture: `^` is a proven dagger over the whole language (`docs/ALGEBRA.md`, "`^` as a dagger," above) |
 
@@ -276,6 +282,137 @@ Break the *second* reviewer's own declared answer three levels down —
 factor that disagrees, buried inside an `Arrow` inside a `Tagged` inside
 the declared domain's own `Product`: nothing about the signature being
 large hides the leaf that does not match.
+
+## Generics: `(var Name)`, explicit and inferred
+
+`(var A)` writes an explicit, universally quantified type variable into a
+declaration — an ordinary call, read specially only where a `_`
+declaration's domain or codomain is being parsed, so this needed no grammar
+change at all. Two uses of `(var A)` *inside the same declaration* name the
+same variable; a different declaration's `(var A)` is unrelated, even if it
+reuses the letter:
+
+```rebis
+(_ echo (var A) (var A))
+(~ echo (x) x)
+```
+
+`echo` consumes and answers the same object, whatever it is — and because
+it is *declared*, every reference to it is checked against a **fresh
+instantiation** of its variable, not the same one shared everywhere. Two
+compositions elsewhere in the same program can use `echo` at two different
+concrete objects without either use interfering with the other:
+
+```rebis
+(-> (produce-number 1) (echo))   ; binds A to Number, here
+(-> (produce-report 1) (echo))   ; binds A to Report, here — unrelated
+```
+
+This is ordinary let-polymorphism (Hindley–Milner's own discipline, not
+unrestricted polymorphism): a variable is generalized once, at the
+declaration, and instantiated fresh at every use — never left free inside
+a body, and never inferred as a default for a plain, non-generic
+declaration. See `src/category.rs`'s
+`a_generic_declaration_is_reused_at_two_different_concrete_types` and
+`a_generic_declaration_still_catches_a_genuine_mismatch` (a shared variable
+still enforces a real constraint — `echo`'s domain and codomain are the
+*same* object, so composing its answer into something that expects a
+different one is still caught).
+
+**An undeclared `~` macro is inferred, not merely skipped.** Before this
+session, a macro with no `_` line was entirely invisible to the checker.
+Now it gets a *provisional* signature — a fresh variable for what it
+answers, solved by checking its own body the same way a declared macro's
+body is checked against its promise, plus a fresh variable for what it
+consumes when it has exactly one parameter. Composition sites elsewhere
+that use it see whatever got solved:
+
+```rebis
+(_ g Verdict Report)
+(~ f (x) (g x))     ; f is never declared — inferred as Verdict -> Report
+(~ g (x) "g")
+
+(_ h Report Summary)
+(~ h (x) "h")
+(-> (f 1) (h 2))     ; checked, using f's INFERRED signature
+```
+
+This inferred signature is **monomorphic across the whole program** — one
+shared, best-effort type, not a fresh instantiation per use. That is the
+deliberate line between "checked at all" (free, automatic) and "reusable
+generically at different concrete types" (write the `_` line): an
+undeclared macro used at two genuinely different types in two different
+places has its variable bound by the *first* use encountered, and a second,
+incompatible use is reported as a real mismatch — see
+`an_inferred_macros_type_is_shared_monomorphically_across_the_program`.
+Promoting a macro from inferred to declared (adding a plain `_` line, or a
+`(var ...)`-generic one) is what turns that shared binding into a per-use
+fresh one.
+
+Inference is also single-pass and definition-order sensitive: it does not
+build a dependency graph or iterate to a fixed point, so a macro used in a
+composition *before* its own `~` definition is reached may have its
+variables bound from that first use rather than from its body. Define a
+macro before using it in a composition for the most useful diagnostics —
+the same practical advice ordinary unification-based inference always
+comes with when it isn't given a dependency order to solve in.
+
+**A plain call's single argument is now checked, too.** Previously,
+`domain` was only ever consulted through composition (`->`/`<-`, a `[]`
+mediator's branches, a `%` conditional's own agreement) — an ordinary call
+`(f x)` was never checked against `f`'s declared domain at all. It now is,
+for the one unambiguous shape: exactly one argument, whose own type is
+itself knowable:
+
+```rebis
+(_ f Number Verdict)
+(_ produce X Report)
+(f (produce 1))    ; produce answers Report, f wants Number — refused
+```
+
+Calls with zero or more than one argument stay unchecked positionally, on
+purpose — `domain` names what a macro consumes via composition, not a
+per-parameter shape, and guessing which of several arguments that would be
+is exactly the guess this module has always refused to make. See
+`a_plain_call_with_one_argument_is_now_checked_against_the_declared_domain`
+and `a_call_with_zero_or_several_arguments_is_not_checked_positionally`.
+
+## Coproducts and exhaustiveness
+
+`(Coproduct (* Tag1 A1) (* Tag2 A2) ...)` declares an n-ary tagged sum — the
+dual of `[]`'s product, generalized past `%`'s own built-in binary case. A
+macro declared over a coproduct domain, whose (normalized) body is itself a
+`%`-tree — nested conditionals, since Rebis has no other case-analysis form
+— is checked for **exhaustiveness**: exactly one leaf branch per declared
+variant, in the same order they were declared.
+
+```rebis
+(_ dispatch (Coproduct (* Click A) (* Key B) (* Resize C)) Reply)
+(~ dispatch (e)
+  (% (is-click)
+     (handle-click 1)
+     (% (is-key) (handle-key 1) (handle-resize 1))))
+```
+
+Three variants, three leaves — checked. Drop the `Resize` handling and the
+tree only has two leaves; `typecheck` refuses the run, naming the declared
+variant count against the leaf count it actually found. See
+`a_coproduct_domain_reports_an_inexhaustive_dispatch`.
+
+**This is an arity-and-agreement check, not a name-correlated pattern
+match.** `%`'s own condition is a bare boolean — it carries no tag
+information this checker could use to prove *specifically* that a given
+leaf handles the `Resize` case rather than, say, `Key` written twice by
+mistake. Leaves are matched to variants purely by position, left to right
+through the nesting. Every leaf's own answer is still required to agree
+with every other leaf's (the ordinary, pre-existing `%` case-agreement
+check, applied recursively down the whole tree) and with the macro's own
+declared codomain (the ordinary "body vs. its own promise" check every
+declared macro already gets) — so codomain mismatches are still caught, just
+by the checks that already existed, not by a second, redundant one. Real
+name-correlated exhaustiveness (matching a specific leaf to a specific tag)
+would need Rebis to grow actual pattern-matching syntax over a coproduct's
+tags — a larger, separate language change, out of scope here.
 
 ## A fourth operand: `(_ f A B MAX)`
 

@@ -8,7 +8,7 @@ use std::io::{IsTerminal, Read};
 use std::process::ExitCode;
 
 use rebis_lang::{
-    format, parse, resolve_modules, signatures, tree, tree_scored, ModuleName, ModuleResolver,
+    format, parse, resolve_modules, tree, tree_scored, ModuleName, ModuleResolver,
     Record, REBIS_SIGIL,
 };
 
@@ -56,7 +56,8 @@ usage:
   rebis \"<program>\"          evaluate against the record on stdin
   rebis tree \"<program>\"     draw the o-[]-o tree (scored when stdin is piped)
   rebis check <file>         parse a .rebis file, report ok or the error
-  rebis typecheck <file>     check (_ f A B) declarations; report ok, or every mismatch
+  rebis typecheck <file>     solve every type and cost; report them, or every mismatch
+  rebis mandala <file>       draw the circuit with each promise and its price on it
   rebis fmt <file>           print the canonical form of a .rebis file
 
 the language:
@@ -169,22 +170,60 @@ fn typecheck_cmd(path: &str) -> ExitCode {
     };
     let resolver = CollectionResolver::from_env();
     let merged = resolve_modules(&expr, &resolver);
-    let diagnostics = rebis_lang::typecheck(&merged);
-    if diagnostics.is_empty() {
-        let count = signatures(&merged).len();
-        if count == 0 {
-            println!(
-                "ok (declare a signature with `(_ f A B)` to check one — see docs/CATEGORY.md)"
-            );
-        } else {
-            let plural = if count == 1 { "" } else { "s" };
-            println!("ok ({count} signature{plural} checked)");
-        }
-        ExitCode::SUCCESS
-    } else {
-        for diagnostic in &diagnostics {
+    let solved = rebis_lang::solve(&merged);
+    if !solved.diagnostics.is_empty() {
+        for diagnostic in &solved.diagnostics {
             eprintln!("rebis: {}", diagnostic.message);
         }
+        return ExitCode::FAILURE;
+    }
+    // Print what was actually worked out, not merely that nothing was
+    // wrong: an inference engine's most useful output is the signature it
+    // solved on its own, and a cost floor is worth seeing before spending
+    // it. `?` marks a type inferred rather than declared.
+    if solved.types.is_empty() {
+        println!("ok (declare a signature with `(_ f A B)` to check one — see docs/CATEGORY.md)");
+        return ExitCode::SUCCESS;
+    }
+    let declared = solved.declared.len();
+    let inferred = solved.types.len() - declared;
+    for name in solved.types.keys() {
+        if let Some(label) = solved.label(name) {
+            println!("  {label}");
+        }
+    }
+    println!(
+        "ok ({declared} declared, {inferred} inferred; this program fires at least {})",
+        solved.program_cost
+    );
+    ExitCode::SUCCESS
+}
+
+/// Draw the program as the o-[]-o circuit, annotated with what the type
+/// checker solved: each macro's type and the model calls it provably
+/// spends, and the whole program's own floor.
+fn mandala_cmd(path: &str) -> ExitCode {
+    let source = match read_file(path) {
+        Ok(source) => source,
+        Err(code) => return code,
+    };
+    let expr = match parse(&source) {
+        Ok(expr) => expr,
+        Err(error) => {
+            eprintln!("rebis: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let resolver = CollectionResolver::from_env();
+    let merged = resolve_modules(&expr, &resolver);
+    let solved = rebis_lang::solve(&merged);
+    print!("{}", rebis_lang::mandala_typed(&expr, &solved));
+    for diagnostic in &solved.diagnostics {
+        eprintln!("rebis: {}", diagnostic.message);
+    }
+    if solved.diagnostics.is_empty() {
+        ExitCode::SUCCESS
+    } else {
         ExitCode::FAILURE
     }
 }
@@ -220,6 +259,7 @@ fn main() -> ExitCode {
         [cmd, rest @ ..] if cmd == "tree" && !rest.is_empty() => tree_cmd(&rest.join(" ")),
         [cmd, path] if cmd == "check" => check_cmd(path),
         [cmd, path] if cmd == "typecheck" => typecheck_cmd(path),
+        [cmd, path] if cmd == "mandala" => mandala_cmd(path),
         [cmd, path] if cmd == "fmt" => fmt_cmd(path),
         rest => eval_cmd(&rest.join(" ")),
     }

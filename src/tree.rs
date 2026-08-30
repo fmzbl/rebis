@@ -9,32 +9,55 @@ use crate::record::Record;
 use crate::syntax::Expr;
 use std::fmt::Write;
 
-/// `(_ f A B)` or `(_ f A B MAX)`, read the same way
-/// `crate::category::collect_signatures` reads it, rendered in the same
-/// real category-theory notation the type checker's own diagnostics use
-/// (`docs/CATEGORY.md`'s "Notation" table) — so a declaration is drawn as
-/// the promise it makes, not as an anonymous call to a macro named `_`.
+/// `(_ f A B)`, `(_ f A B MAX)`, or `(_ f A B MAX FIRES)`, read the same
+/// way `crate::category::collect_signatures` reads it and rendered in the
+/// same real category-theory notation the type checker's own diagnostics
+/// use (`docs/CATEGORY.md`'s "Notation" table) — so a declaration is drawn
+/// as the promise it makes, not as an anonymous call to a macro named `_`.
 /// `None` for anything else, including a malformed declaration: the tree
 /// never guesses at a shape it cannot read, the same conservatism the
 /// checker itself applies.
 fn declaration_label(args: &[Expr]) -> Option<String> {
-    let (target, domain_expr, codomain_expr, max_chars) = match args {
-        [Expr::Symbol(target), domain_expr, codomain_expr] => {
-            (target, domain_expr, codomain_expr, None)
+    /// A budget operand: a bare unsigned integer, or `any` for "no ceiling
+    /// here" — the same reading `parse_budget` gives it in the checker.
+    fn budget(expr: &Expr) -> Option<Option<usize>> {
+        match expr {
+            Expr::Symbol(word) if word == "any" => Some(None),
+            Expr::Symbol(word) => word.parse::<usize>().ok().map(Some),
+            _ => None,
         }
-        [Expr::Symbol(target), domain_expr, codomain_expr, Expr::Symbol(max)] => {
-            // An unparseable fourth operand is exactly what
-            // `collect_signatures` leaves undeclared entirely, never
-            // downgraded to a plain three-operand reading.
-            (target, domain_expr, codomain_expr, Some(max.parse::<usize>().ok()?))
+    }
+    let (target, domain_expr, codomain_expr, max_chars, max_fires) = match args {
+        [Expr::Symbol(target), domain, codomain] => (target, domain, codomain, None, None),
+        // An unparseable budget operand is exactly what
+        // `collect_signatures` leaves undeclared entirely, never
+        // downgraded to a shorter reading.
+        [Expr::Symbol(target), domain, codomain, chars] => {
+            (target, domain, codomain, budget(chars)?, None)
+        }
+        [Expr::Symbol(target), domain, codomain, chars, fires] => {
+            (target, domain, codomain, budget(chars)?, budget(fires)?)
         }
         _ => return None,
     };
-    let domain = crate::category::parse_object(domain_expr)?;
-    let codomain = crate::category::parse_object(codomain_expr)?;
-    Some(match max_chars {
-        Some(max_chars) => format!("{target} : {domain} → {codomain}  (≤ {max_chars} chars)"),
-        None => format!("{target} : {domain} → {codomain}"),
+    let mut var_scope = std::collections::BTreeMap::new();
+    let mut next_var = 0u32;
+    let domain = crate::category::parse_object(domain_expr, &mut var_scope, &mut next_var)?;
+    let codomain = crate::category::parse_object(codomain_expr, &mut var_scope, &mut next_var)?;
+    let mut budgets = Vec::new();
+    if let Some(chars) = max_chars {
+        budgets.push(format!("≤ {chars} chars"));
+    }
+    if let Some(fires) = max_fires {
+        budgets.push(format!("≤ {fires} calls"));
+    }
+    Some(if budgets.is_empty() {
+        format!("{target} : {domain} → {codomain}")
+    } else {
+        format!(
+            "{target} : {domain} → {codomain}  ({})",
+            budgets.join(", ")
+        )
     })
 }
 
@@ -215,7 +238,36 @@ pub fn tree_scored(expr: &Expr, record: &Record) -> String {
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn mandala(expr: &Expr) -> String {
-    fn inline(expr: &Expr) -> String {
+    draw(expr, None)
+}
+
+/// Render the same circuit with every promise and every price on it: each
+/// macro annotated with the type it was solved to and the model calls it
+/// provably spends, each declaration with the budget it promised.
+///
+/// This is the mandala the type system is built for — a program you can
+/// *look at* and see, in one pass, what each stage promises and what
+/// reaching it costs. A `?` marks a type the checker inferred rather than
+/// one a caller wrote down.
+#[must_use]
+pub fn mandala_typed(expr: &Expr, solved: &crate::category::Solved) -> String {
+    draw(expr, Some(solved))
+}
+
+#[allow(clippy::too_many_lines)]
+fn draw(expr: &Expr, types: Option<&crate::category::Solved>) -> String {
+    type Solved = crate::category::Solved;
+    /// The type-and-cost tail a node carries, when the checker knows one.
+    fn note(types: Option<&Solved>, name: &str) -> String {
+        match types.and_then(|solved| solved.label(name)) {
+            Some(label) => match label.split_once(" : ") {
+                Some((_, rest)) => format!("  ⊢ {rest}"),
+                None => String::new(),
+            },
+            None => String::new(),
+        }
+    }
+    fn inline(types: Option<&Solved>, expr: &Expr) -> String {
         match expr {
             Expr::Program(_) => "◆ program".to_string(),
             Expr::Prompt(word) => format!("o {word:?}"),
@@ -224,12 +276,14 @@ pub fn mandala(expr: &Expr) -> String {
             Expr::Quote(_) => "' quoted syntax".to_string(),
             Expr::Unquote(_) => ", unquote".to_string(),
             Expr::Invert(_) => "^ syntax inverter".to_string(),
-            Expr::Function { name, params, .. } => format!("~[{name}({})]", params.join(", ")),
+            Expr::Function { name, params, .. } => {
+                format!("~[{name}({})]{}", params.join(", "), note(types, name))
+            }
             Expr::Call { name, args } if name == "_" => match declaration_label(args) {
                 Some(label) => format!("⊢[{label}]"),
                 None => "[_]─o".to_string(),
             },
-            Expr::Call { name, .. } => format!("[{name}]─o"),
+            Expr::Call { name, .. } => format!("[{name}]─o{}", note(types, name)),
             Expr::Ask => "&[input]".to_string(),
             Expr::Load(_) => "&:[load]".to_string(),
             Expr::Context { .. } => "+[context]".to_string(),
@@ -262,14 +316,14 @@ pub fn mandala(expr: &Expr) -> String {
             .map(|(i, line)| format!("{}{line}", if i == 0 { first } else { rest }))
             .collect()
     }
-    fn block(expr: &Expr) -> Vec<String> {
+    fn block(types: Option<&Solved>, expr: &Expr) -> Vec<String> {
         match expr {
             Expr::Source
             | Expr::Prompt(_)
             | Expr::Symbol(_)
             | Expr::Import { .. }
             | Expr::Identity => {
-                vec![inline(expr)]
+                vec![inline(types, expr)]
             }
             Expr::Quote(inner)
             | Expr::Unquote(inner)
@@ -277,13 +331,13 @@ pub fn mandala(expr: &Expr) -> String {
             | Expr::Dream(inner)
             | Expr::Thought(inner)
             | Expr::Unthought(inner) => {
-                let mut out = vec![inline(expr)];
-                out.extend(indented(block(inner), "└─ ", "   "));
+                let mut out = vec![inline(types, expr)];
+                out.extend(indented(block(types, inner), "└─ ", "   "));
                 out
             }
             Expr::Model { body, .. } | Expr::Effort { body, .. } => {
-                let mut out = vec![inline(expr)];
-                out.extend(indented(block(body), "└─ ", "   "));
+                let mut out = vec![inline(types, expr)];
+                out.extend(indented(block(types, body), "└─ ", "   "));
                 out
             }
             Expr::Program(items)
@@ -293,11 +347,11 @@ pub fn mandala(expr: &Expr) -> String {
             | Expr::Concat(items)
             | Expr::Meta(items)
             | Expr::Flashback(items) => {
-                let mut out = vec![inline(expr)];
+                let mut out = vec![inline(types, expr)];
                 for (i, item) in items.iter().enumerate() {
                     let last = i + 1 == items.len();
                     out.extend(indented(
-                        block(item),
+                        block(types, item),
                         if last { "└─ " } else { "├─ " },
                         if last { "   " } else { "│  " },
                     ));
@@ -305,15 +359,15 @@ pub fn mandala(expr: &Expr) -> String {
                 out
             }
             Expr::Forward(left, right) => {
-                let mut out = block(left);
+                let mut out = block(types, left);
                 out.extend(["│".to_string(), "▼".to_string()]);
-                out.extend(indented(block(right), "→ ", "  "));
+                out.extend(indented(block(types, right), "→ ", "  "));
                 out
             }
             Expr::Backflow(left, right) => {
-                let mut out = block(right);
+                let mut out = block(types, right);
                 out.extend(["│".to_string(), "▼ backflow".to_string()]);
-                out.extend(indented(block(left), "← ", "  "));
+                out.extend(indented(block(types, left), "← ", "  "));
                 out
             }
             Expr::Square { mediator, branches } => {
@@ -321,7 +375,7 @@ pub fn mandala(expr: &Expr) -> String {
                 for (i, branch) in branches.iter().enumerate() {
                     let last = i + 1 == branches.len();
                     out.extend(indented(
-                        block(branch),
+                        block(types, branch),
                         if last { "└─ " } else { "├─ " },
                         if last { "   " } else { "│  " },
                     ));
@@ -329,16 +383,16 @@ pub fn mandala(expr: &Expr) -> String {
                 out.extend([
                     "   │".to_string(),
                     "   ▼".to_string(),
-                    format!("[M: {}]", inline(mediator)),
+                    format!("[M: {}]", inline(types, mediator)),
                 ]);
-                out.extend(indented(block(mediator), "└─ ", "   "));
+                out.extend(indented(block(types, mediator), "└─ ", "   "));
                 out.push("   └─o result".to_string());
                 out
             }
             Expr::Bind { value, body, .. } => {
-                let mut out = vec![inline(expr)];
-                out.extend(indented(block(value), "├─ ", "│  "));
-                out.extend(indented(block(body), "└─ ", "   "));
+                let mut out = vec![inline(types, expr)];
+                out.extend(indented(block(types, value), "├─ ", "│  "));
+                out.extend(indented(block(types, body), "└─ ", "   "));
                 out
             }
             Expr::Conditional {
@@ -347,39 +401,43 @@ pub fn mandala(expr: &Expr) -> String {
                 when_no,
             } => {
                 let mut out = vec!["% binary decision?".to_string()];
-                out.extend(indented(block(condition), "├─ ", "│  "));
-                out.extend(indented(block(when_yes), "├─ 1: ", "│     "));
-                out.extend(indented(block(when_no), "└─ 0: ", "      "));
+                out.extend(indented(block(types, condition), "├─ ", "│  "));
+                out.extend(indented(block(types, when_yes), "├─ 1: ", "│     "));
+                out.extend(indented(block(types, when_no), "└─ 0: ", "      "));
                 out.push("   └─o selected result".to_string());
                 out
             }
             Expr::Function { name, params, body } => {
-                let mut out = vec![format!("~[{name}({})] template", params.join(", "))];
-                out.extend(indented(block(body), "└─ ", "   "));
+                let mut out = vec![format!(
+                    "~[{name}({})] template{}",
+                    params.join(", "),
+                    note(types, name)
+                )];
+                out.extend(indented(block(types, body), "└─ ", "   "));
                 out
             }
             Expr::Ask => vec!["&[input] awaits a value".to_string()],
             Expr::Load(path) => {
                 let mut out = vec!["&:[load] reads a named source".to_string()];
-                out.extend(indented(block(path), "└─ ", "   "));
+                out.extend(indented(block(types, path), "└─ ", "   "));
                 out
             }
             Expr::Context { context, body } => {
                 let mut out = vec!["+[context] frames what it holds".to_string()];
-                out.extend(indented(block(context), "├─ ", "│  "));
-                out.extend(indented(block(body), "└─ ", "   "));
+                out.extend(indented(block(types, context), "├─ ", "│  "));
+                out.extend(indented(block(types, body), "└─ ", "   "));
                 out
             }
             Expr::Supersede { topic, body } => {
                 let mut out = vec!["*[supersede] corrects what it is about".to_string()];
-                out.extend(indented(block(topic), "├─ ", "│  "));
-                out.extend(indented(block(body), "└─ ", "   "));
+                out.extend(indented(block(types, topic), "├─ ", "│  "));
+                out.extend(indented(block(types, body), "└─ ", "   "));
                 out
             }
             Expr::Invariant { check, body } => {
                 let mut out = vec!["@[invariant] holds across every arrow inside".to_string()];
-                out.extend(indented(block(check), "├─ ", "│  "));
-                out.extend(indented(block(body), "└─ ", "   "));
+                out.extend(indented(block(types, check), "├─ ", "│  "));
+                out.extend(indented(block(types, body), "└─ ", "   "));
                 out
             }
             // A declaration is a leaf, not a call with real inputs: its
@@ -387,13 +445,13 @@ pub fn mandala(expr: &Expr) -> String {
             // label `inline` draws, so drawing them again as sub-blocks
             // would show the promise twice, once as prose and once as a
             // tree of its own pieces.
-            Expr::Call { name, .. } if name == "_" => vec![inline(expr)],
+            Expr::Call { name, .. } if name == "_" => vec![inline(types, expr)],
             Expr::Call { name, args } => {
                 let mut out = vec![format!("inputs for [{name}]")];
                 for (i, arg) in args.iter().enumerate() {
                     let last = i + 1 == args.len();
                     out.extend(indented(
-                        block(arg),
+                        block(types, arg),
                         if last { "└─ " } else { "├─ " },
                         if last { "   " } else { "│  " },
                     ));
@@ -403,7 +461,14 @@ pub fn mandala(expr: &Expr) -> String {
             }
         }
     }
-    format!("o-[]-o-[]-o\n{}\n", block(expr).join("\n"))
+    let header = match types {
+        Some(solved) => format!(
+            "o-[]-o-[]-o   ⊢ this program fires at least {}\n",
+            solved.program_cost
+        ),
+        None => "o-[]-o-[]-o\n".to_string(),
+    };
+    format!("{header}{}\n", block(types, expr).join("\n"))
 }
 
 #[cfg(any())]

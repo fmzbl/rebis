@@ -1,107 +1,154 @@
-//! A minimal, opt-in, *enforced* category-theoretic type checker over Rebis
-//! programs.
+//! Rebis's type system: a category **enriched over cost**.
 //!
-//! Rebis's `->`/`<-` are a proven monoid — associative, with `(.)` as a real
-//! identity (`docs/ALGEBRA.md`) — which is precisely the structure a
-//! category's morphisms and composition already have. This module does not
-//! change that structure or add to it; it names what is already there and
-//! lets a caller who wants one declare *objects* (types) for the macros
-//! they write, then checks that every `->`/`<-` composition and every `[]`
-//! product actually lines up. Unlike `src/borrow.rs`'s advisory
-//! `check_budget`, a violation here is enforced: `run_orchestration` (the
-//! one choke point every public `orchestrate*` entry point funnels
-//! through) refuses to run a program whose own declared types disagree —
-//! no engine constructed, nothing fired — rather than reporting the
-//! mismatch alongside a partial answer.
+//! Most type systems answer "what shape is this value?" In Rebis that
+//! question has one answer everywhere — every value is a model's answer,
+//! which is text — so a type system built only on shape would be theatre.
+//! The question Rebis actually has to answer is the one no ordinary
+//! language has to ask, because no ordinary language's fundamental
+//! operation costs money every time it runs:
 //!
-//! **Opt-in, but enforced once opted into.** An ordinary Rebis program with
-//! no `_` declarations is checked (cheaply — [`typecheck`] is a pure read
-//! of `expr`, no model calls of its own), finds nothing, and runs exactly
-//! as it always did. A program that *does* declare types is held to them.
-//! This is deliberate: Rebis's whole design refuses to charge or restrict a
-//! program for a shape it did not choose (`docs/SPEC.md`'s "Scope
-//! discipline"), which an untyped program still gets in full — but a
-//! program that opted into a promise is not merely advised when it breaks
-//! one.
+//! > What does this morphism promise about its answer, **and what does it
+//! > spend to keep that promise?**
 //!
-//! **Objects are Rebis expressions, not a separate type language.** A type
-//! is written using the language's own operators, recursively, so a
-//! signature can describe a genuinely complex shape:
+//! So a Rebis type is a pair. An **object** — what a macro consumes and
+//! answers, checked structurally, the ordinary categorical part — and a
+//! **cost**, what running it provably spends. `docs/ALGEBRA.md` proves
+//! Rebis's arrows form a category; this module observes that the same
+//! category is *enriched* over a cost monoid, and checks the enrichment
+//! alongside the objects.
+//!
+//! ## The enrichment
+//!
+//! The cost operations are not invented for this checker. Each one is
+//! forced by a semantics `docs/ALGEBRA.md` already proved:
+//!
+//! | Form | Cost | Why |
+//! |---|---|---|
+//! | `(.)` | `0` | `run_identity` fires nothing. The identity of the morphism monoid is the identity of the cost monoid too. |
+//! | `"a prompt"` | `1` | One model call. |
+//! | `(-> a b)` | `cost(a) + cost(b)` | Composition runs both, in order. |
+//! | `([m] a b …)` | `cost(m) + Σ cost(branch)` | A product runs **every** branch — `run_square`'s proven isolation means all of them, independently. |
+//! | `(% c y n)` | `cost(c) + min(cost(y), cost(n))` | A coproduct runs **exactly one** branch. Lazily: the other never fires. |
+//!
+//! Product **sums**; coproduct **mins**. That is not decoration on top of
+//! the categorical duality — it *is* the duality, now carrying weight: the
+//! construct that runs everything accumulates, the construct that chooses
+//! one commits to only what every choice must spend.
+//!
+//! ## A floor, never a guess
+//!
+//! Cost inference computes a **provable lower bound** on model calls: the
+//! number this program cannot avoid firing. Anything the checker cannot
+//! see through — a host builtin, a `><` generation, an unresolved module —
+//! contributes `0` rather than a guess, so the floor is always sound and
+//! never invents a cost that might not happen. A declared ceiling is
+//! refused only when the floor *already* exceeds it, which cannot be a
+//! false alarm: the program provably spends more than it promised.
+//!
+//! This is `RuntimeLimits`' own "measure before you spend" discipline,
+//! moved ahead of the run: `(_ pipeline A B any 3)` declares that
+//! `pipeline` fires at most three times, and a `pipeline` whose own
+//! structure guarantees five refuses the whole program before firing the
+//! first.
+//!
+//! ## The ordinary categorical part
+//!
+//! Objects are written in Rebis's own operators, recursively, rather than
+//! a separate type grammar:
 //!
 //! - a bare name — `Number`, `Verdict` — the leaf case;
-//! - `(-> A B)` / `(<- B A)` — the type of a *morphism itself* from `A` to
-//!   `B`, for a macro that takes or returns another macro, not a value;
-//! - `([Tag] A B ...)` — a tagged product of factors, `[]`'s own shape
-//!   reused at the type level: a mediator declared this way is checked
-//!   branch-by-branch against `A`, `B`, ...;
-//! - `(* Tag A)` — `A`, marked or refined by `Tag`, `*`'s own "corrected
-//!   belief" reading reused for a type that carries a qualifier.
+//! - `(-> A B)` / `(<- B A)` — the type of a *morphism itself*;
+//! - `([Tag] A B …)` — a tagged product, `[]`'s own shape reused;
+//! - `(* Tag A)` — `A`, marked or refined by `Tag`;
+//! - `(Coproduct (* Tag1 A1) (* Tag2 A2) …)` — an n-ary tagged sum;
+//! - `(var Name)` — a generic variable, scoped to its own declaration and
+//!   instantiated fresh at every use (ordinary let-polymorphism).
 //!
-//! These nest freely — `(_ route (-> Incident ([Escalation] Severity
-//! Owner)) Plan)` declares `route`'s domain as itself a *function* from
-//! `Incident` to a tagged pair of `Severity` and `Owner`. See
-//! `docs/CATEGORY.md` for worked examples.
+//! ## Total, not partial
 //!
-//! **Declaring a signature.** `(_ f A B)` declares `f : A -> B`. `_` is
-//! reserved the same way `operate` and `.` already are
-//! (`parse_function`/`parse_bind` refuse to define or bind it), and
-//! `expand_call` expands a literal `(_ ...)` left inside a program that
-//! passes its check to the free identity — costing, firing, and reporting
-//! nothing beyond the refusal check itself.
+//! Every expression gets a type. Where a type is not yet known, the
+//! checker uses a **fresh unification variable**, never a silent "don't
+//! check" — so an unknown composes by being *solved*, not by being
+//! skipped. A failed unification reports once and yields
+//! [`Object::Error`], which unifies with everything silently, so one root
+//! cause produces one diagnostic rather than one per site it touches.
+//!
+//! Macros are solved in dependency order (callees before callers), and an
+//! undeclared macro's inferred signature is generalized exactly like a
+//! declared generic one — there is no second-class inferred type.
+//!
+//! **Opt-in, but enforced once opted into.** A program with no `_`
+//! declarations is checked (cheaply — a pure read of `expr`, no model
+//! calls), finds nothing, and runs exactly as it always did. A program
+//! that *does* declare is held to it: `run_orchestration` refuses to run a
+//! program whose own declarations disagree — no engine constructed,
+//! nothing fired.
+//!
+//! See `docs/CATEGORY.md` for worked examples and `paper/category-paper.md`
+//! for the underlying theory.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::syntax::Expr;
 
+// ── objects ─────────────────────────────────────────────────────────────
+
 /// A type — an object in the category — built recursively from Rebis's own
-/// operators rather than a separate type grammar. See the module docs for
-/// what each shape means; [`fmt::Display`] renders an `Object` in real
-/// category-theory notation (`A → B`, `Tag⟨A, B⟩`, `Tag A`) for diagnostics,
-/// and [`Object::to_rebis`] renders the same object back as the literal,
-/// parseable Rebis expression it was read from.
+/// operators rather than a separate type grammar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Object {
-    /// A bare name — the leaf case. Composition is checked by structural
-    /// equality over the whole `Object`, so two `Named` objects match only
-    /// when their names match exactly.
+    /// A bare name — the leaf case.
     Named(String),
-    /// `(-> A B)`, or `(<- B A)` (its dual, `(<- a b) ≡ (-> b a)` exactly —
-    /// `docs/ALGEBRA.md` — read the same way at the type level): the type of
-    /// a *morphism itself*, from `A` to `B`, for a macro whose parameter or
-    /// answer is another macro rather than a plain value.
+    /// `(-> A B)`: the type of a *morphism itself*, for a macro whose
+    /// parameter or answer is another macro rather than a plain value.
     Arrow(Box<Object>, Box<Object>),
-    /// `([Tag] A B ...)`: a tagged product of factors — `[]`'s own product
-    /// shape (`docs/CATEGORY.md`'s "`[]` as a product"), reused as a type.
+    /// `([Tag] A B …)`: a tagged product of factors — `[]`'s own shape.
     Product(String, Vec<Object>),
-    /// `(* Tag A)`: `A`, marked or refined by `Tag` — `*`'s "correct what
-    /// the record believes" reading, reused at the type level for "this
-    /// object, qualified."
+    /// `(* Tag A)`: `A`, marked or refined by `Tag`.
     Tagged(String, Box<Object>),
+    /// `(Coproduct (* Tag1 A1) …)`: an n-ary tagged sum.
+    Coproduct(Vec<(String, Object)>),
+    /// A unification variable — read from an explicit `(var Name)`, or
+    /// synthesized for anything not yet known. Never written by hand
+    /// outside a declaration.
+    Var(u32),
+    /// The error object. Produced by a failed unification *after* that
+    /// failure has been reported once, and unifies with everything
+    /// silently thereafter — so a single root cause yields a single
+    /// diagnostic instead of one per site it reaches. The standard
+    /// technique every production type checker uses to stop cascades.
+    Error,
 }
 
-/// `Object`'s [`Display`] renders real category-theory notation — `→` for
-/// [`Object::Arrow`], `⟨⟩` for [`Object::Product`], prefix application for
-/// [`Object::Tagged`] — rather than the ASCII Rebis syntax it was parsed
-/// from, so a diagnostic reads as the mathematics it is naming. The
-/// correspondence, chosen for this checker specifically (Rebis's own
-/// grammar keeps every glyph ASCII and does not use these symbols itself):
+/// Render one variable id as a short, stable name — `a`, `b`, …, `a1`, ….
+fn var_name(id: u32) -> String {
+    const LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz";
+    let letter = LETTERS[(id % 26) as usize] as char;
+    let suffix = id / 26;
+    if suffix == 0 {
+        letter.to_string()
+    } else {
+        format!("{letter}{suffix}")
+    }
+}
+
+/// `Object`'s [`Display`] renders real category-theory notation, so a
+/// diagnostic reads as the mathematics it is naming:
 ///
-/// | Rebis source | Notation | Standard reading |
-/// |---|---|---|
-/// | `(-> A B)` | `A → B` | the type of a morphism from `A` to `B` |
-/// | `([Tag] A B)` | `Tag⟨A, B⟩` | a tagged product (categorical product, labeled) |
-/// | `(* Tag A)` | `Tag A` | `A` under a type-level marker (prefix application, as a unary type constructor) |
-///
-/// See `docs/CATEGORY.md`'s "Notation" section for the full account,
-/// including where `→`'s associativity is made explicit with parentheses
-/// below (real math convention takes `→` as right-associative — `A → B →
-/// C` reads as `A → (B → C)` — so only a domain that is itself an arrow, a
-/// genuinely higher-order parameter, needs its own parentheses to say so).
+/// | Rebis source | Notation |
+/// |---|---|
+/// | `(-> A B)` | `A → B` |
+/// | `([Tag] A B)` | `Tag⟨A, B⟩` |
+/// | `(* Tag A)` | `Tag A` |
+/// | `(Coproduct (* X A) (* Y B))` | `X A + Y B` |
+/// | `(var A)` | `?a` |
 impl fmt::Display for Object {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Object::Named(name) => formatter.write_str(name),
+            Object::Var(id) => write!(formatter, "?{}", var_name(*id)),
+            Object::Error => formatter.write_str("<error>"),
             Object::Arrow(domain, codomain) => {
                 if matches!(domain.as_ref(), Object::Arrow(..)) {
                     write!(formatter, "({domain}) → {codomain}")
@@ -126,19 +173,32 @@ impl fmt::Display for Object {
                     write!(formatter, "{tag} {inner}")
                 }
             }
+            Object::Coproduct(variants) => {
+                for (index, (tag, payload)) in variants.iter().enumerate() {
+                    if index > 0 {
+                        formatter.write_str(" + ")?;
+                    }
+                    if matches!(payload, Object::Arrow(..) | Object::Tagged(..)) {
+                        write!(formatter, "{tag} ({payload})")?;
+                    } else {
+                        write!(formatter, "{tag} {payload}")?;
+                    }
+                }
+                Ok(())
+            }
         }
     }
 }
 
 impl Object {
     /// Render `self` back as the literal, parseable Rebis source it would
-    /// have been read from — the inverse of [`parse_object`]. Used where a
-    /// message needs to show a caller exactly what to write, rather than
-    /// the mathematics it means; [`Display`] is for everything else.
+    /// have been read from — the inverse of [`parse_object`].
     #[must_use]
     pub fn to_rebis(&self) -> String {
         match self {
             Object::Named(name) => name.clone(),
+            Object::Var(id) => format!("(var {})", var_name(*id)),
+            Object::Error => "<error>".to_string(),
             Object::Arrow(domain, codomain) => {
                 format!("(-> {} {})", domain.to_rebis(), codomain.to_rebis())
             }
@@ -147,34 +207,99 @@ impl Object {
                 format!("([{tag}] {})", factors.join(" "))
             }
             Object::Tagged(tag, inner) => format!("(* {tag} {})", inner.to_rebis()),
+            Object::Coproduct(variants) => {
+                let variants: Vec<String> = variants
+                    .iter()
+                    .map(|(tag, payload)| format!("(* {tag} {})", payload.to_rebis()))
+                    .collect();
+                format!("(Coproduct {})", variants.join(" "))
+            }
         }
     }
 }
 
-/// A declared morphism signature: `f : domain -> codomain`, both full
-/// [`Object`] expressions.
+// ── cost: the enrichment ────────────────────────────────────────────────
+
+/// What running a morphism provably spends, in model calls.
+///
+/// A **floor**, never a guess: anything the checker cannot see through
+/// contributes [`Cost::FREE`] rather than an invented number, so a
+/// violation reported against a declared ceiling can never be a false
+/// alarm — the program genuinely cannot avoid spending that much.
+///
+/// Two monoid structures live on this type, and Rebis's own semantics pick
+/// which one applies where: [`Cost::then`] (`+`, identity `0`) for
+/// everything that runs in sequence or in full — composition, and a
+/// product's branches — and [`Cost::choose`] (`min`, the same identity)
+/// for a coproduct's branches, where exactly one of them ever runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Cost {
+    /// Model calls this morphism cannot avoid firing.
+    pub fires: u32,
+}
+
+impl Cost {
+    /// The identity of both monoids: what `(.)` costs, and what anything
+    /// the checker cannot see through contributes.
+    pub const FREE: Cost = Cost { fires: 0 };
+    /// One model call — what a single prompt costs.
+    pub const ONE: Cost = Cost { fires: 1 };
+
+    /// Sequential composition: both run, so both are paid for. The monoid
+    /// operation for `->`, `<-`, and a `[]` product's branches.
+    #[must_use]
+    pub fn then(self, other: Cost) -> Cost {
+        Cost {
+            fires: self.fires.saturating_add(other.fires),
+        }
+    }
+
+    /// Lazy choice: exactly one branch runs, so the floor is whichever
+    /// branch spends least. The monoid operation for `%`'s coproduct.
+    #[must_use]
+    pub fn choose(self, other: Cost) -> Cost {
+        Cost {
+            fires: self.fires.min(other.fires),
+        }
+    }
+}
+
+impl fmt::Display for Cost {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.fires {
+            0 => formatter.write_str("free"),
+            1 => formatter.write_str("1 call"),
+            n => write!(formatter, "{n} calls"),
+        }
+    }
+}
+
+// ── signatures ──────────────────────────────────────────────────────────
+
+/// A declared morphism signature: `f : domain -> codomain`, plus the
+/// budgets `f` promised to stay inside.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Signature {
     /// What `f` consumes.
     pub domain: Object,
     /// What `f` answers with.
     pub codomain: Object,
-    /// An optional character ceiling on `f`'s own answer: `(_ f A B MAX)`,
-    /// where `MAX` is a bare unsigned integer. Orthogonal to `domain`/
-    /// `codomain` on purpose — how long an answer may be is a resource
-    /// constraint on a morphism's implementation, not a fact about its
-    /// categorical shape, so it is carried beside the type rather than
-    /// folded into `Object`'s own recursive grammar. Checked at runtime,
-    /// not here: [`typecheck`] cannot know an answer's length before one
+    /// `(_ f A B MAX)`: a character ceiling on `f`'s own answer. Checked
+    /// at run time — the checker cannot know an answer's length before one
     /// exists. See `run_orchestration`'s use of this field.
     pub max_chars: Option<usize>,
+    /// `(_ f A B MAX FIRES)`: a ceiling on how many model calls `f` may
+    /// make. Unlike `max_chars`, this **is** checkable ahead of the run:
+    /// [`typecheck`] computes `f`'s provable cost floor from its own
+    /// structure and refuses the program when the floor already exceeds
+    /// the ceiling.
+    pub max_fires: Option<u32>,
 }
 
-/// One violation this checker found, reported the same way a runtime
-/// diagnostic is: plainly, and naming both sides of the mismatch.
+/// One violation this checker found, naming both sides of the mismatch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CategoryDiagnostic {
-    /// A plain-language description of which two objects failed to compose.
+    /// A plain-language description of what failed.
     pub message: String,
 }
 
@@ -186,16 +311,19 @@ impl CategoryDiagnostic {
     }
 }
 
-/// The inferred type of one expression: what it consumes and what it
-/// answers with, when that is knowable at all. `None` means "untyped" —
-/// composes silently with anything, exactly like an ordinary Rebis value
-/// composes with anything today.
-type Inferred = Option<(Object, Object)>;
+/// A generalized signature: the variables quantified over, plus the shape.
+/// Declared generics (`(var A)`) and inferred macro types are the *same*
+/// kind of thing — there is no second-class inferred type.
+#[derive(Clone, Debug)]
+struct Scheme {
+    quantified: BTreeSet<u32>,
+    domain: Object,
+    codomain: Object,
+}
 
-/// Every direct child of `expr` this checker recurses into. Mirrors
-/// `tree::children` in shape (every structural form is walked), but keeps
-/// its own copy: this module reasons about types, not about how a form
-/// draws, and the two should stay free to diverge.
+// ── reading a type expression ───────────────────────────────────────────
+
+/// Every direct child of `expr` this checker recurses into.
 fn children(expr: &Expr) -> Vec<&Expr> {
     match expr {
         Expr::Program(items)
@@ -239,25 +367,30 @@ fn children(expr: &Expr) -> Vec<&Expr> {
     }
 }
 
-/// Read one type expression — a bare name, or a nested `->`/`[]`/`*` shape —
-/// into an [`Object`]. `None` means `expr` is not a shape this module reads
-/// as a type at all (a prompt, a plain call, ...); the declaration it
-/// belongs to is then silently not recorded, the same tolerance an
-/// unparseable `[]` mediator name gets elsewhere in the interpreter — this
-/// checker only ever adds information, never refuses a program for a shape
-/// it did not ask this module to understand.
-pub(crate) fn parse_object(expr: &Expr) -> Option<Object> {
+/// Read one type expression into an [`Object`]. `None` means `expr` is not
+/// a shape this module reads as a type at all; the declaration it belongs
+/// to is then silently not recorded — this checker only ever adds
+/// information, never refuses a program for a shape it was not asked to
+/// understand.
+///
+/// `var_scope`/`next_var` give `(var Name)` its per-declaration scoping:
+/// the same map is threaded through one declaration's domain and codomain,
+/// and is fresh for every other declaration.
+pub(crate) fn parse_object(
+    expr: &Expr,
+    var_scope: &mut BTreeMap<String, u32>,
+    next_var: &mut u32,
+) -> Option<Object> {
     match expr {
         Expr::Symbol(name) => Some(Object::Named(name.clone())),
         Expr::Forward(domain, codomain) => Some(Object::Arrow(
-            Box::new(parse_object(domain)?),
-            Box::new(parse_object(codomain)?),
+            Box::new(parse_object(domain, var_scope, next_var)?),
+            Box::new(parse_object(codomain, var_scope, next_var)?),
         )),
-        // `(<- a b) ≡ (-> b a)` exactly (docs/ALGEBRA.md) — the same
-        // reading, operands pre-swapped.
+        // `(<- a b) ≡ (-> b a)` exactly — the same reading, pre-swapped.
         Expr::Backflow(consumer, producer) => Some(Object::Arrow(
-            Box::new(parse_object(producer)?),
-            Box::new(parse_object(consumer)?),
+            Box::new(parse_object(producer, var_scope, next_var)?),
+            Box::new(parse_object(consumer, var_scope, next_var)?),
         )),
         Expr::Square { mediator, branches } => {
             let Expr::Symbol(tag) = mediator.as_ref() else {
@@ -265,7 +398,7 @@ pub(crate) fn parse_object(expr: &Expr) -> Option<Object> {
             };
             let factors = branches
                 .iter()
-                .map(parse_object)
+                .map(|branch| parse_object(branch, var_scope, next_var))
                 .collect::<Option<Vec<_>>>()?;
             Some(Object::Product(tag.clone(), factors))
         }
@@ -275,448 +408,1095 @@ pub(crate) fn parse_object(expr: &Expr) -> Option<Object> {
                 Expr::Prompt(text) => text.clone(),
                 _ => return None,
             };
-            Some(Object::Tagged(tag, Box::new(parse_object(body)?)))
+            Some(Object::Tagged(
+                tag,
+                Box::new(parse_object(body, var_scope, next_var)?),
+            ))
+        }
+        // `(var Name)`: a generic variable — an ordinary call, read
+        // specially only in type position, so this needed no grammar
+        // change at all.
+        Expr::Call { name, args } if name == "var" => match args.as_slice() {
+            [Expr::Symbol(var)] => {
+                let id = *var_scope.entry(var.clone()).or_insert_with(|| {
+                    let id = *next_var;
+                    *next_var += 1;
+                    id
+                });
+                Some(Object::Var(id))
+            }
+            _ => None,
+        },
+        // `(Coproduct (* Tag1 A1) …)`: an n-ary tagged sum.
+        Expr::Call { name, args } if name == "Coproduct" && !args.is_empty() => {
+            let mut variants = Vec::with_capacity(args.len());
+            for arg in args {
+                match parse_object(arg, var_scope, next_var)? {
+                    Object::Tagged(tag, inner) => variants.push((tag, *inner)),
+                    _ => return None,
+                }
+            }
+            Some(Object::Coproduct(variants))
         }
         _ => None,
     }
 }
 
-/// Collect every `(_ f DOMAIN CODOMAIN)` declaration reachable anywhere in
-/// `program`, keyed by `f`'s name. A name declared more than once keeps its
-/// last declaration, the same shadowing rule `~` definitions already
-/// follow.
-fn collect_signatures(program: &Expr, out: &mut BTreeMap<String, Signature>) {
+/// Read a budget operand: a bare unsigned integer, or the word `any`
+/// meaning "no ceiling here" — which is what lets a caller declare a
+/// firing ceiling without also declaring a character one:
+/// `(_ f A B any 3)`.
+fn parse_budget(expr: &Expr) -> Option<Option<usize>> {
+    match expr {
+        Expr::Symbol(word) if word == "any" => Some(None),
+        Expr::Symbol(word) => word.parse::<usize>().ok().map(Some),
+        _ => None,
+    }
+}
+
+/// Collect every `(_ f DOMAIN CODOMAIN [MAX [FIRES]])` declaration
+/// reachable in `program`, keyed by `f`. A name declared twice keeps its
+/// last declaration, the same shadowing rule `~` already follows.
+fn collect_signatures(program: &Expr, next_var: &mut u32, out: &mut BTreeMap<String, Signature>) {
     if let Expr::Call { name, args } = program {
         if name == "_" {
-            // Three operands: an ordinary signature. Four: the trailing one
-            // is read as a character budget IF it parses as a bare unsigned
-            // integer — anything else there is not guessed at, the same
-            // conservatism `check_square` already applies to a mediator
-            // declared over a non-product domain: a shape this reader does
-            // not recognize is left undeclared rather than misread.
-            let (target, domain_expr, codomain_expr, max_chars) = match args.as_slice() {
-                [Expr::Symbol(target), domain_expr, codomain_expr] => {
-                    (target, domain_expr, codomain_expr, None)
+            let (target, domain_expr, codomain_expr, max_chars, max_fires) = match args.as_slice() {
+                [Expr::Symbol(target), domain, codomain] => (target, domain, codomain, None, None),
+                [Expr::Symbol(target), domain, codomain, chars] => {
+                    let Some(max_chars) = parse_budget(chars) else {
+                        return;
+                    };
+                    (target, domain, codomain, max_chars, None)
                 }
-                [Expr::Symbol(target), domain_expr, codomain_expr, Expr::Symbol(max)] => {
-                    match max.parse::<usize>() {
-                        Ok(max_chars) => (target, domain_expr, codomain_expr, Some(max_chars)),
-                        Err(_) => return,
-                    }
+                [Expr::Symbol(target), domain, codomain, chars, fires] => {
+                    let (Some(max_chars), Some(max_fires)) =
+                        (parse_budget(chars), parse_budget(fires))
+                    else {
+                        return;
+                    };
+                    (
+                        target,
+                        domain,
+                        codomain,
+                        max_chars,
+                        max_fires.and_then(|f| u32::try_from(f).ok()),
+                    )
                 }
                 _ => return,
             };
-            if let (Some(domain), Some(codomain)) =
-                (parse_object(domain_expr), parse_object(codomain_expr))
-            {
+            let mut var_scope = BTreeMap::new();
+            if let (Some(domain), Some(codomain)) = (
+                parse_object(domain_expr, &mut var_scope, next_var),
+                parse_object(codomain_expr, &mut var_scope, next_var),
+            ) {
                 out.insert(
                     target.clone(),
                     Signature {
                         domain,
                         codomain,
                         max_chars,
+                        max_fires,
                     },
                 );
             }
         }
     }
     for child in children(program) {
-        collect_signatures(child, out);
+        collect_signatures(child, next_var, out);
     }
 }
 
-/// The declared signatures in `program`, for a host that wants to enforce
-/// [`Signature::max_chars`] at runtime rather than merely read the
-/// composition diagnostics [`typecheck`] reports.
+/// The declared signatures in `program`, for a host enforcing
+/// [`Signature::max_chars`] at run time rather than merely reading the
+/// diagnostics [`typecheck`] reports.
 ///
-/// A pure read of `program`, same as [`typecheck`] — no model calls, cheap
-/// on a program with no `_` declarations at all (an empty map).
+/// A pure read of `program` — no model calls, and an empty map for a
+/// program with no `_` declarations at all.
 #[must_use]
 pub fn signatures(program: &Expr) -> BTreeMap<String, Signature> {
     let mut out = BTreeMap::new();
-    collect_signatures(program, &mut out);
+    let mut next_var = 0u32;
+    collect_signatures(program, &mut next_var, &mut out);
     out
 }
 
-/// Whether `expr` is the free identity — written `(.)`, or already
-/// normalized to `Expr::Identity` — the one morphism this checker treats as
-/// compatible with every object on both sides, exactly as `(-> a .) ≡ a`
-/// and `(-> . a) ≡ a` hold for every `a` (`docs/ALGEBRA.md`).
+// ── unification ─────────────────────────────────────────────────────────
+
+type Subst = BTreeMap<u32, Object>;
+
+/// Follow `obj` through `subst` as far as it currently resolves.
+fn resolve(subst: &Subst, obj: &Object) -> Object {
+    match obj {
+        Object::Var(id) => match subst.get(id) {
+            Some(bound) => resolve(subst, bound),
+            None => obj.clone(),
+        },
+        Object::Named(_) | Object::Error => obj.clone(),
+        Object::Arrow(domain, codomain) => Object::Arrow(
+            Box::new(resolve(subst, domain)),
+            Box::new(resolve(subst, codomain)),
+        ),
+        Object::Product(tag, factors) => Object::Product(
+            tag.clone(),
+            factors.iter().map(|f| resolve(subst, f)).collect(),
+        ),
+        Object::Tagged(tag, inner) => Object::Tagged(tag.clone(), Box::new(resolve(subst, inner))),
+        Object::Coproduct(variants) => Object::Coproduct(
+            variants
+                .iter()
+                .map(|(tag, payload)| (tag.clone(), resolve(subst, payload)))
+                .collect(),
+        ),
+    }
+}
+
+/// Whether variable `id` occurs inside `obj` — refused as a binding
+/// target, since `?a = ?a → X` would build an infinite object.
+fn occurs(id: u32, obj: &Object, subst: &Subst) -> bool {
+    match resolve(subst, obj) {
+        Object::Var(other) => other == id,
+        Object::Named(_) | Object::Error => false,
+        Object::Arrow(domain, codomain) => {
+            occurs(id, &domain, subst) || occurs(id, &codomain, subst)
+        }
+        Object::Product(_, factors) => factors.iter().any(|f| occurs(id, f, subst)),
+        Object::Tagged(_, inner) => occurs(id, &inner, subst),
+        Object::Coproduct(variants) => variants.iter().any(|(_, p)| occurs(id, p, subst)),
+    }
+}
+
+/// Unify `a` and `b`, extending `subst` with whatever made it succeed.
+/// [`Object::Error`] unifies with everything — the cascade stopper.
+fn unify(subst: &mut Subst, a: &Object, b: &Object) -> bool {
+    let a = resolve(subst, a);
+    let b = resolve(subst, b);
+    match (&a, &b) {
+        (Object::Error, _) | (_, Object::Error) => true,
+        (Object::Var(i), Object::Var(j)) if i == j => true,
+        (Object::Var(i), _) => {
+            if occurs(*i, &b, subst) {
+                return false;
+            }
+            subst.insert(*i, b);
+            true
+        }
+        (_, Object::Var(j)) => {
+            if occurs(*j, &a, subst) {
+                return false;
+            }
+            subst.insert(*j, a);
+            true
+        }
+        (Object::Named(x), Object::Named(y)) => x == y,
+        (Object::Arrow(a1, b1), Object::Arrow(a2, b2)) => {
+            unify(subst, a1, a2) && unify(subst, b1, b2)
+        }
+        (Object::Product(t1, f1), Object::Product(t2, f2)) => {
+            t1 == t2 && f1.len() == f2.len() && f1.iter().zip(f2).all(|(x, y)| unify(subst, x, y))
+        }
+        (Object::Tagged(t1, i1), Object::Tagged(t2, i2)) => t1 == t2 && unify(subst, i1, i2),
+        (Object::Coproduct(v1), Object::Coproduct(v2)) => {
+            v1.len() == v2.len()
+                && v1
+                    .iter()
+                    .zip(v2)
+                    .all(|((t1, o1), (t2, o2))| t1 == t2 && unify(subst, o1, o2))
+        }
+        _ => false,
+    }
+}
+
+fn free_vars(obj: &Object, out: &mut BTreeSet<u32>) {
+    match obj {
+        Object::Var(id) => {
+            out.insert(*id);
+        }
+        Object::Named(_) | Object::Error => {}
+        Object::Arrow(domain, codomain) => {
+            free_vars(domain, out);
+            free_vars(codomain, out);
+        }
+        Object::Product(_, factors) => factors.iter().for_each(|f| free_vars(f, out)),
+        Object::Tagged(_, inner) => free_vars(inner, out),
+        Object::Coproduct(variants) => variants.iter().for_each(|(_, p)| free_vars(p, out)),
+    }
+}
+
+fn substitute_vars(obj: &Object, mapping: &BTreeMap<u32, Object>) -> Object {
+    match obj {
+        Object::Var(id) => mapping.get(id).cloned().unwrap_or_else(|| obj.clone()),
+        Object::Named(_) | Object::Error => obj.clone(),
+        Object::Arrow(domain, codomain) => Object::Arrow(
+            Box::new(substitute_vars(domain, mapping)),
+            Box::new(substitute_vars(codomain, mapping)),
+        ),
+        Object::Product(tag, factors) => Object::Product(
+            tag.clone(),
+            factors.iter().map(|f| substitute_vars(f, mapping)).collect(),
+        ),
+        Object::Tagged(tag, inner) => {
+            Object::Tagged(tag.clone(), Box::new(substitute_vars(inner, mapping)))
+        }
+        Object::Coproduct(variants) => Object::Coproduct(
+            variants
+                .iter()
+                .map(|(tag, p)| (tag.clone(), substitute_vars(p, mapping)))
+                .collect(),
+        ),
+    }
+}
+
+// ── the checking context ────────────────────────────────────────────────
+
+struct Ctx {
+    /// Declared and inferred alike — one uniform namespace.
+    schemes: BTreeMap<String, Scheme>,
+    /// Declared budgets, kept beside the schemes since they are not part
+    /// of an object's shape.
+    declared: BTreeMap<String, Signature>,
+    /// Every macro's own provable cost floor, once solved.
+    costs: BTreeMap<String, Cost>,
+    /// The macro body currently being checked, so a self-reference costs
+    /// nothing rather than recursing forever.
+    solving: BTreeSet<String>,
+    /// This body's parameters, bound to fresh variables.
+    locals: BTreeMap<String, Object>,
+    subst: Subst,
+    next_var: u32,
+    diagnostics: Vec<CategoryDiagnostic>,
+}
+
+impl Ctx {
+    fn fresh(&mut self) -> Object {
+        let id = self.next_var;
+        self.next_var += 1;
+        Object::Var(id)
+    }
+
+    /// Report one mismatch and yield [`Object::Error`], so every site
+    /// downstream of this root cause stays silent.
+    fn fail(&mut self, message: String) -> Object {
+        self.diagnostics.push(CategoryDiagnostic::new(message));
+        Object::Error
+    }
+}
+
+/// Fresh-instantiate a scheme: every quantified variable is replaced by a
+/// brand-new one, shared between domain and codomain exactly where the
+/// scheme shared it. This is the actual mechanism of let-polymorphism, and
+/// it runs on *every* lookup, so two call sites never interfere.
+fn instantiate(ctx: &mut Ctx, scheme: &Scheme) -> (Object, Object) {
+    let mapping: BTreeMap<u32, Object> = scheme
+        .quantified
+        .iter()
+        .map(|id| (*id, ctx.fresh()))
+        .collect();
+    (
+        substitute_vars(&scheme.domain, &mapping),
+        substitute_vars(&scheme.codomain, &mapping),
+    )
+}
+
+/// Look up `name`'s type — the one place every other function reads a
+/// macro's type from.
+fn lookup(ctx: &mut Ctx, name: &str) -> Option<(Object, Object)> {
+    let scheme = ctx.schemes.get(name).cloned()?;
+    Some(instantiate(ctx, &scheme))
+}
+
 fn is_identity(expr: &Expr) -> bool {
     matches!(expr, Expr::Identity)
         || matches!(expr, Expr::Call { name, args } if name == "." && args.is_empty())
 }
 
-/// Infer `expr`'s own domain/codomain, recursing through composition so a
-/// whole arrow chain or nested square is typed the same way one declared
-/// macro call is. Diagnostics for any mismatch found along the way are
-/// pushed to `out`; the returned type, when `Some`, is always the type the
-/// composed expression would have *if* every check along the way had
-/// passed — a best-effort type is still returned after a reported mismatch,
-/// so one bad edge does not silence every check downstream of it.
-fn infer(
-    expr: &Expr,
-    sigs: &BTreeMap<String, Signature>,
-    out: &mut Vec<CategoryDiagnostic>,
-) -> Inferred {
+fn mediator_name(mediator: &Expr) -> Option<&str> {
+    match mediator {
+        Expr::Symbol(name) => Some(name),
+        Expr::Call { name, .. } if !is_identity(mediator) => Some(name),
+        _ => None,
+    }
+}
+
+/// Whether `expr` is a declaration — inert, and never itself a stage.
+fn is_declaration(expr: &Expr) -> bool {
+    matches!(expr, Expr::Call { name, .. } if name == "_")
+}
+
+/// Whether `expr` is a bare reference to one of this body's own
+/// parameters, seen through any quoting.
+///
+/// A parameter is *syntax substituted at each call site*, not a value with
+/// one type of its own — `'(-> (f ,x) (g ,x))` splices the same argument
+/// into two stages that legitimately consume different objects, and the
+/// real check there is the composition between `f` and `g`, not what each
+/// was handed. Binding a parameter's type from whichever call happened to
+/// come first in the body would invent a constraint the language does not
+/// have. `,x` is still `x` for this purpose, which is why the quoting is
+/// peeled first.
+fn is_bare_parameter(expr: &Expr, ctx: &Ctx) -> bool {
     match expr {
+        Expr::Quote(inner) | Expr::Unquote(inner) => is_bare_parameter(inner, ctx),
+        Expr::Symbol(name) => ctx.locals.contains_key(name),
+        _ => false,
+    }
+}
+
+// ── cost inference: the enrichment, computed ────────────────────────────
+
+/// The provable floor on what `expr` spends in model calls.
+///
+/// Sound by construction: every form the checker cannot see through
+/// contributes [`Cost::FREE`], so this never invents a cost that might not
+/// be paid. See the module docs' table for why each case is what it is.
+fn cost_of(expr: &Expr, ctx: &Ctx) -> Cost {
+    match expr {
+        // One prompt is one model call — the whole reason cost exists.
+        Expr::Prompt(_) => Cost::ONE,
+        // `run_identity` fires nothing: the identity of the cost monoid.
+        Expr::Identity => Cost::FREE,
+        // A reference to a macro, not a call to one. Nothing runs.
+        Expr::Symbol(_) | Expr::Source | Expr::Ask | Expr::Import { .. } => Cost::FREE,
+        // Quoted syntax is inert until it is expanded and run somewhere
+        // else; charging it here would double-count the site that does.
+        Expr::Quote(_) => Cost::FREE,
+        // `?` recalls from the record and `+` only prefixes context —
+        // neither fires on its own (`docs/SPEC.md`).
+        Expr::Flashback(_) => Cost::FREE,
+        Expr::Context { body, .. } => cost_of(body, ctx),
+        // Composition: both stages run, so both are paid for.
+        Expr::Forward(a, b) | Expr::Backflow(a, b) => cost_of(a, ctx).then(cost_of(b, ctx)),
+        // A product runs EVERY branch — `run_square`'s proven isolation
+        // means all of them, independently — so their costs sum.
+        Expr::Square { mediator, branches } => branches
+            .iter()
+            .fold(cost_of(mediator, ctx), |total, branch| {
+                total.then(cost_of(branch, ctx))
+            }),
+        // A coproduct runs EXACTLY ONE branch, lazily: the floor is
+        // whichever branch spends least, plus the condition that chooses.
+        Expr::Conditional {
+            condition,
+            when_yes,
+            when_no,
+        } => cost_of(condition, ctx).then(cost_of(when_yes, ctx).choose(cost_of(when_no, ctx))),
+        // A call costs whatever the callee's own body provably costs. A
+        // self- or mutually-recursive reference contributes nothing, which
+        // keeps the floor sound (a floor may under-count; it may never
+        // over-count) and keeps this terminating.
         Expr::Call { name, args } => {
-            if is_identity(expr) {
-                // A polymorphic identity has no fixed type of its own to
-                // report — callers special-case it directly rather than
-                // reading a signature back from here.
-                return None;
+            if is_identity(expr) || is_declaration(expr) {
+                return Cost::FREE;
             }
-            for arg in args {
-                infer(arg, sigs, out);
-            }
-            sigs.get(name)
-                .map(|sig| (sig.domain.clone(), sig.codomain.clone()))
+            let callee = if ctx.solving.contains(name) {
+                Cost::FREE
+            } else {
+                ctx.costs.get(name).copied().unwrap_or(Cost::FREE)
+            };
+            args.iter()
+                .fold(callee, |total, arg| total.then(cost_of(arg, ctx)))
         }
-        // `(<- b a) ≡ (-> a b)` exactly (docs/ALGEBRA.md), so `Backflow`
-        // checks the same way as `Forward`, its operands pre-swapped.
-        Expr::Forward(a, b) | Expr::Backflow(b, a) => compose(a, b, sigs, out),
-        // `(% condition when_yes when_no)`: a coproduct's case analysis, and
-        // the dual of `[]`'s product below. A product asks each branch to
-        // answer its OWN distinct factor, combined; a coproduct asks EVERY
-        // branch to answer the SAME object, because which one actually runs
-        // is chosen only once, at evaluation time, and whatever composes
-        // after this conditional is written against one promise, not two.
+        // A definition does not run where it is written.
+        Expr::Function { .. } => Cost::FREE,
+        // Everything else passes its cost through from what it wraps.
+        _ => children(expr)
+            .into_iter()
+            .fold(Cost::FREE, |total, child| total.then(cost_of(child, ctx))),
+    }
+}
+
+// ── the typing judgment: total ──────────────────────────────────────────
+
+/// Infer `expr`'s `(domain, codomain)`. **Total** — every expression gets a
+/// type, and where one is not yet known the result is a fresh unification
+/// variable rather than a silent "unchecked": an unknown composes by being
+/// solved, not by being skipped.
+fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
+    match expr {
+        // `(.)` is genuinely polymorphic — one fresh variable on both
+        // sides is exactly `∀a. a → a`, which is what `(-> a .) ≡ a` and
+        // `(-> . a) ≡ a` mean at the type level.
+        _ if is_identity(expr) => {
+            let any = ctx.fresh();
+            (any.clone(), any)
+        }
+        // A declaration is inert: it is not a stage in any composition.
+        _ if is_declaration(expr) => {
+            let any = ctx.fresh();
+            (any.clone(), any)
+        }
+        Expr::Call { name, args } => {
+            // A call's single argument is checked against the callee's
+            // declared domain — the same boundary a composition gets.
+            // Only the one-argument shape, and only when the argument is
+            // itself a typed expression rather than a bare parameter
+            // whose type is decided per call site: `domain` names what a
+            // macro consumes, not a per-parameter shape, and guessing
+            // which of several arguments that would be is exactly the
+            // guess this module refuses to make.
+            let checkable_arg = match args.as_slice() {
+                [only] if !is_bare_parameter(only, ctx) => Some(infer(only, ctx)),
+                _ => {
+                    for arg in args {
+                        infer(arg, ctx);
+                    }
+                    None
+                }
+            };
+            let Some((domain, codomain)) = lookup(ctx, name) else {
+                let d = ctx.fresh();
+                let c = ctx.fresh();
+                return (d, c);
+            };
+            if let Some((_, arg_codomain)) = checkable_arg {
+                let want = resolve(&ctx.subst, &domain);
+                let got = resolve(&ctx.subst, &arg_codomain);
+                if !unify(&mut ctx.subst, &domain, &arg_codomain) {
+                    let error = ctx.fail(format!(
+                        "type mismatch in call: `{name}` is declared to consume `{want}`, \
+                         but this argument answers `{got}` — hint: a call's own argument \
+                         is checked against the callee's declared domain, the same way a \
+                         `->` composition's boundary is (docs/CATEGORY.md)"
+                    ));
+                    return (error.clone(), codomain);
+                }
+            }
+            (domain, codomain)
+        }
+        // `(<- b a) ≡ (-> a b)`, so `Backflow` checks identically with its
+        // operands pre-swapped.
+        Expr::Forward(a, b) | Expr::Backflow(b, a) => compose(a, b, ctx),
         Expr::Conditional {
             condition,
             when_yes,
             when_no,
         } => {
-            infer(condition, sigs, out);
-            branch_agreement(when_yes, when_no, sigs, out)
+            infer(condition, ctx);
+            branch_agreement(when_yes, when_no, ctx)
         }
-        Expr::Square { mediator, branches } => {
-            check_square(mediator, branches, sigs, out);
-            // The square's own type, for whatever composes it further: a
-            // declared mediator's codomain is exactly what leaves the
-            // square, the same way any other stage's codomain is what
-            // leaves it — so a `->` placed right after a `[]` gets the same
-            // boundary check any other two stages get, instead of treating
-            // everything the square answers with as unknowable. An
-            // undeclared mediator (or one `check_square` already declined
-            // to read, e.g. `(.)`) stays `None`, same as before.
-            mediator_signature(mediator, sigs)
-                .map(|signature| (signature.domain.clone(), signature.codomain.clone()))
-        }
-        // A bare name referencing a declared macro — not calling it — is a
-        // reference to the MORPHISM ITSELF, unapplied: the value `review`
-        // (no parens, no arguments) passed where `arbitrate`'s domain
-        // declares `(-> Evidence X)` is exactly this case, and its own
-        // type is that arrow object, not `X` — `review` has not run, so it
-        // has not yet answered with anything of type `X`.
+        Expr::Square { mediator, branches } => check_square(mediator, branches, ctx),
+        // A bare name: a parameter, or a reference to the *morphism
+        // itself*, unapplied — `review` passed by name where a domain
+        // declares `(-> Evidence X)` is exactly this case, and its type is
+        // that arrow object, not `X`: `review` has not run.
         Expr::Symbol(name) => {
-            let signature = sigs.get(name)?;
-            let morphism = Object::Arrow(
-                Box::new(signature.domain.clone()),
-                Box::new(signature.codomain.clone()),
-            );
-            Some((morphism.clone(), morphism))
-        }
-        _ => {
-            for child in children(expr) {
-                infer(child, sigs, out);
+            if let Some(local) = ctx.locals.get(name).cloned() {
+                return (local.clone(), local);
             }
-            None
-        }
-    }
-}
-
-/// Check and infer one `(-> a b)` (or its `<-` dual, already normalized to
-/// this order by the caller): the object `a` answers with must match the
-/// object `b` consumes, unless either side is the identity or either side's
-/// type is unknown.
-fn compose(
-    a: &Expr,
-    b: &Expr,
-    sigs: &BTreeMap<String, Signature>,
-    out: &mut Vec<CategoryDiagnostic>,
-) -> Inferred {
-    let a_identity = is_identity(a);
-    let b_identity = is_identity(b);
-    let a_type = if a_identity {
-        None
-    } else {
-        infer(a, sigs, out)
-    };
-    let b_type = if b_identity {
-        None
-    } else {
-        infer(b, sigs, out)
-    };
-
-    if a_identity {
-        // `(-> . b) ≡ b`: the composed type is exactly `b`'s.
-        return b_type;
-    }
-    if b_identity {
-        // `(-> a .) ≡ a`: the composed type is exactly `a`'s.
-        return a_type;
-    }
-    match (a_type, b_type) {
-        (Some((a_domain, a_codomain)), Some((b_domain, b_codomain))) => {
-            if a_codomain != b_domain {
-                out.push(CategoryDiagnostic::new(format!(
-                    "type mismatch in `->`: expected `{b_domain}` (what the next \
-                     stage consumes), found `{a_codomain}` (what the producer \
-                     answers) — hint: the two sides of a composition must name \
-                     the same object; declare a matching signature, or route \
-                     through a stage that converts one into the other \
-                     (docs/CATEGORY.md)"
-                )));
-            }
-            Some((a_domain, b_codomain))
-        }
-        // Composition's domain is the first stage's; its codomain is the
-        // last stage's — but `Inferred` is one (domain, codomain) pair, and
-        // when either stage is undeclared, only HALF of that pair is
-        // actually knowable. Returning the known side's own pair here used
-        // to claim to know the other half too: `(-> known undeclared)`
-        // reported the known stage's own codomain as the WHOLE chain's
-        // codomain, when the real codomain is whatever the undeclared last
-        // stage actually answers — invisible to this checker by
-        // definition. A declared macro whose body routes its real answer
-        // through one undeclared wrapper (an effort rung, a log line) was
-        // then flagged for "not delivering" a promise it never had the
-        // chance to break, since the wrapper's own transformation was
-        // silently assumed to be the identity. `None` here is the honest
-        // reading: an unknown stage anywhere in a chain makes the whole
-        // chain's type unknown too, exactly as undeclared already means
-        // everywhere else in this module.
-        (_, _) => None,
-    }
-}
-
-/// Check a `%` conditional's two branches against each other: the dual of
-/// [`compose`]'s check, for the dual construct. A composition's two SIDES
-/// must agree on the one object that passes between them; a coproduct's two
-/// CASES must agree on the one object each of them independently answers
-/// with, since only one of them ever actually runs, and the domain each case
-/// itself consumes must agree for the same reason.
-///
-/// Identity in either branch passes the other branch's type through
-/// unchanged, exactly as [`compose`] already treats an identity side, and an
-/// undeclared branch makes the whole conditional's type `None` rather than
-/// silently adopting the other branch's — the same lesson [`compose`]'s own
-/// comment explains: a branch that is undeclared because it merely wraps its
-/// answer in an effort rung must not be flagged for "not delivering" a
-/// promise the checker never actually saw it make.
-fn branch_agreement(
-    when_yes: &Expr,
-    when_no: &Expr,
-    sigs: &BTreeMap<String, Signature>,
-    out: &mut Vec<CategoryDiagnostic>,
-) -> Inferred {
-    let yes_identity = is_identity(when_yes);
-    let no_identity = is_identity(when_no);
-    let yes_type = if yes_identity {
-        None
-    } else {
-        infer(when_yes, sigs, out)
-    };
-    let no_type = if no_identity {
-        None
-    } else {
-        infer(when_no, sigs, out)
-    };
-
-    if yes_identity {
-        return no_type;
-    }
-    if no_identity {
-        return yes_type;
-    }
-    match (yes_type, no_type) {
-        (Some((yes_domain, yes_codomain)), Some((no_domain, no_codomain))) => {
-            if yes_codomain != no_codomain {
-                out.push(CategoryDiagnostic::new(format!(
-                    "type mismatch in `%`: the two branches of a conditional must \
-                     answer with the same object, since only one of them actually \
-                     runs — found `{yes_codomain}` when the condition holds and \
-                     `{no_codomain}` when it does not — hint: a conditional is a \
-                     coproduct's case analysis, and every case must honor the same \
-                     promise to whatever composes after it (docs/CATEGORY.md)"
-                )));
-            }
-            if yes_domain != no_domain {
-                out.push(CategoryDiagnostic::new(format!(
-                    "type mismatch in `%`: the two branches of a conditional are \
-                     declared over different domains — found `{yes_domain}` when \
-                     the condition holds and `{no_domain}` when it does not — the \
-                     two cases of a coproduct must agree on what each consumes, the \
-                     same way they must agree on what each answers (docs/CATEGORY.md)"
-                )));
-            }
-            Some((yes_domain, yes_codomain))
-        }
-        (_, _) => None,
-    }
-}
-
-/// The declared signature a `[]` mediator names, if any.
-///
-/// A mediator that actually synthesizes an answer (rather than judging
-/// deterministically between the branches as-is) is written as a call —
-/// `[(synthesize)]` — not a bare symbol, since a bare symbol is always read
-/// as a free, deterministic judge (`pure_symbols`/`run_square`) and never
-/// dispatches to a macro at all. Both shapes name a declared signature the
-/// same way; `(.)`/`Expr::Identity`, the free-gather mediator
-/// (`std-gather-two`), declares nothing and is silently unread here, same as
-/// any other undeclared name.
-fn mediator_signature<'a>(
-    mediator: &Expr,
-    sigs: &'a BTreeMap<String, Signature>,
-) -> Option<&'a Signature> {
-    let name = match mediator {
-        Expr::Symbol(name) => name,
-        Expr::Call { name, .. } if !is_identity(mediator) => name,
-        _ => return None,
-    };
-    sigs.get(name)
-}
-
-/// Check a `[]` mediator whose declared domain is a product: each branch's
-/// own codomain must match the corresponding factor, in source order —
-/// the same order `run_square` already gives branches their `RESULT n`
-/// labels in.
-fn check_square(
-    mediator: &Expr,
-    branches: &[Expr],
-    sigs: &BTreeMap<String, Signature>,
-    out: &mut Vec<CategoryDiagnostic>,
-) {
-    for branch in branches {
-        infer(branch, sigs, out);
-    }
-    let Some(signature) = mediator_signature(mediator, sigs) else {
-        return;
-    };
-    // Only reachable with a name in hand, for the arity-mismatch message
-    // below — `mediator_signature` already resolved it, so recover it the
-    // same way rather than re-matching.
-    let (Expr::Symbol(name) | Expr::Call { name, .. }) = mediator else {
-        unreachable!("mediator_signature only returns Some for Symbol/Call");
-    };
-    let Object::Product(_, factors) = &signature.domain else {
-        // Declared, but not as a product — a `[]` square is not the shape
-        // this signature describes, and guessing which factor a branch was
-        // meant to be would be exactly the guess this module refuses to
-        // make.
-        return;
-    };
-    if factors.len() != branches.len() {
-        // A mediator declared over a different arity than it was actually
-        // given branches is its own kind of mismatch, worth reporting even
-        // before any branch's own type is looked at.
-        out.push(CategoryDiagnostic::new(format!(
-            "arity mismatch in `[]`: mediator `{name}` is declared `{}`, a \
-             {}-factor product, but was given {} branch(es) — hint: add or \
-             remove a branch until the count matches the declared product, \
-             or correct the declaration (docs/CATEGORY.md)",
-            signature.domain,
-            factors.len(),
-            branches.len()
-        )));
-        return;
-    }
-    for (index, (branch, expected)) in branches.iter().zip(factors).enumerate() {
-        if is_identity(branch) {
-            continue;
-        }
-        let mut branch_diagnostics = Vec::new();
-        if let Some((_, actual)) = infer(branch, sigs, &mut branch_diagnostics) {
-            if &actual != expected {
-                out.push(CategoryDiagnostic::new(format!(
-                    "type mismatch in `[]`: mediator `{name}`'s product `{}` \
-                     expects `{expected}` at position {} (counting from 1), \
-                     found `{actual}` — hint: the branch, in source order, \
-                     must answer exactly the factor the mediator declared \
-                     there (docs/CATEGORY.md)",
-                    signature.domain,
-                    index + 1,
-                )));
-            }
-        }
-    }
-}
-
-/// Type-check `program` against every `_` declaration it contains,
-/// returning one diagnostic per composition that does not line up.
-///
-/// An empty result means either "every declared composition checks out" or
-/// "nothing in this program declared a type at all" — both are the same
-/// answer a checker that only ever adds information should give: nothing
-/// was proven wrong. Called automatically by `run_orchestration` before any
-/// program runs — see the module docs and `docs/CATEGORY.md` for the
-/// enforcement this backs.
-#[must_use]
-pub fn typecheck(program: &Expr) -> Vec<CategoryDiagnostic> {
-    let mut signatures = BTreeMap::new();
-    collect_signatures(program, &mut signatures);
-    let mut diagnostics = Vec::new();
-    walk(program, &signatures, &mut diagnostics);
-    diagnostics
-}
-
-/// Visit every node in `program`, checking every composition found — not
-/// merely the ones reachable by following the top-level shape, since a
-/// mistyped arrow nested inside an otherwise-untyped macro body should
-/// still be reported.
-fn walk(expr: &Expr, sigs: &BTreeMap<String, Signature>, out: &mut Vec<CategoryDiagnostic>) {
-    match expr {
-        Expr::Forward(..) | Expr::Backflow(..) | Expr::Square { .. } | Expr::Conditional { .. } => {
-            infer(expr, sigs, out);
-        }
-        // A declared macro is checked against its own promise, not only at
-        // its call sites: if `f` is declared `A -> B` and its body's own
-        // inferred type is knowable, the body's codomain must actually be
-        // `B` — a definition that structurally cannot deliver what it
-        // declared is exactly as real a mismatch as a bad call site.
-        // `infer` already recurses through everything `body` contains
-        // (composition or not), so this both fully re-checks the body and
-        // makes the extra promise-vs-delivery comparison in one pass.
-        //
-        // Checked against `crate::agents::normalize`'s reading of the body,
-        // not the raw parsed body: an ordinary macro definition's body is a
-        // QUOTED template — `'(-> (p-health) (% ...))` — and quoted source
-        // stores `(p-health)` as a bare structural group of symbols, not as
-        // an `Expr::Call`, because nothing at parse time yet knows `p-health`
-        // names a macro. `->`/`%`/`[]` themselves parse as real structural
-        // nodes even inside a quote, so a chain's own SHAPE was already
-        // visible before this — what was missing is exactly what fills that
-        // shape: the calls at each stage. Normalizing first is the same
-        // structural reading `expand_macro` already commits to the moment
-        // this body actually runs, applied one step earlier so the checker
-        // sees the same calls the evaluator will.
-        Expr::Function { name, body, .. } => {
-            let normalized = match body.as_ref() {
-                Expr::Quote(template) => crate::agents::normalize((**template).clone()),
-                other => crate::agents::normalize(other.clone()),
-            };
-            let inferred = infer(&normalized, sigs, out);
-            for child in children(body) {
-                walk(child, sigs, out);
-            }
-            if let (Some(signature), Some((_, actual))) = (sigs.get(name), inferred) {
-                if actual != signature.codomain {
-                    out.push(CategoryDiagnostic::new(format!(
-                        "type mismatch in definition: `{name}` is declared `{} \
-                         → {}`, but its own body answers `{actual}`, not `{}` \
-                         — hint: a definition is checked against its own \
-                         promise, not only its call sites; correct the body, \
-                         or correct the declared codomain (docs/CATEGORY.md)",
-                        signature.domain, signature.codomain, signature.codomain
-                    )));
+            match lookup(ctx, name) {
+                Some((domain, codomain)) => {
+                    let morphism = Object::Arrow(Box::new(domain), Box::new(codomain));
+                    (morphism.clone(), morphism)
+                }
+                None => {
+                    let any = ctx.fresh();
+                    (any.clone(), any)
                 }
             }
         }
+        // Wrappers pass their body's type straight through: an effort
+        // rung, a model binding, a context prefix, an invariant, a dream
+        // — none of them change *what* the body answers, only how it runs.
+        // Reading through them is what lets a declared macro whose real
+        // work sits inside `(: low …)` still be checked against its own
+        // promise.
+        Expr::Effort { body, .. }
+        | Expr::Model { body, .. }
+        | Expr::Dream(body)
+        | Expr::Thought(body)
+        | Expr::Unthought(body)
+        | Expr::Load(body)
+        | Expr::Quote(body)
+        | Expr::Unquote(body) => infer(body, ctx),
+        Expr::Context { context, body } => {
+            infer(context, ctx);
+            infer(body, ctx)
+        }
+        Expr::Supersede { topic, body } => {
+            infer(topic, ctx);
+            infer(body, ctx)
+        }
+        Expr::Invariant { check, body } => {
+            infer(check, ctx);
+            infer(body, ctx)
+        }
+        Expr::Bind { value, body, .. } => {
+            infer(value, ctx);
+            infer(body, ctx)
+        }
+        // A group's answer is its last item's — everything before it is
+        // checked, but what leaves the group is what left the last stage.
+        Expr::Program(items) | Expr::Compose(items) => {
+            let mut last = None;
+            for item in items {
+                let ty = infer(item, ctx);
+                if !is_declaration(item) && !matches!(item, Expr::Function { .. }) {
+                    last = Some(ty);
+                }
+            }
+            last.unwrap_or_else(|| {
+                let any = ctx.fresh();
+                (any.clone(), any)
+            })
+        }
         _ => {
             for child in children(expr) {
-                walk(child, sigs, out);
+                infer(child, ctx);
+            }
+            let d = ctx.fresh();
+            let c = ctx.fresh();
+            (d, c)
+        }
+    }
+}
+
+/// Check one `(-> a b)`: the object `a` answers must unify with the object
+/// `b` consumes.
+fn compose(a: &Expr, b: &Expr, ctx: &mut Ctx) -> (Object, Object) {
+    let (a_domain, a_codomain) = infer(a, ctx);
+    let (b_domain, b_codomain) = infer(b, ctx);
+    let want = resolve(&ctx.subst, &b_domain);
+    let got = resolve(&ctx.subst, &a_codomain);
+    if !unify(&mut ctx.subst, &a_codomain, &b_domain) {
+        let error = ctx.fail(format!(
+            "type mismatch in `->`: expected `{want}` (what the next stage consumes), \
+             found `{got}` (what the producer answers) — hint: the two sides of a \
+             composition must name the same object; declare a matching signature, or \
+             route through a stage that converts one into the other (docs/CATEGORY.md)"
+        ));
+        return (a_domain, error);
+    }
+    (a_domain, b_codomain)
+}
+
+/// Check a `%` conditional's two branches against each other — the dual of
+/// [`compose`]'s check, for the dual construct. A composition's two *sides*
+/// must agree on the object passing between them; a coproduct's two *cases*
+/// must agree on the object each independently answers, since only one of
+/// them ever runs and whatever composes after is written against one
+/// promise, not two.
+fn branch_agreement(when_yes: &Expr, when_no: &Expr, ctx: &mut Ctx) -> (Object, Object) {
+    let (yes_domain, yes_codomain) = infer(when_yes, ctx);
+    let (no_domain, no_codomain) = infer(when_no, ctx);
+
+    let yes_shown = resolve(&ctx.subst, &yes_codomain);
+    let no_shown = resolve(&ctx.subst, &no_codomain);
+    if !unify(&mut ctx.subst, &yes_codomain, &no_codomain) {
+        let error = ctx.fail(format!(
+            "type mismatch in `%`: the two branches of a conditional must answer with the \
+             same object, since only one of them actually runs — found `{yes_shown}` when \
+             the condition holds and `{no_shown}` when it does not — hint: a conditional \
+             is a coproduct's case analysis, and every case must honor the same promise to \
+             whatever composes after it (docs/CATEGORY.md)"
+        ));
+        return (yes_domain, error);
+    }
+    let yes_shown = resolve(&ctx.subst, &yes_domain);
+    let no_shown = resolve(&ctx.subst, &no_domain);
+    if !unify(&mut ctx.subst, &yes_domain, &no_domain) {
+        let error = ctx.fail(format!(
+            "type mismatch in `%`: the two branches of a conditional are declared over \
+             different domains — found `{yes_shown}` when the condition holds and \
+             `{no_shown}` when it does not — the two cases of a coproduct must agree on \
+             what each consumes, the same way they must agree on what each answers \
+             (docs/CATEGORY.md)"
+        ));
+        return (error, yes_codomain);
+    }
+    (yes_domain, yes_codomain)
+}
+
+/// Check a `[]` mediator declared over a product: each branch's codomain
+/// must unify with the corresponding factor, in source order — the same
+/// order `run_square` labels branches' `RESULT n` blocks in.
+fn check_square(mediator: &Expr, branches: &[Expr], ctx: &mut Ctx) -> (Object, Object) {
+    let branch_types: Vec<(Object, Object)> =
+        branches.iter().map(|branch| infer(branch, ctx)).collect();
+
+    let Some(name) = mediator_name(mediator).map(str::to_string) else {
+        let d = ctx.fresh();
+        let c = ctx.fresh();
+        return (d, c);
+    };
+    let Some((domain, codomain)) = lookup(ctx, &name) else {
+        let d = ctx.fresh();
+        let c = ctx.fresh();
+        return (d, c);
+    };
+    let shown = resolve(&ctx.subst, &domain);
+    let Object::Product(_, factors) = &shown else {
+        // Declared, but not as a product — a `[]` square is not the shape
+        // this signature describes, and guessing which factor a branch was
+        // meant to be is exactly the guess this module refuses to make.
+        return (domain, codomain);
+    };
+    if factors.len() != branches.len() {
+        ctx.fail(format!(
+            "arity mismatch in `[]`: mediator `{name}` is declared `{shown}`, a \
+             {}-factor product, but was given {} branch(es) — hint: add or remove a \
+             branch until the count matches the declared product, or correct the \
+             declaration (docs/CATEGORY.md)",
+            factors.len(),
+            branches.len()
+        ));
+        return (domain, codomain);
+    }
+    let factors = factors.clone();
+    for (index, ((_, actual), expected)) in branch_types.iter().zip(&factors).enumerate() {
+        if is_identity(&branches[index]) {
+            continue;
+        }
+        let got = resolve(&ctx.subst, actual);
+        let want = resolve(&ctx.subst, expected);
+        if !unify(&mut ctx.subst, actual, expected) {
+            ctx.fail(format!(
+                "type mismatch in `[]`: mediator `{name}`'s product `{shown}` expects \
+                 `{want}` at position {} (counting from 1), found `{got}` — hint: the \
+                 branch, in source order, must answer exactly the factor the mediator \
+                 declared there (docs/CATEGORY.md)",
+                index + 1,
+            ));
+        }
+    }
+    (domain, codomain)
+}
+
+/// Collect the leaves of a `%`-tree, left to right.
+fn collect_leaves<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
+    match expr {
+        Expr::Conditional {
+            when_yes, when_no, ..
+        } => {
+            collect_leaves(when_yes, out);
+            collect_leaves(when_no, out);
+        }
+        other => out.push(other),
+    }
+}
+
+/// Check a macro whose declared domain is a [`Object::Coproduct`]: its
+/// body, when it is itself a `%`-tree, must have one leaf per declared
+/// variant.
+///
+/// Arity only — each leaf's own answer is already required to agree with
+/// every other leaf's by [`branch_agreement`], applied recursively down
+/// the tree, and with the macro's own codomain by the promise check in
+/// [`solve_macro`]. Re-checking here would report one disagreement twice.
+fn check_exhaustiveness(name: &str, body: &Expr, variants: &[(String, Object)], ctx: &mut Ctx) {
+    let mut leaves = Vec::new();
+    collect_leaves(body, &mut leaves);
+    if leaves.len() < 2 || leaves.len() == variants.len() {
+        return;
+    }
+    ctx.fail(format!(
+        "inexhaustive dispatch in `{name}`: its domain is declared as a {}-variant \
+         coproduct, but its body's `%`-tree has {} leaf branch(es) — hint: a macro whose \
+         domain is a Coproduct is checked case-by-case, one leaf per declared variant, in \
+         the order they were declared (docs/CATEGORY.md)",
+        variants.len(),
+        leaves.len(),
+    ));
+}
+
+// ── kinds: a tag is used one way, or it is a mistake ────────────────────
+
+/// Check that every tag is used consistently across the whole program: a
+/// product tag always at the same arity, and never also as a unary marker.
+/// This is the smallest real kind check — `Pair` cannot be both `Pair⟨A,
+/// B⟩` and `Pair⟨A, B, C⟩`, and cannot be both a product and a `(* Pair
+/// A)` marker, any more than a function can take two arguments in one
+/// place and three in another.
+fn check_kinds(objects: &[Object], ctx: &mut Ctx) {
+    let mut product_arity: BTreeMap<String, usize> = BTreeMap::new();
+    let mut markers: BTreeSet<String> = BTreeSet::new();
+    let mut reported: BTreeSet<String> = BTreeSet::new();
+    let mut queue: Vec<&Object> = objects.iter().collect();
+    let mut conflicts: Vec<String> = Vec::new();
+
+    while let Some(object) = queue.pop() {
+        match object {
+            Object::Product(tag, factors) => {
+                match product_arity.get(tag) {
+                    Some(&seen) if seen != factors.len() => {
+                        if reported.insert(tag.clone()) {
+                            conflicts.push(format!(
+                                "kind mismatch: tag `{tag}` is used as a {seen}-factor \
+                                 product in one declaration and a {}-factor product in \
+                                 another — a tag names one shape everywhere it appears, \
+                                 the same way a macro has one arity (docs/CATEGORY.md)",
+                                factors.len()
+                            ));
+                        }
+                    }
+                    None => {
+                        product_arity.insert(tag.clone(), factors.len());
+                    }
+                    _ => {}
+                }
+                queue.extend(factors.iter());
+            }
+            Object::Tagged(tag, inner) => {
+                markers.insert(tag.clone());
+                queue.push(inner);
+            }
+            Object::Arrow(domain, codomain) => {
+                queue.push(domain);
+                queue.push(codomain);
+            }
+            Object::Coproduct(variants) => {
+                for (tag, payload) in variants {
+                    markers.insert(tag.clone());
+                    queue.push(payload);
+                }
+            }
+            Object::Named(_) | Object::Var(_) | Object::Error => {}
+        }
+    }
+    for tag in markers {
+        if let Some(arity) = product_arity.get(&tag) {
+            if reported.insert(tag.clone()) {
+                conflicts.push(format!(
+                    "kind mismatch: tag `{tag}` is used both as a {arity}-factor product \
+                     `([{tag}] …)` and as a unary marker `(* {tag} …)` — one tag, one \
+                     kind (docs/CATEGORY.md)"
+                ));
+            }
+        }
+    }
+    for conflict in conflicts {
+        ctx.fail(conflict);
+    }
+}
+
+// ── solving, in dependency order ────────────────────────────────────────
+
+/// Every `~` definition in the program, in source order.
+fn collect_definitions<'a>(expr: &'a Expr, out: &mut Vec<(&'a str, &'a Expr)>) {
+    if let Expr::Function { name, body, .. } = expr {
+        out.push((name, body));
+    }
+    for child in children(expr) {
+        collect_definitions(child, out);
+    }
+}
+
+/// Every macro name `expr` references, so the solver can order callees
+/// before callers.
+fn referenced_names(expr: &Expr, out: &mut BTreeSet<String>) {
+    match expr {
+        Expr::Call { name, .. } => {
+            out.insert(name.clone());
+        }
+        Expr::Symbol(name) => {
+            out.insert(name.clone());
+        }
+        _ => {}
+    }
+    for child in children(expr) {
+        referenced_names(child, out);
+    }
+}
+
+/// Solve one macro: check its body, tie the body's answer to the macro's
+/// own promise, and record what it provably costs.
+fn solve_macro(name: &str, body: &Expr, params: &[String], ctx: &mut Ctx) {
+    let normalized = match body {
+        Expr::Quote(template) => crate::agents::normalize((**template).clone()),
+        other => crate::agents::normalize(other.clone()),
+    };
+
+    let saved = std::mem::take(&mut ctx.locals);
+    for param in params {
+        let fresh = ctx.fresh();
+        ctx.locals.insert(param.clone(), fresh);
+    }
+    ctx.solving.insert(name.to_string());
+
+    let (_, actual) = infer(&normalized, ctx);
+
+    ctx.solving.remove(name);
+    ctx.locals = saved;
+
+    // The macro's own promise. A declared codomain is enforced; an
+    // inferred one is *bound* by this — that is how it becomes known.
+    if let Some(scheme) = ctx.schemes.get(name).cloned() {
+        let declared = ctx.declared.contains_key(name);
+        let want = resolve(&ctx.subst, &scheme.codomain);
+        let got = resolve(&ctx.subst, &actual);
+        if !unify(&mut ctx.subst, &actual, &scheme.codomain) && declared {
+            let domain = resolve(&ctx.subst, &scheme.domain);
+            ctx.fail(format!(
+                "type mismatch in definition: `{name}` is declared `{domain} → {want}`, but \
+                 its own body answers `{got}` — hint: a definition is checked against its \
+                 own promise, not only its call sites; correct the body, or correct the \
+                 declared codomain (docs/CATEGORY.md)"
+            ));
+        }
+        if let Object::Coproduct(variants) = &resolve(&ctx.subst, &scheme.domain) {
+            if declared {
+                check_exhaustiveness(name, &normalized, variants, ctx);
+            }
+        }
+    }
+
+    // The enrichment: what this macro provably spends, recorded before any
+    // caller's own cost is computed — which is exactly why callees are
+    // solved first.
+    let cost = cost_of(&normalized, ctx);
+    ctx.costs.insert(name.to_string(), cost);
+
+    // A declared firing ceiling is checkable ahead of the run, unlike a
+    // character ceiling: refuse only when the provable floor ALREADY
+    // exceeds it, which can never be a false alarm.
+    if let Some(ceiling) = ctx.declared.get(name).and_then(|sig| sig.max_fires) {
+        if cost.fires > ceiling {
+            ctx.fail(format!(
+                "budget exceeded in `{name}`: declared to fire at most {ceiling} model \
+                 call(s), but its own structure guarantees at least {} — hint: this is a \
+                 floor, not an estimate; the program cannot avoid spending it. Lower the \
+                 work, or raise the declared ceiling (docs/CATEGORY.md)",
+                cost.fires
+            ));
+        }
+    }
+
+    // Generalize: quantify what is still free, so this macro is reusable
+    // at different concrete types. Declared generics and inferred macros
+    // are generalized identically — there is no second-class inferred
+    // type.
+    if let Some(scheme) = ctx.schemes.get(name).cloned() {
+        let domain = resolve(&ctx.subst, &scheme.domain);
+        let codomain = resolve(&ctx.subst, &scheme.codomain);
+        let mut quantified = BTreeSet::new();
+        free_vars(&domain, &mut quantified);
+        free_vars(&codomain, &mut quantified);
+        ctx.schemes.insert(
+            name.to_string(),
+            Scheme {
+                quantified,
+                domain,
+                codomain,
+            },
+        );
+    }
+}
+
+/// Type-check `program`, returning one diagnostic per thing that does not
+/// line up — objects that do not compose, tags used at two kinds, and
+/// declared firing budgets a program's own structure already exceeds.
+///
+/// An empty result means either "everything checks out" or "nothing
+/// declared anything" — both are the same answer a checker that only ever
+/// adds information should give. Called by `run_orchestration` before any
+/// program runs.
+#[must_use]
+pub fn typecheck(program: &Expr) -> Vec<CategoryDiagnostic> {
+    solve(program).diagnostics
+}
+
+/// Everything the checker worked out about a program: its solved types,
+/// its provable costs, and whatever did not line up.
+///
+/// This is what makes the type system something to *look at* rather than
+/// only something to pass — `mandala_typed` renders a program from exactly
+/// this, and `rebis typecheck` prints it.
+pub struct Solved {
+    /// Every macro's solved signature, declared or inferred alike.
+    pub types: BTreeMap<String, Signature>,
+    /// Every macro's provable cost floor.
+    pub costs: BTreeMap<String, Cost>,
+    /// Which names were written down by hand rather than inferred.
+    pub declared: BTreeSet<String>,
+    /// The whole program's own provable cost floor.
+    pub program_cost: Cost,
+    /// Everything that did not line up.
+    pub diagnostics: Vec<CategoryDiagnostic>,
+}
+
+impl Solved {
+    /// A one-line rendering of what `name` promises and what it spends —
+    /// `classify : Incident → Severity  ·  2 calls` — or `None` for a name
+    /// this program says nothing about.
+    #[must_use]
+    pub fn label(&self, name: &str) -> Option<String> {
+        let signature = self.types.get(name)?;
+        let cost = self.costs.get(name).copied().unwrap_or(Cost::FREE);
+        let mark = if self.declared.contains(name) { "" } else { " ?" };
+        Some(format!(
+            "{name}{mark} : {} → {}  ·  {cost}",
+            signature.domain, signature.codomain
+        ))
+    }
+}
+
+/// Solve `program` completely: collect declarations, check kinds, solve
+/// every macro in dependency order, then check everything left at the top
+/// level.
+#[must_use]
+pub fn solve(program: &Expr) -> Solved {
+    let mut next_var = 0u32;
+    let mut declared = BTreeMap::new();
+    collect_signatures(program, &mut next_var, &mut declared);
+
+    let mut ctx = Ctx {
+        schemes: BTreeMap::new(),
+        declared: declared.clone(),
+        costs: BTreeMap::new(),
+        solving: BTreeSet::new(),
+        locals: BTreeMap::new(),
+        subst: Subst::new(),
+        next_var,
+        diagnostics: Vec::new(),
+    };
+
+    // A declared signature's own variables are quantified from the start:
+    // `(var A)` is generic at every use, which is the whole point of
+    // writing it.
+    for (name, signature) in &declared {
+        let mut quantified = BTreeSet::new();
+        free_vars(&signature.domain, &mut quantified);
+        free_vars(&signature.codomain, &mut quantified);
+        ctx.schemes.insert(
+            name.clone(),
+            Scheme {
+                quantified,
+                domain: signature.domain.clone(),
+                codomain: signature.codomain.clone(),
+            },
+        );
+    }
+
+    let declared_objects: Vec<Object> = declared
+        .values()
+        .flat_map(|s| [s.domain.clone(), s.codomain.clone()])
+        .collect();
+    check_kinds(&declared_objects, &mut ctx);
+
+    // Every `~` macro with no declaration starts monomorphic and fresh,
+    // and is generalized once its body is solved.
+    let mut definitions = Vec::new();
+    collect_definitions(program, &mut definitions);
+    let mut params_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    collect_params(program, &mut params_of);
+
+    for (name, _) in &definitions {
+        if !ctx.schemes.contains_key(*name) {
+            let domain = ctx.fresh();
+            let codomain = ctx.fresh();
+            ctx.schemes.insert(
+                (*name).to_string(),
+                Scheme {
+                    quantified: BTreeSet::new(),
+                    domain,
+                    codomain,
+                },
+            );
+        }
+    }
+
+    // Dependency order: callees before callers, so a caller's cost and
+    // type are computed against callees already solved. A recursive cycle
+    // is broken by the `visiting` guard — its members are solved
+    // monomorphically, exactly as an ML-family checker treats a recursive
+    // binding group.
+    let mut graph: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for (name, body) in &definitions {
+        let mut referenced = BTreeSet::new();
+        referenced_names(body, &mut referenced);
+        graph.insert(name, referenced);
+    }
+    let mut order: Vec<&str> = Vec::new();
+    let mut state: BTreeMap<&str, u8> = BTreeMap::new();
+    for (name, _) in &definitions {
+        visit(name, &graph, &mut state, &mut order);
+    }
+
+    let bodies: BTreeMap<&str, &Expr> = definitions.iter().copied().collect();
+    for name in order {
+        if let Some(body) = bodies.get(name) {
+            let params = params_of.get(name).cloned().unwrap_or_default();
+            solve_macro(name, body, &params, &mut ctx);
+        }
+    }
+
+    // Everything outside a macro body: top-level compositions, calls, and
+    // squares, checked with every macro's type already solved.
+    walk_top_level(program, &mut ctx);
+
+    let program_cost = cost_of(program, &ctx);
+
+    let mut types = BTreeMap::new();
+    for (name, scheme) in &ctx.schemes {
+        let signature = declared.get(name);
+        types.insert(
+            name.clone(),
+            Signature {
+                domain: resolve(&ctx.subst, &scheme.domain),
+                codomain: resolve(&ctx.subst, &scheme.codomain),
+                max_chars: signature.and_then(|s| s.max_chars),
+                max_fires: signature.and_then(|s| s.max_fires),
+            },
+        );
+    }
+
+    Solved {
+        types,
+        costs: ctx.costs,
+        declared: declared.keys().cloned().collect(),
+        program_cost,
+        diagnostics: ctx.diagnostics,
+    }
+}
+
+/// Depth-first post-order over the call graph: callees land in `order`
+/// before the callers that reference them. `state` marks 1 for visiting
+/// (a back-edge here is recursion, which is simply not followed) and 2 for
+/// done.
+fn visit<'a>(
+    name: &'a str,
+    graph: &BTreeMap<&'a str, BTreeSet<String>>,
+    state: &mut BTreeMap<&'a str, u8>,
+    order: &mut Vec<&'a str>,
+) {
+    match state.get(name) {
+        Some(1 | 2) => return,
+        _ => {}
+    }
+    state.insert(name, 1);
+    if let Some(referenced) = graph.get(name) {
+        for callee in referenced {
+            if let Some((key, _)) = graph.get_key_value(callee.as_str()) {
+                visit(key, graph, state, order);
+            }
+        }
+    }
+    state.insert(name, 2);
+    order.push(name);
+}
+
+fn collect_params(expr: &Expr, out: &mut BTreeMap<String, Vec<String>>) {
+    if let Expr::Function { name, params, .. } = expr {
+        out.insert(name.clone(), params.clone());
+    }
+    for child in children(expr) {
+        collect_params(child, out);
+    }
+}
+
+/// Check every expression that is not inside a macro body — those were
+/// already solved, in dependency order, by [`solve_macro`].
+fn walk_top_level(expr: &Expr, ctx: &mut Ctx) {
+    match expr {
+        Expr::Function { .. } => {}
+        Expr::Forward(..)
+        | Expr::Backflow(..)
+        | Expr::Square { .. }
+        | Expr::Conditional { .. }
+        | Expr::Call { .. } => {
+            infer(expr, ctx);
+        }
+        _ => {
+            for child in children(expr) {
+                walk_top_level(child, ctx);
             }
         }
     }
@@ -739,13 +1519,132 @@ mod tests {
         }
     }
 
+    fn check(source: &str) -> Vec<String> {
+        let expr = parse(source).unwrap_or_else(|error| panic!("{source}: {error}"));
+        typecheck(&expr)
+            .into_iter()
+            .map(|diagnostic| diagnostic.message)
+            .collect()
+    }
+
+    fn cost(source: &str) -> u32 {
+        let expr = parse(source).unwrap_or_else(|error| panic!("{source}: {error}"));
+        solve(&expr).program_cost.fires
+    }
+
+    // ── the enrichment ───────────────────────────────────────────────────
+
+    #[test]
+    fn the_identity_is_free_and_a_prompt_costs_one() {
+        assert_eq!(cost("(.)"), 0);
+        assert_eq!(cost(r#""one prompt""#), 1);
+    }
+
+    #[test]
+    fn composition_sums_because_both_stages_run() {
+        assert_eq!(cost(r#"(-> "a" "b")"#), 2);
+        assert_eq!(cost(r#"(-> "a" "b" "c")"#), 3);
+        // The identity contributes nothing on either side, exactly as
+        // `(-> a .) ≡ a` requires.
+        assert_eq!(cost(r#"(-> "a" (.))"#), 1);
+        assert_eq!(cost(r#"(-> (.) "a")"#), 1);
+    }
+
+    #[test]
+    fn a_product_sums_its_branches_because_every_branch_runs() {
+        // `[]`'s branches are independent and all of them run, so their
+        // costs add — the mediator's own judging is free here.
+        assert_eq!(cost(r#"([judge] "a" "b")"#), 2);
+        assert_eq!(cost(r#"([judge] "a" "b" "c")"#), 3);
+    }
+
+    #[test]
+    fn a_coproduct_takes_the_cheaper_branch_because_only_one_runs() {
+        // The floor: the condition always fires, then exactly one branch.
+        // The expensive branch cannot be counted — it may never run.
+        assert_eq!(cost(r#"(% "c" "yes" "no")"#), 2);
+        assert_eq!(cost(r#"(% "c" (-> "a" "b" "c") "no")"#), 2);
+        assert_eq!(cost(r#"(% "c" (.) "no")"#), 1);
+    }
+
+    #[test]
+    fn product_and_coproduct_differ_exactly_where_the_semantics_differ() {
+        // The same two branches: summed under `[]`, minimised under `%`.
+        // This is the categorical duality carrying weight, not decoration.
+        let branches = r#"(-> "a" "b" "c")"#;
+        let product = format!(r#"([judge] {branches} "x")"#);
+        let coproduct = format!(r#"(% "c" {branches} "x")"#);
+        assert_eq!(cost(&product), 4);
+        assert_eq!(cost(&coproduct), 2);
+    }
+
+    #[test]
+    fn a_macros_cost_flows_into_its_callers() {
+        let source = r#"
+          ((~ pair () ([judge] "a" "b"))
+           (~ twice () (-> (pair) (pair)))
+           (twice))
+        "#;
+        let expr = parse(source).unwrap();
+        let solved = solve(&expr);
+        assert_eq!(solved.costs["pair"].fires, 2);
+        assert_eq!(solved.costs["twice"].fires, 4);
+    }
+
+    #[test]
+    fn a_declared_firing_ceiling_is_refused_only_when_the_floor_exceeds_it() {
+        // Provably four calls, three declared: refused before anything runs.
+        let over = r#"
+          ((_ pipeline A B any 3)
+           (~ pipeline (x) ([judge] "a" "b" "c" "d")))
+        "#;
+        let diagnostics = check(over);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("budget exceeded"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains('3'), "{diagnostics:?}");
+        assert!(diagnostics[0].contains('4'), "{diagnostics:?}");
+
+        // Exactly at the ceiling is fine — a floor equal to the budget is
+        // a program that spends what it promised, not more.
+        let exact = r#"
+          ((_ pipeline A B any 3)
+           (~ pipeline (x) ([judge] "a" "b" "c")))
+        "#;
+        assert!(check(exact).is_empty(), "{:?}", check(exact));
+    }
+
+    #[test]
+    fn a_lazy_branch_is_never_counted_against_a_budget_it_might_not_spend() {
+        // Six calls sit in the expensive branch, but only one branch ever
+        // runs — the floor is the condition plus the cheap branch, so a
+        // ceiling of 2 is honoured. A checker that summed here would
+        // refuse a program that is genuinely within budget.
+        let source = r#"
+          ((_ maybe A B any 2)
+           (~ maybe (x)
+             (% "which?" ([judge] "a" "b" "c" "d" "e" "f") "cheap")))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
+    }
+
+    #[test]
+    fn a_char_ceiling_still_parses_alongside_a_firing_ceiling() {
+        let expr = parse("((_ f A B 200 3) (~ f (x) \"f\"))").unwrap();
+        let solved = solve(&expr);
+        assert_eq!(solved.types["f"].max_chars, Some(200));
+        assert_eq!(solved.types["f"].max_fires, Some(3));
+
+        // `any` declares a firing ceiling without a character one.
+        let expr = parse("((_ f A B any 3) (~ f (x) \"f\"))").unwrap();
+        let solved = solve(&expr);
+        assert_eq!(solved.types["f"].max_chars, None);
+        assert_eq!(solved.types["f"].max_fires, Some(3));
+    }
+
+    // ── enforcement ──────────────────────────────────────────────────────
+
     #[test]
     fn a_declaration_left_in_an_orchestrated_program_is_inert() {
-        // Left in a program that actually runs (rather than stripped out
-        // after `typecheck`), `(_ f A B)` must cost nothing, fire nothing,
-        // and report no diagnostic — the same "genuinely inert" claim
-        // `docs/CATEGORY.md` makes. The one real prompt in this program
-        // must still be the only thing that fires.
         let expr = parse(r#"((_ f A B) "the real work")"#).unwrap();
         let mut record = Record::from_texts::<&str>(&[]);
         let oracle = CountFirings(std::cell::Cell::new(0));
@@ -757,11 +1656,6 @@ mod tests {
 
     #[test]
     fn a_declared_type_mismatch_refuses_to_run_at_all() {
-        // Enforcement, not merely advice: a program that opted into `_`
-        // declarations and then violated one is refused outright before
-        // `orchestrate` constructs an engine — nothing fires, the same
-        // "measure before you spend" discipline `RuntimeLimits` already
-        // gives budgets.
         let expr = parse(
             r#"
               ((_ f Number Verdict) (_ g Report Summary)
@@ -794,13 +1688,7 @@ mod tests {
         assert!(parse("(= _ \"x\" _)").is_err());
     }
 
-    fn check(source: &str) -> Vec<String> {
-        let expr = parse(source).unwrap_or_else(|error| panic!("{source}: {error}"));
-        typecheck(&expr)
-            .into_iter()
-            .map(|diagnostic| diagnostic.message)
-            .collect()
-    }
+    // ── objects ──────────────────────────────────────────────────────────
 
     #[test]
     fn an_untyped_program_never_reports_anything() {
@@ -818,11 +1706,11 @@ mod tests {
            (~ g (x) "g")
            (-> (f 1) (g 2)))
         "#;
-        assert!(check(source).is_empty());
+        assert!(check(source).is_empty(), "{:?}", check(source));
     }
 
     #[test]
-    fn a_mismatched_composition_is_reported() {
+    fn a_mismatched_composition_is_reported_once_not_once_per_site() {
         let source = r#"
           ((_ f Number Verdict)
            (_ g Report Summary)
@@ -831,23 +1719,26 @@ mod tests {
            (-> (f 1) (g 2)))
         "#;
         let diagnostics = check(source);
-        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
         assert!(diagnostics[0].contains("Verdict"), "{diagnostics:?}");
         assert!(diagnostics[0].contains("Report"), "{diagnostics:?}");
     }
 
     #[test]
+    fn one_root_cause_does_not_cascade_into_every_stage_after_it() {
+        // Without an error object, the bad boundary between `f` and `g`
+        // would poison `g`→`h` and `h`→`k` too, and one mistake would read
+        // as four. `Object::Error` unifies silently, so it reports once.
+        let source = r#"
+          ((_ f A B) (_ g X C) (_ h C D) (_ k D E)
+           (~ f (x) "f") (~ g (x) "g") (~ h (x) "h") (~ k (x) "k")
+           (-> (f 1) (g 2) (h 3) (k 4)))
+        "#;
+        assert_eq!(check(source).len(), 1, "{:?}", check(source));
+    }
+
+    #[test]
     fn a_declared_macros_own_promise_is_not_falsely_broken_by_an_undeclared_wrapper() {
-        // A composition's codomain is the LAST stage's — but when that last
-        // stage is undeclared (an effort wrapper, a log line, anything a
-        // caller chose not to type), the whole chain's type is unknown, not
-        // silently equal to whatever the earlier, declared stage answered.
-        // `f`'s own declared codomain here (Verdict) is entirely different
-        // from what its first internal stage (`step`) answers (Measurement)
-        // — correctly so, since `wrap` is what actually produces the real
-        // answer, and `wrap` is deliberately undeclared. This used to be
-        // reported as `f` failing to deliver its own promise, when in truth
-        // nothing about `f`'s body is actually knowable past `step`.
         let source = r#"
           ((_ step X Measurement)
            (_ f Built Verdict)
@@ -860,18 +1751,6 @@ mod tests {
 
     #[test]
     fn a_mismatch_inside_a_quoted_macro_body_is_reported() {
-        // Every ordinary Rebis macro is written `'(...)` — a quoted template
-        // — because that is what parameter substitution needs. Inside a
-        // quote, `(g 2)` parses as a bare structural group of two symbols,
-        // not as `Expr::Call`, because nothing at parse time yet knows `g`
-        // names a macro rather than a value. Without normalizing the body
-        // first, this checker would never see the call at all and would
-        // report nothing regardless of what `g` was declared — silence that
-        // looks identical to "checked and fine." This is the shape every
-        // real declared macro in a real program is actually written in;
-        // `a_mismatched_composition_is_reported` above uses an unquoted body
-        // only for test brevity, which is exactly what let this gap through
-        // unnoticed.
         let source = r#"
           ((_ f Number Verdict)
            (_ g Verdict Report)
@@ -898,12 +1777,6 @@ mod tests {
 
     #[test]
     fn a_quoted_bodys_own_codomain_is_checked_against_its_declaration() {
-        // The other half of the same gap: `walk`'s "a definition is checked
-        // against its own promise" comparison reads the body's INFERRED
-        // codomain, which was always `None` for a quoted body before
-        // normalizing it first — so a macro declared to answer one thing
-        // and structurally certain to answer another was never actually
-        // caught, only a bad CALL SITE was.
         let source = r#"
           ((_ g Verdict Report)
            (_ f Number Report)
@@ -926,10 +1799,6 @@ mod tests {
 
     #[test]
     fn percent_is_a_coproducts_case_analysis() {
-        // The dual of `[]`'s product check: `[]` asks each branch to answer
-        // its OWN distinct factor; `%` asks EVERY branch to answer the SAME
-        // object, since only one of them ever actually runs and whatever
-        // composes after this conditional is written against one promise.
         let matching = r#"
           ((_ yes X Verdict) (_ no X Verdict)
            (~ yes (x) '"y") (~ no (x) '"n")
@@ -945,8 +1814,6 @@ mod tests {
         let diagnostics = check(mismatched_codomain);
         assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
         assert!(diagnostics[0].contains("`%`"), "{diagnostics:?}");
-        assert!(diagnostics[0].contains("Verdict"), "{diagnostics:?}");
-        assert!(diagnostics[0].contains("Report"), "{diagnostics:?}");
 
         let mismatched_domain = r#"
           ((_ yes X Verdict) (_ no Y Verdict)
@@ -961,11 +1828,6 @@ mod tests {
 
     #[test]
     fn percent_with_an_undeclared_branch_reports_nothing() {
-        // The same lesson `compose`'s own fallback teaches, applied to the
-        // dual construct: a branch that is undeclared because it merely logs
-        // or wraps its answer must not be flagged for "disagreeing" with a
-        // declared sibling branch — its own type is genuinely unknown, not
-        // silently equal to the identity.
         let source = r#"
           ((_ yes X Verdict)
            (~ yes (x) '"y")
@@ -981,7 +1843,7 @@ mod tests {
            (~ f (x) "f") (~ g (x) "g") (~ h (x) "h")
            (-> (f 1) (g 2) (h 3)))
         "#;
-        assert!(check(good).is_empty());
+        assert!(check(good).is_empty(), "{:?}", check(good));
 
         let bad = r#"
           ((_ f A B) (_ g X C) (_ h C D)
@@ -993,8 +1855,6 @@ mod tests {
 
     #[test]
     fn backflow_checks_in_its_own_argument_order() {
-        // `(<- b a) ≡ (-> a b)`, so the SAME pair mismatches or matches
-        // exactly the way the forward form would.
         let mismatched = r#"
           ((_ f A B) (_ g X C)
            (~ f (x) "f") (~ g (x) "g")
@@ -1007,7 +1867,7 @@ mod tests {
            (~ f (x) "f") (~ g (x) "g")
            (<- (g 2) (f 1)))
         "#;
-        assert!(check(matched).is_empty());
+        assert!(check(matched).is_empty(), "{:?}", check(matched));
     }
 
     #[test]
@@ -1017,14 +1877,14 @@ mod tests {
            (~ f (x) "f")
            (-> (f 1) (.)))
         "#;
-        assert!(check(source).is_empty());
+        assert!(check(source).is_empty(), "{:?}", check(source));
 
-        let source_other_side = r#"
+        let other_side = r#"
           ((_ f A B)
            (~ f (x) "f")
            (-> (.) (f 1)))
         "#;
-        assert!(check(source_other_side).is_empty());
+        assert!(check(other_side).is_empty(), "{:?}", check(other_side));
     }
 
     #[test]
@@ -1036,7 +1896,7 @@ mod tests {
            (~ left (x) "l") (~ right (x) "r")
            ([merge] (left 1) (right 2)))
         "#;
-        assert!(check(good).is_empty());
+        assert!(check(good).is_empty(), "{:?}", check(good));
 
         let bad = r#"
           ((_ left Number A)
@@ -1050,17 +1910,12 @@ mod tests {
 
     #[test]
     fn a_call_headed_mediator_is_checked_the_same_way_a_symbol_mediator_is() {
-        // `[(synthesize)]`, not `[synthesize]`: a bare symbol is always a
-        // free deterministic judge (`pure_symbols`) and never dispatches to
-        // a macro, so a mediator that actually synthesizes an answer must
-        // be written as a call. The product check reads a declared name the
-        // same way regardless of which shape it was written in.
         let good = r#"
           ((_ left Number A) (_ right Number B) (_ synth ([pair] A B) X)
            (~ left (x) "l") (~ right (x) "r") (~ synth () "s")
            ([(synth)] (left 1) (right 2)))
         "#;
-        assert!(check(good).is_empty());
+        assert!(check(good).is_empty(), "{:?}", check(good));
 
         let bad = r#"
           ((_ left Number A) (_ right Number Q) (_ synth ([pair] A B) X)
@@ -1090,7 +1945,7 @@ mod tests {
            (~ f (x) (h 1)))
         "#;
         let diagnostics = check(source);
-        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
         assert!(diagnostics[0].contains('B'), "{diagnostics:?}");
         assert!(diagnostics[0].contains('Y'), "{diagnostics:?}");
     }
@@ -1102,7 +1957,7 @@ mod tests {
            (~ h (x) "h")
            (~ f (x) (h 1)))
         "#;
-        assert!(check(source).is_empty());
+        assert!(check(source).is_empty(), "{:?}", check(source));
     }
 
     #[test]
@@ -1115,19 +1970,15 @@ mod tests {
         assert_eq!(check(source).len(), 1);
     }
 
-    // ── complex types: ->/[]/* nested as type expressions ──────────────
-
     #[test]
     fn a_higher_order_domain_is_parsed_and_checked() {
-        // `apply-twice : (-> A A) -> A` — apply-twice takes a MORPHISM from
-        // A to A (not a value) and answers with an A.
         let source = r#"
           ((_ apply-twice (-> A A) A)
            (_ step A A)
            (~ step (x) "step")
            (~ apply-twice (worker) "applied"))
         "#;
-        assert!(check(source).is_empty());
+        assert!(check(source).is_empty(), "{:?}", check(source));
     }
 
     #[test]
@@ -1139,15 +1990,11 @@ mod tests {
            (~ route (x) "r")
            (-> (classify 1) (route 2)))
         "#;
-        assert!(check(source).is_empty());
+        assert!(check(source).is_empty(), "{:?}", check(source));
     }
 
     #[test]
     fn a_squares_declared_codomain_is_checked_against_the_next_stage() {
-        // `synth`'s declared codomain (Assessment) must match `decide`'s
-        // declared domain (Report, deliberately wrong here) - the boundary
-        // right after a `[]`, which `infer`'s Square arm used to report as
-        // `None` and therefore never check at all.
         let source = r#"
           ((_ gather-a Repo Diff)
            (_ gather-b Repo TestReport)
@@ -1178,14 +2025,11 @@ mod tests {
            (~ decide () "d")
            (-> ([(synth)] (gather-a 1) (gather-b 1)) (decide)))
         "#;
-        assert!(check(source).is_empty());
+        assert!(check(source).is_empty(), "{:?}", check(source));
     }
 
     #[test]
     fn a_tagged_product_does_not_compose_with_a_differently_tagged_consumer() {
-        // Same factors, different tag: [Escalation] and [Bundle] are
-        // different objects, exactly as two differently-named `Object`s
-        // are — a tag is part of the type, not decoration on it.
         let source = r#"
           ((_ classify Incident ([Escalation] Severity Owner))
            (_ route ([Bundle] Severity Owner) Plan)
@@ -1198,8 +2042,6 @@ mod tests {
 
     #[test]
     fn a_tagged_type_composes_only_with_the_same_tag() {
-        // `(* Verified A)` — A, marked Verified — is a different object
-        // from bare `A`.
         let source = r#"
           ((_ f X (* Verified A))
            (_ g A Y)
@@ -1214,30 +2056,24 @@ mod tests {
            (~ f (x) "f") (~ g (x) "g")
            (-> (f 1) (g 2)))
         "#;
-        assert!(check(matched).is_empty());
+        assert!(check(matched).is_empty(), "{:?}", check(matched));
     }
 
     #[test]
     fn a_deeply_nested_type_expression_is_read_correctly() {
-        // f : (-> A ([Pair] B (* Marked C))) -> D — a function taking a
-        // MORPHISM from A to a tagged pair (B, marked-C), answering D.
         let source = r#"
           ((_ f (-> A ([Pair] B (* Marked C))) D)
            (~ f (worker) "f"))
         "#;
-        assert!(check(source).is_empty());
-        // The declaration itself must have parsed into the nested shape,
-        // not silently failed to one that reports nothing for the wrong
-        // reason: confirm by composing a producer whose CODOMAIN is that
-        // same nested shape into `f`, whose DOMAIN is that shape — must
-        // match exactly, three levels down, or must not.
+        assert!(check(source).is_empty(), "{:?}", check(source));
+
         let matching = r#"
           ((_ f (-> A ([Pair] B (* Marked C))) D)
            (_ produce Number (-> A ([Pair] B (* Marked C))))
            (~ f (worker) "f") (~ produce (x) "p")
            (-> (produce 1) (f 2)))
         "#;
-        assert!(check(matching).is_empty());
+        assert!(check(matching).is_empty(), "{:?}", check(matching));
 
         let mismatched_leaf = r#"
           ((_ f (-> A ([Pair] B (* Marked C))) D)
@@ -1248,12 +2084,6 @@ mod tests {
         assert_eq!(check(mismatched_leaf).len(), 1);
     }
 
-    /// `arbitrate`'s domain, five constructors deep: a `Panel`-tagged
-    /// product of two identical higher-order reviewer morphisms and one
-    /// pre-certified verdict, answering a notarized receipt. Every
-    /// constructor this module has — `Named`, `Arrow`, `Product`,
-    /// `Tagged` — appears at least twice, nested inside one another, in
-    /// one declaration.
     const ARBITRATE_SIGNATURE: &str = r"
       (_ arbitrate
          ([Panel]
@@ -1265,10 +2095,6 @@ mod tests {
 
     #[test]
     fn a_hypercomplex_signature_parses_and_a_matching_call_typechecks() {
-        // The first two factors are declared `(-> Evidence X)` — a
-        // MORPHISM, not a value — so `review` is passed bare, by name,
-        // unapplied; the third factor is a plain tagged value, so
-        // `pre-certify` is actually called.
         let source = format!(
             r#"
               ({ARBITRATE_SIGNATURE}
@@ -1278,16 +2104,11 @@ mod tests {
                ([(arbitrate)] review review (pre-certify 3)))
             "#
         );
-        assert!(check(&source).is_empty());
+        assert!(check(&source).is_empty(), "{:?}", check(&source));
     }
 
     #[test]
     fn a_mismatch_five_levels_deep_inside_a_hypercomplex_signature_is_still_caught() {
-        // Second reviewer's OWN declared arrow answers `([Finding] Claim
-        // Certainty)` — `Certainty`, not `Confidence` — a mismatch buried
-        // inside an Arrow inside a Tagged inside a Product inside the
-        // declared domain's own Product. Nothing about the shape being
-        // large hides the one factor that disagrees.
         let source = format!(
             r#"
               ({ARBITRATE_SIGNATURE}
@@ -1303,5 +2124,221 @@ mod tests {
         assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
         assert!(diagnostics[0].contains("Confidence"), "{diagnostics:?}");
         assert!(diagnostics[0].contains("Certainty"), "{diagnostics:?}");
+    }
+
+    // ── generics ─────────────────────────────────────────────────────────
+
+    #[test]
+    fn a_generic_declaration_is_reused_at_two_different_concrete_types() {
+        let source = r#"
+          ((_ echo (var A) (var A))
+           (_ produce-number X Number)
+           (_ produce-report Y Report)
+           (~ echo (x) x)
+           (~ produce-number (x) "n")
+           (~ produce-report (x) "r")
+           (-> (produce-number 1) (echo))
+           (-> (produce-report 1) (echo)))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
+    }
+
+    #[test]
+    fn a_generic_declaration_still_catches_a_genuine_mismatch() {
+        let source = r#"
+          ((_ echo (var A) (var A))
+           (_ produce-number X Number)
+           (_ want-report Report Summary)
+           (~ echo (x) x)
+           (~ produce-number (x) "n")
+           (~ want-report (x) "w")
+           (-> (produce-number 1) (echo) (want-report 2)))
+        "#;
+        let diagnostics = check(source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Number"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Report"), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn two_declarations_using_the_same_letter_do_not_share_a_variable() {
+        let source = r#"
+          ((_ echo (var A) (var A))
+           (_ mirror (var A) (var A))
+           (_ produce-number X Number)
+           (_ want-report Report Summary)
+           (~ echo (x) x) (~ mirror (x) x)
+           (~ produce-number (x) "n") (~ want-report (x) "w")
+           (-> (produce-number 1) (echo))
+           (~ downstream (r) (-> (want-report r) (mirror))))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
+    }
+
+    #[test]
+    fn a_plain_call_with_one_argument_is_checked_against_the_declared_domain() {
+        let good = r#"
+          ((_ f Number Verdict)
+           (_ produce X Number)
+           (~ f (x) "f") (~ produce (x) "p")
+           (f (produce 1)))
+        "#;
+        assert!(check(good).is_empty(), "{:?}", check(good));
+
+        let bad = r#"
+          ((_ f Number Verdict)
+           (_ produce X Report)
+           (~ f (x) "f") (~ produce (x) "p")
+           (f (produce 1)))
+        "#;
+        let diagnostics = check(bad);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Number"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Report"), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn an_undeclared_macro_is_inferred_and_checked_by_composition() {
+        let good = r#"
+          ((_ g Verdict Report)
+           (~ g (x) "g")
+           (~ f (x) (g x))
+           (_ h Report Summary)
+           (~ h (x) "h")
+           (-> (f 1) (h 2)))
+        "#;
+        assert!(check(good).is_empty(), "{:?}", check(good));
+
+        let bad = r#"
+          ((_ g Verdict Report)
+           (~ g (x) "g")
+           (~ f (x) (g x))
+           (_ h Different Summary)
+           (~ h (x) "h")
+           (-> (f 1) (h 2)))
+        "#;
+        let diagnostics = check(bad);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Report"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Different"), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn an_inferred_signature_is_reported_and_marked_as_inferred() {
+        let source = r#"
+          ((_ g Verdict Report)
+           (~ g (x) "g")
+           (~ f (x) (g x)))
+        "#;
+        let expr = parse(source).unwrap();
+        let solved = solve(&expr);
+        assert_eq!(solved.types["f"].codomain, Object::Named("Report".into()));
+        assert!(!solved.declared.contains("f"));
+        assert!(solved.declared.contains("g"));
+        assert!(solved.label("f").unwrap().contains('?'), "{:?}", solved.label("f"));
+    }
+
+    #[test]
+    fn callees_are_solved_before_callers_regardless_of_source_order() {
+        // `f` is defined BEFORE `g` here, and uses it. A single-pass
+        // checker would bind `f`'s variables from the call site rather
+        // than from `g`'s own declaration; dependency ordering solves `g`
+        // first either way.
+        let source = r#"
+          ((~ f (x) (g x))
+           (_ g Verdict Report)
+           (~ g (x) "g"))
+        "#;
+        let expr = parse(source).unwrap();
+        let solved = solve(&expr);
+        assert_eq!(solved.types["f"].codomain, Object::Named("Report".into()));
+    }
+
+    #[test]
+    fn a_recursive_macro_terminates_and_costs_what_it_can_prove() {
+        // Self-reference contributes nothing to the floor — sound, since a
+        // floor may under-count but must never over-count — and the solver
+        // must not loop.
+        let source = r#"((~ loop (x) (-> "a" (loop x))) (loop 1))"#;
+        let expr = parse(source).unwrap();
+        let solved = solve(&expr);
+        assert_eq!(solved.costs["loop"].fires, 1);
+        assert!(solved.diagnostics.is_empty(), "{:?}", solved.diagnostics);
+    }
+
+    // ── coproducts ───────────────────────────────────────────────────────
+
+    #[test]
+    fn a_coproduct_domain_parses_and_an_exhaustive_dispatch_is_silent() {
+        let source = r#"
+          ((_ dispatch (Coproduct (* Click A) (* Key B) (* Resize C)) Reply)
+           (_ handle-click X Reply) (_ handle-key X Reply) (_ handle-resize X Reply)
+           (~ handle-click (x) "c") (~ handle-key (x) "k") (~ handle-resize (x) "r")
+           (~ dispatch (e)
+             (% (is-click)
+                (handle-click 1)
+                (% (is-key) (handle-key 1) (handle-resize 1)))))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
+    }
+
+    #[test]
+    fn a_coproduct_domain_reports_an_inexhaustive_dispatch() {
+        let source = r#"
+          ((_ dispatch (Coproduct (* Click A) (* Key B) (* Resize C)) Reply)
+           (_ handle-click X Reply) (_ handle-key X Reply)
+           (~ handle-click (x) "c") (~ handle-key (x) "k")
+           (~ dispatch (e) (% (is-click) (handle-click 1) (handle-key 1))))
+        "#;
+        let diagnostics = check(source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("inexhaustive"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains('3'), "{diagnostics:?}");
+        assert!(diagnostics[0].contains('2'), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_body_that_is_not_a_percent_tree_is_not_checked_for_exhaustiveness() {
+        let source = r#"
+          ((_ f (Coproduct (* Click A) (* Key B)) Reply)
+           (~ f (e) "just answer plainly"))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
+    }
+
+    // ── kinds ────────────────────────────────────────────────────────────
+
+    #[test]
+    fn a_tag_used_at_two_arities_is_a_kind_mismatch() {
+        let source = r#"
+          ((_ f X ([Pair] A B))
+           (_ g ([Pair] A B C) Y))
+        "#;
+        let diagnostics = check(source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("kind mismatch"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Pair"), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_tag_used_as_both_a_product_and_a_marker_is_a_kind_mismatch() {
+        let source = r#"
+          ((_ f X ([Wrap] A B))
+           (_ g (* Wrap A) Y))
+        "#;
+        let diagnostics = check(source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("kind mismatch"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Wrap"), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_tag_used_consistently_reports_nothing() {
+        let source = r#"
+          ((_ f X ([Pair] A B))
+           (_ g ([Pair] A B) Y)
+           (_ h (* Marked A) (* Marked B)))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
     }
 }

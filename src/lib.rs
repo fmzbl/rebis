@@ -93,7 +93,9 @@ pub use agents::{
     MAX_CONCURRENCY, MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS, MAX_MODULE_IMPORTS,
 };
 pub use borrow::{check_budget, BorrowDiagnostic, Budget, ContextReport};
-pub use category::{signatures, typecheck, CategoryDiagnostic, Object, Signature};
+pub use category::{
+    signatures, solve, typecheck, CategoryDiagnostic, Cost, Object, Signature, Solved,
+};
 pub use guard::{check_generation_guards, GuardDiagnostic};
 pub use checkpoint::{Bundle, Checkpointed, Journal, Replay};
 pub use eval::{
@@ -112,7 +114,7 @@ pub use syntax::{
     InvalidEffort, InvalidModelSelector, InvalidModuleName, ModelSelector, ModuleName, Token,
     TokenKind, MAX_SOURCE_BYTES, MAX_SYNTAX_DEPTH,
 };
-pub use tree::{mandala, tree, tree_scored};
+pub use tree::{mandala, mandala_typed, tree, tree_scored};
 pub use value::Value;
 
 /// The visual identity of the language: two circles and the square between.

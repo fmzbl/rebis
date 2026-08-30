@@ -7,7 +7,47 @@
 use std::io::{IsTerminal, Read};
 use std::process::ExitCode;
 
-use rebis_lang::{format, parse, tree, tree_scored, Record, REBIS_SIGIL};
+use rebis_lang::{
+    format, parse, resolve_modules, signatures, tree, tree_scored, ModuleName, ModuleResolver,
+    Record, REBIS_SIGIL,
+};
+
+/// Resolves `(# module)` against `REBIS_COLLECTION_PATH`, exactly the way
+/// kaos's own collection resolver does (`<root>/<module/path>.rebis`), so
+/// `rebis check`/`rebis typecheck` run standalone see the same multi-file
+/// program a real `kaos rebis run` would — a signature declared in an
+/// imported module is not a promise this binary can see at all otherwise.
+///
+/// Read-only and best-effort: an unset `REBIS_COLLECTION_PATH`, or a module
+/// this root does not contain, answers `None` — the same "nothing here"
+/// [`ModuleResolver::resolve`] already means for a host with no modules —
+/// rather than treating either as an error.
+struct CollectionResolver {
+    root: Option<std::path::PathBuf>,
+}
+
+impl CollectionResolver {
+    fn from_env() -> Self {
+        Self {
+            root: std::env::var_os("REBIS_COLLECTION_PATH").map(std::path::PathBuf::from),
+        }
+    }
+}
+
+impl ModuleResolver for CollectionResolver {
+    fn resolve(&self, module: &ModuleName) -> Result<Option<String>, String> {
+        let Some(root) = &self.root else {
+            return Ok(None);
+        };
+        let mut path = root.join(module.to_string());
+        path.set_extension("rebis");
+        match std::fs::read_to_string(&path) {
+            Ok(source) => Ok(Some(source)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(format!("{}: {error}", path.display())),
+        }
+    }
+}
 
 const USAGE: &str = "\
 rebis — an atomic language to program AI  o-[]-o
@@ -127,9 +167,19 @@ fn typecheck_cmd(path: &str) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let diagnostics = rebis_lang::typecheck(&expr);
+    let resolver = CollectionResolver::from_env();
+    let merged = resolve_modules(&expr, &resolver);
+    let diagnostics = rebis_lang::typecheck(&merged);
     if diagnostics.is_empty() {
-        println!("ok (declare a signature with `(_ f A B)` to check one — see docs/CATEGORY.md)");
+        let count = signatures(&merged).len();
+        if count == 0 {
+            println!(
+                "ok (declare a signature with `(_ f A B)` to check one — see docs/CATEGORY.md)"
+            );
+        } else {
+            let plural = if count == 1 { "" } else { "s" };
+            println!("ok ({count} signature{plural} checked)");
+        }
         ExitCode::SUCCESS
     } else {
         for diagnostic in &diagnostics {

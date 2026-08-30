@@ -24,6 +24,18 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 type Functions = BTreeMap<String, (Vec<String>, Expr)>;
 
+/// Whether `expr` is a `(_ f A B)`/`(_ f A B MAX)` type declaration — the
+/// literal shape `category::collect_signatures` reads, checked the same way
+/// here rather than re-parsing the operands: this only needs to know that
+/// the form IS one, not what it says. A module's top level may contain these
+/// alongside its `~` definitions and `#` imports; they name no callable
+/// macro, so a module compiler skips them when building its export table,
+/// rather than treating one as the invalid item it would have been before
+/// `_` declarations existed.
+fn is_type_declaration(expr: &Expr) -> bool {
+    matches!(expr, Expr::Call { name, .. } if name == "_")
+}
+
 /// Compact authoring doctrine supplied only to `><`, whose answer is parsed and
 /// executed as Rebis. Ordinary prompt atoms never receive this material.
 /// Whether this prompt is the runtime asking a model for Rebis SOURCE.
@@ -355,6 +367,173 @@ impl ModuleResolver for NoModules {
     fn resolve(&self, _module: &ModuleName) -> Result<Option<String>, String> {
         Ok(None)
     }
+}
+
+/// Recursively resolve every `(# module)` reachable from `program` through
+/// `modules`, and fold their top-level definitions into one `Expr::Program`
+/// — so `category::typecheck`/`category::signatures` see a declaration made
+/// in an imported file exactly as they see one made in `program` itself.
+///
+/// For a host that wants a single, one-shot, whole-program view — a `check`
+/// or `typecheck` CLI command, a linter, anything that is not itself about
+/// to *run* the program — rather than the budget-aware, cache-sharing
+/// resolution `run_orchestration` does internally, which exists because an
+/// actual run must never resolve one module twice or resolve one its own
+/// module-import budget has already refused. Neither concern applies to a
+/// read that happens once and is then thrown away, so this version takes no
+/// budget and shares no cache with anything: each distinct module name is
+/// still resolved at most once *within this one call*, guarded against
+/// cycles the same way, but nothing here is meant to be reused afterward.
+///
+/// Best-effort and silent on failure, matching [`typecheck`]'s own
+/// tolerance for a shape it does not recognize: a module that fails to
+/// resolve, fails to parse, or is not shaped like a module (see
+/// `Engine::compile_module`'s own validation, mirrored here) is simply left
+/// out of the merge rather than reported, because a resolution diagnostic is
+/// a different kind of finding than a type diagnostic, and this function's
+/// only job is to give the type checker the fullest picture it can build.
+///
+/// Wraps `modules` with the same embedded-standard-library fallback every
+/// `orchestrate*` entry point already gives a run, so `std/*` resolves here
+/// exactly as it would for real execution — a caller that only knows its own
+/// files would otherwise see every one of its own modules that imports
+/// `std/measure` or the like fail its *whole* resolution the moment that one
+/// import comes back unresolvable, losing every declaration and definition
+/// in it, not merely the missing piece.
+#[must_use]
+pub fn resolve_modules(program: &Expr, modules: &dyn ModuleResolver) -> Expr {
+    let modules = crate::stdlib::WithStd(modules);
+    let modules: &dyn ModuleResolver = &modules;
+    // Peels through `(: rung body)`/`(/ model body)` wrapping the WHOLE
+    // program — `main.rebis`'s own top form is exactly this, one `(: low
+    // ...)` around everything, per `loki/metabolism`'s convention — to reach
+    // the flat list of top-level forms underneath. A module's own shape is
+    // still validated strictly by `module_items` below; this is only about
+    // finding where the entry program's own imports live.
+    fn items_of(expr: &Expr) -> Vec<Expr> {
+        match expr {
+            Expr::Program(items) | Expr::Compose(items) => items.clone(),
+            Expr::Effort { body, .. } | Expr::Model { body, .. } => items_of(body),
+            other => vec![other.clone()],
+        }
+    }
+
+    fn module_items(parsed: &Expr) -> Option<Vec<Expr>> {
+        match parsed {
+            Expr::Program(items) | Expr::Compose(items) => Some(items.clone()),
+            Expr::Function { .. } | Expr::Import { .. } => Some(vec![parsed.clone()]),
+            Expr::Call { .. } if is_type_declaration(parsed) => Some(vec![parsed.clone()]),
+            Expr::Model { body, .. }
+                if matches!(body.as_ref(), Expr::Function { .. } | Expr::Import { .. }) =>
+            {
+                Some(vec![parsed.clone()])
+            }
+            _ => None,
+        }
+    }
+
+    fn import_module(item: &Expr) -> Option<&ModuleName> {
+        match item {
+            Expr::Import { module } => Some(module),
+            Expr::Model { body, .. } => import_module(body),
+            _ => None,
+        }
+    }
+
+    // Returns both the module's callable exports AND every `_` declaration
+    // found anywhere in it or in what it transitively imports. A declaration
+    // is not an export — `compile_module`'s own real resolution correctly
+    // never puts one in `Functions`, since nothing may *call* a type
+    // declaration — but `category::typecheck`/`signatures` read declarations
+    // by finding the literal `(_ f A B)` form somewhere in the tree they are
+    // given, so one that is resolved here and then dropped would resolve
+    // successfully and still never be seen: exactly the gap that made every
+    // declaration in an imported module invisible before this existed.
+    fn resolve_one(
+        module: &ModuleName,
+        modules: &dyn ModuleResolver,
+        seen: &mut BTreeMap<ModuleName, Option<(Functions, Vec<Expr>)>>,
+        stack: &mut Vec<ModuleName>,
+    ) -> Option<(Functions, Vec<Expr>)> {
+        if let Some(cached) = seen.get(module) {
+            return cached.clone();
+        }
+        if stack.contains(module) {
+            return None;
+        }
+        stack.push(module.clone());
+        let resolved = (|| {
+            let source = modules.resolve(module).ok().flatten()?;
+            let parsed = parse(&source).ok()?;
+            let items = module_items(&parsed)?;
+            let mut exports = Functions::new();
+            let mut declarations = Vec::new();
+            for item in items {
+                match item {
+                    Expr::Function { name, params, body } => {
+                        exports.insert(name, (params, body.as_ref().clone()));
+                    }
+                    Expr::Import { module: inner } => {
+                        let (nested, nested_decls) = resolve_one(&inner, modules, seen, stack)?;
+                        exports.extend(nested);
+                        declarations.extend(nested_decls);
+                    }
+                    Expr::Model { selector, body } => match body.as_ref() {
+                        Expr::Function { name, params, body } => {
+                            exports.insert(
+                                name.clone(),
+                                (
+                                    params.clone(),
+                                    Expr::Model {
+                                        selector: selector.clone(),
+                                        body: body.clone(),
+                                    },
+                                ),
+                            );
+                        }
+                        Expr::Import { module: inner } => {
+                            let (nested, nested_decls) =
+                                resolve_one(inner, modules, seen, stack)?;
+                            exports.extend(nested);
+                            declarations.extend(nested_decls);
+                        }
+                        _ => return None,
+                    },
+                    item if is_type_declaration(&item) => declarations.push(item),
+                    _ => return None,
+                }
+            }
+            Some((exports, declarations))
+        })();
+        stack.pop();
+        seen.insert(module.clone(), resolved.clone());
+        resolved
+    }
+
+    let mut seen = BTreeMap::new();
+    let mut stack = Vec::new();
+    let mut all_declarations = Vec::new();
+    let mut merged = Vec::new();
+    for item in items_of(program) {
+        if let Some(module) = import_module(&item) {
+            if let Some((functions, declarations)) =
+                resolve_one(module, modules, &mut seen, &mut stack)
+            {
+                for (name, (params, body)) in functions {
+                    merged.push(Expr::Function {
+                        name,
+                        params,
+                        body: Box::new(body),
+                    });
+                }
+                all_declarations.extend(declarations);
+            }
+        } else {
+            merged.push(item);
+        }
+    }
+    merged.extend(all_declarations);
+    Expr::Program(merged)
 }
 
 /// The default input seam: every port is unavailable. Hosts that never receive
@@ -906,96 +1085,112 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
     }
 }
 
-fn expand_macro(body: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
-    fn normalize(expr: Expr) -> Expr {
-        match expr {
-            Expr::Compose(items) => {
-                let mut items: Vec<_> = items.into_iter().map(normalize).collect();
-                if matches!(items.first(), Some(Expr::Symbol(_))) {
-                    let Expr::Symbol(name) = items.remove(0) else {
-                        unreachable!()
-                    };
-                    Expr::Call { name, args: items }
-                } else {
-                    Expr::Compose(items)
-                }
+/// Turn every `Compose` whose first item is a bare `Symbol` into the `Call`
+/// it means once a program actually runs: quoted source stores `(f x)` as
+/// structural DATA — a group of two symbols — because nothing at parse time
+/// yet knows `f` names a macro rather than a value being handed somewhere
+/// else. This is the one pass that resolves that ambiguity, structurally,
+/// with no model call and no binding lookup: a leading bare symbol in a
+/// group is read as a call head, exactly the reading `substitute`/
+/// `expand_quoted` already commit to once a template is actually applied.
+///
+/// `category::walk` calls this on a declared macro's own body before typing
+/// it, for exactly the reason `expand_macro` already calls it on a body
+/// about to run: a `(_ f A B)` declaration is a promise about what happens
+/// when `f` is *called*, and every real call inside an ordinary macro
+/// definition is written inside that macro's own quoted template — so a
+/// checker that never normalized would see every nested call as an anonymous
+/// group of symbols, never as the call it becomes, and could not verify
+/// anything but a composition written directly, unquoted, at the very top of
+/// a program.
+pub(crate) fn normalize(expr: Expr) -> Expr {
+    match expr {
+        Expr::Compose(items) => {
+            let mut items: Vec<_> = items.into_iter().map(normalize).collect();
+            if matches!(items.first(), Some(Expr::Symbol(_))) {
+                let Expr::Symbol(name) = items.remove(0) else {
+                    unreachable!()
+                };
+                Expr::Call { name, args: items }
+            } else {
+                Expr::Compose(items)
             }
-            Expr::Concat(items) => Expr::Concat(items.into_iter().map(normalize).collect()),
-            Expr::Flashback(items) => Expr::Flashback(items.into_iter().map(normalize).collect()),
-            Expr::Square { mediator, branches } => Expr::Square {
-                mediator: Box::new(normalize(*mediator)),
-                branches: branches.into_iter().map(normalize).collect(),
-            },
-            Expr::Conditional {
-                condition,
-                when_yes,
-                when_no,
-            } => Expr::Conditional {
-                condition: Box::new(normalize(*condition)),
-                when_yes: Box::new(normalize(*when_yes)),
-                when_no: Box::new(normalize(*when_no)),
-            },
-            Expr::Forward(a, b) => Expr::Forward(Box::new(normalize(*a)), Box::new(normalize(*b))),
-            Expr::Backflow(a, b) => {
-                Expr::Backflow(Box::new(normalize(*a)), Box::new(normalize(*b)))
-            }
-            Expr::Identity => Expr::Identity,
-            Expr::Function { name, params, body } => Expr::Function {
-                name,
-                params,
-                body: Box::new(normalize(*body)),
-            },
-            Expr::Call { name, args } => Expr::Call {
-                name,
-                args: args.into_iter().map(normalize).collect(),
-            },
-            // A nested quote is DATA, not a template being built, so the
-            // application reading stays undone inside it. `expand_macro` has
-            // already stripped the body's own quote before normalizing, so what
-            // is left here is a list a program will hold — and normalizing it
-            // would turn `'(1 2 3)` back into a call to `1`.
-            quoted @ Expr::Quote(_) => quoted,
-            Expr::Unquote(inner) => Expr::Unquote(Box::new(normalize(*inner))),
-            Expr::Invert(inner) => Expr::Invert(Box::new(normalize(*inner))),
-            Expr::Dream(inner) => Expr::Dream(Box::new(normalize(*inner))),
-            Expr::Thought(inner) => Expr::Thought(Box::new(normalize(*inner))),
-            Expr::Unthought(inner) => Expr::Unthought(Box::new(normalize(*inner))),
-            Expr::Bind { name, value, body } => Expr::Bind {
-                name,
-                value: Box::new(normalize(*value)),
-                body: Box::new(normalize(*body)),
-            },
-            Expr::Ask => Expr::Ask,
-            Expr::Load(path) => Expr::Load(Box::new(normalize(*path))),
-            Expr::Context { context, body } => Expr::Context {
-                context: Box::new(normalize(*context)),
-                body: Box::new(normalize(*body)),
-            },
-            Expr::Model { selector, body } => Expr::Model {
-                selector,
-                body: Box::new(normalize(*body)),
-            },
-            Expr::Import { .. } => expr,
-            // Every boundary that holds sub-programs, or this stops at it. A
-            // higher-order call written `(,op ,x)` is a Compose until it is
-            // normalized, so a form that does not recurse silently leaves one
-            // unresolved — and the failure surfaces far away, as a symbol that
-            // is not bound to anything.
-            Expr::Numeric(items) => Expr::Numeric(items.into_iter().map(normalize).collect()),
-            Expr::Imaginary(items) => Expr::Imaginary(items.into_iter().map(normalize).collect()),
-            Expr::Meta(items) => Expr::Meta(items.into_iter().map(normalize).collect()),
-            Expr::Supersede { topic, body } => Expr::Supersede {
-                topic: Box::new(normalize(*topic)),
-                body: Box::new(normalize(*body)),
-            },
-            Expr::Invariant { check, body } => Expr::Invariant {
-                check: Box::new(normalize(*check)),
-                body: Box::new(normalize(*body)),
-            },
-            leaf => leaf,
         }
+        Expr::Concat(items) => Expr::Concat(items.into_iter().map(normalize).collect()),
+        Expr::Flashback(items) => Expr::Flashback(items.into_iter().map(normalize).collect()),
+        Expr::Square { mediator, branches } => Expr::Square {
+            mediator: Box::new(normalize(*mediator)),
+            branches: branches.into_iter().map(normalize).collect(),
+        },
+        Expr::Conditional {
+            condition,
+            when_yes,
+            when_no,
+        } => Expr::Conditional {
+            condition: Box::new(normalize(*condition)),
+            when_yes: Box::new(normalize(*when_yes)),
+            when_no: Box::new(normalize(*when_no)),
+        },
+        Expr::Forward(a, b) => Expr::Forward(Box::new(normalize(*a)), Box::new(normalize(*b))),
+        Expr::Backflow(a, b) => Expr::Backflow(Box::new(normalize(*a)), Box::new(normalize(*b))),
+        Expr::Identity => Expr::Identity,
+        Expr::Function { name, params, body } => Expr::Function {
+            name,
+            params,
+            body: Box::new(normalize(*body)),
+        },
+        Expr::Call { name, args } => Expr::Call {
+            name,
+            args: args.into_iter().map(normalize).collect(),
+        },
+        // A nested quote is DATA, not a template being built, so the
+        // application reading stays undone inside it. `expand_macro` has
+        // already stripped the body's own quote before normalizing, so what
+        // is left here is a list a program will hold — and normalizing it
+        // would turn `'(1 2 3)` back into a call to `1`.
+        quoted @ Expr::Quote(_) => quoted,
+        Expr::Unquote(inner) => Expr::Unquote(Box::new(normalize(*inner))),
+        Expr::Invert(inner) => Expr::Invert(Box::new(normalize(*inner))),
+        Expr::Dream(inner) => Expr::Dream(Box::new(normalize(*inner))),
+        Expr::Thought(inner) => Expr::Thought(Box::new(normalize(*inner))),
+        Expr::Unthought(inner) => Expr::Unthought(Box::new(normalize(*inner))),
+        Expr::Bind { name, value, body } => Expr::Bind {
+            name,
+            value: Box::new(normalize(*value)),
+            body: Box::new(normalize(*body)),
+        },
+        Expr::Ask => Expr::Ask,
+        Expr::Load(path) => Expr::Load(Box::new(normalize(*path))),
+        Expr::Context { context, body } => Expr::Context {
+            context: Box::new(normalize(*context)),
+            body: Box::new(normalize(*body)),
+        },
+        Expr::Model { selector, body } => Expr::Model {
+            selector,
+            body: Box::new(normalize(*body)),
+        },
+        Expr::Import { .. } => expr,
+        // Every boundary that holds sub-programs, or this stops at it. A
+        // higher-order call written `(,op ,x)` is a Compose until it is
+        // normalized, so a form that does not recurse silently leaves one
+        // unresolved — and the failure surfaces far away, as a symbol that
+        // is not bound to anything.
+        Expr::Numeric(items) => Expr::Numeric(items.into_iter().map(normalize).collect()),
+        Expr::Imaginary(items) => Expr::Imaginary(items.into_iter().map(normalize).collect()),
+        Expr::Meta(items) => Expr::Meta(items.into_iter().map(normalize).collect()),
+        Expr::Supersede { topic, body } => Expr::Supersede {
+            topic: Box::new(normalize(*topic)),
+            body: Box::new(normalize(*body)),
+        },
+        Expr::Invariant { check, body } => Expr::Invariant {
+            check: Box::new(normalize(*check)),
+            body: Box::new(normalize(*body)),
+        },
+        leaf => leaf,
     }
+}
 
+fn expand_macro(body: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
     let expanded = match body {
         Expr::Quote(template) => expand_quoted(template, bindings, 0),
         _ => substitute(body, bindings),
@@ -2657,6 +2852,7 @@ impl Engine<'_> {
         let items: &[Expr] = match &expr {
             Expr::Program(items) | Expr::Compose(items) => items,
             Expr::Function { .. } | Expr::Import { .. } => std::slice::from_ref(&expr),
+            Expr::Call { .. } if is_type_declaration(&expr) => std::slice::from_ref(&expr),
             Expr::Model { body, .. }
                 if matches!(body.as_ref(), Expr::Function { .. } | Expr::Import { .. }) =>
             {
@@ -2665,7 +2861,8 @@ impl Engine<'_> {
             _ => {
                 return Err(RuntimeDiagnostic::InvalidModule {
                     module: module.clone(),
-                    message: "modules contain only top-level `~` definitions and `#` imports"
+                    message: "modules contain only top-level `~` definitions, `#` imports, \
+                              and `_` type declarations"
                         .to_string(),
                 })
             }
@@ -2679,6 +2876,13 @@ impl Engine<'_> {
                 Expr::Import { module } => {
                     exports.extend(self.resolve_module(module)?);
                 }
+                // A `(_ f A B)`/`(_ f A B MAX)` type declaration exports
+                // nothing — it names no callable macro — but it is not an
+                // invalid module item either: it is read back out of the
+                // fully resolved program by `category::signatures`/
+                // `category::typecheck`, not out of this `Functions` map, so
+                // skipping it here is exactly right rather than a gap.
+                item if is_type_declaration(item) => {}
                 Expr::Model { selector, body } => match body.as_ref() {
                     Expr::Function { name, params, body } => {
                         exports.insert(
@@ -2700,7 +2904,8 @@ impl Engine<'_> {
                 _ => {
                     return Err(RuntimeDiagnostic::InvalidModule {
                         module: module.clone(),
-                        message: "modules contain only top-level `~` definitions and `#` imports"
+                        message: "modules contain only top-level `~` definitions, `#` imports, \
+                                  and `_` type declarations"
                             .to_string(),
                     })
                 }
@@ -5086,6 +5291,210 @@ where
     )
 }
 
+/// Recursively resolve every `(# module)` reachable from `expr` and fold their
+/// top-level definitions into one `Expr::Program`, so `category::typecheck`
+/// and `category::signatures` see a declaration made in an imported file
+/// exactly as they see one made in the entry file, and a composition inside
+/// an imported macro's body exactly as they see one written at the top level.
+///
+/// Without this, a `(_ f A B)` declared anywhere but the file passed to
+/// `run_orchestration` is silently never checked and its `MAX` budget, if it
+/// has one, silently never enforced — a program built the ordinary way, as a
+/// small entry file importing the modules that do the actual work, would
+/// have every one of its declarations sit there unread by the very passes
+/// whose entire job is to read them.
+///
+/// Mirrors `Engine::resolve_module`/`compile_module`'s own cache, cycle, and
+/// budget rules exactly, rather than a naive re-resolve of everything: the
+/// returned cache is handed to the `Engine` this call is preparing for, so a
+/// module resolved here to build the merge is not resolved *again* when
+/// execution actually reaches its `(# ...)` — one request per distinct
+/// module for the whole run, the same guarantee `Engine`'s own cache already
+/// gives, just reached one caller earlier. A module the budget will not
+/// permit is silently left out of the merge — not reported here, because
+/// raising it is `Engine::resolve_module`'s own job, at the moment real
+/// execution actually reaches it — so this pass never turns a resolution
+/// problem into a spurious type diagnostic, a spurious budget violation, or
+/// a request the budget did not actually authorize.
+fn resolve_for_typecheck(
+    expr: &Expr,
+    modules: ResolverRef<'_>,
+    budgets: &Budgets,
+) -> (Expr, BTreeMap<ModuleName, (u64, Functions)>) {
+    // Peels through `(: rung body)`/`(/ model body)` wrapping the WHOLE
+    // program — `main.rebis`'s own top form is exactly this, one `(: low
+    // ...)` around everything, per `loki/metabolism`'s convention — to reach
+    // the flat list of top-level forms underneath. A module's own shape is
+    // still validated strictly by `module_items` below; this is only about
+    // finding where the entry program's own imports live.
+    fn items_of(expr: &Expr) -> Vec<Expr> {
+        match expr {
+            Expr::Program(items) | Expr::Compose(items) => items.clone(),
+            Expr::Effort { body, .. } | Expr::Model { body, .. } => items_of(body),
+            other => vec![other.clone()],
+        }
+    }
+
+    fn import_module(item: &Expr) -> Option<&ModuleName> {
+        match item {
+            Expr::Import { module } => Some(module),
+            Expr::Model { body, .. } => import_module(body),
+            _ => None,
+        }
+    }
+
+    // A module's top-level shape, validated exactly as `Engine::compile_module`
+    // validates it: only a list of items, or a single `~`/`#` (optionally
+    // `Model`-wrapped), is a module body at all. Anything else — an
+    // executable form, a bare prompt — is not a resolution failure this pass
+    // may paper over with an empty export set: doing that would cache a
+    // wrong "successful, empty" answer that masks the real
+    // `RuntimeDiagnostic::InvalidModule` real execution would otherwise
+    // raise the moment it reaches the same `(# ...)`.
+    fn module_items(parsed: &Expr) -> Option<Vec<Expr>> {
+        match parsed {
+            Expr::Program(items) | Expr::Compose(items) => Some(items.clone()),
+            Expr::Function { .. } | Expr::Import { .. } => Some(vec![parsed.clone()]),
+            Expr::Call { .. } if is_type_declaration(parsed) => Some(vec![parsed.clone()]),
+            Expr::Model { body, .. }
+                if matches!(body.as_ref(), Expr::Function { .. } | Expr::Import { .. }) =>
+            {
+                Some(vec![parsed.clone()])
+            }
+            _ => None,
+        }
+    }
+
+    // Exactly `Engine::resolve_module`'s own order: a cache hit never
+    // touches the budget or the resolver, a module already on the stack is a
+    // cycle this pass simply does not follow further, and only then is a
+    // unit claimed and `resolve` actually called. A nested import that fails
+    // — for any reason, including a cycle several levels down — fails the
+    // WHOLE containing module's resolution here, exactly as `compile_module`
+    // propagates that same failure with `?` rather than silently dropping
+    // one import and keeping the rest.
+    // `cache` mirrors exactly what `Engine.module_cache` needs — nothing
+    // more, since it is handed to the real `Engine` unchanged below — so
+    // declarations found along the way are tracked in the separate
+    // `decl_cache`, keyed by the same module name, rather than widening the
+    // shared cache's own value type. A cache hit still needs its module's
+    // declarations (a second `(# same/module)` importing it a different way
+    // must not silently lose the first import's declarations), so
+    // `decl_cache` is consulted on every path, hit or not.
+    fn resolve_one(
+        module: &ModuleName,
+        modules: ResolverRef<'_>,
+        budgets: &Budgets,
+        cache: &mut BTreeMap<ModuleName, (u64, Functions)>,
+        decl_cache: &mut BTreeMap<ModuleName, Vec<Expr>>,
+        stack: &mut Vec<ModuleName>,
+    ) -> Option<Functions> {
+        let fingerprint = modules.as_dyn().fingerprint(module);
+        if let Some((cached_fingerprint, functions)) = cache.get(module) {
+            if *cached_fingerprint == fingerprint {
+                return Some(functions.clone());
+            }
+        }
+        if stack.contains(module) {
+            return None;
+        }
+        if claim(&budgets.modules).is_none() {
+            return None;
+        }
+        stack.push(module.clone());
+        let resolved = (|| {
+            let source = modules.as_dyn().resolve(module).ok().flatten()?;
+            let parsed = parse(&source).ok()?;
+            let items = module_items(&parsed)?;
+            let mut exports = Functions::new();
+            let mut declarations = Vec::new();
+            for item in items {
+                match item {
+                    Expr::Function { name, params, body } => {
+                        exports.insert(name, (params, body.as_ref().clone()));
+                    }
+                    Expr::Import { module: inner } => {
+                        exports.extend(resolve_one(
+                            &inner, modules, budgets, cache, decl_cache, stack,
+                        )?);
+                        if let Some(nested) = decl_cache.get(&inner) {
+                            declarations.extend(nested.clone());
+                        }
+                    }
+                    Expr::Model { selector, body } => match body.as_ref() {
+                        Expr::Function { name, params, body } => {
+                            exports.insert(
+                                name.clone(),
+                                (
+                                    params.clone(),
+                                    Expr::Model {
+                                        selector: selector.clone(),
+                                        body: body.clone(),
+                                    },
+                                ),
+                            );
+                        }
+                        Expr::Import { module: inner } => {
+                            exports.extend(resolve_one(
+                                inner, modules, budgets, cache, decl_cache, stack,
+                            )?);
+                            if let Some(nested) = decl_cache.get(inner) {
+                                declarations.extend(nested.clone());
+                            }
+                        }
+                        _ => return None,
+                    },
+                    item if is_type_declaration(&item) => declarations.push(item),
+                    _ => return None,
+                }
+            }
+            Some((exports, declarations))
+        })();
+        stack.pop();
+        match resolved {
+            Some((functions, declarations)) => {
+                cache.insert(module.clone(), (fingerprint, functions.clone()));
+                decl_cache.insert(module.clone(), declarations);
+                Some(functions)
+            }
+            None => None,
+        }
+    }
+
+    let mut cache: BTreeMap<ModuleName, (u64, Functions)> = BTreeMap::new();
+    let mut decl_cache: BTreeMap<ModuleName, Vec<Expr>> = BTreeMap::new();
+    let mut stack: Vec<ModuleName> = Vec::new();
+    let mut all_declarations = Vec::new();
+    let mut merged = Vec::new();
+    for item in items_of(expr) {
+        if let Some(module) = import_module(&item) {
+            if let Some(functions) = resolve_one(
+                module,
+                modules,
+                budgets,
+                &mut cache,
+                &mut decl_cache,
+                &mut stack,
+            ) {
+                for (name, (params, body)) in functions {
+                    merged.push(Expr::Function {
+                        name,
+                        params,
+                        body: Box::new(body),
+                    });
+                }
+                if let Some(declarations) = decl_cache.get(module) {
+                    all_declarations.extend(declarations.clone());
+                }
+            }
+        } else {
+            merged.push(item);
+        }
+    }
+    merged.extend(all_declarations);
+    (Expr::Program(merged), cache)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_orchestration(
     expr: &Expr,
@@ -5106,7 +5515,15 @@ fn run_orchestration(
     // nothing. A violation refuses the run outright — no engine is even
     // constructed, so nothing fires and nothing costs a call — rather than
     // running partway and reporting the mismatch alongside a real answer.
-    let type_diagnostics = crate::category::typecheck(expr);
+    //
+    // Checked against the fully resolved program, not the raw entry file:
+    // see `resolve_for_typecheck` for why an unresolved view would miss
+    // every declaration living in an imported module. `module_cache` is
+    // handed to `Engine` below unchanged, so a module resolved here to build
+    // the merge is not resolved a second time once real execution reaches
+    // its `(# ...)`.
+    let (merged, module_cache) = resolve_for_typecheck(expr, modules, budgets);
+    let type_diagnostics = crate::category::typecheck(&merged);
     if !type_diagnostics.is_empty() {
         return Orchestration {
             concept: eval(expr, record),
@@ -5123,8 +5540,11 @@ fn run_orchestration(
         };
     }
     // Cheap the same way `typecheck` is: a pure read of `expr`, empty for a
-    // program with no `_` declarations at all.
-    let signatures = crate::category::signatures(expr);
+    // program with no `_` declarations at all. Read from `merged`, not
+    // `expr`, for the same reason `type_diagnostics` above is: a `MAX`
+    // budget declared in an imported module must be enforced exactly as one
+    // declared in the entry file.
+    let signatures = crate::category::signatures(&merged);
     let mut engine = Engine {
         record,
         oracle,
@@ -5160,7 +5580,7 @@ fn run_orchestration(
         module_limit: limits.module_imports,
         model_call_limit: limits.model_calls,
         max_concurrency,
-        module_cache: BTreeMap::new(),
+        module_cache,
         module_stack: Vec::new(),
     };
     let result = engine.run_node(expr, 0, None, &mut Functions::new());

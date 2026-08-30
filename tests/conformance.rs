@@ -428,6 +428,74 @@ fn modules_can_reexport_nested_imports_and_are_cached_per_run() {
 }
 
 #[test]
+fn a_type_declaration_living_in_an_imported_module_is_still_enforced() {
+    // Three compounding gaps used to make this silently do nothing: a
+    // module whose top level held a bare `(_ f A B)` alongside its `~`
+    // definitions was refused as "not shaped like a module" before this was
+    // fixed (nothing in it — no signature, no definition — ever resolved at
+    // all); `run_orchestration` typechecked only the raw entry file, never
+    // resolving `(# ...)` first, so a declaration surviving import would
+    // still never be seen; and even fully resolved, `f`'s own quoted body
+    // stored a nested call as a bare structural group rather than
+    // `Expr::Call`, invisible to the checker regardless. This is the
+    // ordinary shape a real program is actually written in — an entry file
+    // that imports the module holding the real logic — not a synthetic
+    // single-file repro.
+    let modules = MemoryModules::default().with(
+        "lib",
+        r#"(
+             (_ f Number Verdict)
+             (_ g Verdict Report)
+             (~ f (x) '"f")
+             (~ g (x) '"g")
+             (~ pipeline (x) '(-> (f ,x) (g ,x)))
+           )"#,
+    );
+    let oracle = ScriptedOracle::default();
+    let mut record = empty_record();
+    let result = orchestrate_with_runtime(
+        &parse("((# lib) (pipeline 1))").unwrap(),
+        &mut record,
+        &oracle,
+        &modules,
+        &mut |_| {},
+    );
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert!(!oracle.prompts().is_empty());
+
+    let broken_modules = MemoryModules::default().with(
+        "lib",
+        r#"(
+             (_ f Number Verdict)
+             (_ g Report Summary)
+             (~ f (x) '"f")
+             (~ g (x) '"g")
+             (~ pipeline (x) '(-> (f ,x) (g ,x)))
+           )"#,
+    );
+    let oracle = ScriptedOracle::default();
+    let mut record = empty_record();
+    let result = orchestrate_with_runtime(
+        &parse("((# lib) (pipeline 1))").unwrap(),
+        &mut record,
+        &oracle,
+        &broken_modules,
+        &mut |_| {},
+    );
+    assert!(oracle.prompts().is_empty(), "a refused run must fire nothing");
+    assert_eq!(result.diagnostics.len(), 1);
+    assert!(
+        matches!(
+            &result.diagnostics[0],
+            RuntimeDiagnostic::TypeMismatch { message }
+                if message.contains("Verdict") && message.contains("Report")
+        ),
+        "{:?}",
+        result.diagnostics
+    );
+}
+
+#[test]
 fn module_graph_failures_are_typed_and_side_effect_free() {
     let cases = [
         (

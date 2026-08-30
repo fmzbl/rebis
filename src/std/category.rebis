@@ -20,8 +20,12 @@
 ; This module does not re-define any of them; see docs/CATEGORY.md for the
 ; proofs and the full account of what a category means for this language.
 ; What it adds: ^ and <- named explicitly for a reader arriving from the
-; vocabulary rather than the source, and std-gather, the one genuinely new
-; combinator below.
+; vocabulary rather than the source; std-gather-two/three, the free product
+; introduction; std-case, naming % as the coproduct's dual elimination form,
+; now that `category::typecheck` actually enforces agreement between its two
+; cases; and std-bimap, a product's functor action — mapping a DIFFERENT
+; morphism over each factor, the one shape neither std-gather nor std/flow's
+; judge-based std-fan already covers.
 ;
 ; Structural module: no prompt text of its own.
 (
@@ -91,4 +95,51 @@
   ;   (-> (std-gather-three (read-the-logs) (read-the-diff) (read-the-tests))
   ;       write-one-report-citing-all-three)
   (~ std-gather-three (a b c) '([(.)] ,a ,b ,c))
+
+  ; (std-case condition when-true when-false) — %, named: a coproduct's case
+  ; analysis.
+  ;
+  ;   condition    the 0-or-1 selector. Fires once regardless of which case
+  ;                is taken.
+  ;   when-true    runs, and answers, when condition holds.
+  ;   when-false   runs, and answers, when condition does not hold.
+  ;
+  ; % is already the elimination form a coproduct needs — exactly one branch
+  ; runs, and both must honor the same promise to whatever composes after it,
+  ; which `category::typecheck` now enforces when both are declared (see
+  ; docs/CATEGORY.md's account of % as a coproduct). This wrapper changes
+  ; nothing about %; it names it for a reader arriving from the vocabulary
+  ; rather than the source, the same reason std-dagger names ^ and
+  ; std-opposite names <-.
+  ;
+  ; Cost: the condition, plus whichever case is actually taken. The other
+  ; case costs nothing — %'s laziness, unchanged.
+  ;
+  ; Example:
+  ;   (std-case (published) (deliver-the-release) (queue-for-review))
+  (~ std-case (condition when-true when-false)
+    '(% ,condition ,when-true ,when-false))
+
+  ; (std-bimap f g a b) — a product's own functor action: map a morphism
+  ; over EACH factor, rather than the same worker over both.
+  ;
+  ;   f   a one-argument caller macro, applied to `a`.
+  ;   g   a one-argument caller macro, applied to `b`.
+  ;   a   the first factor.
+  ;   b   the second factor.
+  ;
+  ; The categorical picture: given f : A -> A' and g : B -> B', bimap builds
+  ; f × g : A×B -> A'×B', the unique morphism making each projection commute
+  ; with its own map. std-gather-two is the product's introduction (the free
+  ; judge [(.)]) with the SAME worker run on both branches when it is used
+  ; that way; this is the same product acted on by a DIFFERENT morphism per
+  ; factor — the genuinely new case neither std-gather-two nor std/flow's
+  ; std-fan (which converges with a JUDGE, not a map per side) already
+  ; covers.
+  ;
+  ; Cost: one firing each for f and g. Free to gather.
+  ;
+  ; Example:
+  ;   (std-bimap sharpen-the-title tighten-the-body headline draft)
+  (~ std-bimap (f g a b) '(std-gather-two (,f ,a) (,g ,b)))
 )

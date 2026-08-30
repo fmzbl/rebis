@@ -8,9 +8,10 @@ against the real interpreter rather than asserting them from reading source.
 One property, read together with the language's own composition operator,
 states a category: `->` is associative and has a two-sided identity, `<-` is
 the same category read in the opposite direction, `[]` resembles a product's
-introduction, and `^` is a dagger. This paper describes the type system built
-directly on that structure — `src/category.rs` — and the companion
-context-budget checker beside it — `src/borrow.rs`. The central design claim
+introduction, `%` is a coproduct's case analysis, and `^` is a dagger. This
+paper describes the type system built directly on that structure —
+`src/category.rs` — and the companion context-budget checker beside it —
+`src/borrow.rs`. The central design claim
 is narrow and checked, not aspirational: a type is not a new grammar bolted
 onto the language, but an ordinary Rebis expression, built recursively from
 the operators the language already has (`->`, `[]`, `*`), read in a position
@@ -83,7 +84,7 @@ category's axioms. `<-` is not a second category beside this one: `(<- a b)
 identical computation under swapped argument order, so `<-` is `->`'s own
 arrow read in the opposite category, `Rebis^op`.
 
-Two further structures are noted, honestly bounded:
+Three further structures are noted, honestly bounded:
 
 - `[]` **resembles a product's introduction.** Given branches typed `A` and
   `B` and a mediator `m : (A × B) -> C`, the square as a whole behaves as a
@@ -96,6 +97,21 @@ Two further structures are noted, honestly bounded:
   property (every other candidate morphism into `A` and `B` factors uniquely
   through `m`) that nothing here checks; "resembles a product closely enough
   to type-check as one" is the claim `src/category.rs` actually relies on.
+- `%` **is a coproduct's case analysis — the exact dual.** `(% condition
+  when-yes when-no)` runs exactly one of its two branches, lazily; a
+  product's branches are independent and both run, a coproduct's cases are
+  mutually exclusive and only one runs, which is precisely `%`'s own
+  semantics with no adjustment needed. The universal property a coproduct's
+  elimination form must satisfy is that every case agrees on what it hands
+  to whatever consumes the result — `[A + B, C]`'s two injections both
+  target the same `C` — and `src/category.rs`'s `branch_agreement` (§4,
+  item 3) checks exactly that: both cases, when both are declared, must
+  answer the same object, and must consume the same object, since which one
+  actually runs is chosen only at evaluation time and a caller downstream is
+  written against one promise, not two. The same honest bound as `[]`
+  applies: this is not a proof of the coproduct's full universal property
+  (no uniqueness check over candidate morphisms), only that `%` type-checks
+  as one closely enough to catch a real disagreement between its cases.
 - `^` **is a dagger.** `invert_syntax` is a proven involution — `^(^(E)) =
   E` — that exchanges every arrow's orientation while leaving everything
   without one fixed. A dagger category is a category equipped with a
@@ -207,7 +223,7 @@ by `f`'s name (a later declaration for the same name shadows an earlier one,
 the same rule `~` definitions already follow), and once to check every
 composition it can find against that table.
 
-Three shapes are checked:
+Four shapes are checked:
 
 1. **Sequential composition**, `(-> a b)` (and `(<- b a)`, its dual, checked
    the same way with operands pre-swapped): the object `a` answers with must
@@ -227,7 +243,20 @@ Three shapes are checked:
    signature's `(domain, codomain)`, so a `->` placed immediately after a
    `[]` is checked against what the mediator actually promised, the same
    as any other two composed stages.
-3. **A definition against its own promise.** Given `(_ f A B)` and `(~ f
+3. **Coproduct case analysis**, `%`: `(% condition when-yes when-no)`'s two
+   branches, `branch_agreement`, are checked against EACH OTHER rather than
+   against a declaration attached to `%` itself — there is no mediator to
+   declare a domain against here, only two cases that must agree. Both
+   branches are inferred; if both resolve to a concrete `(domain,
+   codomain)` pair, the two codomains must match (what every case answers,
+   since only one of them ever actually runs) and the two domains must match
+   (what every case itself consumes). Either branch being the identity
+   passes the other branch's type through unchanged, exactly as `compose`
+   already treats an identity side; either branch being undeclared makes the
+   whole conditional's type unknown, exactly as an undeclared side of a
+   `->` does (item 4 below) — never silently adopting the declared branch's
+   type as if the undeclared one had agreed with it.
+4. **A definition against its own promise.** Given `(_ f A B)` and `(~ f
    (params) body)`, if `body`'s own inferred type is knowable, its codomain
    must actually be `B`. This is checked once per definition
    (`src/category.rs`'s `walk`, which recurses through a function body via
@@ -235,7 +264,13 @@ Three shapes are checked:
    `Verdict` whose body structurally composes through to something declared
    `Report` is caught at the definition, the same way a bad call site would
    be — a definition that cannot deliver what it promised is exactly as
-   real a mismatch.
+   real a mismatch. `body` is read through `crate::agents::normalize` first
+   (§4.1a): an ordinary macro definition's body is a *quoted* template, and
+   inside a quote `(g x)` parses as a bare structural group of two symbols,
+   not as `Expr::Call`, because nothing at parse time yet knows `g` names a
+   macro — normalizing first is the same structural reading `expand_macro`
+   already commits to the moment a call actually runs, applied one step
+   earlier so the checker sees the same calls the evaluator will.
 
 Item 3's honesty depends on one more rule, easy to get wrong: a
 composition's domain is its first stage's and its codomain is its last
@@ -263,7 +298,65 @@ expression this module does not recognize types as `None` — genuinely
 unknown, composing silently with everything, never a guessed answer dressed
 as one.
 
-### 4.1 Enforcement
+### 4.1 Reading a quoted definition: normalizing before inferring
+
+Item 4 above glosses over the one detail that made every declaration in
+every real, multi-macro program invisible to this checker for as long as
+`%`'s coproduct check did not exist to expose it, and is worth stating in
+full. An ordinary Rebis macro is written as a *quoted* template:
+
+```rebis
+(~ h-guard (proven)
+  '(= result ,proven
+      (% (p-passed)
+         result
+         (h-heal result))))
+```
+
+Parsed literally, the quote's contents are DATA, not yet an executable
+program: `(p-passed)` and `(h-heal result)` are each stored as
+`Expr::Compose` — a bare structural group of symbols — not as `Expr::Call`,
+because nothing at parse time yet knows `p-passed` names a macro rather than
+a value about to be handed somewhere else. Whether a leading symbol in a
+group means "call this" is not decided until the template is actually
+applied, at which point `expand_macro` calls a purely structural pass,
+`normalize`, that rewrites every `Compose` whose first item is a bare
+`Symbol` into the `Call` it means.
+
+`infer` (§4) matches on `Expr::Call` to look a name up in the declared-
+signature table. Read against the *raw* parsed body, it therefore cannot see
+`p-passed` or `h-heal` as calls at all — only as anonymous groups of
+symbols — regardless of whether either has a declared signature.
+`->`/`%`/`[]` themselves parse as real structural nodes even inside a quote
+(they are language operators, not calls), so a chain's own SHAPE was already
+visible; what was invisible was every call filling that shape. The practical
+consequence: composition checking worked for a `(-> a b)` written directly,
+unquoted, at the very top of a program — which is how every synthetic
+example earlier in this paper is written, for brevity — but never for the
+overwhelmingly common case, a call nested inside another macro's own
+definition, which is how essentially all of a real, non-trivial program's
+logic is actually written.
+
+The fix is exactly the reading `expand_macro` already commits to, applied
+one step earlier: before `walk` infers a definition's body, it normalizes
+that body first (stripping the definition's own outer quote, since that one
+quote is the template boundary, not nested data). `normalize` is a pure,
+recursive rewrite with no model call of its own — the same "cheap, a pure
+read of `expr`" property `typecheck` as a whole already has — so this adds
+no cost class the checker did not already have, only correctness. Once
+normalized, `(p-passed)` and `(h-heal result)` are ordinary `Expr::Call`
+nodes, and every declared signature reachable from a definition's body — not
+merely a composition written at the program's outermost level — is checked
+the way §4's four rules describe.
+
+`a_mismatch_inside_a_quoted_macro_body_is_reported` and
+`a_quoted_bodys_own_codomain_is_checked_against_its_declaration`
+(`src/category.rs`) prove this both ways: a mismatch nested inside a quoted
+body is now caught, and a quoted body's own inferred codomain is now
+compared against its declaration, where before neither ever fired regardless
+of what was declared.
+
+### 4.2 Enforcement
 
 `typecheck` is called automatically, not merely offered: `run_orchestration`
 — the one private function every public `orchestrate*` entry point

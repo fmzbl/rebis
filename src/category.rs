@@ -376,6 +376,20 @@ fn infer(
         // `(<- b a) ≡ (-> a b)` exactly (docs/ALGEBRA.md), so `Backflow`
         // checks the same way as `Forward`, its operands pre-swapped.
         Expr::Forward(a, b) | Expr::Backflow(b, a) => compose(a, b, sigs, out),
+        // `(% condition when_yes when_no)`: a coproduct's case analysis, and
+        // the dual of `[]`'s product below. A product asks each branch to
+        // answer its OWN distinct factor, combined; a coproduct asks EVERY
+        // branch to answer the SAME object, because which one actually runs
+        // is chosen only once, at evaluation time, and whatever composes
+        // after this conditional is written against one promise, not two.
+        Expr::Conditional {
+            condition,
+            when_yes,
+            when_no,
+        } => {
+            infer(condition, sigs, out);
+            branch_agreement(when_yes, when_no, sigs, out)
+        }
         Expr::Square { mediator, branches } => {
             check_square(mediator, branches, sigs, out);
             // The square's own type, for whatever composes it further: a
@@ -473,6 +487,72 @@ fn compose(
         // reading: an unknown stage anywhere in a chain makes the whole
         // chain's type unknown too, exactly as undeclared already means
         // everywhere else in this module.
+        (_, _) => None,
+    }
+}
+
+/// Check a `%` conditional's two branches against each other: the dual of
+/// [`compose`]'s check, for the dual construct. A composition's two SIDES
+/// must agree on the one object that passes between them; a coproduct's two
+/// CASES must agree on the one object each of them independently answers
+/// with, since only one of them ever actually runs, and the domain each case
+/// itself consumes must agree for the same reason.
+///
+/// Identity in either branch passes the other branch's type through
+/// unchanged, exactly as [`compose`] already treats an identity side, and an
+/// undeclared branch makes the whole conditional's type `None` rather than
+/// silently adopting the other branch's — the same lesson [`compose`]'s own
+/// comment explains: a branch that is undeclared because it merely wraps its
+/// answer in an effort rung must not be flagged for "not delivering" a
+/// promise the checker never actually saw it make.
+fn branch_agreement(
+    when_yes: &Expr,
+    when_no: &Expr,
+    sigs: &BTreeMap<String, Signature>,
+    out: &mut Vec<CategoryDiagnostic>,
+) -> Inferred {
+    let yes_identity = is_identity(when_yes);
+    let no_identity = is_identity(when_no);
+    let yes_type = if yes_identity {
+        None
+    } else {
+        infer(when_yes, sigs, out)
+    };
+    let no_type = if no_identity {
+        None
+    } else {
+        infer(when_no, sigs, out)
+    };
+
+    if yes_identity {
+        return no_type;
+    }
+    if no_identity {
+        return yes_type;
+    }
+    match (yes_type, no_type) {
+        (Some((yes_domain, yes_codomain)), Some((no_domain, no_codomain))) => {
+            if yes_codomain != no_codomain {
+                out.push(CategoryDiagnostic::new(format!(
+                    "type mismatch in `%`: the two branches of a conditional must \
+                     answer with the same object, since only one of them actually \
+                     runs — found `{yes_codomain}` when the condition holds and \
+                     `{no_codomain}` when it does not — hint: a conditional is a \
+                     coproduct's case analysis, and every case must honor the same \
+                     promise to whatever composes after it (docs/CATEGORY.md)"
+                )));
+            }
+            if yes_domain != no_domain {
+                out.push(CategoryDiagnostic::new(format!(
+                    "type mismatch in `%`: the two branches of a conditional are \
+                     declared over different domains — found `{yes_domain}` when \
+                     the condition holds and `{no_domain}` when it does not — the \
+                     two cases of a coproduct must agree on what each consumes, the \
+                     same way they must agree on what each answers (docs/CATEGORY.md)"
+                )));
+            }
+            Some((yes_domain, yes_codomain))
+        }
         (_, _) => None,
     }
 }
@@ -588,7 +668,7 @@ pub fn typecheck(program: &Expr) -> Vec<CategoryDiagnostic> {
 /// still be reported.
 fn walk(expr: &Expr, sigs: &BTreeMap<String, Signature>, out: &mut Vec<CategoryDiagnostic>) {
     match expr {
-        Expr::Forward(..) | Expr::Backflow(..) | Expr::Square { .. } => {
+        Expr::Forward(..) | Expr::Backflow(..) | Expr::Square { .. } | Expr::Conditional { .. } => {
             infer(expr, sigs, out);
         }
         // A declared macro is checked against its own promise, not only at
@@ -599,8 +679,28 @@ fn walk(expr: &Expr, sigs: &BTreeMap<String, Signature>, out: &mut Vec<CategoryD
         // `infer` already recurses through everything `body` contains
         // (composition or not), so this both fully re-checks the body and
         // makes the extra promise-vs-delivery comparison in one pass.
+        //
+        // Checked against `crate::agents::normalize`'s reading of the body,
+        // not the raw parsed body: an ordinary macro definition's body is a
+        // QUOTED template — `'(-> (p-health) (% ...))` — and quoted source
+        // stores `(p-health)` as a bare structural group of symbols, not as
+        // an `Expr::Call`, because nothing at parse time yet knows `p-health`
+        // names a macro. `->`/`%`/`[]` themselves parse as real structural
+        // nodes even inside a quote, so a chain's own SHAPE was already
+        // visible before this — what was missing is exactly what fills that
+        // shape: the calls at each stage. Normalizing first is the same
+        // structural reading `expand_macro` already commits to the moment
+        // this body actually runs, applied one step earlier so the checker
+        // sees the same calls the evaluator will.
         Expr::Function { name, body, .. } => {
-            let inferred = infer(body, sigs, out);
+            let normalized = match body.as_ref() {
+                Expr::Quote(template) => crate::agents::normalize((**template).clone()),
+                other => crate::agents::normalize(other.clone()),
+            };
+            let inferred = infer(&normalized, sigs, out);
+            for child in children(body) {
+                walk(child, sigs, out);
+            }
             if let (Some(signature), Some((_, actual))) = (sigs.get(name), inferred) {
                 if actual != signature.codomain {
                     out.push(CategoryDiagnostic::new(format!(
@@ -754,6 +854,122 @@ mod tests {
            (~ step (x) "s")
            (~ f (built) (-> (step) (wrap "judge")))
            (f 1))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
+    }
+
+    #[test]
+    fn a_mismatch_inside_a_quoted_macro_body_is_reported() {
+        // Every ordinary Rebis macro is written `'(...)` — a quoted template
+        // — because that is what parameter substitution needs. Inside a
+        // quote, `(g 2)` parses as a bare structural group of two symbols,
+        // not as `Expr::Call`, because nothing at parse time yet knows `g`
+        // names a macro rather than a value. Without normalizing the body
+        // first, this checker would never see the call at all and would
+        // report nothing regardless of what `g` was declared — silence that
+        // looks identical to "checked and fine." This is the shape every
+        // real declared macro in a real program is actually written in;
+        // `a_mismatched_composition_is_reported` above uses an unquoted body
+        // only for test brevity, which is exactly what let this gap through
+        // unnoticed.
+        let source = r#"
+          ((_ f Number Verdict)
+           (_ g Verdict Report)
+           (_ h Number Report)
+           (~ f (x) '"f")
+           (~ g (x) '"g")
+           (~ h (x) '(-> (f ,x) (g ,x))))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
+
+        let mismatched = r#"
+          ((_ f Number Verdict)
+           (_ g Report Summary)
+           (_ h Number Summary)
+           (~ f (x) '"f")
+           (~ g (x) '"g")
+           (~ h (x) '(-> (f ,x) (g ,x))))
+        "#;
+        let diagnostics = check(mismatched);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Verdict"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Report"), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_quoted_bodys_own_codomain_is_checked_against_its_declaration() {
+        // The other half of the same gap: `walk`'s "a definition is checked
+        // against its own promise" comparison reads the body's INFERRED
+        // codomain, which was always `None` for a quoted body before
+        // normalizing it first — so a macro declared to answer one thing
+        // and structurally certain to answer another was never actually
+        // caught, only a bad CALL SITE was.
+        let source = r#"
+          ((_ g Verdict Report)
+           (_ f Number Report)
+           (~ g (x) '"g")
+           (~ f (x) '(g ,x)))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
+
+        let source = r#"
+          ((_ g Verdict Report)
+           (_ f Number Summary)
+           (~ g (x) '"g")
+           (~ f (x) '(g ,x)))
+        "#;
+        let diagnostics = check(source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Summary"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Report"), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn percent_is_a_coproducts_case_analysis() {
+        // The dual of `[]`'s product check: `[]` asks each branch to answer
+        // its OWN distinct factor; `%` asks EVERY branch to answer the SAME
+        // object, since only one of them ever actually runs and whatever
+        // composes after this conditional is written against one promise.
+        let matching = r#"
+          ((_ yes X Verdict) (_ no X Verdict)
+           (~ yes (x) '"y") (~ no (x) '"n")
+           (~ h (v) '(% ,v (yes v) (no v))))
+        "#;
+        assert!(check(matching).is_empty(), "{:?}", check(matching));
+
+        let mismatched_codomain = r#"
+          ((_ yes X Verdict) (_ no X Report)
+           (~ yes (x) '"y") (~ no (x) '"n")
+           (~ h (v) '(% ,v (yes v) (no v))))
+        "#;
+        let diagnostics = check(mismatched_codomain);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("`%`"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Verdict"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Report"), "{diagnostics:?}");
+
+        let mismatched_domain = r#"
+          ((_ yes X Verdict) (_ no Y Verdict)
+           (~ yes (x) '"y") (~ no (x) '"n")
+           (~ h (v) '(% ,v (yes v) (no v))))
+        "#;
+        let diagnostics = check(mismatched_domain);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains('X'), "{diagnostics:?}");
+        assert!(diagnostics[0].contains('Y'), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn percent_with_an_undeclared_branch_reports_nothing() {
+        // The same lesson `compose`'s own fallback teaches, applied to the
+        // dual construct: a branch that is undeclared because it merely logs
+        // or wraps its answer must not be flagged for "disagreeing" with a
+        // declared sibling branch — its own type is genuinely unknown, not
+        // silently equal to the identity.
+        let source = r#"
+          ((_ yes X Verdict)
+           (~ yes (x) '"y")
+           (~ h (v) '(% ,v (yes v) (log v))))
         "#;
         assert!(check(source).is_empty(), "{:?}", check(source));
     }

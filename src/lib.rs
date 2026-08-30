@@ -88,9 +88,9 @@ mod value;
 pub use agents::{
     generates_source, in_concurrent_branch, orchestrate, orchestrate_parallel,
     orchestrate_parallel_with_inlet, orchestrate_with_inlet, orchestrate_with_limits,
-    orchestrate_with_observer, orchestrate_with_runtime, ExecutionEvent, Firing, FlowDirection,
-    ModuleResolver, Orchestration, RuntimeDiagnostic, RuntimeLimits, MAX_CONCURRENCY,
-    MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS, MAX_MODULE_IMPORTS,
+    orchestrate_with_observer, orchestrate_with_runtime, resolve_modules, ExecutionEvent, Firing,
+    FlowDirection, ModuleResolver, Orchestration, RuntimeDiagnostic, RuntimeLimits,
+    MAX_CONCURRENCY, MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS, MAX_MODULE_IMPORTS,
 };
 pub use borrow::{check_budget, BorrowDiagnostic, Budget, ContextReport};
 pub use category::{signatures, typecheck, CategoryDiagnostic, Object, Signature};

@@ -1,4 +1,19 @@
-# Rebis as a category, and the type system built on it
+# Rebis as a category enriched over cost
+
+Most type systems answer *"what shape is this value?"* In Rebis that
+question has one answer everywhere — every value is a model's answer,
+which is text — so a type system built only on shape would be theatre.
+The question Rebis actually has to answer is the one no ordinary language
+has to ask, because no ordinary language's fundamental operation costs
+money every time it runs:
+
+> What does this morphism promise about its answer, **and what does it
+> spend to keep that promise?**
+
+So a Rebis type is a pair: an **object** — what a macro consumes and
+answers, the ordinary categorical part — and a **cost**, what running it
+provably spends. This document proves the category first, then builds both
+halves on it.
 
 `docs/ALGEBRA.md` proves five properties of Rebis's operators against the
 real interpreter. One of them, read together, is a category:
@@ -143,18 +158,25 @@ through to something declared `Report` is reported at the definition, the
 same way a bad call site is — a definition that cannot deliver what it
 promised is exactly as real a mismatch.
 
-**"Knowable" is honest about what a composition through an undeclared
-stage actually tells you.** A chain's domain is its first stage's; its
-codomain is its last stage's — but when the last stage is undeclared (an
-effort wrapper, a log line, anything a caller chose not to type), the
-codomain is genuinely unknown, not silently equal to whatever an earlier,
-declared stage happened to answer. `(-> (known-stage) (undeclared-wrapper
-...))` infers as `None` as a whole, even though `known-stage` has a real
-signature — attributing its codomain to the entire chain would let a
-macro that routes its real answer through one untyped wrapper be reported
-as failing to deliver a promise it never had the chance to break, since
-the wrapper's own transformation was silently assumed to be the identity.
-See `a_declared_macros_own_promise_is_not_falsely_broken_by_an_undeclared_wrapper`.
+**Every expression gets a type — totality, not partial coverage.** Where a
+type is not yet known the checker uses a *fresh unification variable*,
+never a silent "do not check here": an unknown composes by being **solved**,
+not by being skipped. `(-> (known-stage) (undeclared-wrapper …))` gives the
+wrapper a variable, which the surrounding composition then binds — so the
+chain is checked *through* the wrapper instead of going dark at it. A fresh
+variable can never cause a false positive; it can only be filled in.
+
+**One root cause, one diagnostic.** A failed unification reports once and
+yields `Object::Error`, which unifies with everything silently thereafter.
+Without it, a single bad boundary early in a four-stage chain would report
+at every stage after it, and one mistake would read as four. See
+`one_root_cause_does_not_cascade_into_every_stage_after_it`.
+
+**Wrappers are read through, not around.** An effort rung, a model
+binding, a context prefix, an invariant, a dream — none of them change
+*what* a body answers, only how it runs, so each passes its body's type
+straight through. This is what lets a declared macro whose real work sits
+inside `(: low …)` still be checked against its own promise.
 
 A `[]` square with a declared mediator has its own output type too, not
 only its branches: `infer` resolves the mediator's declared signature (the
@@ -203,6 +225,99 @@ See `a_squares_declared_codomain_is_checked_against_the_next_stage`.
 - **`(.)` is polymorphic**, exactly as its proof requires: it composes with
   any object on either side without being declared at all, since `(-> a .)
   ≡ a` and `(-> . a) ≡ a` hold for every `a`, not merely a declared one.
+
+## The enrichment: cost is part of the type
+
+`docs/ALGEBRA.md` proves Rebis's arrows form a category. The same category
+is also **enriched** over a cost monoid, and `src/category.rs` checks the
+enrichment alongside the objects.
+
+None of the cost operations below are invented for the checker. Each one is
+*forced* by a semantics already proven above:
+
+| Form | Cost | Why |
+|---|---|---|
+| `(.)` | `0` | `run_identity` fires nothing. The identity of the morphism monoid is the identity of the cost monoid too. |
+| `"a prompt"` | `1` | One model call. |
+| `(-> a b)` | `cost(a) + cost(b)` | Composition runs both stages, in order. |
+| `([m] a b …)` | `cost(m) + Σ cost(branch)` | A product runs **every** branch — `[]`'s proven isolation means all of them, independently. |
+| `(% c y n)` | `cost(c) + min(cost(y), cost(n))` | A coproduct runs **exactly one** branch, lazily. The other never fires. |
+
+**A product sums; a coproduct mins.** That is not decoration on top of the
+categorical duality — it *is* the duality, now carrying weight. The
+construct that runs everything accumulates; the construct that chooses one
+commits to only what every choice must spend. `[]` and `%` were already
+dual in their objects; they are dual in their prices for exactly the same
+reason, and for once the mathematics is telling you something about your
+bill.
+
+### A floor, never a guess
+
+Cost inference computes a **provable lower bound**: the model calls this
+program cannot avoid firing. Anything the checker cannot see through — a
+host builtin, a `><` generation, an unresolved module, a recursive
+self-reference — contributes `0` rather than an invented number, so the
+floor is always sound.
+
+That soundness is what makes the check worth enforcing. A fifth operand
+declares a firing ceiling:
+
+```rebis
+(_ triage Severity Plan any 2)
+(~ triage () ([judge] "plan A?" "plan B?" "plan C?"))
+```
+
+```
+rebis: budget exceeded in `triage`: declared to fire at most 2 model
+call(s), but its own structure guarantees at least 3 — hint: this is a
+floor, not an estimate; the program cannot avoid spending it. Lower the
+work, or raise the declared ceiling (docs/CATEGORY.md)
+```
+
+Refused before anything runs. Unlike `MAX`'s character ceiling — which
+cannot be known until an answer exists — a firing ceiling *is* knowable
+ahead of the run, so this is enforcement at the same moment a type
+mismatch is: no engine constructed, nothing fired.
+
+Because the floor never over-counts, laziness is respected exactly:
+
+```rebis
+(_ maybe A B any 2)
+(~ maybe (x) (% "which?" ([judge] "a" "b" "c" "d" "e") "cheap"))
+```
+
+Five calls sit in the expensive branch, but only one branch ever runs, so
+the floor is the condition plus the *cheap* branch — 2, within budget, and
+accepted. A checker that summed a coproduct would refuse a program that is
+genuinely within its means. This is `RuntimeLimits`' own "measure before
+you spend" discipline, moved ahead of the spending.
+
+### Seeing it
+
+`rebis typecheck` prints what was solved rather than only that nothing was
+wrong — an inference engine's most useful output is the signature it
+worked out on its own, and a cost floor is worth reading before paying it:
+
+```
+  classify : Incident → Severity  ·  1 call
+  summarise ? : ?a → ?b  ·  1 call
+  triage : Severity → Plan  ·  3 calls
+ok (2 declared, 1 inferred; this program fires at least 6 calls)
+```
+
+A `?` marks a type the checker inferred rather than one a caller wrote.
+`rebis mandala` draws the same information onto the o-[]-o circuit itself,
+each stage carrying its promise and its price:
+
+```
+o-[]-o-[]-o   ⊢ this program fires at least 6 calls
+◌ group
+├─ ⊢[classify : Incident → Severity]
+├─ ⊢[triage : Severity → Plan  (≤ 4 calls)]
+├─ ~[classify(report)] template  ⊢ Incident → Severity  ·  1 call
+├─ ~[triage()] template  ⊢ Severity → Plan  ·  3 calls
+└─ ~[summarise()] template  ⊢ ?a → ?b  ·  1 call
+```
 
 ## Notation
 
@@ -414,10 +529,15 @@ name-correlated exhaustiveness (matching a specific leaf to a specific tag)
 would need Rebis to grow actual pattern-matching syntax over a coproduct's
 tags — a larger, separate language change, out of scope here.
 
-## A fourth operand: `(_ f A B MAX)`
+## The budget operands: `(_ f A B MAX FIRES)`
 
-A declaration may name one more thing about `f`, orthogonal to its shape:
-how long its own answer is allowed to be, in characters.
+A declaration may name two more things about `f`: how long its own answer
+may be, in characters, and how many model calls it may fire. They are
+checked at opposite moments, for a reason worth stating plainly — a
+*length* cannot be known until an answer exists, but a *firing count* is
+computable from the program's own structure before anything runs. So `MAX`
+is enforced at run time and `FIRES` at check time, and that difference is
+not an inconsistency but the whole point of the enrichment above.
 
 ```rebis
 (_ headline Report Summary 80)
@@ -446,10 +566,22 @@ one reaches for `std-bounded` (`std/assurance.rebis`, next section)
 explicitly, which revises in the caller's own words rather than mutilating
 the model's.
 
-**Only ever additive to the fourth operand.** A `(_ f A B)` declaration —
-three operands, no budget — is never budget-checked; nothing about
-existing programs changes. A fourth operand that is not a bare unsigned
-integer is left undeclared entirely, the same conservatism `check_square`
+### The fifth operand: a firing ceiling
+
+```rebis
+(_ pipeline Repo Verdict any 4)
+```
+
+`any` in the fourth slot declares a firing ceiling without also declaring a
+character one. `FIRES` is checked against the provable cost floor described
+in "## The enrichment" above: refused only when the program's own structure
+*already* guarantees more calls than were promised, which cannot be a false
+alarm.
+
+**Only ever additive.** A `(_ f A B)` declaration — three operands, no
+budget — is never budget-checked; nothing about existing programs changes.
+A budget operand that is neither a bare unsigned integer nor `any` leaves
+the whole declaration unrecorded, the same conservatism `check_square`
 already applies to a mediator declared over a non-product domain: an
 unrecognized shape is never guessed at, only skipped.
 

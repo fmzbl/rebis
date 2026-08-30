@@ -29,12 +29,21 @@ executable mediator code.
 - [Algebraic structure](docs/ALGEBRA.md) — which rewrites are provably safe:
   associativity, identities, and dualities, each proven against the real
   interpreter rather than asserted from reading it.
-- [Category-theoretic type system](docs/CATEGORY.md), and its
-  [paper](paper/category-paper.md) — `(_ f A B)` declares a macro's
-  signature, checked against every `->`/`<-`/`[]` composition it appears in
-  and enforced: a violated declaration refuses to run the program at all,
-  before a single model call is made. Opt-in, and free for the untyped
-  program that does not declare one.
+- [A category enriched over cost](docs/CATEGORY.md), and its
+  [paper](paper/category-paper.md) — the type system. Most type systems ask
+  "what shape is this value?"; in Rebis every value is a model's answer, so
+  the question worth asking is *what does this morphism promise, and what
+  does it spend to keep that promise?* A type is therefore a pair — an
+  object and a cost — and the cost operations are forced by semantics
+  `docs/ALGEBRA.md` already proved: `(.)` is free, a prompt costs one, `->`
+  sums, a `[]` product **sums** its branches because every branch runs, and
+  a `%` coproduct **mins** them because exactly one does. Cost is inferred
+  as a provable *floor*, never an estimate, so `(_ f A B any 3)` refuses a
+  program whose own structure already guarantees more calls than it
+  promised — before a single one is made. Types are inferred where they are
+  not declared, generic where `(var A)` says so, and enforced once opted
+  into. `rebis typecheck` prints every solved signature and cost; `rebis
+  mandala` draws them onto the circuit.
 - [Standard library](docs/STD.md), [API index](docs/STD_API.md), and
   [host contract](docs/HOSTS.md).
 

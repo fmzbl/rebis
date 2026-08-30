@@ -1373,7 +1373,7 @@ and passes it on unchanged, at zero cost — no model call, no judgement —
 which is how `src/std/parallel.rebis`'s `std-reduced` threads a square's
 whole gather forward through `->` for free.
 
-### `(_ f DOMAIN CODOMAIN [MAX])` — declaring and enforcing a morphism's type
+### `(_ f DOMAIN CODOMAIN [MAX [FIRES]])` — declaring a morphism's promise and its price
 
 `_` declares that macro `f` consumes `DOMAIN` and answers `CODOMAIN`. It is
 read by `typecheck` (`rebis_lang::typecheck`, or `kaos rebis check` /
@@ -1403,6 +1403,8 @@ Rebis expressions, read recursively:
 | `(-> A B)` | the type of a **morphism itself**, from `A` to `B` — for a parameter or answer that IS a macro, passed by name, not a value |
 | `([Tag] A B)` | a tagged product — `[]`'s own shape, reused: a mediator declared this way is checked branch-by-branch against `A`, `B` |
 | `(* Tag A)` | `A`, marked by `Tag` — `*`'s reading, reused for "this object, qualified" |
+| `(Coproduct (* X A) (* Y B))` | an n-ary tagged sum; a macro declared over one, dispatching with a `%`-tree, is checked for exhaustiveness |
+| `(var A)` | a generic variable, scoped to this one declaration and instantiated fresh at every use |
 
 These nest freely — `(_ route (-> Incident ([Escalation] Severity Owner))
 Plan)` is one declaration, checked in full. `.` is polymorphic: `(-> a .)`
@@ -1410,6 +1412,23 @@ and `(-> . a)` both equal `a`, so `.` composes with any declared object
 without itself being declared. See `docs/CATEGORY.md` and
 `paper/category-paper.md` for the categorical grounding, real-notation
 diagnostics, and worked examples up to five constructors deep.
+
+A macro with **no** `_` line is not invisible: the checker infers a
+signature for it from its own body, solving macros in dependency order
+(callees before callers) so source order does not decide the outcome, and
+generalizing the result exactly as it generalizes a declared `(var …)`
+generic. `rebis typecheck` prints every signature it solved, marking an
+inferred one with `?`.
+
+**Cost is part of the type.** Every expression also carries a provable
+*floor* on the model calls it cannot avoid firing: `(.)` is free, a prompt
+costs one, `->` sums its stages, a `[]` product **sums** its branches
+because every branch runs, and a `%` coproduct **mins** them because
+exactly one does. A fifth operand declares a ceiling on that floor —
+`(_ pipeline Repo Verdict any 4)`, where `any` skips the character ceiling
+— and a program whose structure already guarantees more calls than it
+promised is refused before making the first. See `docs/CATEGORY.md`'s
+"The enrichment".
 
 `_` is reserved the same way `operate` and `.` are: it cannot be redefined
 with `~` or rebound with `=`. Left inside a program that passes its check,

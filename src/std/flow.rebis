@@ -29,6 +29,7 @@
   ;
   ; Example:
   ;   (std-apply summarize incident-report)
+  (_ std-apply ([Apply] (-> (var A) (var B)) (var A)) (var B))
   (~ std-apply (worker value) '(,worker ,value))
 
   ; (std-compose outer inner value) — `outer` over `inner`'s result.
@@ -46,6 +47,7 @@
   ;
   ; Example:
   ;   (std-compose shorten summarize incident-report)
+  (_ std-compose ([Compose] (-> (var B) (var C)) (-> (var A) (var B)) (var A)) (var C))
   (~ std-compose (outer inner value) '(,outer (,inner ,value)))
 
   ; (std-flip worker a b) — `worker` with its two arguments swapped.
@@ -62,6 +64,7 @@
   ;
   ; Example:
   ;   (std-flip case-against defence prosecution)
+  (_ std-flip ([Flip] (-> (var D) (var C)) (var A) (var B)) (var C))
   (~ std-flip (worker a b) '(,worker ,b ,a))
 
   ; (std-twice work) — sequential re-application: the answer feeds the same

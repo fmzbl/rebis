@@ -137,6 +137,7 @@
   ; Example:
   ;   (std-anneal (std-fan best-account read-the-logs read-the-diff)
   ;               add-a-perspective enough-perspectives)
+  (_ std-anneal ([Anneal] (var A) (-> (var A) (var A)) (-> (var A) (var C))) (var A))
   (~ std-anneal (structure deepen settled)
     (% (settled structure)
       structure

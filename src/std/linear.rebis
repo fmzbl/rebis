@@ -116,6 +116,7 @@
   ;   |(std-entry 1 '('(1 2) '(3 4)))|         ; (1 2) — a row
   ;
   ; Cost: nothing.
+  (_ std-entry Quantities Number)
   (~ std-entry (k xs)
     '|(= _xs ,xs
         (% ([same] ,k 1)

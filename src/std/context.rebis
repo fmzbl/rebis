@@ -132,6 +132,7 @@
   ;
   ; Cost: one firing for the gate; then either nothing, or `work` once. The
   ; recall and the dream are free.
+  (_ std-once ([Once] Topic (-> Topic (var A))) (var A))
   (~ std-once (topic work)
     '(% (std-substantive (? ,topic))
         (? ,topic)
@@ -155,6 +156,7 @@
   ;   (std-briefed the-retry-queue repair)
   ;
   ; Cost: whatever `work` costs. The recall and the framing are free.
+  (_ std-briefed ([Briefing] Topic (-> Topic (var A))) (var A))
   (~ std-briefed (topic work) '(+ (? ,topic) (,work ,topic)))
 
   ; (std-compacted topic) — replace everything the record holds on a subject

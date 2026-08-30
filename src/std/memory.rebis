@@ -96,6 +96,7 @@
   ;
   ; Example:
   ;   (std-informed the-retry-queue propose-a-fix)
+  (_ std-informed ([Informed] Topic (-> Topic (var A))) (var A))
   (~ std-informed (topic work) '(-> (? ,topic) (,work ,topic)))
 
   ; (std-grounded topic work) — run `work` on a prompt that CONTAINS the
@@ -114,6 +115,7 @@
   ;
   ; Example:
   ;   (std-grounded the-retry-queue propose-a-fix)
+  (_ std-grounded ([Grounded] Topic (-> Topic (var A))) (var A))
   (~ std-grounded (topic work) '(,work (std-preface ,topic (? ,topic))))
 
   ; (std-recalled topic remembered forgotten) — branch on whether the record

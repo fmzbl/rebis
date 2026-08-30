@@ -111,6 +111,7 @@
   ;   (std-rewritten it-worked (a-program-for the-task))
   ;
   ; Cost: per attempt, one write, one run, and one gate.
+  (_ std-rewritten ([Rewritten] (-> (var A) (var C)) (var W)) (var A))
   (~ std-rewritten (gate writing)
     '(= made {(! (>< ,writing))}
         (% (,gate made) made (std-rewritten ,gate ,writing)))))

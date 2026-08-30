@@ -92,6 +92,9 @@
   ;
   ; Example:
   ;   (std-alternate the-argument tighten settled)
+  (_ std-alternate
+     ([Alternate] (var A) (-> (var A) (var A)) (-> (var A) (var C)))
+     (var A))
   (~ std-alternate (value step stop)
     (% (stop value)
        value

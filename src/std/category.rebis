@@ -144,5 +144,8 @@
   ;
   ; Example:
   ;   (std-bimap sharpen-the-title tighten-the-body headline draft)
+  (_ std-bimap
+     ([Bimap] (-> (var A) (var C)) (-> (var B) (var D)) (var A) (var B))
+     ([Pair] (var C) (var D)))
   (~ std-bimap (f g a b) '(std-gather-two (,f ,a) (,g ,b)))
 )

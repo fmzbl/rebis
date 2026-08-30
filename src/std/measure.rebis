@@ -67,6 +67,7 @@
   ;
   ; Cost: nothing, whatever the depth. Bounded by the expansion budget, which
   ; is what bounds every Rebis loop.
+  (_ std-fold-times ([Fold-Times] (-> Quantities Number) Number Number Number) Number)
   (~ std-fold-times (op unit n x)
     '|(% ([same] ,n 0)
          ,unit

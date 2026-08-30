@@ -33,6 +33,9 @@
   ;
   ; Example:
   ;   (std-reflexion draft-the-answer find-the-gaps the-question)
+  (_ std-reflexion
+     ([Reflexion] (-> (var T) (var A)) (-> (var A) (var C)) (var T))
+     (var A))
   (~ std-reflexion (worker critic task)
     '(-> (,critic (,worker ,task)) (,worker ,task)))
 
@@ -51,6 +54,9 @@
   ;
   ; Example:
   ;   (std-exchange argue-for argue-against ship-on-friday)
+  (_ std-exchange
+     ([Exchange] (-> (var C) (var A)) (-> (var C) (var B)) (var C))
+     (var A))
   (~ std-exchange (advocate critic claim)
     '(-> (,advocate ,claim) (,critic ,claim) (,advocate ,claim)))
 

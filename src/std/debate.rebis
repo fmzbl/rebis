@@ -84,6 +84,9 @@
   ;
   ; Example:
   ;   (std-cross-examine explain interrogate the-outage)
+  (_ std-cross-examine
+     ([Cross-Examination] (-> (var V) (var A)) (-> (var V) (var E)) (var V))
+     (var E))
   (~ std-cross-examine (worker examiner value)
     '(-> (,worker ,value) (,examiner ,value)))
 

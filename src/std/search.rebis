@@ -146,6 +146,11 @@
   ;
   ; Example:
   ;   (std-tot the-opening next-move best-position checkmate-or-drawn)
+  (_ std-tot
+     ([Tot] (var T) (-> (var T) (var B))
+            (-> ([Triple] (var B) (var B) (var B)) (var T))
+            (-> (var T) (var C)))
+     (var T))
   (~ std-tot (value expand judge stop)
     (% (stop value)
       value

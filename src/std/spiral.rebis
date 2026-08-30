@@ -49,6 +49,9 @@
   ;
   ; Example:
   ;   (std-draw directive repair eight opening-verdict)
+  (_ std-draw
+     ([Draw] (-> (var B) (var F)) (-> (var F) (var A)) (var B) (var X))
+     (var A))
   (~ std-draw (frame work budget crossing)
     '(-> ,crossing (,work (,frame ,budget))))
 
@@ -73,6 +76,10 @@
   ; Cost: as std/loops, the attempt is spliced twice — it fires inside the gate
   ; and again in the selected continuation — plus one distil firing on the
   ; rejection path.
+  (_ std-solar
+     ([Solar] (-> (var B) (var F)) (-> (var A) (var X)) (-> (var F) (var A))
+              (-> (var A) (var C)) (var X) (var B) (var B))
+     (var A))
   (~ std-solar (frame distil work gate crossing budget grown)
     (= drawn (std-draw frame work budget crossing)
        (% (gate drawn)
@@ -91,6 +98,10 @@
   ; mutual recursion carries the polarity with no state to keep.
   ;
   ; Cost: identical to std-solar.
+  (_ std-lunar
+     ([Lunar] (-> (var B) (var F)) (-> (var A) (var X)) (-> (var F) (var A))
+              (-> (var A) (var C)) (var X) (var B) (var B))
+     (var A))
   (~ std-lunar (frame distil work gate crossing budget grown)
     ; The INVERSION is inside the binding, not outside it: `^` transforms
     ; syntax, so inverting a bound name would invert nothing at all.
@@ -124,6 +135,10 @@
   ;
   ; Example:
   ;   (std-spiral directive verdict-of repair accepted opening eight thirteen)
+  (_ std-spiral
+     ([Spiral] (-> (var B) (var F)) (-> (var A) (var X)) (-> (var F) (var A))
+               (-> (var A) (var C)) (var X) (var B) (var B))
+     (var A))
   (~ std-spiral (frame distil work gate crossing seed grown)
     (std-solar frame distil work gate crossing seed grown))
 
@@ -136,6 +151,10 @@
   ; and for workers whose orientation carries no meaning.
   ;
   ; Cost: identical to std-solar, minus the inversion.
+  (_ std-restart
+     ([Restart] (-> (var B) (var F)) (-> (var A) (var X)) (-> (var F) (var A))
+                (-> (var A) (var C)) (var X) (var B) (var B))
+     (var A))
   (~ std-restart (frame distil work gate crossing seed grown)
     (% (gate (std-draw frame work seed crossing))
        (std-draw frame work seed crossing)

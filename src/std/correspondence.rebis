@@ -102,6 +102,7 @@
   ;
   ; Example:
   ;   (std-memo the-retry-queue diagnose)
+  (_ std-memo ([Memo] Topic (-> Topic (var A))) (var A))
   (~ std-memo (topic work)
     '(= remembered (? ,topic)
         (% (std-substantive remembered)
@@ -135,6 +136,9 @@
   ;
   ; Example:
   ;   (std-settled the-migration investigate std-agreed)
+  (_ std-settled
+     ([Settled-Record] Topic (-> Topic (var A)) (-> ([Pair] (var B) (var B)) Verdict))
+     (var A))
   (~ std-settled (topic work same)
     '(= before (? ,topic)
         (= after (,work ,topic)
@@ -195,6 +199,9 @@
   ;
   ; Example:
   ;   (std-through std-with-evidence tighten short-enough rough-draft)
+  (_ std-through
+     ([Through] (-> (var B) (var A)) (-> (var A) (var B)) (-> (var A) Verdict) (var A))
+     (var A))
   (~ std-through (wrap step stop value)
     '(% (,stop ,value)
         ,value
@@ -228,6 +235,7 @@
   ;
   ; Example:
   ;   (std-descend the-service-boundary sketch-the-shape specify-the-interface)
+  (_ std-descend ([Descend] Topic (-> Topic (var B)) (-> Topic (var A))) (var A))
   (~ std-descend (topic outer inner)
     '(= above (,outer ,topic)
         (,inner (std-preface ,topic (std-preface above (? ,topic))))))

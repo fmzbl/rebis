@@ -2016,6 +2016,11 @@ fn walk_top_level(expr: &Expr, ctx: &mut Ctx) {
 }
 
 #[cfg(test)]
+// Every test source in this module is written `r#"..."#`. Most of them
+// contain a quote and need the hashes; a handful do not, and clippy asks
+// for those to be spelled `r"..."`. One notation for one kind of thing
+// reads better here than four exceptions to it.
+#[allow(clippy::needless_raw_string_hashes)]
 mod tests {
     use super::*;
     use crate::agents::orchestrate;

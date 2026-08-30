@@ -60,6 +60,9 @@
   ; Example:
   ;   (std-ascend migration-plan add-a-verification-step
   ;               testable-plan every-step-verifiable)
+  (_ std-ascend
+     ([Ascend] (var A) (-> (var A) (var A)) (var J) (-> (var A) (var C)))
+     (var A))
   (~ std-ascend (value improver judge stop)
     (% (stop value)
       value

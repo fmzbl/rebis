@@ -233,5 +233,6 @@
   ;
   ; Example:
   ;   |(std-fold added 1 2 3 4)|                      ; 10
+  (_ std-fold ([Folding] (-> (var D) (var A)) (var A) (var R)) (var A))
   (~ std-fold (step a ,rest)
     '|(% ([empty] ,rest) ,a (,step ,a (std-fold ,step ,rest)))|))

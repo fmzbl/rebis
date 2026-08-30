@@ -193,6 +193,11 @@
   ; Example:
   ;   (std-golden one-account load-bearing-part remainder
   ;               incident-report already-minimal)
+  (_ std-golden
+     ([Golden] (-> ([Pair] (var A) (var W)) (var W))
+               (-> (var W) (var A)) (-> (var W) (var W)) (var W)
+               (-> (var W) (var C)))
+     (var W))
   (~ std-golden (combine major minor whole indivisible)
     (% (indivisible whole)
        whole

@@ -93,6 +93,9 @@
   ; Example:
   ;   (std-campaign plan-the-migration run-the-migration
   ;                 review-the-migration billing-tables)
+  (_ std-campaign
+     ([Campaign] (-> (var T) (var P)) (-> (var T) (var E)) (-> (var T) (var R)) (var T))
+     (var R))
   (~ std-campaign (planner executor reviewer task)
     '(-> (,planner ,task) (,executor ,task) (,reviewer ,task)))
 )

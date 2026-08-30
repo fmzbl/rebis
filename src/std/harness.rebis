@@ -109,6 +109,7 @@
   ; verification nobody branches on is a paragraph, not a check.
   ;
   ; Cost: `work`, plus three firings — verify, gate, and one branch.
+  (_ std-checked ([Checked] (var A) (var G) (var A) (var A) (var A)) (var A))
   (~ std-checked (verify gate accept repair work)
     '(-> ,work
          (-> ,verify

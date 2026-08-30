@@ -36,6 +36,7 @@
   ;
   ; Example:
   ;   (std-loop rough-draft tighten short-enough)
+  (_ std-loop ([Loop] (var A) (-> (var A) (var A)) (-> (var A) Verdict)) (var A))
   (~ std-loop (value step stop)
     (% (stop value)
        value
@@ -61,6 +62,9 @@
   ;
   ; Example:
   ;   (std-stabilize rough-draft tighten std-agreed)
+  (_ std-stabilize
+     ([Stabilize] (var A) (-> (var A) (var A)) (-> ([Pair] (var A) (var A)) Verdict))
+     (var A))
   (~ std-stabilize (value step same)
     (= stepped (step value)
       (% (same value stepped)

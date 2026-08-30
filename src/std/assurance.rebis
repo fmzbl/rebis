@@ -102,6 +102,10 @@
   ;
   ; Example:
   ;   (std-repair-until improve attack repair settled draft-with-rollback-risk)
+  (_ std-repair-until
+     ([Repair-Until] (-> (var A) (var W)) (-> (var A) (var C)) (-> (var A) (var A))
+                     (-> (var A) Verdict) (var A))
+     (var A))
   (~ std-repair-until (worker critic repairer stop value)
     '(% (,stop ,value)
       ,value
@@ -141,6 +145,9 @@
   ;
   ; Example:
   ;   (std-bounded draft-summary shorten-summary 280)
+  (_ std-bounded
+     ([Bounded] (-> (var U) (var A)) (-> (var A) (var A)) Number)
+     (var A))
   (~ std-bounded (worker reviser max)
     '(= _drafted (,worker)
       (% |([more] ([length] _drafted) ,max)|
@@ -155,6 +162,9 @@
   ;   previous   the most recent draft, already known to be over budget.
   ;
   ; Cost: one firing per round, same as `std-bounded`.
+  (_ std-bounded-retry
+     ([Bounded-Retry] (-> (var A) (var A)) Number (var A))
+     (var A))
   (~ std-bounded-retry (reviser max previous)
     '(= _revised (,reviser ,previous)
       (% |([more] ([length] _revised) ,max)|

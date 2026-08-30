@@ -61,6 +61,7 @@
   ;
   ; Example:
   ;   (std-received run-the-migration)
+  (_ std-received (var A) (var A))
   (~ std-received (work) '(= seam (&) (-> ,work seam)))
 
   ; (std-gated-by work accepted rejected) — run `work`, then let the HOST decide.
@@ -104,6 +105,7 @@
   ;
   ; Example:
   ;   (std-supervised survey-the-codebase act-on-the-instruction)
+  (_ std-supervised ([Supervised] (var W) (-> (var S) (var A))) (var A))
   (~ std-supervised (work follow) '(= seam (&) (-> ,work (,follow seam))))
 
   ; (std-reading source work) — do the work with a named source in hand.

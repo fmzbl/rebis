@@ -181,8 +181,24 @@ fn typecheck_cmd(path: &str) -> ExitCode {
     // wrong: an inference engine's most useful output is the signature it
     // solved on its own, and a cost floor is worth seeing before spending
     // it. `?` marks a type inferred rather than declared.
+    // The cost floor is worth printing whether or not anything was declared:
+    // a program with no signatures at all still has a price, and that price
+    // is the one thing about it that can be known before it is paid.
+    let floor = solved.program_cost.fires;
+    let weight = solved.program_cost.weight;
+    let plural = if floor == 1 { "" } else { "s" };
+    let spend = if floor == 0 {
+        "nothing fires at the top level".to_string()
+    } else if weight == floor {
+        format!("fires at least {floor} model call{plural}")
+    } else {
+        format!("fires at least {floor} model call{plural}, weight {weight}")
+    };
     if solved.types.is_empty() {
-        println!("ok (declare a signature with `(_ f A B)` to check one — see docs/CATEGORY.md)");
+        println!(
+            "ok ({spend}; declare a signature with `(_ f A B)` to check one — \
+             see docs/CATEGORY.md)"
+        );
         return ExitCode::SUCCESS;
     }
     let declared = solved.declared.len();
@@ -192,13 +208,6 @@ fn typecheck_cmd(path: &str) -> ExitCode {
             println!("  {label}");
         }
     }
-    let floor = solved.program_cost.fires;
-    let spend = if floor == 0 {
-        "nothing fires at the top level".to_string()
-    } else {
-        let plural = if floor == 1 { "" } else { "s" };
-        format!("fires at least {floor} model call{plural}")
-    };
     println!("ok ({declared} declared, {inferred} inferred; {spend})");
     ExitCode::SUCCESS
 }

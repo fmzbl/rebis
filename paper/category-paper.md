@@ -1294,6 +1294,29 @@ Call sites are checked the same way, naming the position that disagrees.
 Without this rule every multi-parameter macro is untypeable, which is most
 of any structural library.
 
+**Which channel a domain describes.** Rebis feeds a macro two ways —
+arguments, substituted into the body, and routed input, handed over by an
+arrow — and they are not the same channel. Most macros use one or the
+other. Some use both differently, and for those a single domain cannot
+describe both. An effort rung is the clearest case: `(~ l-considered
+(work) '(: high ,work))` answers whatever `work` answers and ignores what
+is routed in, so declaring it `(var A) → (var A)` claims the *routed*
+value is the answer and refuses every composition that passes through it.
+
+So the shape of the domain says which channel it describes. A plain domain
+is what the macro consumes, by whichever channel, and an arrow into it is
+checked against it. A domain that is a product of the macro's own arity
+describes the parameter list, and leaves routed input free — at arity one
+as much as at arity three, which is what makes `(_ l-considered ([Rung]
+(var A)) (var A))` expressible. An inferred domain is read the same way,
+because the solver solved it from parameter use and had nothing else to go
+on; only a hand-written plain domain is a claim about what an arrow may
+deliver. Codomains are unaffected either way.
+
+This is also what lets an arrow be used for plain sequencing — three
+stages that each name their own subject and are chained to run in order —
+without the checker inventing a dataflow claim nobody made.
+
 A mediator is unaffected: it takes one parameter, the gathered reports,
 while declaring a product over its *branches*, so the arities do not match
 and the whole-domain rule applies instead.

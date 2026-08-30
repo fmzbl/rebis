@@ -152,6 +152,57 @@ position 1 (counting from 1), but this argument answers `Finding`
 Without this, every multi-parameter macro is untypeable — which is most of
 a structural standard library.
 
+### Two channels, and which one a domain describes
+
+Rebis feeds a macro two ways, and they are not the same channel:
+
+- **arguments** — `(f a b)` substitutes them into the body;
+- **routed input** — `(-> p (f))` hands `f` whatever `p` answered.
+
+Most macros use one or the other and the distinction never comes up. Some
+use both differently, and for those one domain cannot describe both. An
+effort rung is the clearest case:
+
+```rebis
+(~ l-considered (work) '(: high ,work))
+```
+
+It answers whatever `work` answers and ignores what an arrow routes in.
+Declared `(_ l-considered (var A) (var A))` it claims the *routed* value is
+the answer, so `(-> shape (l-considered ...))` is refused for producing
+something other than a shape — and the macros downstream get blamed for a
+promise the rung's own declaration was misdescribing.
+
+So the **shape** of a domain says which channel it describes, and a caller
+chooses:
+
+| Written | Describes | Arrow into it |
+|---|---|---|
+| `(_ f A B)` — a plain domain | what f consumes, by whichever channel | checked against A |
+| `(_ f ([Tag] A) B)` — a product of f's own arity | f's parameter list | free |
+
+The product reading applies at arity one as much as at arity three, which
+is what makes a rung expressible: `(_ l-considered ([Rung] (var A)) (var
+A))` says exactly what it does. Checking an arrow against a parameter
+product would demand a caller route in the whole tuple, which is never what
+such a macro means.
+
+An **inferred** domain is read as describing the parameter too, because
+that is what the solver solved it from — it had nothing else to go on. Only
+a domain written by hand, plainly, is a statement about what an arrow may
+deliver. Codomains are unaffected either way, so an inferred macro's answer
+is still checked wherever it composes.
+
+This is also why arrows used purely for *sequencing* are not refused:
+
+```rebis
+(~ c-remember (outcome)
+  '(-> (r-ledger ,outcome) (a-learn ,outcome) (l-checkpoint "keep")))
+```
+
+Three stages, each naming its own subject by argument, chained to run in
+order. Nothing here claims the ledger's answer is what the lesson consumes.
+
 **A mediator macro is unaffected.** It takes one parameter (the gathered
 reports) while declaring a product domain over its *branches*, so the
 arities do not match and the whole-domain rule applies instead. Anything
@@ -676,6 +727,57 @@ position 1 (counting from 1), but this argument answers `Finding`
 
 Without this, every multi-parameter macro is untypeable — which is most of
 a structural standard library.
+
+### Two channels, and which one a domain describes
+
+Rebis feeds a macro two ways, and they are not the same channel:
+
+- **arguments** — `(f a b)` substitutes them into the body;
+- **routed input** — `(-> p (f))` hands `f` whatever `p` answered.
+
+Most macros use one or the other and the distinction never comes up. Some
+use both differently, and for those one domain cannot describe both. An
+effort rung is the clearest case:
+
+```rebis
+(~ l-considered (work) '(: high ,work))
+```
+
+It answers whatever `work` answers and ignores what an arrow routes in.
+Declared `(_ l-considered (var A) (var A))` it claims the *routed* value is
+the answer, so `(-> shape (l-considered ...))` is refused for producing
+something other than a shape — and the macros downstream get blamed for a
+promise the rung's own declaration was misdescribing.
+
+So the **shape** of a domain says which channel it describes, and a caller
+chooses:
+
+| Written | Describes | Arrow into it |
+|---|---|---|
+| `(_ f A B)` — a plain domain | what f consumes, by whichever channel | checked against A |
+| `(_ f ([Tag] A) B)` — a product of f's own arity | f's parameter list | free |
+
+The product reading applies at arity one as much as at arity three, which
+is what makes a rung expressible: `(_ l-considered ([Rung] (var A)) (var
+A))` says exactly what it does. Checking an arrow against a parameter
+product would demand a caller route in the whole tuple, which is never what
+such a macro means.
+
+An **inferred** domain is read as describing the parameter too, because
+that is what the solver solved it from — it had nothing else to go on. Only
+a domain written by hand, plainly, is a statement about what an arrow may
+deliver. Codomains are unaffected either way, so an inferred macro's answer
+is still checked wherever it composes.
+
+This is also why arrows used purely for *sequencing* are not refused:
+
+```rebis
+(~ c-remember (outcome)
+  '(-> (r-ledger ,outcome) (a-learn ,outcome) (l-checkpoint "keep")))
+```
+
+Three stages, each naming its own subject by argument, chained to run in
+order. Nothing here claims the ledger's answer is what the lesson consumes.
 
 **A mediator macro is unaffected.** It takes one parameter (the gathered
 reports) while declaring a product domain over its *branches*, so the

@@ -35,7 +35,7 @@
 <p><strong>Part IV — The Object Model and the Checker</strong></p>
 <ol>
 <li>Objects are Rebis expressions</li>
-<li>Declaring a signature</li>
+<li>Declaring a signature, and naming a type</li>
 <li>Totality: every expression has a type</li>
 <li>Inference and generality</li>
 <li>What the checker guarantees</li>
@@ -300,9 +300,20 @@ estimate; the program cannot avoid spending it.</code></pre>
    (* Reviewed (* MachineDrafted Document))
    (* Certified (* HumanVerified Document)))</code></pre>
 <p><code>certify-translation</code>&#x27;s domain is <code>Document</code>, marked <code>MachineDrafted</code>, and that whole marked object is <em>itself</em> marked <code>Reviewed</code> — two qualifications stacked, read from the inside out: &quot;a <code>Document</code>, machine-drafted, reviewed.&quot; Its codomain stacks two different qualifications the same way: &quot;a <code>Document</code>, human-verified, certified.&quot; The object <code>(<em> Reviewed (</em> MachineDrafted Document))</code> and the object <code>(<em> Reviewed Document)</code> are different objects even though both are tagged <code>Reviewed</code> at the outermost level, because equality is checked over the </em>entire* nested value — dropping the inner <code>MachineDrafted</code> tag is exactly as real a change to the type as changing the outer one, and the checker draws no distinction between &quot;the outermost qualification changed&quot; and &quot;a qualification three layers down changed&quot;: both are simply two objects that no longer match.</p>
-<h2>18. Declaring a signature</h2>
+<h2>18. Declaring a signature, and naming a type</h2>
 <p><code>(_ f A B)</code> declares <code>f : A → B</code>. <code>_</code> is reserved the same way any other structural head is — a program may not define or bind a macro named <code>_</code> — and a declaration left inside a program that passes its own check is inert at run time: it fires nothing, costs nothing, and reports nothing beyond the check itself. Deleting every <code>_</code> declaration from a program that already type-checks changes nothing about what that program does; the declarations are a promise checked once, ahead of time, not a runtime mechanism the program depends on.</p>
 <p>A fourth operand is permitted: <code>(_ f A B MAX)</code>, where <code>MAX</code> is a bare unsigned integer, declares a character ceiling on <code>f</code>&#x27;s own answer, orthogonal to its categorical shape — a resource constraint on the implementation, not a fact about <code>f</code>&#x27;s type. Unlike the shape check, a length ceiling cannot be verified ahead of time (an answer&#x27;s length is not knowable before the answer exists), so it is checked once an answer has actually been produced: within budget, nothing changes; over budget, the answer is treated as declined rather than truncated, because inventing a shortened form of a model&#x27;s own words at an arbitrary character boundary is exactly the kind of manufactured answer this system otherwise refuses to produce.</p>
+<h3>18.1 Naming a type: aliases</h3>
+<p>A signature&#x27;s operand count is what says which kind of declaration it is. Three operands declare a morphism. <strong>Two</strong> declare a <strong>type alias</strong>:</p>
+<pre><code>(_ CodedCase (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))</code></pre>
+<p><code>CodedCase</code> now stands for that object anywhere a type is read. No new head and no grammar change were needed to tell the two apart — <code>(_ f A B)</code> says what <code>f</code> consumes and answers, <code>(_ Name TYPE)</code> says that <code>Name</code> <em>is</em> <code>TYPE</code>, and the arity is unambiguous.</p>
+<p>Aliases are <strong>transparent</strong>, not nominal. The alias and the type it names are the <em>same object</em>: a macro declared over <code>CodedCase</code> composes with one declared over the written-out form, in either direction, and no conversion exists or is needed. This is deliberate — a nominal alias would create new distinctions, and the reason to name a type here is to stop repeating it, not to make it incompatible with itself. (Making an alias opaque is a different feature, and §23 lists it among the things not built.)</p>
+<p>They nest, including through arrows, which is where they pay for themselves:</p>
+<pre><code>(_ ScoredCause (* Scored ([Causality] Score Rationale)))
+(_ Method      (-&gt; CodedCase ScoredCause))</code></pre>
+<p><code>Method</code> names a <em>morphism type</em> — the higher-order case of §17 — so a declaration whose domain is a product of two methods and a case reads as <code>([Assessment] Method Method CodedCase)</code> rather than as twenty-odd lines of nested constructors. §31 shows the same system written both ways.</p>
+<p>Diagnostics fold back through aliases at every depth, so what a reader wrote is what a reader is shown. The fold is by exact shape, which produces a useful asymmetry: an object that <em>is</em> the alias prints as the alias, and one that has drifted from it prints expanded, at the leaf where it drifted (§31.5).</p>
+<p>A self-referential alias — <code>(_ Loop (<em> Wrap Loop))</code> — is refused rather than expanded forever. Rebis&#x27;s object grammar has no fixed-point operator, so a recursive type has no meaning here to give it; a recursive </em>shape* is modelled with a <code>Coproduct</code> over finite variants instead.</p>
 <h2>19. Totality: every expression has a type</h2>
 <p>An earlier form of this checker assigned types only where a declaration supplied one, and left everything else untyped. &quot;Untyped&quot; there meant <em>unchecked</em>: an undeclared stage in the middle of a chain made the chain&#x27;s own type unknowable, and the checker fell silent from that point on. The silence was indistinguishable from success, which is the worst property a checker can have.</p>
 <p>The judgment is now <strong>total</strong>. Every expression receives a type. Where a type is not yet determined, the checker writes a fresh <strong>unification variable</strong> rather than a blank:</p>
@@ -624,7 +635,7 @@ estimate; the program cannot avoid spending it.</code></pre>
 <table><thead><tr><th>Object</th><th>What it is</th></tr></thead><tbody><tr><td>Report</td><td>the raw inbound text, unstructured</td></tr><tr><td>Narrative, Reporter, Product</td><td>the three things extracted from it</td></tr><tr><td>Term, Seriousness</td><td>a controlled-vocabulary code and its severity determination</td></tr><tr><td>Score, Rationale</td><td>a causality assessment and its justification</td></tr><tr><td>Clock, Receipt</td><td>the statutory deadline and the transmission record</td></tr><tr><td>Acknowledgement</td><td>what a regulator returns</td></tr></tbody></table>
 <p>The composite objects are where the domain&#x27;s structure lives, and they nest because the domain nests:</p>
 <table><thead><tr><th>Object</th><th>Reading</th></tr></thead><tbody><tr><td>([Intake] Narrative Reporter Product)</td><td>the three extractions, as one product</td></tr><tr><td>(* Triaged ([Intake] ...))</td><td>that product, marked as having passed triage</td></tr><tr><td>([Reaction] Term Seriousness)</td><td>one coded reaction</td></tr><tr><td>([Case] Narrative ([Reaction] Term Seriousness))</td><td>a case: narrative plus coded reaction</td></tr><tr><td>(* Coded ([Case] ...))</td><td>that case, marked as coded</td></tr><tr><td>(* Scored ([Causality] Score Rationale))</td><td>an assessment, marked as scored</td></tr></tbody></table>
-<p>The deepest declaration in the system is <code>adjudicate</code>&#x27;s domain, five constructors down: a <code>Assessment</code>-tagged <strong>product</strong> of three factors, the first two of which are <strong>arrows</strong> — causality methods, passed by name and unapplied — whose own codomains are <strong>tagged</strong> <strong>products</strong>. Written out, it is a single expression in the language&#x27;s ordinary grammar:</p>
+<p>The deepest declaration in the system is <code>adjudicate</code>&#x27;s domain, five constructors down: an <code>Assessment</code>-tagged <strong>product</strong> of three factors, the first two of which are <strong>arrows</strong> — causality methods, passed by name and unapplied — whose own codomains are <strong>tagged</strong> <strong>products</strong>. Written out in full, it is a single expression in the language&#x27;s ordinary grammar:</p>
 <pre><code>(_ adjudicate
    ([Assessment]
      (-&gt; (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
@@ -634,47 +645,43 @@ estimate; the program cannot avoid spending it.</code></pre>
      (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
    (* Scored ([Causality] Score Rationale)))</code></pre>
 <p>In notation: <code>adjudicate : Assessment⟨(Coded Case⟨Narrative, Reaction⟨Term, Seriousness⟩⟩ → Scored Causality⟨Score, Rationale⟩), (Coded Case⟨Narrative, Reaction⟨Term, Seriousness⟩⟩ → Scored Causality⟨Score, Rationale⟩), Coded Case⟨Narrative, Reaction⟨Term, Seriousness⟩⟩⟩ → Scored Causality⟨Score, Rationale⟩</code>. It says exactly what the domain requires: to reconcile a causality assessment you need two <em>methods</em> and one <em>case</em>, and the methods are things you run, not things you have already run.</p>
+<h3>31.2.1 Naming the types</h3>
+<p>Written that way, the declaration is correct and nearly unreadable — and the same nested object appears six times across the system, which is six chances to write it differently. A <strong>type alias</strong> (§18.1) gives it a name:</p>
+<pre><code>(_ CodedCase   (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+(_ ScoredCause (* Scored ([Causality] Score Rationale)))
+(_ Method      (-&gt; CodedCase ScoredCause))</code></pre>
+<p>and the declaration becomes the sentence the domain would have used anyway:</p>
+<pre><code>(_ adjudicate ([Assessment] Method Method CodedCase) ScoredCause)</code></pre>
+<p>Nothing about the checking changes. Aliases are <strong>transparent</strong>: <code>Method</code> and the arrow it names are the same object, so a macro declared over one composes with a macro declared over the other, and the equality checked is still equality of the fully expanded shape. What changes is what a reader — and a diagnostic — has to hold in their head. The system below is written this way throughout.</p>
 <h3>31.3 The system</h3>
 <pre><code>(
+  (_ Triaged     (* Triaged ([Intake] Narrative Reporter Product)))
+  (_ CodedCase   (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+  (_ ScoredCause (* Scored ([Causality] Score Rationale)))
+  (_ Method      (-&gt; CodedCase ScoredCause))
+  (_ FiledCase   (* Filed ([Dossier] Clock Receipt)))
+  (_ Regulator   (Coproduct (* FDA FiledCase) (* EMA FiledCase) (* PMDA FiledCase)))
+
   (_ read-narrative Report Narrative)
   (_ read-reporter  Report Reporter)
   (_ read-product   Report Product)
-  (_ triage ([Intake] Narrative Reporter Product)
-            (* Triaged ([Intake] Narrative Reporter Product)))
+  (_ triage ([Intake] Narrative Reporter Product) Triaged)
+  (_ code-reaction Triaged CodedCase)
 
-  (_ code-reaction (* Triaged ([Intake] Narrative Reporter Product))
-                   (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+  (_ naranjo CodedCase ScoredCause)
+  (_ who-umc CodedCase ScoredCause)
+  (_ adjudicate ([Assessment] Method Method CodedCase) ScoredCause)
 
-  (_ naranjo (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
-             (* Scored ([Causality] Score Rationale)))
-  (_ who-umc (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
-             (* Scored ([Causality] Score Rationale)))
+  (_ expedite  ScoredCause FiledCase any 6)
+  (_ aggregate ScoredCause FiledCase any 1)
+  (_ route     ScoredCause FiledCase any 2)
 
-  (_ adjudicate
-     ([Assessment]
-       (-&gt; (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
-           (* Scored ([Causality] Score Rationale)))
-       (-&gt; (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
-           (* Scored ([Causality] Score Rationale)))
-       (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
-     (* Scored ([Causality] Score Rationale)))
-
-  (_ expedite  (* Scored ([Causality] Score Rationale))
-               (* Filed ([Dossier] Clock Receipt)) any 6)
-  (_ aggregate (* Scored ([Causality] Score Rationale))
-               (* Filed ([Dossier] Clock Receipt)) any 1)
-  (_ route     (* Scored ([Causality] Score Rationale))
-               (* Filed ([Dossier] Clock Receipt)) any 2)
+  (_ submit-fda  FiledCase Acknowledgement)
+  (_ submit-ema  FiledCase Acknowledgement)
+  (_ submit-pmda FiledCase Acknowledgement)
+  (_ file-with   Regulator Acknowledgement)
 
   (_ attest (var A) (* Attested (var A)))
-
-  (_ submit-fda  (* Filed ([Dossier] Clock Receipt)) Acknowledgement)
-  (_ submit-ema  (* Filed ([Dossier] Clock Receipt)) Acknowledgement)
-  (_ submit-pmda (* Filed ([Dossier] Clock Receipt)) Acknowledgement)
-  (_ file-with (Coproduct (* FDA  (* Filed ([Dossier] Clock Receipt)))
-                          (* EMA  (* Filed ([Dossier] Clock Receipt)))
-                          (* PMDA (* Filed ([Dossier] Clock Receipt))))
-               Acknowledgement)
 
   (~ read-narrative (r) &#x27;(-&gt; ,r &quot;Extract the clinical narrative only.&quot;))
   (~ read-reporter  (r) &#x27;(-&gt; ,r &quot;Extract the reporter&#x27;s qualification only.&quot;))
@@ -703,7 +710,6 @@ estimate; the program cannot avoid spending it.</code></pre>
                    &quot;Record the transmission receipt.&quot;)))
 
   (~ aggregate (s) &#x27;(-&gt; ,s &quot;Add one line to the periodic aggregate report.&quot;))
-
   (~ route (s) &#x27;(% (is-serious) (expedite ,s) (aggregate ,s)))
 
   (~ intake (r)
@@ -728,11 +734,10 @@ estimate; the program cannot avoid spending it.</code></pre>
 3-variant coproduct, but its body&#x27;s `%`-tree has 2 leaf branch(es)</code></pre>
 <p><strong>A method whose own answer drifted.</strong> Declaring <code>who-umc</code> to answer <code>(* Scored ([Causality] Score Certainty))</code> rather than <code>Rationale</code> — one leaf, five constructors deep, inside an arrow, inside a product:</p>
 <pre><code>type mismatch in `[]`: mediator `adjudicate`&#x27;s product
-Assessment⟨… → Scored Causality⟨Score, Rationale⟩, … , …⟩ expects
-Coded Case⟨…⟩ → Scored Causality⟨Score, Rationale⟩ at position 2
+Assessment⟨Method, Method, CodedCase⟩ expects Method at position 2
 (counting from 1), found
-Coded Case⟨…⟩ → Scored Causality⟨Score, Certainty⟩</code></pre>
-<p>Nothing about the signature being large hides the one leaf that disagrees, and the diagnostic names the position rather than leaving a reader to compare two long objects by eye.</p>
+CodedCase → Scored Causality⟨Score, Certainty⟩</code></pre>
+<p>Nothing about the signature being large hides the one leaf that disagrees, and the diagnostic names the position rather than leaving a reader to compare two long objects by eye. Note which side folds back to a name and which does not: the <em>expected</em> factor is exactly <code>Method</code>, so it prints as <code>Method</code>; the <em>found</em> one matches no alias, because it is precisely the thing that drifted, so it prints expanded — showing the disagreement at the leaf where it happened. An alias says what was wanted; the expansion says what went wrong.</p>
 <p><strong>Two paths that stopped agreeing.</strong> Changing <code>aggregate</code>&#x27;s codomain to a <code>Queued</code> batch — an entirely reasonable refactor in isolation, and a coproduct violation in context:</p>
 <pre><code>type mismatch in `%`: the two branches of a conditional must answer with
 the same object, since only one of them actually runs — found

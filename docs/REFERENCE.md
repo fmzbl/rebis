@@ -1413,6 +1413,14 @@ without itself being declared. See `docs/CATEGORY.md` and
 `paper/category-paper.md` for the categorical grounding, real-notation
 diagnostics, and worked examples up to five constructors deep.
 
+**Two** operands instead of three declares a **type alias** rather than a
+morphism: `(_ CodedCase (* Coded ([Case] Narrative Term)))` makes
+`CodedCase` stand for that object anywhere a type is read. Aliases are
+transparent — the alias and the type it names are the same object, so they
+compose interchangeably — they nest, including through arrows, and
+diagnostics fold back through them at every depth. A self-referential alias
+is refused. See `docs/CATEGORY.md`'s "Naming a type".
+
 A macro with **no** `_` line is not invisible: the checker infers a
 signature for it from its own body, solving macros in dependency order
 (callees before callers) so source order does not decide the outcome, and

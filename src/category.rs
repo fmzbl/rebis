@@ -367,6 +367,28 @@ fn children(expr: &Expr) -> Vec<&Expr> {
     }
 }
 
+/// Every `(_ Name TYPE)` alias in a program: a name standing for a type
+/// expression, expanded wherever it appears in a type position.
+pub(crate) type Aliases = BTreeMap<String, Expr>;
+
+/// Collect every two-operand `(_ Name TYPE)` declaration — a **type
+/// alias**. The operand count is what distinguishes it from a morphism
+/// declaration: `(_ f A B)` says what `f` consumes and answers, while
+/// `(_ Name TYPE)` says that `Name` *is* `TYPE`, so no new head and no
+/// grammar change is needed to tell them apart.
+pub(crate) fn collect_aliases(program: &Expr, out: &mut Aliases) {
+    if let Expr::Call { name, args } = program {
+        if name == "_" {
+            if let [Expr::Symbol(alias), body] = args.as_slice() {
+                out.insert(alias.clone(), body.clone());
+            }
+        }
+    }
+    for child in children(program) {
+        collect_aliases(child, out);
+    }
+}
+
 /// Read one type expression into an [`Object`]. `None` means `expr` is not
 /// a shape this module reads as a type at all; the declaration it belongs
 /// to is then silently not recorded — this checker only ever adds
@@ -380,17 +402,34 @@ pub(crate) fn parse_object(
     expr: &Expr,
     var_scope: &mut BTreeMap<String, u32>,
     next_var: &mut u32,
+    aliases: &Aliases,
+    expanding: &mut BTreeSet<String>,
 ) -> Option<Object> {
     match expr {
-        Expr::Symbol(name) => Some(Object::Named(name.clone())),
+        // A name that stands for a type expands to it. Aliases are
+        // **transparent**: the expansion IS the object, so an alias and
+        // the type it names are the same object and compose
+        // interchangeably. `expanding` breaks a cycle — a self-referential
+        // alias is left as a plain leaf rather than expanded forever, and
+        // `solve` reports it.
+        Expr::Symbol(name) => {
+            if let Some(body) = aliases.get(name) {
+                if expanding.insert(name.clone()) {
+                    let expanded = parse_object(body, var_scope, next_var, aliases, expanding);
+                    expanding.remove(name);
+                    return expanded;
+                }
+            }
+            Some(Object::Named(name.clone()))
+        }
         Expr::Forward(domain, codomain) => Some(Object::Arrow(
-            Box::new(parse_object(domain, var_scope, next_var)?),
-            Box::new(parse_object(codomain, var_scope, next_var)?),
+            Box::new(parse_object(domain, var_scope, next_var, aliases, expanding)?),
+            Box::new(parse_object(codomain, var_scope, next_var, aliases, expanding)?),
         )),
         // `(<- a b) ≡ (-> b a)` exactly — the same reading, pre-swapped.
         Expr::Backflow(consumer, producer) => Some(Object::Arrow(
-            Box::new(parse_object(producer, var_scope, next_var)?),
-            Box::new(parse_object(consumer, var_scope, next_var)?),
+            Box::new(parse_object(producer, var_scope, next_var, aliases, expanding)?),
+            Box::new(parse_object(consumer, var_scope, next_var, aliases, expanding)?),
         )),
         Expr::Square { mediator, branches } => {
             let Expr::Symbol(tag) = mediator.as_ref() else {
@@ -398,7 +437,7 @@ pub(crate) fn parse_object(
             };
             let factors = branches
                 .iter()
-                .map(|branch| parse_object(branch, var_scope, next_var))
+                .map(|branch| parse_object(branch, var_scope, next_var, aliases, expanding))
                 .collect::<Option<Vec<_>>>()?;
             Some(Object::Product(tag.clone(), factors))
         }
@@ -410,7 +449,7 @@ pub(crate) fn parse_object(
             };
             Some(Object::Tagged(
                 tag,
-                Box::new(parse_object(body, var_scope, next_var)?),
+                Box::new(parse_object(body, var_scope, next_var, aliases, expanding)?),
             ))
         }
         // `(var Name)`: a generic variable — an ordinary call, read
@@ -431,7 +470,7 @@ pub(crate) fn parse_object(
         Expr::Call { name, args } if name == "Coproduct" && !args.is_empty() => {
             let mut variants = Vec::with_capacity(args.len());
             for arg in args {
-                match parse_object(arg, var_scope, next_var)? {
+                match parse_object(arg, var_scope, next_var, aliases, expanding)? {
                     Object::Tagged(tag, inner) => variants.push((tag, *inner)),
                     _ => return None,
                 }
@@ -457,10 +496,18 @@ fn parse_budget(expr: &Expr) -> Option<Option<usize>> {
 /// Collect every `(_ f DOMAIN CODOMAIN [MAX [FIRES]])` declaration
 /// reachable in `program`, keyed by `f`. A name declared twice keeps its
 /// last declaration, the same shadowing rule `~` already follows.
-fn collect_signatures(program: &Expr, next_var: &mut u32, out: &mut BTreeMap<String, Signature>) {
+fn collect_signatures(
+    program: &Expr,
+    next_var: &mut u32,
+    aliases: &Aliases,
+    out: &mut BTreeMap<String, Signature>,
+) {
     if let Expr::Call { name, args } = program {
         if name == "_" {
             let (target, domain_expr, codomain_expr, max_chars, max_fires) = match args.as_slice() {
+                // Two operands is a type alias, not a morphism — handled
+                // by `collect_aliases`, and deliberately not a signature.
+                [Expr::Symbol(_), _] => return,
                 [Expr::Symbol(target), domain, codomain] => (target, domain, codomain, None, None),
                 [Expr::Symbol(target), domain, codomain, chars] => {
                     let Some(max_chars) = parse_budget(chars) else {
@@ -485,9 +532,10 @@ fn collect_signatures(program: &Expr, next_var: &mut u32, out: &mut BTreeMap<Str
                 _ => return,
             };
             let mut var_scope = BTreeMap::new();
+            let mut expanding = BTreeSet::new();
             if let (Some(domain), Some(codomain)) = (
-                parse_object(domain_expr, &mut var_scope, next_var),
-                parse_object(codomain_expr, &mut var_scope, next_var),
+                parse_object(domain_expr, &mut var_scope, next_var, aliases, &mut expanding),
+                parse_object(codomain_expr, &mut var_scope, next_var, aliases, &mut expanding),
             ) {
                 out.insert(
                     target.clone(),
@@ -502,7 +550,7 @@ fn collect_signatures(program: &Expr, next_var: &mut u32, out: &mut BTreeMap<Str
         }
     }
     for child in children(program) {
-        collect_signatures(child, next_var, out);
+        collect_signatures(child, next_var, aliases, out);
     }
 }
 
@@ -516,7 +564,9 @@ fn collect_signatures(program: &Expr, next_var: &mut u32, out: &mut BTreeMap<Str
 pub fn signatures(program: &Expr) -> BTreeMap<String, Signature> {
     let mut out = BTreeMap::new();
     let mut next_var = 0u32;
-    collect_signatures(program, &mut next_var, &mut out);
+    let mut aliases = Aliases::new();
+    collect_aliases(program, &mut aliases);
+    collect_signatures(program, &mut next_var, &aliases, &mut out);
     out
 }
 
@@ -606,6 +656,20 @@ fn unify(subst: &mut Subst, a: &Object, b: &Object) -> bool {
     }
 }
 
+/// Whether `obj` mentions the leaf name `name` anywhere — used only to
+/// report a self-referential alias, which `parse_object` leaves as a bare
+/// leaf rather than expanding forever.
+fn mentions(obj: &Object, name: &str) -> bool {
+    match obj {
+        Object::Named(n) => n == name,
+        Object::Var(_) | Object::Error => false,
+        Object::Arrow(d, c) => mentions(d, name) || mentions(c, name),
+        Object::Product(_, factors) => factors.iter().any(|f| mentions(f, name)),
+        Object::Tagged(_, inner) => mentions(inner, name),
+        Object::Coproduct(variants) => variants.iter().any(|(_, p)| mentions(p, name)),
+    }
+}
+
 fn free_vars(obj: &Object, out: &mut BTreeSet<u32>) {
     match obj {
         Object::Var(id) => {
@@ -664,6 +728,12 @@ struct Ctx {
     subst: Subst,
     next_var: u32,
     diagnostics: Vec<CategoryDiagnostic>,
+    /// Expansion back to the alias that named it, so a diagnostic can say
+    /// `CodedCase` where a caller wrote `CodedCase`, instead of unfolding
+    /// four levels of a type the caller deliberately gave a name to. A
+    /// list rather than a map: a program has a handful of aliases, and
+    /// scanning them is cheaper than making `Object` orderable for it.
+    alias_names: Vec<(Object, String)>,
 }
 
 impl Ctx {
@@ -671,6 +741,55 @@ impl Ctx {
         let id = self.next_var;
         self.next_var += 1;
         Object::Var(id)
+    }
+
+    /// Render an object for a diagnostic: resolved as far as it is known,
+    /// then folded back through any alias that names it — at every depth,
+    /// so a nested alias reads by its name too.
+    fn show(&self, obj: &Object) -> String {
+        self.render(&resolve(&self.subst, obj))
+    }
+
+    fn render(&self, obj: &Object) -> String {
+        if let Some((_, name)) = self.alias_names.iter().find(|(shape, _)| shape == obj) {
+            return name.clone();
+        }
+        match obj {
+            Object::Arrow(domain, codomain) => {
+                let left = self.render(domain);
+                let right = self.render(codomain);
+                if matches!(domain.as_ref(), Object::Arrow(..)) {
+                    format!("({left}) → {right}")
+                } else {
+                    format!("{left} → {right}")
+                }
+            }
+            Object::Product(tag, factors) => {
+                let inner: Vec<String> = factors.iter().map(|f| self.render(f)).collect();
+                format!("{tag}⟨{}⟩", inner.join(", "))
+            }
+            Object::Tagged(tag, inner) => {
+                let rendered = self.render(inner);
+                if matches!(inner.as_ref(), Object::Arrow(..) | Object::Tagged(..)) {
+                    format!("{tag} ({rendered})")
+                } else {
+                    format!("{tag} {rendered}")
+                }
+            }
+            Object::Coproduct(variants) => variants
+                .iter()
+                .map(|(tag, payload)| {
+                    let rendered = self.render(payload);
+                    if matches!(payload, Object::Arrow(..) | Object::Tagged(..)) {
+                        format!("{tag} ({rendered})")
+                    } else {
+                        format!("{tag} {rendered}")
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" + "),
+            other => other.to_string(),
+        }
     }
 
     /// Report one mismatch and yield [`Object::Error`], so every site
@@ -848,8 +967,8 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
                 return (d, c);
             };
             if let Some((_, arg_codomain)) = checkable_arg {
-                let want = resolve(&ctx.subst, &domain);
-                let got = resolve(&ctx.subst, &arg_codomain);
+                let want = ctx.show(&domain);
+                let got = ctx.show(&arg_codomain);
                 if !unify(&mut ctx.subst, &domain, &arg_codomain) {
                     let error = ctx.fail(format!(
                         "type mismatch in call: `{name}` is declared to consume `{want}`, \
@@ -954,8 +1073,8 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
 fn compose(a: &Expr, b: &Expr, ctx: &mut Ctx) -> (Object, Object) {
     let (a_domain, a_codomain) = infer(a, ctx);
     let (b_domain, b_codomain) = infer(b, ctx);
-    let want = resolve(&ctx.subst, &b_domain);
-    let got = resolve(&ctx.subst, &a_codomain);
+    let want = ctx.show(&b_domain);
+    let got = ctx.show(&a_codomain);
     if !unify(&mut ctx.subst, &a_codomain, &b_domain) {
         let error = ctx.fail(format!(
             "type mismatch in `->`: expected `{want}` (what the next stage consumes), \
@@ -978,8 +1097,8 @@ fn branch_agreement(when_yes: &Expr, when_no: &Expr, ctx: &mut Ctx) -> (Object, 
     let (yes_domain, yes_codomain) = infer(when_yes, ctx);
     let (no_domain, no_codomain) = infer(when_no, ctx);
 
-    let yes_shown = resolve(&ctx.subst, &yes_codomain);
-    let no_shown = resolve(&ctx.subst, &no_codomain);
+    let yes_shown = ctx.show(&yes_codomain);
+    let no_shown = ctx.show(&no_codomain);
     if !unify(&mut ctx.subst, &yes_codomain, &no_codomain) {
         let error = ctx.fail(format!(
             "type mismatch in `%`: the two branches of a conditional must answer with the \
@@ -990,8 +1109,8 @@ fn branch_agreement(when_yes: &Expr, when_no: &Expr, ctx: &mut Ctx) -> (Object, 
         ));
         return (yes_domain, error);
     }
-    let yes_shown = resolve(&ctx.subst, &yes_domain);
-    let no_shown = resolve(&ctx.subst, &no_domain);
+    let yes_shown = ctx.show(&yes_domain);
+    let no_shown = ctx.show(&no_domain);
     if !unify(&mut ctx.subst, &yes_domain, &no_domain) {
         let error = ctx.fail(format!(
             "type mismatch in `%`: the two branches of a conditional are declared over \
@@ -1022,8 +1141,9 @@ fn check_square(mediator: &Expr, branches: &[Expr], ctx: &mut Ctx) -> (Object, O
         let c = ctx.fresh();
         return (d, c);
     };
-    let shown = resolve(&ctx.subst, &domain);
-    let Object::Product(_, factors) = &shown else {
+    let resolved = resolve(&ctx.subst, &domain);
+    let shown = ctx.show(&domain);
+    let Object::Product(_, factors) = &resolved else {
         // Declared, but not as a product — a `[]` square is not the shape
         // this signature describes, and guessing which factor a branch was
         // meant to be is exactly the guess this module refuses to make.
@@ -1045,8 +1165,8 @@ fn check_square(mediator: &Expr, branches: &[Expr], ctx: &mut Ctx) -> (Object, O
         if is_identity(&branches[index]) {
             continue;
         }
-        let got = resolve(&ctx.subst, actual);
-        let want = resolve(&ctx.subst, expected);
+        let got = ctx.show(actual);
+        let want = ctx.show(expected);
         if !unify(&mut ctx.subst, actual, expected) {
             ctx.fail(format!(
                 "type mismatch in `[]`: mediator `{name}`'s product `{shown}` expects \
@@ -1220,10 +1340,10 @@ fn solve_macro(name: &str, body: &Expr, params: &[String], ctx: &mut Ctx) {
     // inferred one is *bound* by this — that is how it becomes known.
     if let Some(scheme) = ctx.schemes.get(name).cloned() {
         let declared = ctx.declared.contains_key(name);
-        let want = resolve(&ctx.subst, &scheme.codomain);
-        let got = resolve(&ctx.subst, &actual);
+        let want = ctx.show(&scheme.codomain);
+        let got = ctx.show(&actual);
         if !unify(&mut ctx.subst, &actual, &scheme.codomain) && declared {
-            let domain = resolve(&ctx.subst, &scheme.domain);
+            let domain = ctx.show(&scheme.domain);
             ctx.fail(format!(
                 "type mismatch in definition: `{name}` is declared `{domain} → {want}`, but \
                  its own body answers `{got}` — hint: a definition is checked against its \
@@ -1308,6 +1428,9 @@ pub struct Solved {
     pub declared: BTreeSet<String>,
     /// The whole program's own provable cost floor.
     pub program_cost: Cost,
+    /// Each alias's expansion beside the name it was given, so a rendered
+    /// signature reads back in the caller's own vocabulary.
+    aliases: Vec<(Object, String)>,
     /// Everything that did not line up.
     pub diagnostics: Vec<CategoryDiagnostic>,
 }
@@ -1323,8 +1446,41 @@ impl Solved {
         let mark = if self.declared.contains(name) { "" } else { " ?" };
         Some(format!(
             "{name}{mark} : {} → {}  ·  {cost}",
-            signature.domain, signature.codomain
+            self.render(&signature.domain),
+            self.render(&signature.codomain)
         ))
+    }
+
+    /// Render an object folded back through any alias that names it, at
+    /// every depth — the same reading a diagnostic gets.
+    fn render(&self, obj: &Object) -> String {
+        if let Some((_, name)) = self.aliases.iter().find(|(shape, _)| shape == obj) {
+            return name.clone();
+        }
+        match obj {
+            Object::Arrow(domain, codomain) => {
+                let left = self.render(domain);
+                let right = self.render(codomain);
+                if matches!(domain.as_ref(), Object::Arrow(..)) {
+                    format!("({left}) → {right}")
+                } else {
+                    format!("{left} → {right}")
+                }
+            }
+            Object::Product(tag, factors) => {
+                let inner: Vec<String> = factors.iter().map(|f| self.render(f)).collect();
+                format!("{tag}⟨{}⟩", inner.join(", "))
+            }
+            Object::Tagged(tag, inner) => {
+                let rendered = self.render(inner);
+                if matches!(inner.as_ref(), Object::Arrow(..) | Object::Tagged(..)) {
+                    format!("{tag} ({rendered})")
+                } else {
+                    format!("{tag} {rendered}")
+                }
+            }
+            other => other.to_string(),
+        }
     }
 }
 
@@ -1334,8 +1490,31 @@ impl Solved {
 #[must_use]
 pub fn solve(program: &Expr) -> Solved {
     let mut next_var = 0u32;
+    let mut aliases = Aliases::new();
+    collect_aliases(program, &mut aliases);
     let mut declared = BTreeMap::new();
-    collect_signatures(program, &mut next_var, &mut declared);
+    collect_signatures(program, &mut next_var, &aliases, &mut declared);
+
+    // The reverse map, for diagnostics. Built by expanding each alias the
+    // same way a declaration's own operands are expanded, so what is
+    // folded back is exactly what was unfolded.
+    let mut alias_names: Vec<(Object, String)> = Vec::new();
+    let mut cyclic: Vec<String> = Vec::new();
+    for (name, body) in &aliases {
+        let mut var_scope = BTreeMap::new();
+        let mut expanding = BTreeSet::new();
+        expanding.insert(name.clone());
+        if let Some(expanded) =
+            parse_object(body, &mut var_scope, &mut next_var, &aliases, &mut expanding)
+        {
+            if mentions(&expanded, name) {
+                cyclic.push(name.clone());
+            }
+            if !alias_names.iter().any(|(shape, _)| shape == &expanded) {
+                alias_names.push((expanded, name.clone()));
+            }
+        }
+    }
 
     let mut ctx = Ctx {
         schemes: BTreeMap::new(),
@@ -1346,7 +1525,16 @@ pub fn solve(program: &Expr) -> Solved {
         subst: Subst::new(),
         next_var,
         diagnostics: Vec::new(),
+        alias_names,
     };
+    for name in cyclic {
+        ctx.fail(format!(
+            "recursive type alias `{name}`: a type may not be defined in terms of \
+             itself, since expanding it would never finish — hint: give the \
+             recursive position its own leaf object, or model the recursion with a \
+             Coproduct whose variants are finite (docs/CATEGORY.md)"
+        ));
+    }
 
     // A declared signature's own variables are quantified from the start:
     // `(var A)` is generic at every use, which is the whole point of
@@ -1443,6 +1631,7 @@ pub fn solve(program: &Expr) -> Solved {
         costs: ctx.costs,
         declared: declared.keys().cloned().collect(),
         program_cost,
+        aliases: ctx.alias_names,
         diagnostics: ctx.diagnostics,
     }
 }
@@ -2338,6 +2527,99 @@ mod tests {
           ((_ f X ([Pair] A B))
            (_ g ([Pair] A B) Y)
            (_ h (* Marked A) (* Marked B)))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
+    }
+
+    // ── type aliases ─────────────────────────────────────────────────────
+
+    #[test]
+    fn an_alias_and_the_type_it_names_are_the_same_object() {
+        // Transparent, not nominal: a macro declared over the alias
+        // composes with one declared over the written-out type, in either
+        // direction, because they ARE the same object.
+        let source = r#"
+          ((_ CodedCase (* Coded ([Case] Narrative Term)))
+           (_ produce Report CodedCase)
+           (_ consume (* Coded ([Case] Narrative Term)) Verdict)
+           (~ produce (r) '(-> ,r "p")) (~ consume (c) '(-> ,c "c"))
+           (-> (produce 1) (consume 2)))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
+    }
+
+    #[test]
+    fn an_alias_still_catches_a_genuine_mismatch_and_names_itself() {
+        // The point of naming a type is that the diagnostic uses the name:
+        // unfolding four levels of a type the caller deliberately gave a
+        // name to is exactly what a reader does not need.
+        let source = r#"
+          ((_ CodedCase   (* Coded ([Case] Narrative Term)))
+           (_ ScoredCause (* Scored ([Causality] Score Rationale)))
+           (_ produce Report CodedCase)
+           (_ consume ScoredCause Verdict)
+           (~ produce (r) '(-> ,r "p")) (~ consume (c) '(-> ,c "c"))
+           (-> (produce 1) (consume 2)))
+        "#;
+        let diagnostics = check(source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("ScoredCause"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("CodedCase"), "{diagnostics:?}");
+        assert!(!diagnostics[0].contains("Causality"), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn an_alias_may_name_an_arrow_and_nest_inside_another_alias() {
+        let source = r#"
+          ((_ CodedCase   (* Coded ([Case] Narrative Term)))
+           (_ ScoredCause (* Scored ([Causality] Score Rationale)))
+           (_ Method      (-> CodedCase ScoredCause))
+           (_ naranjo CodedCase ScoredCause)
+           (_ adjudicate ([Assessment] Method CodedCase) ScoredCause)
+           (~ naranjo (c) '(-> ,c "n"))
+           (~ adjudicate (p) '(-> ,p "a"))
+           (~ assess (c) '([(adjudicate)] naranjo (fetch ,c))))
+        "#;
+        assert!(check(source).is_empty(), "{:?}", check(source));
+
+        let expr = parse(source).unwrap();
+        let solved = solve(&expr);
+        // Rendered back in the caller's own vocabulary, at every depth.
+        assert_eq!(
+            solved.label("adjudicate").unwrap(),
+            "adjudicate : Assessment\u{27e8}Method, CodedCase\u{27e9} \u{2192} ScoredCause  \u{b7}  1 call"
+        );
+    }
+
+    #[test]
+    fn a_recursive_alias_is_refused_rather_than_expanded_forever() {
+        let source = r#"
+          ((_ Loop (* Wrap Loop))
+           (_ f Loop Verdict)
+           (~ f (x) "f"))
+        "#;
+        let diagnostics = check(source);
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0].contains("recursive type alias"), "{diagnostics:?}");
+        assert!(diagnostics[0].contains("Loop"), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_two_operand_declaration_is_an_alias_and_never_a_signature() {
+        // `(_ Name TYPE)` must not be read as a macro named `Name`
+        // consuming `TYPE`; arity is the whole disambiguation.
+        let expr = parse("((_ CodedCase (* Coded Case)) (~ CodedCase (x) \"x\"))").unwrap();
+        let solved = solve(&expr);
+        assert!(!solved.declared.contains("CodedCase"), "{:?}", solved.declared);
+        assert!(solved.diagnostics.is_empty(), "{:?}", solved.diagnostics);
+    }
+
+    #[test]
+    fn an_alias_carries_a_generic_variable_through() {
+        let source = r#"
+          ((_ Boxed (* Box (var A)))
+           (_ wrap (var A) Boxed)
+           (~ wrap (x) x))
         "#;
         assert!(check(source).is_empty(), "{:?}", check(source));
     }

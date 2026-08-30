@@ -28,6 +28,17 @@ fn declaration_label(args: &[Expr]) -> Option<String> {
         }
     }
     let (target, domain_expr, codomain_expr, max_chars, max_fires) = match args {
+        // Two operands is a type alias: `Name := TYPE`, drawn as the
+        // definition it is rather than as a promise about a macro.
+        [Expr::Symbol(alias), body] => {
+            let mut var_scope = std::collections::BTreeMap::new();
+            let mut next_var = 0u32;
+            let mut expanding = std::collections::BTreeSet::new();
+            let aliases = crate::category::Aliases::new();
+            let named =
+                crate::category::parse_object(body, &mut var_scope, &mut next_var, &aliases, &mut expanding)?;
+            return Some(format!("{alias} := {named}"));
+        }
         [Expr::Symbol(target), domain, codomain] => (target, domain, codomain, None, None),
         // An unparseable budget operand is exactly what
         // `collect_signatures` leaves undeclared entirely, never
@@ -42,8 +53,10 @@ fn declaration_label(args: &[Expr]) -> Option<String> {
     };
     let mut var_scope = std::collections::BTreeMap::new();
     let mut next_var = 0u32;
-    let domain = crate::category::parse_object(domain_expr, &mut var_scope, &mut next_var)?;
-    let codomain = crate::category::parse_object(codomain_expr, &mut var_scope, &mut next_var)?;
+    let mut expanding = std::collections::BTreeSet::new();
+    let aliases = crate::category::Aliases::new();
+    let domain = crate::category::parse_object(domain_expr, &mut var_scope, &mut next_var, &aliases, &mut expanding)?;
+    let codomain = crate::category::parse_object(codomain_expr, &mut var_scope, &mut next_var, &aliases, &mut expanding)?;
     let mut budgets = Vec::new();
     if let Some(chars) = max_chars {
         budgets.push(format!("≤ {chars} chars"));

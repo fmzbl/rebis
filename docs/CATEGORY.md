@@ -398,6 +398,56 @@ factor that disagrees, buried inside an `Arrow` inside a `Tagged` inside
 the declared domain's own `Product`: nothing about the signature being
 large hides the leaf that does not match.
 
+## Naming a type: `(_ Name TYPE)`
+
+An operand count decides which kind of declaration a `_` is. Three operands
+declare a morphism; **two** declare a **type alias**:
+
+```rebis
+(_ CodedCase   (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+(_ ScoredCause (* Scored ([Causality] Score Rationale)))
+(_ Method      (-> CodedCase ScoredCause))
+
+(_ adjudicate ([Assessment] Method Method CodedCase) ScoredCause)
+```
+
+Without the three aliases, `adjudicate`'s declaration is eight lines that
+repeat the same nested object four times. No new head and no grammar change
+were needed: `(_ f A B)` says what `f` consumes and answers, `(_ Name TYPE)`
+says `Name` *is* `TYPE`.
+
+**Transparent, not nominal.** An alias and the type it names are the *same
+object* — a macro declared over `CodedCase` composes with one declared over
+the written-out form, in either direction, and equality is still equality of
+the fully expanded shape. Naming a type here is for not repeating it, not
+for making it incompatible with itself.
+
+**Aliases nest, including through arrows.** `Method` above names a morphism
+type, so it can sit in a product factor where a higher-order parameter is
+expected.
+
+**Diagnostics fold back**, at every depth, by exact shape:
+
+```
+type mismatch in `[]`: mediator `adjudicate`'s product
+Assessment⟨Method, Method, CodedCase⟩ expects `Method` at position 2
+(counting from 1), found `CodedCase → Scored Causality⟨Score, Certainty⟩`
+```
+
+The asymmetry is useful rather than accidental: the expected factor *is*
+`Method`, so it prints as `Method`; the found one matches no alias — it is
+precisely the thing that drifted — so it prints expanded, showing the
+disagreement at the leaf where it happened. An alias says what was wanted;
+the expansion says what went wrong.
+
+**A recursive alias is refused**, not expanded forever: `(_ Loop (* Wrap
+Loop))` reports `recursive type alias`. The object grammar has no
+fixed-point operator, so a recursive type has nothing here to mean; model a
+recursive shape with a `Coproduct` over finite variants instead.
+
+`rebis mandala` draws an alias as the definition it is — `Name := TYPE` —
+and a morphism as the promise it is, `f : A → B`.
+
 ## Generics: `(var Name)`, explicit and inferred
 
 `(var A)` writes an explicit, universally quantified type variable into a

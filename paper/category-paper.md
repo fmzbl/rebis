@@ -71,7 +71,7 @@ against the real interpreter.
 
 **Part IV — The Object Model and the Checker**
 17. Objects are Rebis expressions
-18. Declaring a signature
+18. Declaring a signature, and naming a type
 19. Totality: every expression has a type
 20. Inference and generality
 21. What the checker guarantees
@@ -1071,7 +1071,7 @@ draws no distinction between "the outermost qualification changed" and
 "a qualification three layers down changed": both are simply two objects
 that no longer match.
 
-## 18. Declaring a signature
+## 18. Declaring a signature, and naming a type
 
 `(_ f A B)` declares `f : A → B`. `_` is reserved the same way any other
 structural head is — a program may not define or bind a macro named `_` —
@@ -1093,6 +1093,52 @@ answer is treated as declined rather than truncated, because inventing a
 shortened form of a model's own words at an arbitrary character boundary is
 exactly the kind of manufactured answer this system otherwise refuses to
 produce.
+
+### 18.1 Naming a type: aliases
+
+A signature's operand count is what says which kind of declaration it is.
+Three operands declare a morphism. **Two** declare a **type alias**:
+
+```rebis
+(_ CodedCase (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+```
+
+`CodedCase` now stands for that object anywhere a type is read. No new head
+and no grammar change were needed to tell the two apart — `(_ f A B)` says
+what `f` consumes and answers, `(_ Name TYPE)` says that `Name` *is* `TYPE`,
+and the arity is unambiguous.
+
+Aliases are **transparent**, not nominal. The alias and the type it names
+are the *same object*: a macro declared over `CodedCase` composes with one
+declared over the written-out form, in either direction, and no conversion
+exists or is needed. This is deliberate — a nominal alias would create new
+distinctions, and the reason to name a type here is to stop repeating it,
+not to make it incompatible with itself. (Making an alias opaque is a
+different feature, and §23 lists it among the things not built.)
+
+They nest, including through arrows, which is where they pay for
+themselves:
+
+```rebis
+(_ ScoredCause (* Scored ([Causality] Score Rationale)))
+(_ Method      (-> CodedCase ScoredCause))
+```
+
+`Method` names a *morphism type* — the higher-order case of §17 — so a
+declaration whose domain is a product of two methods and a case reads as
+`([Assessment] Method Method CodedCase)` rather than as twenty-odd lines of
+nested constructors. §31 shows the same system written both ways.
+
+Diagnostics fold back through aliases at every depth, so what a reader
+wrote is what a reader is shown. The fold is by exact shape, which produces
+a useful asymmetry: an object that *is* the alias prints as the alias, and
+one that has drifted from it prints expanded, at the leaf where it drifted
+(§31.5).
+
+A self-referential alias — `(_ Loop (* Wrap Loop))` — is refused rather
+than expanded forever. Rebis's object grammar has no fixed-point operator,
+so a recursive type has no meaning here to give it; a recursive *shape* is
+modelled with a `Coproduct` over finite variants instead.
 
 ## 19. Totality: every expression has a type
 
@@ -1848,10 +1894,10 @@ because the domain nests:
 | (* Scored ([Causality] Score Rationale)) | an assessment, marked as scored |
 
 The deepest declaration in the system is `adjudicate`'s domain, five
-constructors down: a `Assessment`-tagged **product** of three factors, the
+constructors down: an `Assessment`-tagged **product** of three factors, the
 first two of which are **arrows** — causality methods, passed by name and
-unapplied — whose own codomains are **tagged** **products**. Written out,
-it is a single expression in the language's ordinary grammar:
+unapplied — whose own codomains are **tagged** **products**. Written out in
+full, it is a single expression in the language's ordinary grammar:
 
 ```rebis
 (_ adjudicate
@@ -1872,49 +1918,63 @@ Rationale⟩`. It says exactly what the domain requires: to reconcile a
 causality assessment you need two *methods* and one *case*, and the methods
 are things you run, not things you have already run.
 
+### 31.2.1 Naming the types
+
+Written that way, the declaration is correct and nearly unreadable — and
+the same nested object appears six times across the system, which is six
+chances to write it differently. A **type alias** (§18.1) gives it a name:
+
+```rebis
+(_ CodedCase   (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+(_ ScoredCause (* Scored ([Causality] Score Rationale)))
+(_ Method      (-> CodedCase ScoredCause))
+```
+
+and the declaration becomes the sentence the domain would have used
+anyway:
+
+```rebis
+(_ adjudicate ([Assessment] Method Method CodedCase) ScoredCause)
+```
+
+Nothing about the checking changes. Aliases are **transparent**: `Method`
+and the arrow it names are the same object, so a macro declared over one
+composes with a macro declared over the other, and the equality checked is
+still equality of the fully expanded shape. What changes is what a reader —
+and a diagnostic — has to hold in their head. The system below is written
+this way throughout.
+
 ### 31.3 The system
 
 ```rebis
 (
+  (_ Triaged     (* Triaged ([Intake] Narrative Reporter Product)))
+  (_ CodedCase   (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+  (_ ScoredCause (* Scored ([Causality] Score Rationale)))
+  (_ Method      (-> CodedCase ScoredCause))
+  (_ FiledCase   (* Filed ([Dossier] Clock Receipt)))
+  (_ Regulator   (Coproduct (* FDA FiledCase) (* EMA FiledCase) (* PMDA FiledCase)))
+
   (_ read-narrative Report Narrative)
   (_ read-reporter  Report Reporter)
   (_ read-product   Report Product)
-  (_ triage ([Intake] Narrative Reporter Product)
-            (* Triaged ([Intake] Narrative Reporter Product)))
+  (_ triage ([Intake] Narrative Reporter Product) Triaged)
+  (_ code-reaction Triaged CodedCase)
 
-  (_ code-reaction (* Triaged ([Intake] Narrative Reporter Product))
-                   (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
+  (_ naranjo CodedCase ScoredCause)
+  (_ who-umc CodedCase ScoredCause)
+  (_ adjudicate ([Assessment] Method Method CodedCase) ScoredCause)
 
-  (_ naranjo (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
-             (* Scored ([Causality] Score Rationale)))
-  (_ who-umc (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
-             (* Scored ([Causality] Score Rationale)))
+  (_ expedite  ScoredCause FiledCase any 6)
+  (_ aggregate ScoredCause FiledCase any 1)
+  (_ route     ScoredCause FiledCase any 2)
 
-  (_ adjudicate
-     ([Assessment]
-       (-> (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
-           (* Scored ([Causality] Score Rationale)))
-       (-> (* Coded ([Case] Narrative ([Reaction] Term Seriousness)))
-           (* Scored ([Causality] Score Rationale)))
-       (* Coded ([Case] Narrative ([Reaction] Term Seriousness))))
-     (* Scored ([Causality] Score Rationale)))
-
-  (_ expedite  (* Scored ([Causality] Score Rationale))
-               (* Filed ([Dossier] Clock Receipt)) any 6)
-  (_ aggregate (* Scored ([Causality] Score Rationale))
-               (* Filed ([Dossier] Clock Receipt)) any 1)
-  (_ route     (* Scored ([Causality] Score Rationale))
-               (* Filed ([Dossier] Clock Receipt)) any 2)
+  (_ submit-fda  FiledCase Acknowledgement)
+  (_ submit-ema  FiledCase Acknowledgement)
+  (_ submit-pmda FiledCase Acknowledgement)
+  (_ file-with   Regulator Acknowledgement)
 
   (_ attest (var A) (* Attested (var A)))
-
-  (_ submit-fda  (* Filed ([Dossier] Clock Receipt)) Acknowledgement)
-  (_ submit-ema  (* Filed ([Dossier] Clock Receipt)) Acknowledgement)
-  (_ submit-pmda (* Filed ([Dossier] Clock Receipt)) Acknowledgement)
-  (_ file-with (Coproduct (* FDA  (* Filed ([Dossier] Clock Receipt)))
-                          (* EMA  (* Filed ([Dossier] Clock Receipt)))
-                          (* PMDA (* Filed ([Dossier] Clock Receipt))))
-               Acknowledgement)
 
   (~ read-narrative (r) '(-> ,r "Extract the clinical narrative only."))
   (~ read-reporter  (r) '(-> ,r "Extract the reporter's qualification only."))
@@ -1943,7 +2003,6 @@ are things you run, not things you have already run.
                    "Record the transmission receipt.")))
 
   (~ aggregate (s) '(-> ,s "Add one line to the periodic aggregate report."))
-
   (~ route (s) '(% (is-serious) (expedite ,s) (aggregate ,s)))
 
   (~ intake (r)
@@ -2009,15 +2068,19 @@ leaf, five constructors deep, inside an arrow, inside a product:
 
 ```
 type mismatch in `[]`: mediator `adjudicate`'s product
-Assessment⟨… → Scored Causality⟨Score, Rationale⟩, … , …⟩ expects
-Coded Case⟨…⟩ → Scored Causality⟨Score, Rationale⟩ at position 2
+Assessment⟨Method, Method, CodedCase⟩ expects Method at position 2
 (counting from 1), found
-Coded Case⟨…⟩ → Scored Causality⟨Score, Certainty⟩
+CodedCase → Scored Causality⟨Score, Certainty⟩
 ```
 
 Nothing about the signature being large hides the one leaf that disagrees,
 and the diagnostic names the position rather than leaving a reader to
-compare two long objects by eye.
+compare two long objects by eye. Note which side folds back to a name and
+which does not: the *expected* factor is exactly `Method`, so it prints as
+`Method`; the *found* one matches no alias, because it is precisely the
+thing that drifted, so it prints expanded — showing the disagreement at
+the leaf where it happened. An alias says what was wanted; the expansion
+says what went wrong.
 
 **Two paths that stopped agreeing.** Changing `aggregate`'s codomain to a
 `Queued` batch — an entirely reasonable refactor in isolation, and a

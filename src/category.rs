@@ -1018,15 +1018,17 @@ fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32) -> Cost {
         // calls the program never makes.
         //
         // One further case keeps this sound rather than merely closer.
-        // When every operand is a LIST, `$` is the list monoid instead
-        // and fires nothing at all. Which it is depends on runtime
-        // values, so the floor is `1` only when some operand is a literal
-        // prompt — that rules list-append out — and `0` otherwise.
+        // When EVERY operand is a list, `$` is the list monoid instead and
+        // fires nothing at all — a list literal is written `'(…)`, a quote,
+        // so that is the shape to look for. Any other `$` assembles text and
+        // fires once, whatever its operands were: `($ (.) (.))` still sends
+        // one prompt, and pricing it at nothing was an under-count found by
+        // differencing this checker against a second implementation.
         Expr::Concat(items) => {
-            if items.iter().any(|item| matches!(item, Expr::Prompt(_))) {
-                Cost::one(weight)
-            } else {
+            if !items.is_empty() && items.iter().all(|item| matches!(item, Expr::Quote(_))) {
                 Cost::FREE
+            } else {
+                Cost::one(weight)
             }
         }
         // `><` interpolates its operands to one prompt exactly as `$`
@@ -2113,12 +2115,18 @@ mod tests {
     }
 
     #[test]
-    fn a_list_append_fires_nothing_so_its_floor_is_zero() {
+    fn a_list_append_fires_nothing_but_everything_else_fires_once() {
         // `$` over lists is the list monoid, not a prompt — it fires
-        // nothing. Which reading applies depends on runtime values, so the
-        // floor is 1 only when a literal prompt rules list-append out.
+        // nothing, and every operand has to be one for that reading to
+        // apply.
         assert_eq!(cost("($ '(1 2) '(3 4))"), 0);
+        // Anything else assembles text and sends it, whatever the operands
+        // were. Pricing these at nothing was an under-count: the identity
+        // fires nothing itself, but a `$` around it still sends a prompt.
         assert_eq!(cost(r#"($ "text=" '(1 2))"#), 1);
+        assert_eq!(cost("($ (.) (.))"), 1);
+        assert_eq!(cost("($ (.) '(1 2))"), 1);
+        assert_eq!(cost(r#"($ "a" "b")"#), 1);
     }
 
     #[test]

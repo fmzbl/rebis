@@ -625,6 +625,14 @@ Four properties:
 - **a declined value is reported, not fatal** — `UnboundValue`, and the body
   runs with the name standing for nothing, so it can test what came back.
 
+A bound name also carries a **type**: whatever the value answered, checked
+wherever the body uses it. `(= v (mk "q") (want v))` is refused when `mk`
+answers a `Number` and `want` consumes a `Text`. This is unlike a macro
+parameter, deliberately — a parameter is syntax substituted afresh at each
+call site, so a disagreement between two of its uses is not the author's
+mistake and is not reported; a `=` value runs once and has exactly one
+type, so a disagreement is one.
+
 A bound name interpolates inside `$` as its value, which is how a prompt is
 written around an answer:
 
@@ -1442,11 +1450,25 @@ real disagreement surfaces at the composition that owns it.
 *floor* on the model calls it cannot avoid firing: `(.)` is free, a prompt
 costs one, `->` sums its stages, a `[]` product **sums** its branches
 because every branch runs, and a `%` coproduct **mins** them because
-exactly one does. A fifth operand declares a ceiling on that floor —
+exactly one does. A macro **call** costs whatever its expansion costs —
+the callee's body with the arguments substituted — because Rebis
+substitutes rather than evaluates, so an argument has no price of its own
+and where its parameter sits decides it: unmentioned it never runs, inside
+a `$` it becomes text and still does not fire. A fifth operand declares a
+ceiling on that floor —
 `(_ pipeline Repo Verdict any 4)`, where `any` skips the character ceiling
 — and a program whose structure already guarantees more calls than it
 promised is refused before making the first. See `docs/CATEGORY.md`'s
 "The enrichment".
+
+Two further checks come from the same table. A `(var A)` in a declaration
+is **rigid** while `f`'s own body is checked — it promised to work for
+every object a caller might choose, so the body may pick none — and a
+call's **argument count** must be one `apply` can bind: exactly the
+parameter count, or at least the parameters before a gathering `,rest`. A
+spread (`,name` on something that is not one of the body's parameters) is
+exempt from both, because it hands over a list whose length is not
+knowable here.
 
 `_` is reserved the same way `operate` and `.` are: it cannot be redefined
 with `~` or rebound with `=`. Left inside a program that passes its check,
@@ -1462,8 +1484,12 @@ changes; over budget, the answer becomes nothing (the same "declined"
 reading an unbound `=` value gets) and `RuntimeDiagnostic::OverBudget`
 reports the name, the declared ceiling, and the actual length — never a
 silent truncation. A three-operand declaration is never budget-checked,
-and a fourth operand that is not a bare unsigned integer is left
-undeclared rather than guessed at. See `docs/CATEGORY.md`'s "A fourth
+and a fourth operand that is not a bare unsigned integer is **refused**
+with a diagnostic — it used to be dropped in silence, which left the
+program running with no ceiling while its author believed one was being
+enforced. Every malformed `_` is now reported rather than ignored: a wrong
+operand count, a target that is not a bare name, a domain or codomain that
+is not a type, and a ceiling too large for its counter. See `docs/CATEGORY.md`'s "A fourth
 operand" section, and `std/assurance.rebis`'s `std-bounded` for the
 *retry*-instead-of-*decline* alternative when a caller wants a shorter
 answer rather than a refused one.

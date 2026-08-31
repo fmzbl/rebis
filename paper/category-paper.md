@@ -911,10 +911,15 @@ The composition and product cases add over sub-executions that all occur.
 The coproduct case takes a minimum over the only two families of execution
 available. The **interpolating** forms — `$`, `><`, and `*`'s topic — fire
 once for the assembled string and *not once per operand*, because their
-operands contribute text rather than running. Every remaining case either
-passes its body's cost through unchanged — an effort rung, a model binding,
-a context prefix do not change *what* runs, only how — or contributes `0`,
-which is a lower bound on any non-negative quantity. ∎
+operands contribute text rather than running. A **call** `(f a …)` is the
+cost of its expansion: `f`'s body with the arguments substituted, which is
+the expression the interpreter will actually run in its place, so the
+induction hypothesis applies to it directly. A call whose expansion is
+already in progress on the current path — recursion — contributes `0`.
+Every remaining case either passes its body's cost through unchanged — an
+effort rung, a model binding, a context prefix do not change *what* runs,
+only how — or contributes `0`, which is a lower bound on any non-negative
+quantity. ∎
 
 The interpolating clause is worth flagging, because an earlier version of
 this checker did not have it: `$` and `><` summed their operands, so
@@ -925,6 +930,37 @@ precisely the false alarm this section promises cannot happen. The error was
 found by auditing the checker against the interpreter rather than against
 this paper's own prose, which is the only direction that finds it. A
 sound-by-construction argument is only as good as its case analysis.
+
+The **call** clause has the same history, and the same moral, one level
+deeper. An earlier version summed a call's arguments alongside its callee's
+body — the obvious reading, and wrong twice over. Rebis expands a macro by
+*substituting* its parameters rather than by evaluating its arguments, so
+an argument whose parameter the body never mentions is not deferred: it is
+never inserted anywhere and disappears with the expansion.
+`(~ ignore (x) "fixed")` applied to a prompt fires once, and the sum said
+twice.
+
+Correcting only that was still wrong, because it kept the assumption that
+an argument *has* a cost. It does not. Its price is decided by where its
+parameter sits in the body: unmentioned, it never runs; inside a `$`, it
+becomes text and still does not fire; inside a `%` branch, it fires only if
+that branch is chosen. `(~ use (x) ($ "wrap" x))` fires once and
+`(~ stage (x) (-> "first" x))` fires twice, on the same argument.
+
+So the call clause does not compute anything about arguments at all. It
+expands, and prices the expansion — asking the question the interpreter
+will answer rather than modelling it. This is why the clause is sound by
+construction rather than by argument: it calls the interpreter's own
+substitution, so it cannot drift from it, which is precisely what the `$`
+error was.
+
+The recursion sub-clause is a separate choice worth naming. Stopping at a
+fixed expansion depth would also terminate, but it would make the floor a
+property of the checker rather than of the program: a self-calling macro
+expanded twelve times reports thirteen firings, and thirteen is a fact
+about the traversal. Stopping on the *cycle* keeps the number a statement
+about the program, at the price of under-counting recursion — the safe
+direction, and the same one every unseeable construct here takes.
 
 One boundary the claim does not cross: the floor is a statement about
 executions that run to completion, not about executions cut short. Every
@@ -1365,8 +1401,8 @@ instantiation** of its variables. Two compositions may therefore use `echo`
 at two different concrete objects without either constraining the other:
 
 ```rebis
-(-> (produce-number 1) (echo))   ; A is Number here
-(-> (produce-report 1) (echo))   ; A is Report here, independently
+(echo (produce-number 1))   ; A is Number here
+(echo (produce-report 1))   ; A is Report here, independently
 ```
 
 This is let-polymorphism in its ordinary sense — generalization at the
@@ -1379,6 +1415,29 @@ codomain, so a chain that feeds it a `Number` and then routes its answer
 into a stage consuming `Report` is a genuine mismatch and is reported as
 one. A general type is a promise about a *relationship*, not an absence of
 one.
+
+**A quantified variable is rigid where its definition is checked.** This is
+the other half of let-polymorphism, and omitting it costs the whole
+discipline. `(var A)` means "the caller picks" at a use site and "this body
+works for every choice" at the definition site, and the two readings pull
+in opposite directions: a use needs a solvable hole, a definition needs
+something the body cannot solve. Instantiating freshly in both places lets
+a body *choose*, and a body that chooses has not implemented the promise:
+
+```rebis
+(_ double Number Number)
+(_ ident (var A) (var A))
+(~ ident (x) (double x))       ; refused
+```
+
+Skolemizing the declared variables while checking the definition — holding
+them rigid, so they unify with themselves and nothing else — is what makes
+the promise a promise. Without it this program was accepted, and the
+substitution the body produced was then read back over the declaration, so
+the checker reported `ident : Number → Number`. The declaration a reader
+sees is now the declaration the author wrote, unconditionally; a solved
+substitution describes one body and is never mistaken for the contract
+every caller was given.
 
 Inferred signatures are generalized by the same rule as declared ones. There
 is no second class of inferred type: what a declaration buys is not
@@ -1396,7 +1455,11 @@ Four shapes are checked against the table of declared signatures:
    consumes.
 2. **Product composition**, `[]` (§11): each branch's own answer is checked
    against the corresponding factor of the mediator's declared domain, in
-   source order. A mediator declared over a different arity than it was
+   source order, and the branches are required to agree on what they
+   *consume*, since a product hands every branch the same input. The square
+   answers `X → C` for that common input `X` — not the mediator's product
+   domain, which is what the square hands the mediator rather than what it
+   asks a caller for. A mediator declared over a different arity than it was
    actually given branches is reported before any branch's own type is
    examined. The square as a whole also carries a type of its own for
    whatever composes it further: a declared mediator's codomain is exactly

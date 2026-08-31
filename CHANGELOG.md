@@ -5,6 +5,76 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### type system
+
+- **Declarations fail closed.** Every syntactically present `_` now leaves
+  either a signature or a diagnostic. `(_ f)`, a target that is not a bare
+  name, a domain or codomain that is not a type, a ceiling that is not a
+  number, and a ceiling too large for its counter were all discarded in
+  silence, and the program then ran with no ceiling at all — an author sees
+  an accepted program and believes a budget is enforced. Declining to
+  *infer* an unknown shape is conservative; declining to read a ceiling the
+  author wrote is not.
+
+- **A declared universal is rigid inside its own definition.**
+  `Object::Var` meant both "a hole the solver may fill" and "a variable the
+  author quantified". Conflating them let `(_ ident (var A) (var A))` be
+  implemented by calling a `Number → Number` helper — and the
+  generalization step then read the solved substitution back over the
+  declaration, so `rebis typecheck` printed `ident : Number → Number`. It
+  accepted a lie and then told one. `Object::Rigid` is the distinction, and
+  a declared scheme is now restored exactly as written.
+
+- **A call is priced by expanding it.** An argument has no cost of its own:
+  Rebis substitutes rather than evaluates, so where a parameter sits
+  decides the price. Unmentioned, the argument never runs; inside a `$` it
+  becomes text and still does not fire; only a position that runs it costs
+  anything. Summing arguments made the floor exceed what a program can
+  spend — and a declared budget is refused against that floor, so a false
+  alarm was reachable, which is the one thing the enrichment promises
+  cannot happen. Recursion stops on a **cycle** rather than a depth limit,
+  so the floor stays a property of the program.
+
+- **A `[]` mediator written as a bare name is charged.** Everywhere else a
+  bare name is a reference and nothing runs; in mediator position it is the
+  macro that converges the branches. Every square in the library was
+  missing it.
+
+- **A square's branches must agree on what they consume**, since a product
+  hands every branch the same input — and the square now answers that
+  common input, not the mediator's product domain, which is what it hands
+  the mediator rather than what it asks a caller for.
+
+- **`=` binds a type**, and the top-level walk enters its scope instead of
+  descending past it into two unrelated siblings. This exposed that a
+  **read** (`&: source`) was typed as a pass-through wrapper, answering its
+  own path rather than the source's contents.
+
+- **Argument counts are checked**, mirroring `apply`'s rule: equality, or a
+  floor for a gathering macro. A **spread** (`,name` on a non-parameter) is
+  checked neither positionally nor for count, because one written argument
+  may become five.
+
+- **Unification is transactional.** A structural unify that failed halfway
+  left its earlier bindings behind, so later checks read a substitution
+  shaped by a failure.
+
+### standard library
+
+- **`std-keep` and `std-considered` were each defined twice**, in modules
+  that both load, so the later one silently won and one of each pair was
+  unreachable through `(# std)`. The loader's definition count had
+  disagreed with the source all along — 307 against 309 — and nothing read
+  it. Renamed to `std-keep-spell` (`std/grimoire`) and
+  `std-considered-privately` (`std/imaginary`); `std/memory` and
+  `std/thought` keep the plain names they already effectively owned.
+
+- **Four declarations promised more than their bodies could keep**, found
+  by rigidity: `std-commutator` declared its stages over a variable
+  unrelated to the work they are handed, `std-solve` declared an answer
+  unrelated to the chain producing it, and `std-descend` promised its outer
+  stage could answer anything while requiring a `Topic`.
+
 ### language
 
 - **`[cons]` — the one constructor, and `map`/`filter` with it.** Phase 6 of

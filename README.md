@@ -37,13 +37,18 @@ executable mediator code.
   object and a cost — and the cost operations are forced by semantics
   `docs/ALGEBRA.md` already proved: `(.)` is free, a prompt costs one, `->`
   sums, a `[]` product **sums** its branches because every branch runs, and
-  a `%` coproduct **mins** them because exactly one does. Cost is a provable
-  *floor*, never an estimate, and is weighted by the effort rung each call
-  asks for — so `(_ f A B any 3)` refuses a program whose own structure
-  already guarantees more than it promised, before a single call is made.
-  Types are inferred where they are not declared, generic where `(var A)`
-  says so, named where `(_ Name TYPE)` says so, and enforced once opted
-  into. The standard library and the loki collection are both fully
+  a `%` coproduct **mins** them because exactly one does. A macro call
+  costs whatever its *expansion* costs, because Rebis substitutes rather
+  than evaluates — so an argument has no price of its own, and where its
+  parameter sits decides it. Cost is a provable *floor*, never an estimate,
+  and is weighted by the effort rung each call asks for — so
+  `(_ f A B any 3)` refuses a program whose own structure already
+  guarantees more than it promised, before a single call is made. Types are
+  inferred where they are not declared, generic where `(var A)` says so —
+  and *rigid* inside the definition that promised it, so a body cannot
+  discharge `∀A. A → A` by picking `Number` — named where `(_ Name TYPE)`
+  says so, and enforced once opted into. Argument counts are checked, and a
+  malformed declaration is refused rather than silently dropped. The standard library and the loki collection are both fully
   declared and checked. `rebis typecheck` prints every solved signature and
   cost; `rebis mandala` draws them onto the circuit.
 - [Standard library](docs/STD.md), [API index](docs/STD_API.md), and

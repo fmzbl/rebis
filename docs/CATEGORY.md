@@ -60,6 +60,22 @@ every other candidate morphism into `A` and `B` factors uniquely through
 enough to type-check as one" is the honest, narrower claim `src/category.rs`
 actually relies on.
 
+**Every branch is handed the same input**, so their domains are one
+object and the checker unifies them. A square whose branches wanted
+different things used to pass silently — and the square then reported its
+*mediator's* product as its own domain, which is the shape it hands the
+mediator, not the shape it asks a caller for. It now answers `X → C`,
+where `X` is what the branches agree they consume.
+
+Three kinds of branch constrain that input not at all, and are passed
+over: `(.)`, which consumes whatever it is handed; a bare **name**, which
+is a morphism passed to the mediator *unrun* (`std/category`'s own
+`arbitrate` declares exactly those positions as arrows); and a bare
+**parameter**, which is syntax substituted afresh at each call site — so
+`'([(.)] ,a ,b)` legitimately gathers two branches that consume different
+objects, and unifying them would invent a constraint the language does not
+have.
+
 ## `^` as a dagger
 
 `invert_syntax` is a proven involution (`^(^(E)) = E`) that exchanges every
@@ -353,6 +369,7 @@ None of the cost operations below are invented for the checker. Each one is
 | `($ a b …)` | `1` | `$` assembles its operands into ONE string — nothing inside it fires — and that string fires once. |
 | `(>< a b …)` | `1` | `><` interpolates the same way and fires once to generate; what it generates does not exist yet to be counted. |
 | `(? …)`, `(+ ctx …)`, `(* topic …)`'s topic | `0` | Recall answers from the record; a context prefix frames; a supersede topic interpolates. None of them fire. |
+| `(f a b …)` | `cost(expansion)` | A macro call is priced by *expanding* it — substituting the arguments into `f`'s body — because that is what the evaluator does with it. See below: an argument has no price of its own. |
 
 An interpolating form costs **one**, not one per operand. Summing them would
 be an *over*-count, and a floor that over-counts is not a floor — it refuses
@@ -376,6 +393,45 @@ floor is always sound. (The floor describes executions that run to
 completion. Every call is claimed from a runtime budget, and an exhausted
 budget stops a program wherever it stands; reading that as "any program may
 fire zero times" would make the floor vacuous and is not what is meant.)
+
+### An argument has no price of its own
+
+The row for a call above is the one that cannot be written as a sum, and
+the reason is worth stating because it is easy to get wrong twice.
+
+Rebis expands a macro by **substituting** its parameters, not by evaluating
+its arguments. So what an argument costs is decided entirely by where its
+parameter sits in the body:
+
+```
+(~ ignore (x) "fixed")        (ignore ($ "a" "b"))   fires 1
+(~ use    (x) ($ "wrap" x))   (use    ($ "a" "b"))   fires 1
+(~ stage  (x) (-> "first" x)) (stage  ($ "a" "b"))   fires 2
+```
+
+Same argument, three prices. In the first the parameter is never
+mentioned, so the argument is never inserted anywhere and vanishes with
+the expansion — it is not deferred, it does not exist. In the second the
+parameter sits inside a `$`, which assembles its operands into one prompt,
+so the argument becomes text and still does not fire. Only in the third
+does it land in a position that runs.
+
+Charging an argument what it would cost standing alone gets the first two
+wrong, and gets them wrong in the **unsound** direction: the floor claims
+two firings for a program that can only make one. Since a declared budget
+is refused when the floor already exceeds it, that made a false alarm
+reachable — and "a refusal can never be a false alarm" is the whole of
+what this enrichment promises.
+
+So a call is expanded and the expansion is priced. This is not an
+approximation of the evaluator; it calls the evaluator's own `substitute`,
+so it cannot drift from it.
+
+**Recursion stops on a cycle, not on a depth.** A macro already being
+expanded on the current path contributes `0`. Stopping at a depth limit
+instead would make the floor a property of the checker rather than of the
+program — a self-calling macro expanded twelve times would be reported at
+thirteen firings, a number about the traversal.
 
 ### One call is not one price
 
@@ -614,9 +670,15 @@ compositions elsewhere in the same program can use `echo` at two different
 concrete objects without either use interfering with the other:
 
 ```rebis
-(-> (produce-number 1) (echo))   ; binds A to Number, here
-(-> (produce-report 1) (echo))   ; binds A to Report, here — unrelated
+(echo (produce-number 1))   ; A is Number, here
+(echo (produce-report 1))   ; A is Report, here — unrelated
 ```
+
+(Written as calls, not as `(-> … (echo))`. A macro's parameter is filled
+by an **argument**; what an arrow routes in is the other channel, reaching
+the prompts inside the body. So a one-parameter macro called with no
+arguments is an `ArityMismatch` the evaluator refuses — see "Arity",
+below.)
 
 This is ordinary let-polymorphism (Hindley–Milner's own discipline, not
 unrestricted polymorphism): a variable is generalized once, at the
@@ -659,13 +721,11 @@ Promoting a macro from inferred to declared (adding a plain `_` line, or a
 `(var ...)`-generic one) is what turns that shared binding into a per-use
 fresh one.
 
-Inference is also single-pass and definition-order sensitive: it does not
-build a dependency graph or iterate to a fixed point, so a macro used in a
-composition *before* its own `~` definition is reached may have its
-variables bound from that first use rather than from its body. Define a
-macro before using it in a composition for the most useful diagnostics —
-the same practical advice ordinary unification-based inference always
-comes with when it isn't given a dependency order to solve in.
+Macros are solved in **dependency order** — callees before callers, by a
+post-order walk of the call graph — so a macro's own body decides its type
+before any caller's use of it can. Source order does not matter. A
+recursive cycle has no callee-first order to find, so its members are
+solved where they stand and a self-reference contributes nothing.
 
 **A plain call's single argument is now checked, too.** Previously,
 `domain` was only ever consulted through composition (`->`/`<-`, a `[]`
@@ -680,12 +740,55 @@ itself knowable:
 (f (produce 1))    ; produce answers Report, f wants Number — refused
 ```
 
-Calls with zero or more than one argument stay unchecked positionally, on
-purpose — `domain` names what a macro consumes via composition, not a
-per-parameter shape, and guessing which of several arguments that would be
-is exactly the guess this module has always refused to make. See
-`a_plain_call_with_one_argument_is_now_checked_against_the_declared_domain`
-and `a_call_with_zero_or_several_arguments_is_not_checked_positionally`.
+Several arguments are checked **positionally** against a product domain of
+matching arity — see "Typing a macro's parameters", below, which is the
+same reading from the caller's side. A domain that is not such a product
+describes what the macro consumes as a whole, and then only the
+single-argument shape is checked against it; guessing which of several
+arguments a plain domain meant is the guess this module refuses to make.
+
+### Arity
+
+A call whose argument count cannot bind is refused before the program
+runs, mirroring `apply`'s own rule exactly: equality for an ordinary
+macro, and a floor for a gathering one (`(~ f (a b ,rest) …)` takes two or
+more). This is a runtime `ArityMismatch` the checker can prove, and
+anything it can prove it should refuse before the first model call.
+
+One shape is deliberately **not** checked: a **spread**. `,name`, where
+`name` is not one of the body's own parameters, hands a list to `apply`,
+which takes it apart into arguments — so one written argument may become
+five, and neither the count nor the positions are knowable here. The
+distinction is the evaluator's own: inside a macro body a `,x` on a
+parameter is consumed by substitution and never reaches the call as a
+comma, while a `,x` on anything else survives and spreads.
+
+### A declared universal is rigid while its definition is checked
+
+`(var A)` means two opposite things depending on which side of a
+declaration you are standing on, and the checker keeps them apart.
+
+At a **use** site it means "the caller picks" — a solvable hole, freshly
+instantiated, which is the let-polymorphism above. At a **definition**
+site it means "this body must work for every A a caller might pick", so
+the body may pick *none*. There, the variable is **rigid**: it unifies
+with itself and with nothing else.
+
+```rebis
+(_ double Number Number)
+(~ double (n) ($ "double" n))
+(_ ident (var A) (var A))
+(~ ident (x) (double x))       ; refused
+```
+
+`ident` promises to work for every object; `double` only works for
+`Number`. Without rigidity this was accepted — and worse, the solved
+substitution was then read back over the declaration, so the checker
+reported `ident : Number → Number`, which is not what the author wrote. It
+accepted a lie and then told one. A declared scheme is now restored
+exactly as written, and a rigid variable prints as `!A` so a mismatch
+reads as a broken promise rather than as two objects that happen to
+differ.
 
 ## Typing a macro's parameters
 
@@ -795,6 +898,40 @@ structural check that owns it.
 not name products of different arities — `([Sieve] a b c)` and `([Sieve] a
 b c d)` are a kind mismatch, reported as one. Give each shape its own name.
 
+## `=` binds a type, and the checker enters its scope
+
+`(= name value body)` runs `value` once and names its answer for `body`,
+so the name carries that answer's type — and a use of it that disagrees is
+a real mistake, not an ambiguity:
+
+```rebis
+(_ mk A Number)
+(_ want Text Text)
+(= v (mk "q") (want v))    ; refused: mk answers Number, want consumes Text
+```
+
+A `=` binding is kept in its own environment, separate from macro
+parameters, and the difference is not bookkeeping. A parameter is *syntax*
+substituted afresh at every call site, so a conflict between two of its
+uses is not the author's mistake and is deliberately not reported. A `=`
+binding is the opposite: one expression runs once and its answer is named,
+so the name has exactly one type. Sharing one map would extend the
+parameter's silence to bindings, and the silence is the only thing that
+made this gap survive.
+
+The binding is popped after its body, restoring any outer name it
+shadowed, so a scope does not leak into its siblings — and the top-level
+walk now visits a `=` as **one** expression. It used to descend through it
+into the value and the body as unrelated siblings, which is how the name
+connecting them carried nothing: the checker's scopes and the evaluator's
+disagreed exactly where a binding is what makes two halves one program.
+
+A related fix fell out of this. `(&: source)` — a **read** — was typed as
+a pass-through wrapper, so it answered its own path rather than what the
+source contains. Nothing caught it while `=` lost the type on the way
+through; `std/seam`'s `std-reading` then handed a path where the contents
+were meant to go.
+
 ## Coproducts and exhaustiveness
 
 `(Coproduct (* Tag1 A1) (* Tag2 A2) ...)` declares an n-ary tagged sum — the
@@ -841,6 +978,21 @@ checked at opposite moments, for a reason worth stating plainly — a
 computable from the program's own structure before anything runs. So `MAX`
 is enforced at run time and `FIRES` at check time, and that difference is
 not an inconsistency but the whole point of the enrichment above.
+
+**A malformed declaration is refused, never ignored.** Every
+syntactically present `_` leaves either a signature or a diagnostic:
+`(_ f)`, a target that is not a bare name, a domain or codomain that is
+not a type, a ceiling that is not a number, and a ceiling too large for
+its counter are all reported. They used to be discarded silently, and the
+program then ran with no ceiling at all — the author sees an accepted
+program and believes a budget is being enforced.
+
+That asymmetry is deliberate and worth naming, because the opposite habit
+is right everywhere else here. Declining to *infer* an unrecognized shape
+is conservative: the checker knows less and says less. Declining to *read
+a ceiling the author wrote* is not conservative at all, because the author
+already said what they wanted. A contract that fails open is worse than no
+contract, since it is the one thing in this module that can refuse a run.
 
 ```rebis
 (_ headline Report Summary 80)

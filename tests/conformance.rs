@@ -1265,6 +1265,27 @@ fn a_bare_tilde_is_a_value_but_not_a_dispatchable_operator() {
     );
 }
 
+/// A wrong argument count no longer reaches the evaluator at all: the type
+/// checker proves it first and refuses the program, so the diagnostic is a
+/// static one and the runtime `ArityMismatch` below it is unreachable from
+/// source. What the case actually promised — nothing fires, no output, the
+/// problem is named — is asserted here, one phase earlier.
+#[test]
+fn a_wrong_argument_count_is_refused_before_the_run() {
+    let source = "((~ one (x) ,x) (one \"a\" \"must not fire\"))";
+    let oracle = ScriptedOracle::new(&[Some("unexpected")]);
+    let mut record = empty_record();
+    let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
+    assert!(oracle.prompts().is_empty(), "a refused program fires nothing");
+    assert!(result.firings.is_empty());
+    assert_eq!(result.output, None);
+    let reported = format!("{:?}", result.diagnostics);
+    assert!(
+        reported.contains("arity mismatch") && reported.contains("one"),
+        "{reported}"
+    );
+}
+
 #[test]
 fn unknown_and_wrong_arity_calls_are_typed_diagnostics() {
     let cases = [
@@ -1272,14 +1293,6 @@ fn unknown_and_wrong_arity_calls_are_typed_diagnostics() {
             "(missing \"must not fire\")",
             RuntimeDiagnostic::UndefinedMacro {
                 name: "missing".into(),
-            },
-        ),
-        (
-            "((~ one (x) ,x) (one \"a\" \"must not fire\"))",
-            RuntimeDiagnostic::ArityMismatch {
-                name: "one".into(),
-                expected: 1,
-                actual: 2,
             },
         ),
     ];

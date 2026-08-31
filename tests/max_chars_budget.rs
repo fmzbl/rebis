@@ -89,10 +89,23 @@ fn a_declared_signature_with_no_fourth_operand_is_never_budget_checked() {
 }
 
 #[test]
-fn a_fourth_operand_that_is_not_a_bare_unsigned_integer_is_never_guessed_at() {
-    // Same conservatism as an unrecognized product domain in check_square:
-    // a shape this reader does not recognize leaves the signature
-    // undeclared rather than misreading it.
+fn a_fourth_operand_that_is_not_a_bare_unsigned_integer_is_refused_not_ignored() {
+    // This test used to assert the opposite — that an unreadable ceiling
+    // left the signature undeclared and the program ran on — by analogy
+    // with `check_square`'s conservatism about an unrecognized product
+    // domain. The analogy was wrong, and the difference is the whole
+    // point of a declaration.
+    //
+    // Declining to *infer* something is conservative: the checker knows
+    // less and says less. Declining to *read a ceiling the author wrote*
+    // is not conservative, because the author already said what they
+    // wanted and the program then runs with no ceiling at all. The author
+    // sees an accepted program and believes a budget is being enforced;
+    // nothing is. A contract that fails open is worse than no contract,
+    // since it is the one thing here that can refuse a run.
+    //
+    // So a malformed budget is now a diagnostic, and — like every other
+    // declaration violation — it refuses the run before firing anything.
     let expr = parse(
         r#"
           ((_ draft Topic Report NotANumber)
@@ -103,12 +116,15 @@ fn a_fourth_operand_that_is_not_a_bare_unsigned_integer_is_never_guessed_at() {
     .unwrap();
     let mut record = Record::from_texts::<&str>(&[]);
     let oracle = ScriptedOracle {
-        answer: "an answer of any length at all is fine since nothing was actually declared",
+        answer: "never reached: a program with a malformed declaration does not run",
     };
     let result = orchestrate(&expr, &mut record, &oracle);
-    assert_eq!(
-        result.output.as_deref(),
-        Some("an answer of any length at all is fine since nothing was actually declared")
+    assert_eq!(result.output, None, "a refused program fires nothing");
+    assert_eq!(result.diagnostics.len(), 1, "one problem, one diagnostic");
+    let reported = format!("{:?}", result.diagnostics[0]);
+    assert!(
+        reported.contains("draft") && reported.contains("NotANumber"),
+        "the diagnostic must name the declaration and the operand it could not \
+         read, so the author can find it: {reported}"
     );
-    assert_eq!(result.diagnostics, vec![]);
 }

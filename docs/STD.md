@@ -106,8 +106,8 @@ the resolution architecture, and what each module is for.
 | restart | `std/amend` | `std-corrected` `std-corrected-if` `std-holding` `std-holding-mechanically` `std-amended` | the `*` and `@` operators: correcting the record, and holding a rule across a chain |
 | restart | `std/meta` | `std-drafted` `std-tried-out` `std-vetted` `std-rewritten` | the `><` operator: a program that writes and runs a program |
 | restart | `std/source` | `std-reflected` `std-self-framed` `std-self-recall` `std-until` `std-unless-self` | the `<>` operator: a program that reads, recalls on, or re-enters itself |
-| restart | `std/grimoire` | `std-wish` `std-lore` `std-keep` `std-draft` `std-revise` `std-approve` `std-settle` `std-cast` `std-scribe` `std-spell` `std-session` | **phrasal** — a wish becomes a macro you keep: drafted with its price, approved before it runs, kept whole for the next wish of its kind |
-| restart | `std/imaginary` | `std-imagined` `std-weighed` `std-surveyed` `std-rehearsed` `std-ablated` `std-noted` `std-retried` `std-explored` `std-considered` `std-settled-privately` | the `{ }` space: exploring without remembering the exploration |
+| restart | `std/grimoire` | `std-wish` `std-lore` `std-keep-spell` `std-draft` `std-revise` `std-approve` `std-settle` `std-cast` `std-scribe` `std-spell` `std-session` | **phrasal** — a wish becomes a macro you keep: drafted with its price, approved before it runs, kept whole for the next wish of its kind |
+| restart | `std/imaginary` | `std-imagined` `std-weighed` `std-surveyed` `std-rehearsed` `std-ablated` `std-noted` `std-retried` `std-explored` `std-considered-privately` `std-settled-privately` | the `{ }` space: exploring without remembering the exploration |
 
 Mechanics the search tier leans on, all ordinary language semantics:
 

@@ -113,6 +113,24 @@ pub enum Object {
     /// synthesized for anything not yet known. Never written by hand
     /// outside a declaration.
     Var(u32),
+    /// A **rigid** variable: a declared universal, while the definition
+    /// that promised it is being checked.
+    ///
+    /// `Var` and `Rigid` are the two readings of the same `(var A)`, and
+    /// conflating them is unsound. At a *use* site `(var A)` means "the
+    /// caller picks", so it must be a solvable hole — that is
+    /// let-polymorphism, and `instantiate` makes a fresh `Var` for it. At
+    /// a *definition* site it means the opposite: "the body must work for
+    /// every A the caller might pick", so nothing the body does may
+    /// choose one. A `Var` there lets the body pick, and a declaration of
+    /// `∀A. A → A` implemented by a `Number → Number` helper was accepted
+    /// — with the declaration then silently rewritten to `Number →
+    /// Number`, so the checker both accepted a lie and reported it as the
+    /// author's own words.
+    ///
+    /// A `Rigid` unifies with itself and with nothing else. This is
+    /// skolemization, and the split is the reason it can be stated at all.
+    Rigid(u32),
     /// The error object. Produced by a failed unification *after* that
     /// failure has been reported once, and unifies with everything
     /// silently thereafter — so a single root cause yields a single
@@ -148,6 +166,9 @@ impl fmt::Display for Object {
         match self {
             Object::Named(name) => formatter.write_str(name),
             Object::Var(id) => write!(formatter, "?{}", var_name(*id)),
+            // `!a` rather than `?a`: a rigid is the one variable a
+            // mismatch may NOT be resolved by choosing a type for.
+            Object::Rigid(id) => write!(formatter, "!{}", var_name(*id)),
             Object::Error => formatter.write_str("<error>"),
             Object::Arrow(domain, codomain) => {
                 if matches!(domain.as_ref(), Object::Arrow(..)) {
@@ -197,7 +218,10 @@ impl Object {
     pub fn to_rebis(&self) -> String {
         match self {
             Object::Named(name) => name.clone(),
-            Object::Var(id) => format!("(var {})", var_name(*id)),
+            // Rigidity is a fact about where a variable is being
+            // CHECKED, not about the source it was read from: both write
+            // back as the `(var …)` the author typed.
+            Object::Var(id) | Object::Rigid(id) => format!("(var {})", var_name(*id)),
             Object::Error => "<error>".to_string(),
             Object::Arrow(domain, codomain) => {
                 format!("(-> {} {})", domain.to_rebis(), codomain.to_rebis())
@@ -549,18 +573,69 @@ fn parse_budget(expr: &Expr) -> Option<Option<usize>> {
     }
 }
 
+/// How a budget operand failed to be one, for a diagnostic that can say
+/// which of the two it was rather than "malformed".
+fn budget_problem(expr: &Expr, which: &str, name: &str) -> Option<String> {
+    if parse_budget(expr).is_some() {
+        return None;
+    }
+    let written = crate::syntax::format(expr);
+    // A number too large for the machine is a different mistake from a
+    // word that was never a number, and telling them apart is the whole
+    // reason this is not one message.
+    let overflowed = matches!(expr, Expr::Symbol(word)
+        if word.chars().all(|c| c.is_ascii_digit()) && !word.is_empty());
+    Some(if overflowed {
+        format!(
+            "declaration budget out of range in `{name}`: the {which} ceiling \
+             `{written}` does not fit in this machine's counter — hint: a ceiling \
+             is a `usize`; write a smaller number, or `any` for no ceiling at all \
+             (docs/CATEGORY.md)"
+        )
+    } else {
+        format!(
+            "malformed declaration budget in `{name}`: the {which} ceiling is \
+             `{written}`, which is not a number — hint: write a whole number, or \
+             `any` to declare no ceiling on that channel (docs/CATEGORY.md)"
+        )
+    })
+}
+
 /// Collect every `(_ f DOMAIN CODOMAIN [MAX [FIRES]])` declaration
 /// reachable in `program`, keyed by `f`. A name declared twice keeps its
 /// last declaration, the same shadowing rule `~` already follows.
+///
+/// **Fail closed.** Every syntactically present `_` leaves either a
+/// signature in `out` or a message in `problems`; none is dropped. The
+/// distinction matters more here than almost anywhere else in the module:
+/// a declaration is the only thing that can *refuse* a program, so a
+/// declaration silently discarded is a contract that looks enforced and
+/// is not. Before this, `(_ f A B notanumber)` and a ceiling too large to
+/// fit a `usize` both vanished, and the program ran unbudgeted.
 #[allow(clippy::match_same_arms)]
+/// What reading the declarations produced, besides the declarations.
+#[derive(Default)]
+struct Reading {
+    /// One message per `_` that could not be read as anything.
+    problems: Vec<String>,
+    /// The name the author gave each declared variable, so a diagnostic
+    /// about `(var Answer)` can say `Answer` instead of the `?a` the
+    /// solver happens to number it. A variable's whole purpose is to be
+    /// referred to; renaming it in the one place the author reads is a
+    /// small betrayal of that.
+    var_names: BTreeMap<u32, String>,
+}
+
 fn collect_signatures(
     program: &Expr,
     next_var: &mut u32,
     aliases: &Aliases,
     out: &mut BTreeMap<String, Signature>,
+    reading: &mut Reading,
 ) {
     if let Expr::Call { name, args } = program {
         if name == "_" {
+            let written = crate::syntax::format(program);
             let (target, domain_expr, codomain_expr, max_chars, max_fires) = match args.as_slice() {
                 // Two operands is a type alias, not a morphism — handled
                 // by `collect_aliases`, and deliberately not a signature.
@@ -568,6 +643,7 @@ fn collect_signatures(
                 [Expr::Symbol(target), domain, codomain] => (target, domain, codomain, None, None),
                 [Expr::Symbol(target), domain, codomain, chars] => {
                     let Some(max_chars) = parse_budget(chars) else {
+                        reading.problems.extend(budget_problem(chars, "character", target));
                         return;
                     };
                     (target, domain, codomain, max_chars, None)
@@ -576,24 +652,73 @@ fn collect_signatures(
                     let (Some(max_chars), Some(max_fires)) =
                         (parse_budget(chars), parse_budget(fires))
                     else {
+                        reading.problems.extend(budget_problem(chars, "character", target));
+                        reading.problems.extend(budget_problem(fires, "firing", target));
                         return;
                     };
-                    (
-                        target,
-                        domain,
-                        codomain,
-                        max_chars,
-                        max_fires.and_then(|f| u32::try_from(f).ok()),
-                    )
+                    // A firing ceiling wider than `u32` is not "no
+                    // ceiling": silently dropping it is the fail-open bug
+                    // this function exists to close, so it is refused.
+                    let fires_fit = max_fires.map(|f| u32::try_from(f).ok());
+                    if matches!(fires_fit, Some(None)) {
+                        reading.problems.push(format!(
+                            "declaration budget out of range in `{target}`: the firing \
+                             ceiling `{}` is larger than a firing counter can hold — \
+                             hint: a firing ceiling is a `u32`; write a smaller number, \
+                             or `any` to declare no firing ceiling (docs/CATEGORY.md)",
+                            crate::syntax::format(fires)
+                        ));
+                        return;
+                    }
+                    (target, domain, codomain, max_chars, fires_fit.flatten())
                 }
-                _ => return,
+                // A target that is not a bare name cannot be defined by
+                // `~` either, so nothing could ever satisfy it.
+                [other, ..] if !matches!(other, Expr::Symbol(_)) => {
+                    reading.problems.push(format!(
+                        "malformed declaration `{written}`: the name being declared is \
+                         `{}`, which is not a bare name — hint: `_` declares a macro by \
+                         name, as in `(_ f A B)`; only a name `~` could also define is \
+                         declarable (docs/CATEGORY.md)",
+                        crate::syntax::format(other)
+                    ));
+                    return;
+                }
+                operands => {
+                    reading.problems.push(format!(
+                        "malformed declaration `{written}`: `_` takes two operands for a \
+                         type alias or three to five for a morphism, but this one has \
+                         {} — hint: `(_ Name TYPE)` names a type; `(_ f A B)` declares a \
+                         morphism, optionally followed by a character ceiling and a \
+                         firing ceiling (docs/CATEGORY.md)",
+                        operands.len()
+                    ));
+                    return;
+                }
             };
             let mut var_scope = BTreeMap::new();
             let mut expanding = BTreeSet::new();
-            if let (Some(domain), Some(codomain)) = (
-                parse_object(domain_expr, &mut var_scope, next_var, aliases, &mut expanding),
-                parse_object(codomain_expr, &mut var_scope, next_var, aliases, &mut expanding),
-            ) {
+            let domain = parse_object(domain_expr, &mut var_scope, next_var, aliases, &mut expanding);
+            let codomain =
+                parse_object(codomain_expr, &mut var_scope, next_var, aliases, &mut expanding);
+            for (side, parsed, source) in [
+                ("domain", &domain, domain_expr),
+                ("codomain", &codomain, codomain_expr),
+            ] {
+                if parsed.is_none() {
+                    reading.problems.push(format!(
+                        "malformed type in `{target}`'s declaration: the {side} `{}` is \
+                         not a type — hint: a type is a bare name, `(-> A B)`, \
+                         `([Tag] A …)`, `(* Tag A)`, `(Coproduct (* Tag A) …)`, or \
+                         `(var Name)` (docs/CATEGORY.md)",
+                        crate::syntax::format(source)
+                    ));
+                }
+            }
+            for (written, id) in var_scope {
+                reading.var_names.entry(id).or_insert(written);
+            }
+            if let (Some(domain), Some(codomain)) = (domain, codomain) {
                 out.insert(
                     target.clone(),
                     Signature {
@@ -607,7 +732,7 @@ fn collect_signatures(
         }
     }
     for child in children(program) {
-        collect_signatures(child, next_var, aliases, out);
+        collect_signatures(child, next_var, aliases, out, reading);
     }
 }
 
@@ -623,7 +748,11 @@ pub fn signatures(program: &Expr) -> BTreeMap<String, Signature> {
     let mut next_var = 0u32;
     let mut aliases = Aliases::new();
     collect_aliases(program, &mut aliases);
-    collect_signatures(program, &mut next_var, &aliases, &mut out);
+    // A host reading declarations wants the ones that parsed; what did
+    // not is `solve`'s to report, and reporting it twice would put a
+    // parse problem in front of a caller that asked only for signatures.
+    let mut discarded = Reading::default();
+    collect_signatures(program, &mut next_var, &aliases, &mut out, &mut discarded);
     out
 }
 
@@ -638,7 +767,7 @@ fn resolve(subst: &Subst, obj: &Object) -> Object {
             Some(bound) => resolve(subst, bound),
             None => obj.clone(),
         },
-        Object::Named(_) | Object::Error => obj.clone(),
+        Object::Named(_) | Object::Rigid(_) | Object::Error => obj.clone(),
         Object::Arrow(domain, codomain) => Object::Arrow(
             Box::new(resolve(subst, domain)),
             Box::new(resolve(subst, codomain)),
@@ -662,7 +791,7 @@ fn resolve(subst: &Subst, obj: &Object) -> Object {
 fn occurs(id: u32, obj: &Object, subst: &Subst) -> bool {
     match resolve(subst, obj) {
         Object::Var(other) => other == id,
-        Object::Named(_) | Object::Error => false,
+        Object::Named(_) | Object::Rigid(_) | Object::Error => false,
         Object::Arrow(domain, codomain) => {
             occurs(id, &domain, subst) || occurs(id, &codomain, subst)
         }
@@ -675,6 +804,28 @@ fn occurs(id: u32, obj: &Object, subst: &Subst) -> bool {
 /// Unify `a` and `b`, extending `subst` with whatever made it succeed.
 /// [`Object::Error`] unifies with everything — the cascade stopper.
 fn unify(subst: &mut Subst, a: &Object, b: &Object) -> bool {
+    // Transactional. A structural unification that fails HALFWAY —
+    // `Tag<A, B>` against `Tag<A, C>` solves the first factor before
+    // discovering the second cannot be solved — used to leave the first
+    // factor's binding behind in the substitution. Every later check then
+    // read a substitution shaped by a unification that was reported as
+    // failed, which is how one honest mismatch becomes a page of
+    // consequential ones that name types the author never wrote.
+    //
+    // The trail works because a binding is only ever inserted for a
+    // variable `resolve` just found unbound: no insert overwrites an
+    // existing one, so undoing means removing exactly the ids recorded.
+    let mut trail = Vec::new();
+    if unify_trail(subst, a, b, &mut trail) {
+        return true;
+    }
+    for id in trail {
+        subst.remove(&id);
+    }
+    false
+}
+
+fn unify_trail(subst: &mut Subst, a: &Object, b: &Object, trail: &mut Vec<u32>) -> bool {
     let a = resolve(subst, a);
     let b = resolve(subst, b);
     match (&a, &b) {
@@ -685,6 +836,7 @@ fn unify(subst: &mut Subst, a: &Object, b: &Object) -> bool {
                 return false;
             }
             subst.insert(*i, b);
+            trail.push(*i);
             true
         }
         (_, Object::Var(j)) => {
@@ -692,22 +844,35 @@ fn unify(subst: &mut Subst, a: &Object, b: &Object) -> bool {
                 return false;
             }
             subst.insert(*j, a);
+            trail.push(*j);
             true
         }
+        // A rigid unifies with itself and with nothing else. This single
+        // line is what makes a declared universal a promise rather than a
+        // suggestion: the body cannot discharge `∀A. A → A` by deciding
+        // that A is `Number`, because there is no binding to make.
+        (Object::Rigid(i), Object::Rigid(j)) => i == j,
         (Object::Named(x), Object::Named(y)) => x == y,
         (Object::Arrow(a1, b1), Object::Arrow(a2, b2)) => {
-            unify(subst, a1, a2) && unify(subst, b1, b2)
+            unify_trail(subst, a1, a2, trail) && unify_trail(subst, b1, b2, trail)
         }
         (Object::Product(t1, f1), Object::Product(t2, f2)) => {
-            t1 == t2 && f1.len() == f2.len() && f1.iter().zip(f2).all(|(x, y)| unify(subst, x, y))
+            t1 == t2
+                && f1.len() == f2.len()
+                && f1
+                    .iter()
+                    .zip(f2)
+                    .all(|(x, y)| unify_trail(subst, x, y, trail))
         }
-        (Object::Tagged(t1, i1), Object::Tagged(t2, i2)) => t1 == t2 && unify(subst, i1, i2),
+        (Object::Tagged(t1, i1), Object::Tagged(t2, i2)) => {
+            t1 == t2 && unify_trail(subst, i1, i2, trail)
+        }
         (Object::Coproduct(v1), Object::Coproduct(v2)) => {
             v1.len() == v2.len()
                 && v1
                     .iter()
                     .zip(v2)
-                    .all(|((t1, o1), (t2, o2))| t1 == t2 && unify(subst, o1, o2))
+                    .all(|((t1, o1), (t2, o2))| t1 == t2 && unify_trail(subst, o1, o2, trail))
         }
         _ => false,
     }
@@ -719,7 +884,7 @@ fn unify(subst: &mut Subst, a: &Object, b: &Object) -> bool {
 fn mentions(obj: &Object, name: &str) -> bool {
     match obj {
         Object::Named(n) => n == name,
-        Object::Var(_) | Object::Error => false,
+        Object::Var(_) | Object::Rigid(_) | Object::Error => false,
         Object::Arrow(d, c) => mentions(d, name) || mentions(c, name),
         Object::Product(_, factors) => factors.iter().any(|f| mentions(f, name)),
         Object::Tagged(_, inner) => mentions(inner, name),
@@ -732,7 +897,10 @@ fn free_vars(obj: &Object, out: &mut BTreeSet<u32>) {
         Object::Var(id) => {
             out.insert(*id);
         }
-        Object::Named(_) | Object::Error => {}
+        // A rigid is already bound — by the declaration that introduced
+        // it. Generalizing over it again would re-quantify a variable
+        // that is being held fixed precisely so it cannot be chosen.
+        Object::Named(_) | Object::Rigid(_) | Object::Error => {}
         Object::Arrow(domain, codomain) => {
             free_vars(domain, out);
             free_vars(codomain, out);
@@ -746,7 +914,10 @@ fn free_vars(obj: &Object, out: &mut BTreeSet<u32>) {
 fn substitute_vars(obj: &Object, mapping: &BTreeMap<u32, Object>) -> Object {
     match obj {
         Object::Var(id) => mapping.get(id).cloned().unwrap_or_else(|| obj.clone()),
-        Object::Named(_) | Object::Error => obj.clone(),
+        // Instantiation replaces the variables a scheme QUANTIFIES, and a
+        // rigid is bound elsewhere — by the definition being checked, not
+        // by the scheme being instantiated.
+        Object::Named(_) | Object::Rigid(_) | Object::Error => obj.clone(),
         Object::Arrow(domain, codomain) => Object::Arrow(
             Box::new(substitute_vars(domain, mapping)),
             Box::new(substitute_vars(codomain, mapping)),
@@ -785,8 +956,28 @@ struct Ctx {
     /// which one a declared domain describes depends on this count. See
     /// `routed_domain`.
     arity: BTreeMap<String, usize>,
+    /// Macros whose last parameter is written `,rest`, and therefore
+    /// GATHER. The evaluator treats gathering as itself the request to
+    /// spread — a list handed to such a macro arrives as its contents —
+    /// so neither the argument count nor the argument positions are
+    /// knowable here. Recorded so the checker can decline to check what
+    /// it cannot see, rather than checking the list as if it were one
+    /// argument.
+    gathers: BTreeSet<String>,
     /// This body's parameters, bound to fresh variables.
     locals: BTreeMap<String, Object>,
+    /// Names bound by `=`, to the object their value produced.
+    ///
+    /// Kept apart from `locals` deliberately. A macro parameter is
+    /// *syntax*, substituted afresh at every call site, so a conflict
+    /// between two of its uses is not the author's mistake and is
+    /// deliberately not reported. A `=` binding is the opposite: one
+    /// expression runs once and its answer is named, so the name has
+    /// exactly one type and a use that disagrees with it IS a mistake.
+    /// Putting them in one map would extend the parameter's silence to
+    /// bindings, and the whole value of typing `=` is that it does not
+    /// stay silent.
+    values: BTreeMap<String, Object>,
     subst: Subst,
     next_var: u32,
     diagnostics: Vec<CategoryDiagnostic>,
@@ -796,6 +987,9 @@ struct Ctx {
     /// list rather than a map: a program has a handful of aliases, and
     /// scanning them is cheaper than making `Object` orderable for it.
     alias_names: Vec<(Object, String)>,
+    /// The author's own name for each declared variable — see
+    /// [`Reading::var_names`].
+    var_names: BTreeMap<u32, String>,
 }
 
 impl Ctx {
@@ -850,6 +1044,15 @@ impl Ctx {
                 })
                 .collect::<Vec<_>>()
                 .join(" + "),
+            // A variable the author named reads by that name. `!` still
+            // marks it rigid, because "expected `A`, found `Number`"
+            // otherwise looks like two ordinary objects that happen to
+            // differ, rather than a promise about every object at all.
+            Object::Var(id) | Object::Rigid(id) => match self.var_names.get(id) {
+                Some(written) if matches!(obj, Object::Rigid(_)) => format!("!{written}"),
+                Some(written) => format!("?{written}"),
+                None => obj.to_string(),
+            },
             other => other.to_string(),
         }
     }
@@ -968,6 +1171,25 @@ fn is_declaration(expr: &Expr) -> bool {
 /// come first in the body would invent a constraint the language does not
 /// have. `,x` is still `x` for this purpose, which is why the quoting is
 /// peeled first.
+/// Whether `expr` is a **spread** argument: `,name` where `name` is not
+/// one of this body's parameters.
+///
+/// The distinction is the evaluator's own. Inside a macro body a written
+/// `,x` on a parameter is consumed by substitution and never reaches the
+/// call as a comma; a `,x` on anything else — a name bound by `=`, most
+/// often — survives, and `apply` then takes that list apart into
+/// arguments. So the same syntax means two different things depending on
+/// what the name is, and only the second supplies an unknown number of
+/// arguments.
+///
+/// A spread is checked neither positionally nor for arity, because
+/// neither is knowable: one argument here may become five. Saying nothing
+/// is the honest answer, and is what a floor-shaped checker owes.
+fn is_spread_argument(expr: &Expr, ctx: &Ctx) -> bool {
+    matches!(expr, Expr::Unquote(inner)
+        if matches!(inner.as_ref(), Expr::Symbol(name) if !ctx.locals.contains_key(name)))
+}
+
 fn is_bare_parameter(expr: &Expr, ctx: &Ctx) -> bool {
     match expr {
         Expr::Quote(inner) | Expr::Unquote(inner) => is_bare_parameter(inner, ctx),
@@ -1142,6 +1364,40 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
                     (infer(arg, ctx), !bare)
                 })
                 .collect();
+            // A spread supplies an unknown number of arguments, and a
+            // gathering callee asks for exactly that. Either one makes
+            // both the count and the positions unknowable, so both checks
+            // below stand down rather than guess.
+            let spread = args.iter().any(|arg| is_spread_argument(arg, ctx));
+            let gathers = ctx.gathers.contains(name);
+            // Arity, mirroring `apply`'s own rule exactly: a gathering
+            // macro's parameter count is a floor, any other's is an
+            // equality. This is a runtime `ArityMismatch` the checker can
+            // see coming, and every such failure it can prove it should
+            // refuse before the program fires anything.
+            if let Some(&parameters) = ctx.arity.get(name) {
+                let required = if gathers { parameters - 1 } else { parameters };
+                let wrong = if gathers {
+                    args.len() < required
+                } else {
+                    args.len() != parameters
+                };
+                if wrong && !spread {
+                    let expected = if gathers {
+                        format!("at least {required}")
+                    } else {
+                        format!("exactly {parameters}")
+                    };
+                    let error = ctx.fail(format!(
+                        "arity mismatch in call: `{name}` takes {expected} argument(s), \
+                         but this call gives {} — hint: this call cannot run as \
+                         written; the evaluator refuses it with the same count \
+                         (docs/CATEGORY.md)",
+                        args.len()
+                    ));
+                    return (error.clone(), error);
+                }
+            }
             let Some((domain, codomain)) = lookup(ctx, name) else {
                 let d = ctx.fresh();
                 let c = ctx.fresh();
@@ -1153,7 +1409,7 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
             // product — an effort rung, a wrapper that answers whatever
             // its working answers — is checked against its factor rather
             // than against the tuple that names it.
-            let expected: Vec<Object> = if arguments.is_empty() {
+            let expected: Vec<Object> = if arguments.is_empty() || spread || gathers {
                 Vec::new()
             } else {
                 match resolve(&ctx.subst, &domain) {
@@ -1207,6 +1463,12 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
             if let Some(local) = ctx.locals.get(name).cloned() {
                 return (local.clone(), local);
             }
+            // A `=` name stands for one answer, so it is that object on
+            // both sides — the same reading a parameter gets, for the
+            // same reason: nothing has run here, a name was mentioned.
+            if let Some(bound) = ctx.values.get(name).cloned() {
+                return (bound.clone(), bound);
+            }
             let Some((domain, codomain)) = lookup(ctx, name) else {
                 let any = ctx.fresh();
                 return (any.clone(), any);
@@ -1225,9 +1487,24 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
         | Expr::Dream(body)
         | Expr::Thought(body)
         | Expr::Unthought(body)
-        | Expr::Load(body)
         | Expr::Quote(body)
         | Expr::Unquote(body) => infer(body, ctx),
+        // A READ is not a wrapper. `(&: path)` answers what the source
+        // CONTAINS, which is a different object from the path naming it —
+        // grouping it with the pass-through wrappers typed a read as its
+        // own argument, so `(= read (&: ,source) (,work read))` handed
+        // `work` the path where the contents were meant to go. Nothing
+        // caught it until `=` started carrying a type from the value to
+        // the body; before that the binding lost the claim on the way.
+        //
+        // What a read answers is not knowable here — it depends on a file
+        // this checker will not open — so it is a fresh variable, solved
+        // by whatever consumes it. The path is still checked.
+        Expr::Load(path) => {
+            infer(path, ctx);
+            let contents = ctx.fresh();
+            (ctx.fresh(), contents)
+        }
         Expr::Context { context, body } => {
             infer(context, ctx);
             infer(body, ctx)
@@ -1240,9 +1517,22 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
             infer(check, ctx);
             infer(body, ctx)
         }
-        Expr::Bind { value, body, .. } => {
-            infer(value, ctx);
-            infer(body, ctx)
+        // `=` runs its value once and names the answer for the body.
+        // Typing it is what closes the gap between a value's producer and
+        // its consumer: `(= v (mk "q") (want v))` with `mk : A → Number`
+        // and `want : Text → Text` used to pass, because the name carried
+        // nothing from one side to the other. The binding is popped
+        // afterwards, restoring any outer name it shadowed, so a scope
+        // does not leak into its siblings.
+        Expr::Bind { name, value, body } => {
+            let (_, produced) = infer(value, ctx);
+            let shadowed = ctx.values.insert(name.clone(), produced);
+            let result = infer(body, ctx);
+            match shadowed {
+                Some(outer) => ctx.values.insert(name.clone(), outer),
+                None => ctx.values.remove(name),
+            };
+            result
         }
         // A group's answer is its last item's — everything before it is
         // checked, but what leaves the group is what left the last stage.
@@ -1537,7 +1827,8 @@ fn check_kinds(objects: &[Object], ctx: &mut Ctx) {
                     queue.push(payload);
                 }
             }
-            Object::Named(_) | Object::Var(_) | Object::Error => {}
+            // A variable carries no tag, rigid or not.
+            Object::Named(_) | Object::Var(_) | Object::Rigid(_) | Object::Error => {}
         }
     }
     for tag in markers {
@@ -1592,11 +1883,64 @@ fn referenced_names(expr: &Expr, out: &mut BTreeSet<String>) {
 
 /// Solve one macro: check its body, tie the body's answer to the macro's
 /// own promise, and record what it provably costs.
+/// Rewrite every variable a DECLARED scheme quantifies into a rigid one,
+/// so the body being checked cannot choose a type for it.
+///
+/// Only declared schemes. An inferred macro's variables are exactly the
+/// holes its own body is supposed to solve — making those rigid would
+/// refuse every inferred macro that does anything at all.
+fn skolemize(obj: &Object, quantified: &BTreeSet<u32>) -> Object {
+    match obj {
+        Object::Var(id) if quantified.contains(id) => Object::Rigid(*id),
+        Object::Var(_) | Object::Named(_) | Object::Rigid(_) | Object::Error => obj.clone(),
+        Object::Arrow(domain, codomain) => Object::Arrow(
+            Box::new(skolemize(domain, quantified)),
+            Box::new(skolemize(codomain, quantified)),
+        ),
+        Object::Product(tag, factors) => Object::Product(
+            tag.clone(),
+            factors.iter().map(|f| skolemize(f, quantified)).collect(),
+        ),
+        Object::Tagged(tag, inner) => {
+            Object::Tagged(tag.clone(), Box::new(skolemize(inner, quantified)))
+        }
+        Object::Coproduct(variants) => Object::Coproduct(
+            variants
+                .iter()
+                .map(|(tag, payload)| (tag.clone(), skolemize(payload, quantified)))
+                .collect(),
+        ),
+    }
+}
+
 fn solve_macro(name: &str, body: &Expr, params: &[String], ctx: &mut Ctx) {
     let normalized = match body {
         Expr::Quote(template) => crate::agents::normalize((**template).clone()),
         other => crate::agents::normalize(other.clone()),
     };
+
+    // A DECLARED universal is a promise about every type a caller might
+    // choose, so while this body is checked its variables are held rigid:
+    // the body must work for all of them, and may pick none. Checking the
+    // body against the ordinary solvable scheme instead let a `∀A. A → A`
+    // be discharged by a `Number → Number` helper, and then — because the
+    // generalization step below reads the substitution back — reported
+    // the declaration as `Number → Number`, which is not what the author
+    // wrote. Both halves of that were the same missing distinction.
+    let rigid_scheme = ctx.declared.contains_key(name).then(|| ()).and_then(|()| {
+        let scheme = ctx.schemes.get(name)?.clone();
+        Some(Scheme {
+            domain: skolemize(&scheme.domain, &scheme.quantified),
+            codomain: skolemize(&scheme.codomain, &scheme.quantified),
+            quantified: scheme.quantified.clone(),
+        })
+    });
+    // The declaration as written, kept aside so the solved substitution
+    // can never overwrite it.
+    let promised = rigid_scheme.as_ref().and_then(|_| ctx.schemes.get(name).cloned());
+    if let Some(rigid) = rigid_scheme.clone() {
+        ctx.schemes.insert(name.to_string(), rigid);
+    }
 
     let saved = std::mem::take(&mut ctx.locals);
     // Bind this macro's parameters, so a use of one inside the body says
@@ -1652,11 +1996,28 @@ fn solve_macro(name: &str, body: &Expr, params: &[String], ctx: &mut Ctx) {
         let got = ctx.show(&actual);
         if !unify(&mut ctx.subst, &actual, &scheme.codomain) && declared {
             let domain = ctx.show(&scheme.domain);
+            // A rigid on either side means the body did not merely answer
+            // the wrong object — it answered a *particular* one where the
+            // declaration promised to work for every one. Saying so is
+            // the difference between an error the author can act on and a
+            // mismatch between two things they thought were the same.
+            let generic = matches!(scheme.codomain, Object::Rigid(_))
+                || want.contains('!')
+                || got.contains('!');
+            let hint = if generic {
+                "hint: this declaration is generic — `(var …)` promises the macro works \
+                 for EVERY object a caller might choose, so its body may not commit to \
+                 one. A helper that consumes a specific object cannot implement it. \
+                 Either declare the concrete object the body actually produces, or make \
+                 the body generic too (docs/CATEGORY.md)"
+            } else {
+                "hint: a definition is checked against its own promise, not only its call \
+                 sites; correct the body, or correct the declared codomain \
+                 (docs/CATEGORY.md)"
+            };
             ctx.fail(format!(
                 "type mismatch in definition: `{name}` is declared `{domain} → {want}`, but \
-                 its own body answers `{got}` — hint: a definition is checked against its \
-                 own promise, not only its call sites; correct the body, or correct the \
-                 declared codomain (docs/CATEGORY.md)"
+                 its own body answers `{got}` — {hint}"
             ));
         }
         if let Object::Coproduct(variants) = &resolve(&ctx.subst, &scheme.domain) {
@@ -1698,6 +2059,18 @@ fn solve_macro(name: &str, body: &Expr, params: &[String], ctx: &mut Ctx) {
                  (docs/CATEGORY.md)"
             ));
         }
+    }
+
+    // A DECLARED scheme is restored exactly as written. It was never the
+    // solver's to improve on: the author stated the contract, the body
+    // was just checked against it, and whatever the substitution learned
+    // while checking describes this one body — not the promise every
+    // caller was given. Reading it back is how `∀A. A → A` used to be
+    // reported as `Number → Number`, which turned a lie the checker
+    // failed to catch into a lie the checker itself told.
+    if let Some(promised) = promised {
+        ctx.schemes.insert(name.to_string(), promised);
+        return;
     }
 
     // Generalize: quantify what is still free, so this macro is reusable
@@ -1815,7 +2188,8 @@ pub fn solve(program: &Expr) -> Solved {
     let mut aliases = Aliases::new();
     collect_aliases(program, &mut aliases);
     let mut declared = BTreeMap::new();
-    collect_signatures(program, &mut next_var, &aliases, &mut declared);
+    let mut reading = Reading::default();
+    collect_signatures(program, &mut next_var, &aliases, &mut declared, &mut reading);
 
     // The reverse map, for diagnostics. Built by expanding each alias the
     // same way a declaration's own operands are expanded, so what is
@@ -1850,12 +2224,25 @@ pub fn solve(program: &Expr) -> Solved {
             .iter()
             .map(|(name, params)| (name.clone(), params.len()))
             .collect(),
+        gathers: params_of
+            .iter()
+            .filter(|(_, params)| params.last().is_some_and(|p| p.starts_with(',')))
+            .map(|(name, _)| name.clone())
+            .collect(),
         locals: BTreeMap::new(),
+        values: BTreeMap::new(),
         subst: Subst::new(),
         next_var,
         diagnostics: Vec::new(),
         alias_names,
+        var_names: reading.var_names.clone(),
     };
+    // Reported before anything is inferred: a malformed declaration is a
+    // fact about the source, not about any solved type, and a reader
+    // should see it before whatever the solver made of the rest.
+    for problem in reading.problems {
+        ctx.fail(problem);
+    }
     for name in cyclic {
         ctx.fail(format!(
             "recursive type alias `{name}`: a type may not be defined in terms of \
@@ -2002,10 +2389,17 @@ fn collect_params(expr: &Expr, out: &mut BTreeMap<String, Vec<String>>) {
 fn walk_top_level(expr: &Expr, ctx: &mut Ctx) {
     match expr {
         Expr::Function { .. } => {}
+        // Inferred as ONE expression, not descended into. For `=` that
+        // is the whole difference: descending through `children` visits
+        // the value and the body as unrelated siblings, so the name the
+        // body uses is never connected to the value that produced it —
+        // the checker's scopes stop matching the evaluator's exactly
+        // where a binding is what makes the two halves one program.
         Expr::Forward(..)
         | Expr::Backflow(..)
         | Expr::Square { .. }
         | Expr::Conditional { .. }
+        | Expr::Bind { .. }
         | Expr::Call { .. } => {
             infer(expr, ctx);
         }
@@ -2344,7 +2738,7 @@ mod tests {
           ((_ step X Measurement)
            (_ f Built Verdict)
            (~ step (x) "s")
-           (~ f (built) (-> (step) (wrap "judge")))
+           (~ f (built) (-> (step built) (wrap "judge")))
            (f 1))
         "#;
         assert!(check(source).is_empty(), "{:?}", check(source));
@@ -2738,9 +3132,16 @@ mod tests {
            (~ echo (x) x)
            (~ produce-number (x) "n")
            (~ produce-report (x) "r")
-           (-> (produce-number 1) (echo))
-           (-> (produce-report 1) (echo)))
+           (echo (produce-number 1))
+           (echo (produce-report 1)))
         "#;
+        // Written `(echo …)` and not `(-> … (echo))`. A macro's parameter
+        // is filled by an ARGUMENT; what an arrow routes in is the other
+        // channel, reaching the prompts inside the body. So a
+        // one-parameter macro called with no arguments is an
+        // `ArityMismatch` the evaluator refuses — which is what these
+        // tests used to be written on top of, asserting a clean type
+        // check for a program that could never run.
         assert!(check(source).is_empty(), "{:?}", check(source));
     }
 
@@ -2753,7 +3154,7 @@ mod tests {
            (~ echo (x) x)
            (~ produce-number (x) "n")
            (~ want-report (x) "w")
-           (-> (produce-number 1) (echo) (want-report 2)))
+           (-> (echo (produce-number 1)) (want-report 2)))
         "#;
         let diagnostics = check(source);
         assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
@@ -2770,8 +3171,8 @@ mod tests {
            (_ want-report Report Summary)
            (~ echo (x) x) (~ mirror (x) x)
            (~ produce-number (x) "n") (~ want-report (x) "w")
-           (-> (produce-number 1) (echo))
-           (~ downstream (r) (-> (want-report r) (mirror))))
+           (echo (produce-number 1))
+           (~ downstream (r) (mirror (want-report r))))
         "#;
         assert!(check(source).is_empty(), "{:?}", check(source));
     }

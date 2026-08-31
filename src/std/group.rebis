@@ -270,7 +270,13 @@
   ;
   ; Example:
   ;   (std-commutator same-either-way summarise translate the-report)
-  (_ std-commutator ([Commutator] (var J) (var S) (var S) (var A)) (var A))
+  ; `a` and `b` are declared over the SAME variable as `work`, not a
+  ; variable of their own. They are spliced into `(-> ,work ,a ,b)`, so
+  ; whatever `work` answers is what `a` is handed — a separate `(var S)`
+  ; claimed the two were unrelated, which the body then contradicted in
+  ; both orderings. Every other stage-taking macro in this module and in
+  ; std/geometry already reads this way; this declaration was the odd one.
+  (_ std-commutator ([Commutator] (var J) (var A) (var A) (var A)) (var A))
   (~ std-commutator (judge a b work)
     '([,judge] (-> ,work ,a ,b) (-> ,work ,b ,a)))
 

@@ -88,7 +88,7 @@
   (_ std-lore Wish Spell)
   (~ std-lore (wish) '(? spell ,wish))
 
-  ; (std-keep draft) — put a spell in the book.
+  ; (std-keep-spell draft) — put a spell in the book.
   ;
   ;   draft   the accepted source, kept whole and unlabelled. Already a VALUE
   ;           — a bound name, as `std-scribe` hands it over. `!` marks an
@@ -110,10 +110,17 @@
   ;
   ; Cost: nothing. `!` marks an answer; it does not make one.
   ;
+  ; Named `std-keep-spell` and not `std-keep`: std/memory already owns the
+  ; plain name for keeping a finding, and a module loaded later silently
+  ; shadowed this one — so for as long as both existed, THIS macro was
+  ; unreachable through `(# std)` and every call to it got std/memory's
+  ; two-parameter macro instead. Nothing caught it until the type checker
+  ; began proving argument counts.
+  ;
   ; Example:
-  ;   (std-keep settled)
-  (_ std-keep Spell Spell)
-  (~ std-keep (draft) '(! ,draft))
+  ;   (std-keep-spell settled)
+  (_ std-keep-spell Spell Spell)
+  (~ std-keep-spell (draft) '(! ,draft))
 
   ; (std-draft wish) — write a macro for this wish, as text nobody has run.
   ;
@@ -285,7 +292,7 @@
     '(std-imagined
        (= first (std-draft ,wish)
           (= settled (std-settle ,wish first)
-             ((std-keep settled) settled)))))
+             ((std-keep-spell settled) settled)))))
 
   ; (std-spell wish) — the whole thing: draft, settle, keep, run.
   ;

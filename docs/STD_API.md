@@ -780,7 +780,7 @@ from having done it, binding the attempt so the judge reads that attempt rather
 than deriving a second one, and keeps the lesson instead of the attempt.
 std-ablated(work, judge) is the same shape making a different claim: not how the
 work went, but what the run would have concluded had something been missing.
-std-considered(question, yes, no) deliberates inside a space and branches
+std-considered-privately(question, yes, no) deliberates inside a space and branches
 outside one, because reaching a verdict can take an argument and that argument
 becomes evidence the moment it is spoken — while the branch actually taken is
 the work the decision was for, and is meant to be remembered.
@@ -794,7 +794,7 @@ exists to prevent — so a macro carrying `!` still composes, silently keeping
 nothing. And a space isolates the record, not the world: it does not undo a file
 a host's tool agent wrote while it was open.
 
-    (std-considered (is-the-repair-safe) (repair-in-place) (rebuild-it))
+    (std-considered-privately (is-the-repair-safe) (repair-in-place) (rebuild-it))
 
 ### std/correspondence
 

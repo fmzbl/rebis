@@ -152,10 +152,13 @@ fn a_gathering_parameter_makes_arity_a_floor() {
         &mut record,
         &oracle,
     );
+    // Caught by the type checker now, before the run, so the wording is
+    // its own — "at least 2", the floor, rather than the evaluator's
+    // "expected 2". Both name the same floor; only the phase changed.
     assert!(
         run.diagnostics
             .iter()
-            .any(|d| d.to_string().contains("expected 2")),
+            .any(|d| d.to_string().contains("at least 2")),
         "{:?}",
         run.diagnostics
     );

@@ -212,12 +212,18 @@
   ; decision was for, and that work is meant to be remembered.
   ;
   ; Example:
-  ;   (std-considered (is-the-repair-safe) (repair-in-place) (rebuild-it))
+  ;   (std-considered-privately (is-the-repair-safe) (repair-in-place) (rebuild-it))
   ;
   ; Cost: the deliberation, then one branch. The gate is lazy, so the branch
   ; not taken is never expanded.
-  (_ std-considered ([Considered] (var C) (var A) (var A)) (var A))
-  (~ std-considered (question yes no)
+  ; Named `std-considered-privately` and not `std-considered`: std/thought
+  ; already owns the plain name, loads later, and silently shadowed this
+  ; one — the same collision as std/grimoire's `std-keep`, found the same
+  ; way. The suffix is what the macro is actually for: the deliberation
+  ; happens inside the imaginary plane and is forgotten; the branches run
+  ; outside it and are remembered.
+  (_ std-considered-privately ([Considered] (var C) (var A) (var A)) (var A))
+  (~ std-considered-privately (question yes no)
     '(std-if {,question} ,yes ,no))
 
   ; (std-settled-privately judge work) — best of three, one remembered.

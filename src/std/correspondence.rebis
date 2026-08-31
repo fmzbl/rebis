@@ -235,7 +235,13 @@
   ;
   ; Example:
   ;   (std-descend the-service-boundary sketch-the-shape specify-the-interface)
-  (_ std-descend ([Descend] Topic (-> Topic (var B)) (-> Topic (var A))) (var A))
+  ; `outer` answers a Topic, not a free `(var B)`. Its answer is bound to
+  ; `above` and then handed to std-preface in the position std-preface
+  ; declares as `Topic` — so the body already required this, and the wider
+  ; declaration was a promise the body could not keep. Written out, it also
+  ; says something true about the shape: descending means the coarse
+  ; reading names the subject the fine reading is then given.
+  (_ std-descend ([Descend] Topic (-> Topic Topic) (-> Topic (var A))) (var A))
   (~ std-descend (topic outer inner)
     '(= above (,outer ,topic)
         (,inner (std-preface ,topic (std-preface above (? ,topic))))))

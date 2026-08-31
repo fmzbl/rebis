@@ -138,7 +138,7 @@ fn the_book_reaches_the_next_draft() {
 fn keeping_a_spell_costs_nothing() {
     // Over a bound value, which is how `std-scribe` hands it over. `!` marks
     // an answer rather than making one.
-    let (output, prompts, _) = run(r#"(= s "(a spell)" (std-keep s))"#, &[], &["(a spell)"]);
+    let (output, prompts, _) = run(r#"(= s "(a spell)" (std-keep-spell s))"#, &[], &["(a spell)"]);
     assert_eq!(output.as_deref(), Some("(a spell)"));
     assert_eq!(
         prompts.len(),

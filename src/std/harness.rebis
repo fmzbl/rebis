@@ -125,10 +125,19 @@
   ;
   ; Cost: eight firings — brief, three attempts, mediation, verify, gate, and
   ; one branch.
+  ; `verify`, `accept`, `repair` and the ANSWER are one variable, not four.
+  ; They are all positions on the single chain std-checked builds —
+  ; `work → verify → (% gate accept repair)` — so the composition already
+  ; identifies them, and the answer is whichever branch ran. Declaring the
+  ; verifier a `V` and the answer a `C` claimed two of those positions were
+  ; unrelated to the rest, which the body contradicted the moment it
+  ; composed them. `brief`, `judge`, the leads and the task stay separate:
+  ; they reach std-briefed-attempt, which is instantiated fresh here and
+  ; genuinely does not constrain them.
   (_ std-solve
      ([Solve] (var B) (var J) (var L) (var L) (var L)
-              (var V) (var G) (var A) (var A) (var T))
-     (var C))
+              (var A) (var G) (var A) (var A) (var T))
+     (var A))
   (~ std-solve (brief judge lead-a lead-b lead-c verify gate accept repair task)
     '(std-checked ,verify ,gate ,accept ,repair
        (std-briefed-attempt ,brief ,judge ,lead-a ,lead-b ,lead-c ,task)))

@@ -143,10 +143,18 @@ fn importing_std_loads_the_whole_standard_library_folder() {
     let (result, oracle) = run("((# std) (std-twice \"probe\"))", &["one", "two"]);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
     assert_eq!(oracle.calls(), 2);
+    // 309, and the number is the point: the source defines 309 macros and
+    // the loader used to report 307, because `std-keep` and
+    // `std-considered` were each defined twice and the later module
+    // silently won. This count is the only signal the library ever had
+    // for that, and it disagreed with the source for as long as the
+    // collision existed. Both are renamed now (`std-keep-spell`,
+    // `std-considered-privately`), so every macro the source defines is
+    // one a caller can actually reach.
     assert!(result.events.iter().any(|event| matches!(
         event,
         ExecutionEvent::ModuleLoaded { module, definitions }
-            if module.as_str() == "std" && *definitions == 307
+            if module.as_str() == "std" && *definitions == 309
     )));
 }
 

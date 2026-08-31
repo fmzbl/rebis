@@ -799,7 +799,7 @@ fn effort_level(level: &EffortSelector, bindings: &BTreeMap<String, Expr>) -> Ef
 }
 
 #[allow(clippy::too_many_lines)]
-fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
+pub(crate) fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
     match expr {
         // Resolved against the ROOT at run time, so expansion leaves it alone.
         Expr::Source => Expr::Source,

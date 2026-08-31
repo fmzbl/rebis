@@ -264,3 +264,67 @@ fn a_free_macro_cannot_spell_it_some_other_way() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// The floor must never exceed what a program can actually fire.
+///
+/// This is the enrichment's one promise: a declared budget is refused
+/// only when the program's own structure ALREADY guarantees more, so a
+/// refusal can never be a false alarm. That promise was breakable. Rebis
+/// expands a macro by substituting its parameters, so an argument whose
+/// parameter the body never mentions is not evaluated lazily — it is
+/// never inserted at all and disappears with the expansion. The floor
+/// charged for it anyway, and `(ignore ($ "a" "b"))` priced at two
+/// firings a program that fires one.
+///
+/// Checked differentially, against the evaluator rather than against
+/// another reading of the source: run the program, count the prompts,
+/// and require the floor to be no larger. A cost test that only compares
+/// the checker with itself cannot catch this class at all.
+#[test]
+fn the_floor_never_exceeds_what_actually_fires() {
+    let cases = [
+        // The parameter is never mentioned, so the argument never runs.
+        (r#"((~ ignore (x) "fixed") (ignore ($ "a" "b")))"#, 1),
+        // Mentioned — and STILL one firing, because `$` interpolates its
+        // operands into a single prompt rather than running them. Where
+        // the parameter sits decides the price, not the argument.
+        (r#"((~ use (x) ($ "wrap" x)) (use ($ "a" "b")))"#, 1),
+        // Two arguments, one dropped and one interpolated: still one.
+        (
+            r#"((~ half (a b) ($ "keep" a)) (half ($ "one" "two") ($ "three" "four")))"#,
+            1,
+        ),
+        // The same argument in a position that DOES run it.
+        (
+            r#"((~ stage (x) (-> "first" x)) (stage ($ "a" "b")))"#,
+            2,
+        ),
+        // A coproduct runs exactly one branch; the floor takes the min.
+        (
+            r#"((~ pick (c y n) (% c y n)) (pick "gate" "yes" ($ "a" "b")))"#,
+            2,
+        ),
+    ];
+    for (source, expected_fires) in cases {
+        let program = parse(source).expect("parse");
+        let floor = rebis_lang::solve(&program).program_cost.fires as usize;
+        let oracle = ScriptedOracle::answers(&[
+            Some("1"),
+            Some("1"),
+            Some("1"),
+            Some("1"),
+            Some("1"),
+            Some("1"),
+        ]);
+        let mut record: Record = empty_record();
+        let run = orchestrate(&program, &mut record, &oracle);
+        assert!(run.diagnostics.is_empty(), "{source}: {:?}", run.diagnostics);
+        let actual = oracle.prompts().len();
+        assert_eq!(actual, expected_fires, "{source} fired {actual}");
+        assert!(
+            floor <= actual,
+            "{source}: floor {floor} exceeds the {actual} it can actually fire — a floor \
+             that over-counts makes a budget refusal a false alarm"
+        );
+    }
+}

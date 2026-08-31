@@ -964,6 +964,18 @@ struct Ctx {
     /// it cannot see, rather than checking the list as if it were one
     /// argument.
     gathers: BTreeSet<String>,
+    /// Every macro's parameters and body, so a call can be priced by
+    /// EXPANDING it rather than by guessing what its arguments cost.
+    ///
+    /// Guessing cannot be made right. Rebis substitutes rather than
+    /// evaluates, so an argument's price depends entirely on where its
+    /// parameter sits in the body: unmentioned, it never runs at all;
+    /// inside a `$`, it is interpolated as text and still never fires;
+    /// inside a `%` branch, it fires only if that branch is chosen. Every
+    /// one of those is a different number, and none of them is "what the
+    /// argument costs on its own". Expanding asks the question the
+    /// evaluator will actually answer.
+    bodies: BTreeMap<String, (Vec<String>, Expr)>,
     /// This body's parameters, bound to fresh variables.
     locals: BTreeMap<String, Object>,
     /// Names bound by `=`, to the object their value produced.
@@ -1205,8 +1217,17 @@ fn is_bare_parameter(expr: &Expr, ctx: &Ctx) -> bool {
 /// Sound by construction: every form the checker cannot see through
 /// contributes [`Cost::FREE`], so this never invents a cost that might not
 /// be paid. See the module docs' table for why each case is what it is.
+/// How many macro expansions deep a cost computation will go before it
+/// stops and charges nothing.
+///
+/// Recursion is handled by the cycle check, not by this — a floor must
+/// not depend on a constant chosen here. This only bounds the work a
+/// deeply nested but finite chain of distinct macros can ask for, and
+/// stopping early under-counts, which is the safe direction.
+const EXPANSION_DEPTH: u32 = 12;
+
 fn cost_of(expr: &Expr, ctx: &Ctx) -> Cost {
-    cost_at(expr, ctx, Cost::UNWEIGHTED)
+    cost_at(expr, ctx, Cost::UNWEIGHTED, 0, &BTreeSet::new())
 }
 
 /// [`cost_of`], carrying the deliberation weight of the enclosing effort
@@ -1217,7 +1238,13 @@ fn cost_of(expr: &Expr, ctx: &Ctx) -> Cost {
 /// the same reason. Collapsing them would delete the argument and leave a
 /// list of names.
 #[allow(clippy::match_same_arms)]
-fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32) -> Cost {
+fn cost_at(
+    expr: &Expr,
+    ctx: &Ctx,
+    weight: u32,
+    depth: u32,
+    expanding: &BTreeSet<String>,
+) -> Cost {
     match expr {
         // One prompt is one model call — the whole reason cost exists.
         Expr::Prompt(_) => Cost::one(weight),
@@ -1231,7 +1258,7 @@ fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32) -> Cost {
         // `?` recalls from the record and `+` only prefixes context —
         // neither fires on its own (`docs/SPEC.md`).
         Expr::Flashback(_) => Cost::FREE,
-        Expr::Context { body, .. } => cost_at(body, ctx, weight),
+        Expr::Context { body, .. } => cost_at(body, ctx, weight, depth, expanding),
         // `$` INTERPOLATES its operands into one string — "pure text
         // construction, nothing inside it fires" (`run_node`'s own words)
         // — and that one assembled string then fires once, exactly as a
@@ -1260,30 +1287,42 @@ fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32) -> Cost {
         Expr::Meta(_) => Cost::one(weight),
         // `*`'s topic interpolates by `$`'s rules and never fires
         // (`run_node` calls `interpolate` on it); only the body runs.
-        Expr::Supersede { body, .. } => cost_at(body, ctx, weight),
+        Expr::Supersede { body, .. } => cost_at(body, ctx, weight, depth, expanding),
         // Only the body is counted. Whether an invariant's own check
         // fires is not something this module should assume, and
         // under-counting is sound where over-counting is not.
-        Expr::Invariant { body, .. } => cost_at(body, ctx, weight),
+        Expr::Invariant { body, .. } => cost_at(body, ctx, weight, depth, expanding),
         // Composition: both stages run, so both are paid for.
         Expr::Forward(a, b) | Expr::Backflow(a, b) => {
-            cost_at(a, ctx, weight).then(cost_at(b, ctx, weight))
+            cost_at(a, ctx, weight, depth, expanding).then(cost_at(b, ctx, weight, depth, expanding))
         }
         // A product runs EVERY branch — `run_square`'s proven isolation
         // means all of them, independently — so their costs sum.
-        Expr::Square { mediator, branches } => branches
-            .iter()
-            .fold(cost_at(mediator, ctx, weight), |total, branch| {
-                total.then(cost_at(branch, ctx, weight))
-            }),
+        Expr::Square { mediator, branches } => {
+            // A mediator written as a bare NAME runs, unlike a bare name
+            // anywhere else — everywhere else a symbol is a reference to
+            // a macro and nothing happens, which is why `Expr::Symbol`
+            // costs nothing. In this one position it is the macro that
+            // converges the branches, so its own floor is payable and was
+            // being left out of every square in the library.
+            let mediation = match mediator.as_ref() {
+                Expr::Symbol(name) if !ctx.solving.contains(name) && !expanding.contains(name) => {
+                    ctx.costs.get(name).copied().unwrap_or(Cost::FREE)
+                }
+                other => cost_at(other, ctx, weight, depth, expanding),
+            };
+            branches.iter().fold(mediation, |total, branch| {
+                total.then(cost_at(branch, ctx, weight, depth, expanding))
+            })
+        }
         // A coproduct runs EXACTLY ONE branch, lazily: the floor is
         // whichever branch spends least, plus the condition that chooses.
         Expr::Conditional {
             condition,
             when_yes,
             when_no,
-        } => cost_at(condition, ctx, weight)
-            .then(cost_at(when_yes, ctx, weight).choose(cost_at(when_no, ctx, weight))),
+        } => cost_at(condition, ctx, weight, depth, expanding)
+            .then(cost_at(when_yes, ctx, weight, depth, expanding).choose(cost_at(when_no, ctx, weight, depth, expanding))),
         // A call costs whatever the callee's own body provably costs. A
         // self- or mutually-recursive reference contributes nothing, which
         // keeps the floor sound (a floor may under-count; it may never
@@ -1292,13 +1331,57 @@ fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32) -> Cost {
             if is_identity(expr) || is_declaration(expr) {
                 return Cost::FREE;
             }
-            let callee = if ctx.solving.contains(name) {
+            // Priced by EXPANDING the call, which is what the evaluator
+            // will do with it. Everything else is a guess about where the
+            // arguments end up, and where they end up is the whole
+            // question: `(~ ignore (x) "fixed")` never runs its argument,
+            // and `(~ use (x) ($ "wrap" x))` interpolates it into one
+            // prompt so it does not fire either. Charging an argument for
+            // what it would cost standing alone made the floor larger
+            // than the program's largest possible spend, and a budget is
+            // refused against that floor — so a refusal could be a false
+            // alarm, which is the one thing this enrichment promises
+            // cannot happen.
+            //
+            // `depth` is what makes this terminate. A recursive macro
+            // expands forever otherwise, and beyond the limit the call
+            // contributes nothing — an under-count, which is the safe
+            // direction and the same discipline every other unseeable
+            // construct here follows.
+            // A macro already being expanded on this path, or being
+            // solved right now, is RECURSION. Expanding it further would
+            // make the floor a function of how deep this checker happens
+            // to go, and a floor has to be a property of the program: a
+            // limit of 12 would report a self-calling macro at 13. So the
+            // cycle contributes nothing and the recursion is left
+            // unpriced, which under-counts and stays sound.
+            let recursive = ctx.solving.contains(name) || expanding.contains(name);
+            if !recursive && depth < EXPANSION_DEPTH && !ctx.gathers.contains(name) {
+                if let Some((params, body)) = ctx.bodies.get(name) {
+                    if params.len() == args.len() {
+                        let bindings: BTreeMap<String, Expr> = params
+                            .iter()
+                            .cloned()
+                            .zip(args.iter().cloned())
+                            .collect();
+                        let expanded =
+                            crate::agents::normalize(crate::agents::substitute(body, &bindings));
+                        let mut inside = expanding.clone();
+                        inside.insert(name.clone());
+                        return cost_at(&expanded, ctx, weight, depth + 1, &inside);
+                    }
+                }
+            }
+            // No body to expand — a host builtin, a gathering macro whose
+            // spread this module does not model, or an arity that will
+            // not bind. The callee's own solved floor stands, and the
+            // arguments contribute nothing: without the body there is
+            // nothing to say whether they run, and silence under-counts.
+            if ctx.solving.contains(name) {
                 Cost::FREE
             } else {
                 ctx.costs.get(name).copied().unwrap_or(Cost::FREE)
-            };
-            args.iter()
-                .fold(callee, |total, arg| total.then(cost_at(arg, ctx, weight)))
+            }
         }
         // A definition does not run where it is written.
         Expr::Function { .. } => Cost::FREE,
@@ -1312,11 +1395,11 @@ fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32) -> Cost {
                 crate::syntax::EffortSelector::Said(rung) => Cost::rung(*rung),
                 crate::syntax::EffortSelector::Named(_) => Cost::UNWEIGHTED,
             };
-            cost_at(body, ctx, inner)
+            cost_at(body, ctx, inner, depth, expanding)
         }
         _ => children(expr)
             .into_iter()
-            .fold(Cost::FREE, |total, child| total.then(cost_at(child, ctx, weight))),
+            .fold(Cost::FREE, |total, child| total.then(cost_at(child, ctx, weight, depth, expanding))),
     }
 }
 
@@ -1690,6 +1773,54 @@ fn check_square(mediator: &Expr, branches: &[Expr], ctx: &mut Ctx) -> (Object, O
     let branch_types: Vec<(Object, Object)> =
         branches.iter().map(|branch| infer(branch, ctx)).collect();
 
+    // Every branch of a `[]` is handed THE SAME input — `run_square`
+    // gives each one the square's own input, in isolation from the others
+    // — so their domains are one object, and unifying them is what makes
+    // the square's external input knowable at all. Without this a square
+    // whose branches consume different things passed silently, and the
+    // square then reported the MEDIATOR's product as its own domain,
+    // which is the shape it hands the mediator, not the shape it asks a
+    // caller for.
+    // Three kinds of branch say nothing about the square's input, and are
+    // passed over rather than unified into it.
+    //
+    // `(.)` consumes whatever it is handed. A bare NAME is a morphism
+    // passed unrun — the mediator receives `review` itself, not what
+    // `review` answers, which is exactly what a mediator declaring
+    // `(-> Evidence …)` at that position asks for. And a bare PARAMETER
+    // is syntax substituted afresh at every call site, so what it
+    // consumes is not one thing: `'([(.)] ,a ,b)` legitimately gathers
+    // two branches that consume different objects, and unifying them
+    // would invent a constraint the language does not have. That is the
+    // same rule a call's arguments already follow, for the same reason.
+    let unconstrained: Vec<bool> = branches
+        .iter()
+        .map(|branch| {
+            is_identity(branch)
+                || matches!(branch, Expr::Symbol(_))
+                || is_bare_parameter(branch, ctx)
+        })
+        .collect();
+    let common_input = ctx.fresh();
+    for (index, (branch_domain, _)) in branch_types.iter().enumerate() {
+        if unconstrained[index] {
+            continue;
+        }
+        let want = ctx.show(&common_input);
+        let got = ctx.show(branch_domain);
+        if !unify(&mut ctx.subst, &common_input, branch_domain) {
+            ctx.fail(format!(
+                "type mismatch in `[]`: branch {} consumes `{got}`, but the other \
+                 branches consume `{want}` — hint: every branch of a product is \
+                 handed the same input, so they must agree on what that is; route \
+                 the odd one through a stage that converts, or split the square \
+                 (docs/CATEGORY.md)",
+                index + 1
+            ));
+            break;
+        }
+    }
+
     let Some(name) = mediator_name(mediator).map(str::to_string) else {
         let d = ctx.fresh();
         let c = ctx.fresh();
@@ -1736,7 +1867,10 @@ fn check_square(mediator: &Expr, branches: &[Expr], ctx: &mut Ctx) -> (Object, O
             ));
         }
     }
-    (domain, codomain)
+    // The square's own domain is what its BRANCHES consume, not what its
+    // mediator does: a caller routes into the branches, and the mediator
+    // is handed their gathered results.
+    (common_input, codomain)
 }
 
 /// Collect the leaves of a `%`-tree, left to right.
@@ -2030,7 +2164,14 @@ fn solve_macro(name: &str, body: &Expr, params: &[String], ctx: &mut Ctx) {
     // The enrichment: what this macro provably spends, recorded before any
     // caller's own cost is computed — which is exactly why callees are
     // solved first.
-    let cost = cost_of(&normalized, ctx);
+    // Seeded with this macro's OWN name. `solving` was cleared above,
+    // before the codomain check, so without this the cost pass would
+    // expand the macro into itself once and report a self-calling macro
+    // at one firing more than it can prove — a number about this
+    // checker's traversal rather than about the program.
+    let mut own = BTreeSet::new();
+    own.insert(name.to_string());
+    let cost = cost_at(&normalized, ctx, Cost::UNWEIGHTED, 0, &own);
     ctx.costs.insert(name.to_string(), cost);
 
     // A declared firing ceiling is checkable ahead of the run, unlike a
@@ -2215,6 +2356,10 @@ pub fn solve(program: &Expr) -> Solved {
     let mut params_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
     collect_params(program, &mut params_of);
 
+    // Every macro's body, so a call can be priced by expanding it.
+    let mut bodies: Vec<(&str, &Expr)> = Vec::new();
+    collect_definitions(program, &mut bodies);
+
     let mut ctx = Ctx {
         schemes: BTreeMap::new(),
         declared: declared.clone(),
@@ -2228,6 +2373,19 @@ pub fn solve(program: &Expr) -> Solved {
             .iter()
             .filter(|(_, params)| params.last().is_some_and(|p| p.starts_with(',')))
             .map(|(name, _)| name.clone())
+            .collect(),
+        bodies: bodies
+            .iter()
+            .filter_map(|(name, body)| {
+                let params = params_of.get(*name)?.clone();
+                // A body written `'(…)` has its outer quote stripped at
+                // definition; substitution runs on what is inside.
+                let template = match body {
+                    Expr::Quote(inner) => inner.as_ref().clone(),
+                    other => (*other).clone(),
+                };
+                Some(((*name).to_string(), (params, template)))
+            })
             .collect(),
         locals: BTreeMap::new(),
         values: BTreeMap::new(),

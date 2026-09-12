@@ -24,6 +24,8 @@
 ;
 ; Structural module: no prompt text — workings and continuations are caller
 ; parameters.
+; Context integration: std-context-from-input.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
   ; (std-await body) — obtain a value from the host, then run `body` with it
   ; available as `seam`.
@@ -43,7 +45,7 @@
   ;
   ; Example:
   ;   (std-await (-> seam summarize-the-delivered-value))
-  (_ std-await (var A) (var A))
+  (_ std-await (? A) (? A))
   (~ std-await (body) '(= seam (&) ,body))
 
   ; (std-received work) — run `work`, then take the host's delivered value as
@@ -61,7 +63,7 @@
   ;
   ; Example:
   ;   (std-received run-the-migration)
-  (_ std-received (var A) (var A))
+  (_ std-received (? A) (? A))
   (~ std-received (work) '(= seam (&) (-> ,work seam)))
 
   ; (std-gated-by work accepted rejected) — run `work`, then let the HOST decide.
@@ -85,7 +87,7 @@
   ;
   ; Example:
   ;   (std-gated-by run-the-tests ship-it open-an-issue)
-  (_ std-gated-by ([Gated] (var W) (var A) (var A)) (var A))
+  (_ std-gated-by ([Gated] (? W) (? A) (? A)) (? A))
   (~ std-gated-by (work accepted rejected)
     '(= seam (&) (% (-> ,work seam) ,accepted ,rejected)))
 
@@ -105,7 +107,7 @@
   ;
   ; Example:
   ;   (std-supervised survey-the-codebase act-on-the-instruction)
-  (_ std-supervised ([Supervised] (var W) (-> (var S) (var A))) (var A))
+  (_ std-supervised ([Supervised] (? W) (-> (? S) (? A))) (? A))
   (~ std-supervised (work follow) '(= seam (&) (-> ,work (,follow seam))))
 
   ; (std-reading source work) — do the work with a named source in hand.
@@ -127,7 +129,7 @@
   ;
   ; Example:
   ;   (std-reading ./failing.log diagnose)
-  (_ std-reading ([Reading] Source (-> (var V) (var A))) (var A))
+  (_ std-reading ([Reading] Source (-> (? V) (? A))) (? A))
   (~ std-reading (source work) '(= read (&: ,source) (,work read)))
 
   ; (std-framed-by source body) — put a named source in front of everything the
@@ -147,7 +149,7 @@
   ;
   ; Example:
   ;   (std-framed-by ./CONTEXT.md (audit-security))
-  (_ std-framed-by ([Framed] Source (var A)) (var A))
+  (_ std-framed-by ([Framed] Source (? A)) (? A))
   (~ std-framed-by (source body) '(+ (&: ,source) ,body))
 
   ; (std-under-direction body) — frame a body with what the host says it is
@@ -164,6 +166,17 @@
   ;
   ; Example:
   ;   (std-under-direction (survey) (propose) (decide))
-  (_ std-under-direction (var A) (var A))
+  (_ std-under-direction (? A) (? A))
   (~ std-under-direction (body) '(+ (&) ,body))
+
+  ; (std-context-from-input scope query) — Inspect retained host input matching query; no new input is requested.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;
+  ; Example:
+  ;   (std-context-from-input scope query)
+  ; Cost: nothing; zero model calls and no host reads.
+  (~ std-context-from-input (scope query)
+    '?< (within ,scope) < (origin input) < ,query > > >)
 )

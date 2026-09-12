@@ -1,0 +1,128 @@
+{
+  "kind": "bayes",
+  "task": "language",
+  "seed": 2,
+  "rows": [
+    {
+      "condition": "bytes128",
+      "mode": "bayes",
+      "metrics": {
+        "bpb": {
+          "mean": 2.7817978858947754,
+          "episode_se": 0.012560834176838398
+        }
+      }
+    },
+    {
+      "condition": "bytes128",
+      "mode": "uniform",
+      "metrics": {
+        "bpb": {
+          "mean": 2.823387861251831,
+          "episode_se": 0.011482384987175465
+        }
+      }
+    },
+    {
+      "condition": "bytes128",
+      "mode": "coalition",
+      "metrics": {
+        "bpb": {
+          "mean": 2.7815067768096924,
+          "episode_se": 0.012288921512663364
+        }
+      }
+    },
+    {
+      "condition": "bytes128",
+      "mode": "branch0",
+      "metrics": {
+        "bpb": {
+          "mean": 2.774448871612549,
+          "episode_se": 0.012612967751920223
+        }
+      }
+    },
+    {
+      "condition": "bytes128",
+      "mode": "branch1",
+      "metrics": {
+        "bpb": {
+          "mean": 3.0022263526916504,
+          "episode_se": 0.011200228706002235
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "bayes",
+      "metrics": {
+        "bpb": {
+          "mean": 2.7717063426971436,
+          "episode_se": 0.008289413526654243
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "uniform",
+      "metrics": {
+        "bpb": {
+          "mean": 2.8185222148895264,
+          "episode_se": 0.007683590054512024
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "coalition",
+      "metrics": {
+        "bpb": {
+          "mean": 2.771662712097168,
+          "episode_se": 0.008191299624741077
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "branch0",
+      "metrics": {
+        "bpb": {
+          "mean": 2.7702760696411133,
+          "episode_se": 0.00843034964054823
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "branch1",
+      "metrics": {
+        "bpb": {
+          "mean": 2.9953176975250244,
+          "episode_se": 0.00747572211548686
+        }
+      }
+    }
+  ],
+  "bounds": [
+    {
+      "condition": "bytes128",
+      "identity_error": 2.4099058634874382e-05,
+      "maximum_excess_nats": 0.6931528062559664,
+      "diversity": 0.20437803864479065,
+      "max_weight": 0.9405971765518188
+    },
+    {
+      "condition": "bytes512",
+      "identity_error": 1.6310991213686066e-05,
+      "maximum_excess_nats": 0.6931623239070177,
+      "diversity": 0.20397034287452698,
+      "max_weight": 0.9840806722640991
+    }
+  ],
+  "trained_stream_error": 6.67572021484375e-06,
+  "coalition_stream_error": 4.76837158203125e-06,
+  "checkpoint_sha256": "71cf13ae7714983db015671e7055a17e340a3858b4f19c16cf248f3f7ea9286a",
+  "arrays_sha256": "49d8e50c1e23e55a733d05095a4ed631ee125a645632e6c3e544ffbedfe06b8d",
+  "wall_seconds": 42.905948846950196
+}

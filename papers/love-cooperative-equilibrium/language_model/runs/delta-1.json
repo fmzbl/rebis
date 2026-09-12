@@ -1,0 +1,90 @@
+{
+  "method": "delta",
+  "seed": 1,
+  "steps": 600,
+  "batch": 16,
+  "length": 64,
+  "training_tokens": 614400,
+  "parameters": 89952,
+  "training_seconds": 156.40383568394464,
+  "history": [
+    {
+      "step": 1,
+      "train_nll": 5.609034538269043,
+      "grad_norm": 0.8433126211166382,
+      "seconds": 0.22484681499190629
+    },
+    {
+      "step": 100,
+      "train_nll": 2.2850897312164307,
+      "grad_norm": 0.4111372232437134,
+      "seconds": 23.575970150996
+    },
+    {
+      "step": 200,
+      "train_nll": 2.13889217376709,
+      "grad_norm": 0.5203114151954651,
+      "seconds": 45.6159468840342
+    },
+    {
+      "step": 300,
+      "train_nll": 2.0380020141601562,
+      "grad_norm": 0.5921766757965088,
+      "seconds": 69.16049329994712
+    },
+    {
+      "step": 400,
+      "train_nll": 1.8881378173828125,
+      "grad_norm": 0.6711918711662292,
+      "seconds": 91.93271943903528
+    },
+    {
+      "step": 500,
+      "train_nll": 1.8905500173568726,
+      "grad_norm": 0.6682261228561401,
+      "seconds": 121.6571937679546
+    },
+    {
+      "step": 600,
+      "train_nll": 1.8030074834823608,
+      "grad_norm": 0.6531981825828552,
+      "seconds": 156.403753097984
+    }
+  ],
+  "validation": {
+    "nll": 1.9404934654279637,
+    "bits_per_byte": 2.7995402994503626,
+    "accuracy": 0.4315890499425947,
+    "tokens": 111488
+  },
+  "test": {
+    "nll": 2.0087963656087147,
+    "bits_per_byte": 2.8980805548194657,
+    "accuracy": 0.41598198909299655,
+    "tokens": 111488
+  },
+  "test_128": {
+    "nll": 1.9978927564128257,
+    "bits_per_byte": 2.8823499719047656,
+    "accuracy": 0.4186369833524684,
+    "tokens": 111488
+  },
+  "diagnostics": {
+    "causal_max_error": 0.0,
+    "layers": [
+      {
+        "mean_alpha": 1.0,
+        "limited_fraction": 0.0,
+        "max_violation": 0.138654425740242
+      },
+      {
+        "mean_alpha": 1.0,
+        "limited_fraction": 0.0,
+        "max_violation": 0.17929662764072418
+      }
+    ],
+    "streaming_max_error": 0.0,
+    "recurrent_state_elements": 1824
+  },
+  "sample": "ROMEO:\nWheve moved you do fairle hate?\nThen boind tclice as of veed him to all for his thand,\nWith lit buried and will a'd cans the ping pewerrown\nCoust long,\nWith si"
+}

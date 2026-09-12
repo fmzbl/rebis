@@ -1,0 +1,45 @@
+{
+  "tag": "mediation_care_transformer_s1_n1000",
+  "kind": "transformer",
+  "task": "care",
+  "seed": 1,
+  "parameters": 38116,
+  "used_parameters": 38116,
+  "best_step": 1000,
+  "validation": 0.4968863585963845,
+  "training_targets": 1536000,
+  "curve": [
+    {
+      "step": 200,
+      "loss": 0.5041638016700745,
+      "validation": 0.507817312143743,
+      "seconds": 21.911549035925418
+    },
+    {
+      "step": 400,
+      "loss": 0.4951138198375702,
+      "validation": 0.5009875744581223,
+      "seconds": 39.6782918079989
+    },
+    {
+      "step": 600,
+      "loss": 0.5201810002326965,
+      "validation": 0.5002187555655837,
+      "seconds": 53.753988238982856
+    },
+    {
+      "step": 800,
+      "loss": 0.4937188923358917,
+      "validation": 0.49851513002067804,
+      "seconds": 66.70964660600293
+    },
+    {
+      "step": 1000,
+      "loss": 0.48056188225746155,
+      "validation": 0.4968863585963845,
+      "seconds": 79.93648237094749
+    }
+  ],
+  "wall_seconds": 79.94822490389924,
+  "checkpoint_sha256": "e258a7f3106411f046290a4f1669632ec7d00866362426f5456358d1fba502b2"
+}

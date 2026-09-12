@@ -1,0 +1,45 @@
+{
+  "tag": "mediation_care_gru_s0_n1000",
+  "kind": "gru",
+  "task": "care",
+  "seed": 0,
+  "parameters": 44268,
+  "used_parameters": 44268,
+  "best_step": 1000,
+  "validation": 0.49557781498879194,
+  "training_targets": 1536000,
+  "curve": [
+    {
+      "step": 200,
+      "loss": 0.5104112029075623,
+      "validation": 0.5007925918325782,
+      "seconds": 51.73986667301506
+    },
+    {
+      "step": 400,
+      "loss": 0.4873793423175812,
+      "validation": 0.49751769844442606,
+      "seconds": 96.04247480502818
+    },
+    {
+      "step": 600,
+      "loss": 0.4968688488006592,
+      "validation": 0.49615081679075956,
+      "seconds": 130.40369563701097
+    },
+    {
+      "step": 800,
+      "loss": 0.5335760712623596,
+      "validation": 0.4956591222435236,
+      "seconds": 166.88312861707527
+    },
+    {
+      "step": 1000,
+      "loss": 0.505342423915863,
+      "validation": 0.49557781498879194,
+      "seconds": 199.62227170402184
+    }
+  ],
+  "wall_seconds": 199.6351490430534,
+  "checkpoint_sha256": "1f3e78b8816b0850322fdc2d33cc81c66d2284de544d45948002868881e8853c"
+}

@@ -1,0 +1,51 @@
+{
+  "tag": "mediation_language_learned_s2_n1200",
+  "kind": "learned",
+  "task": "language",
+  "seed": 2,
+  "parameters": 55682,
+  "used_parameters": 55682,
+  "best_step": 1200,
+  "validation": 2.7334656250621148,
+  "training_targets": 1843200,
+  "curve": [
+    {
+      "step": 200,
+      "loss": 2.33984637260437,
+      "validation": 3.4375058998514763,
+      "seconds": 152.05097177997231
+    },
+    {
+      "step": 400,
+      "loss": 2.152473211288452,
+      "validation": 3.071655526331759,
+      "seconds": 292.1142128009815
+    },
+    {
+      "step": 600,
+      "loss": 1.9993680715560913,
+      "validation": 2.9124334802767047,
+      "seconds": 433.5442716559628
+    },
+    {
+      "step": 800,
+      "loss": 2.043912172317505,
+      "validation": 2.8241229956707046,
+      "seconds": 564.2399716589134
+    },
+    {
+      "step": 1000,
+      "loss": 1.9169985055923462,
+      "validation": 2.770383224728614,
+      "seconds": 685.3049729439663
+    },
+    {
+      "step": 1200,
+      "loss": 1.8888797760009766,
+      "validation": 2.7334656250621148,
+      "seconds": 818.2437646229519
+    }
+  ],
+  "wall_seconds": 818.3197011239827,
+  "checkpoint_sha256": "20fa812f8b1a4c491360c5ee357b5bcfb94b5dc8691d097f3699763a870f2cbc"
+}

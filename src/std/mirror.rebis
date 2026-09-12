@@ -21,7 +21,10 @@
 ; Judge convention, as everywhere in std: a SYMBOL judge mediates
 ; deterministically and fires no model; a prompt or program judge mediates
 ; conventionally and costs one call.
+; Context integration: std-context-reflection.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-mirror work) — the dual reading of a working.
   ;
   ;   work   any expression. Atoms, imports, macro definitions, and the contents
@@ -33,7 +36,7 @@
   ;
   ; Example:
   ;   (std-mirror (std-diamond std-reconciled state-the-cause state-the-symptom))
-  (_ std-mirror (var A) (var A))
+  (_ std-mirror (? A) (? A))
   (~ std-mirror (work) '(^ ,work))
 
   ; (std-both-ways judge work) — run a working in both orientations and converge
@@ -49,7 +52,7 @@
   ; Example:
   ;   (std-both-ways supported-reading
   ;     (-> gather-the-evidence state-the-conclusion))
-  (_ std-both-ways ([BothWays] (var J) (var A)) (var A))
+  (_ std-both-ways ([BothWays] (? J) (? A)) (? A))
   (~ std-both-ways (judge work) '([,judge] ,work (^ ,work)))
 
   ; (std-obverse judge worker value) — the same shape for a worker applied to a
@@ -66,7 +69,7 @@
   ;
   ; Example:
   ;   (std-obverse supported-reading trace-the-dependency the-failing-module)
-  (_ std-obverse ([Obverse] (var J) (-> (var A) (var B)) (var A)) (var B))
+  (_ std-obverse ([Obverse] (? J) (-> (? A) (? B)) (? A)) (? B))
   (~ std-obverse (judge worker value)
     '([,judge] (,worker ,value) (^ (,worker ,value))))
 
@@ -93,10 +96,31 @@
   ; Example:
   ;   (std-alternate the-argument tighten settled)
   (_ std-alternate
-     ([Alternate] (var A) (-> (var A) (var A)) (-> (var A) (var C)))
-     (var A))
+     ([Alternate] (? A) (-> (? A) (? A)) (-> (? A) (? C)))
+     (? A))
   (~ std-alternate (value step stop)
     (% (stop value)
        value
        (= stepped (^ (step value)) (std-alternate stepped step stop))))
+
+  ; (std-context-reflection scope query judge worker) — Compare normal and syntax-inverted worker graphs over the same snapshot. The tree itself is not inverted.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   judge   mediator expression; a symbol judges locally, an executable mediator may call models.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;
+  ; Example:
+  ;   (std-context-reflection scope query judge worker)
+  ; Cost: Two worker invocations, plus judge mediation.
+  (~ std-context-reflection (scope query judge worker)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (
+      std-both-ways
+      ,judge
+      (
+        ,worker
+        selected))))
 )

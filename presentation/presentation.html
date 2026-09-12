@@ -12,7 +12,7 @@
     <p class="kicker">Rebis · language / semantics / expansion</p>
     <h1>language and<br>execution model</h1>
     <p class="sigil">o—[]—o—[]—o</p>
-    <p class="sub">A compact S-expression language for specifying model calls, data flow, mediation, memory, and generated programs.</p>
+    <p class="sub">A compact structural expression language for specifying model calls, data flow, mediation, memory, and generated programs.</p>
     <span class="no">01 / 25</span>
   </section>
 
@@ -27,12 +27,12 @@
 
   <section class="slide">
     <p class="kicker">02 · prompt</p>
-    <h2>A quoted string is a model call.</h2>
+    <h2>An executed prompt is a model call.</h2>
     <div class="grid2">
       <div class="card"><div class="label">literal text as prompt</div><pre class="big-code">"Hello, how can I help?"</pre><p>The model receives this text and produces an unspecified reply.</p></div>
       <div class="card gold"><div class="label">explicit instruction</div><pre class="big-code">"Greet the reader warmly."</pre><p>The model is instructed to produce a greeting.</p></div>
     </div>
-    <div class="spacer"></div><p class="lede">Each executed prompt corresponds to one provider call.</p>
+    <div class="spacer"></div><p class="lede">Each executed prompt makes one provider call. Context selector strings are data.</p>
     <span class="mark">"…"</span><span class="no">03 / 25</span>
   </section>
 
@@ -44,7 +44,7 @@
       <div class="card"><div class="glyph">→ ←</div><h3>route</h3><p>actual answers</p></div>
       <div class="card"><div class="glyph">[ ]</div><h3>converge</h3><p>independent evidence</p></div>
       <div class="card"><div class="glyph">~ #</div><h3>abstract</h3><p>macros + modules</p></div>
-      <div class="card"><div class="glyph">? ! *</div><h3>remember</h3><p>recall + keep + correct</p></div>
+      <div class="card"><div class="glyph">? ! * ?&lt;&gt;</div><h3>memory + context</h3><p>recall, keep, correct, navigate</p></div>
       <div class="card gold"><div class="glyph">&lt;&gt; &gt;&lt;</div><h3>meta</h3><p>read + generate programs</p></div>
     </div>
     <span class="mark">( ) [ ] { } | |</span><span class="no">04 / 25</span>
@@ -122,14 +122,13 @@
 
   <section class="slide">
     <p class="kicker">10 · record</p>
-    <h2>The record stores accepted evidence.</h2>
-    <div class="diagram"><div class="node">finding</div><div class="thin-arrow">→</div><div class="square">record</div><div class="thin-arrow">→</div><div class="node">(? topic)</div></div>
-    <div class="grid3">
-      <div class="card"><div class="glyph">?</div><h3>recall</h3><p>Topical, ranked, free.</p></div>
-      <div class="card"><div class="glyph">!</div><h3>keep</h3><p>Cross the run boundary.</p></div>
-      <div class="card gold"><div class="glyph">*</div><h3>correct</h3><p>Bury stale evidence; preserve trace.</p></div>
+    <h2>Evidence and retained context are separate.</h2>
+    <div class="grid2">
+      <div class="card"><div class="glyph">? ! *</div><h3>accepted evidence</h3><p><code>?</code> recalls findings. <code>!</code> marks an answer for persistence. <code>*</code> supersedes stale evidence while preserving its trace.</p></div>
+      <div class="card gold"><div class="glyph">?&lt; ... &gt;</div><h3>charged context trees</h3><pre>?&lt; "retry" &lt;"queue"&gt;&gt;</pre><p>Nested selection over retained source, inputs, outputs and chat. <code>(children)</code> descends; <code>(parent)</code> widens.</p></div>
     </div>
-    <span class="mark">? ! *</span><span class="no">11 / 25</span>
+    <p class="lede">Bindings and arrows preserve tree values. Prompts render bounded excerpts. Selection makes no model calls; local traversal is bounded. Charge is weight, not truth.</p>
+    <span class="mark">? ! * ?&lt;&gt;</span><span class="no">11 / 25</span>
   </section>
 
   <section class="slide">

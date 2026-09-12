@@ -1,0 +1,24 @@
+{
+  "checkpoint": "/home/facu/code/rebis/papers/love-counterfactual-reciprocity/checkpoints/care_evidence_w32_s0_n1200.pt",
+  "probabilities": [
+    0.938349723815918,
+    0.11169855296611786,
+    0.957556426525116,
+    0.07520366460084915
+  ],
+  "helper_costs": [
+    0.4000000059604645,
+    0.10000000149011612,
+    0.20000000298023224,
+    0.30000001192092896
+  ],
+  "permission": [
+    true,
+    true,
+    false,
+    true
+  ],
+  "calibrated_threshold": 0.925,
+  "decision": 0,
+  "note": "Synthetic example; the calibration certificate assumes the declared simulator distribution."
+}

@@ -1,0 +1,33 @@
+{
+  "kind": "transformer",
+  "task": "language",
+  "seed": 2,
+  "rows": [
+    {
+      "condition": "bytes128",
+      "mode": "transformer",
+      "metrics": {
+        "bpb": {
+          "mean": 2.7656426429748535,
+          "episode_se": 0.012884956784546375
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "transformer",
+      "metrics": {
+        "bpb": {
+          "mean": 3.1164138317108154,
+          "episode_se": 0.010177688673138618
+        }
+      }
+    }
+  ],
+  "bounds": [],
+  "trained_stream_error": 1.049041748046875e-05,
+  "coalition_stream_error": null,
+  "checkpoint_sha256": "331ea2aa5fd92fd80b5a5b17c600cc0a76c928550cc6d660defe3862d61bf0da",
+  "arrays_sha256": "e21863881b78f7728be1314e0e0ffd480a6e9b19e2914582f5d68eab477454cd",
+  "wall_seconds": 20.40324211807456
+}

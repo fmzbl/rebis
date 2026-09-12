@@ -1,0 +1,233 @@
+{
+  "method": "gru",
+  "seed": 2,
+  "steps": 800,
+  "parameters": 72384,
+  "training_targets": 921600,
+  "training_seconds": 90.67535737296566,
+  "history": [
+    {
+      "step": 1,
+      "nll": 5.734317302703857,
+      "gradient_norm": 1.0495564937591553,
+      "seconds": 0.14221088495105505
+    },
+    {
+      "step": 100,
+      "nll": 2.4184257984161377,
+      "gradient_norm": 0.5154405236244202,
+      "seconds": 11.932638764963485
+    },
+    {
+      "step": 200,
+      "nll": 1.8177027702331543,
+      "gradient_norm": 0.5177775621414185,
+      "seconds": 22.390108185005374
+    },
+    {
+      "step": 300,
+      "nll": 1.5367422103881836,
+      "gradient_norm": 0.5302011370658875,
+      "seconds": 32.21777468593791
+    },
+    {
+      "step": 400,
+      "nll": 1.4826617240905762,
+      "gradient_norm": 0.5756030678749084,
+      "seconds": 44.91822701890487
+    },
+    {
+      "step": 500,
+      "nll": 1.670426368713379,
+      "gradient_norm": 0.6476004123687744,
+      "seconds": 56.35704141599126
+    },
+    {
+      "step": 600,
+      "nll": 1.4149914979934692,
+      "gradient_norm": 0.5316094160079956,
+      "seconds": 68.0072344649816
+    },
+    {
+      "step": 700,
+      "nll": 1.548324704170227,
+      "gradient_norm": 0.6373305916786194,
+      "seconds": 79.27310897700954
+    },
+    {
+      "step": 800,
+      "nll": 1.447201132774353,
+      "gradient_norm": 0.6331644058227539,
+      "seconds": 90.67526553291827
+    }
+  ],
+  "validation": {
+    "nll": 1.590213069722601,
+    "bits_per_byte": 2.2941925096456117,
+    "accuracy": 0.5532254513430207,
+    "tokens": 72672,
+    "files": [
+      {
+        "path": "examples/best-of.rebis",
+        "nll": 1.9569540659586588,
+        "tokens": 480
+      },
+      {
+        "path": "examples/compose.rebis",
+        "nll": 2.1632301012674966,
+        "tokens": 768
+      },
+      {
+        "path": "examples/god.rebis",
+        "nll": 1.3991772969563803,
+        "tokens": 5280
+      },
+      {
+        "path": "examples/linear.rebis",
+        "nll": 1.502068671627321,
+        "tokens": 4416
+      },
+      {
+        "path": "examples/quantity.rebis",
+        "nll": 1.6903869992210752,
+        "tokens": 1344
+      },
+      {
+        "path": "examples/typed-review.rebis",
+        "nll": 2.150030026069054,
+        "tokens": 2496
+      },
+      {
+        "path": "src/std/control.rebis",
+        "nll": 1.6084466992002544,
+        "tokens": 4224
+      },
+      {
+        "path": "src/std/debate.rebis",
+        "nll": 1.5777418707723672,
+        "tokens": 5664
+      },
+      {
+        "path": "src/std/escalate.rebis",
+        "nll": 1.6083604338023585,
+        "tokens": 6816
+      },
+      {
+        "path": "src/std/evolve.rebis",
+        "nll": 1.5688728049949363,
+        "tokens": 3456
+      },
+      {
+        "path": "src/std/geometry.rebis",
+        "nll": 1.669232372707791,
+        "tokens": 7200
+      },
+      {
+        "path": "src/std/loops.rebis",
+        "nll": 1.521524605927644,
+        "tokens": 3456
+      },
+      {
+        "path": "src/std/parallel.rebis",
+        "nll": 1.6619513005386164,
+        "tokens": 10368
+      },
+      {
+        "path": "src/std/spiral.rebis",
+        "nll": 1.5555546768312531,
+        "tokens": 7872
+      },
+      {
+        "path": "src/std/thought.rebis",
+        "nll": 1.408039120660312,
+        "tokens": 8832
+      }
+    ]
+  },
+  "test": {
+    "nll": 1.5966169736909528,
+    "bits_per_byte": 2.303431390143082,
+    "accuracy": 0.5483017508865248,
+    "tokens": 72192,
+    "files": [
+      {
+        "path": "examples/incident.rebis",
+        "nll": 1.8927348454793294,
+        "tokens": 96
+      },
+      {
+        "path": "examples/magic.rebis",
+        "nll": 1.7323160416040666,
+        "tokens": 1248
+      },
+      {
+        "path": "examples/panel.rebis",
+        "nll": 1.613418960571289,
+        "tokens": 3840
+      },
+      {
+        "path": "examples/review.rebis",
+        "nll": 1.822534402211507,
+        "tokens": 768
+      },
+      {
+        "path": "src/std/canon.rebis",
+        "nll": 1.6015678890167722,
+        "tokens": 10080
+      },
+      {
+        "path": "src/std/category.rebis",
+        "nll": 1.8811558468241087,
+        "tokens": 6816
+      },
+      {
+        "path": "src/std/committee.rebis",
+        "nll": 1.624366283416748,
+        "tokens": 4608
+      },
+      {
+        "path": "src/std/flow.rebis",
+        "nll": 1.515063963596176,
+        "tokens": 5088
+      },
+      {
+        "path": "src/std/gate.rebis",
+        "nll": 1.6433853149414062,
+        "tokens": 3840
+      },
+      {
+        "path": "src/std/harness.rebis",
+        "nll": 1.5891120299632415,
+        "tokens": 7392
+      },
+      {
+        "path": "src/std/meta.rebis",
+        "nll": 1.530712925108139,
+        "tokens": 5664
+      },
+      {
+        "path": "src/std/sample.rebis",
+        "nll": 1.4644677948533442,
+        "tokens": 9120
+      },
+      {
+        "path": "src/std/seam.rebis",
+        "nll": 1.5867737036183047,
+        "tokens": 7776
+      },
+      {
+        "path": "src/std/shape.rebis",
+        "nll": 1.4956179532137783,
+        "tokens": 3168
+      },
+      {
+        "path": "src/std/spread.rebis",
+        "nll": 1.4897791998726981,
+        "tokens": 2688
+      }
+    ]
+  },
+  "causality_error": 0.0,
+  "chunk_error": 0.0,
+  "sample": "(~ std-roumpation (cancalistic ,design plase/\")))\n         |(% (si-at-move ([can (no-medere\")))\n\n(~ porstroam ,design/\" \"The prevertime is and the procop)\n             (L] LAMY COWEN\n"
+}

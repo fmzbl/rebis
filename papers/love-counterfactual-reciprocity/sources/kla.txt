@@ -1,0 +1,2127 @@
+                                          Kalman Linear Attention: Parallel Bayesian Filtering For Efficient Language
+                                                                Modelling and State Tracking
+
+
+                                               Vaisakh Shaj Cameron Barker Aidan Scannell Andras Szecsenyi Elliot J. Crowley Amos Storkey
+
+                                                                                     University of Edinburgh, United Kingdom
+
+
+                                                                   Abstract                                  Table 1. High-level comparison of sequence-mixing primitives.
+                                                                                                             KLA combines the efficiency of SSMs with nonlinear (Möbius)
+arXiv:2602.10743v2 [cs.LG] 10 Jun 2026
+
+
+
+
+                                              State-space language models such as Mamba                      updates and explicit belief-state uncertainty.
+                                              and gated linear attention (GLA) offer linear-                                     Softmax Attention   SSMs / GLA            KLA
+                                              complexity, parallelisable alternatives to transform-          Expressivity            Nonlinear         Linear     Fractional lin. (Möbius)
+                                              ers, but their linear state updates limit expressiv-           Training eff.            O(T 2 )          O(T )               O(T )
+                                              ity and robust state tracking. We close this gap               Inference eff.           O(T )            O(1)                O(1)
+                                                                                                             Seq. uncertainty           ✗                ✗                   ✓
+                                              from a probabilistic angle, casting sequence mix-              Parallel training          ✓                ✓                   ✓
+                                              ing as exact Bayesian filtering with the Kalman
+                                              filter as the core primitive. Classical Kalman fil-
+                                              ters give principled state and uncertainty estimates
+                                                                                                             and foundation model research.1 This has motivated interest
+                                              but are viewed as inherently sequential; we show
+                                                                                                             in RNN-like architectures that support linear-time sequence
+                                              that reparameterising them in information form
+                                                                                                             modelling with efficient parallel training. Recent state-space
+                                              turns their updates into an associative scan - so
+                                                                                                             models (SSMs), including S4/S5 (Gu et al., 2021; Smith et al.,
+                                              the per-token recurrent update is non-linear (a
+                                                                                                             2022), Mamba (Gu & Dao, 2023; Dao & Gu, 2024), and their
+                                              Möbius/precision recursion) yet remains tempo-
+                                                                                                             successors, achieve this with O(log T ) depth, O(T ) work,
+                                              rally parallel. The resulting Kalman Linear At-
+                                                                                                             and linear or sublinear memory. This is essential for handling
+                                              tention (KLA) layer is a drop-in sequence mixer
+                                                                                                             long contexts, on-device deployment and energy efficiency.
+                                              that performs time-parallel probabilistic inference,
+                                              carries an explicit belief-state uncertainty, and is           Despite their efficiency, adoption of SSMs is not as
+                                              strictly more expressive than GLA-style linear up-             widespread as attention-based transformers. Recent work
+                                              dates at the same computational cost. This expres-             reinterprets modern SSMs and linear RNNs, including
+                                              sivity translates directly into stronger state tracking:       Mamba, as gated variants of linear attention (GLA) (Yang
+                                              KLA solves permutation-composition (A5 ) tasks                 et al., 2023), where performance largely depends on how
+                                              that linear SSMs and attention cannot, while stay-             gates are defined. In all of these, the underlying hidden state
+                                              ing scan-parallel. As a drop-in primitive it also              updates are linear or affine, which limits their expressivity
+                                              matches or improves on modern SSMs and GLAs                    compared to softmax attention, whose normalisation induces
+                                              across synthetic token-manipulation and zero-shot              nonlinear interactions between tokens. Furthermore, none
+                                              commonsense benchmarks, and is among the first                 of these represent state uncertainty explicitly. This contrasts
+                                              stacked Bayesian-filtering primitives trained at the           with longstanding probabilistic linear state-space formalisms
+                                              billion-token scale.                                           whose Kalman-filter updates carry explicit state uncertainty
+                                                                                                             and update it through nonlinear precision recursions.
+                                                                                                         In this paper, we ask: Can we overcome the linear update
+                                                                                                         constraints common to current GLA models to develop a
+                                         1. Introduction                                                 state-space block that efficiently implements exact Kalman
+                                         Scaling sequence modelling beyond quadratic atten- filter updates?
+                                         tion (Vaswani et al., 2017) is a central goal in large language We introduce Kalman Linear Attention (KLA), which
+                                            Correspondence to: Vaisakh Shaj <vaisakhs.shaj@gmail.com>. formulates sequence modelling as a Bayesian filtering
+                                                                                                         problem. KLA models two sources of uncertainty: process
+                                         Proceedings of the 43 rd International Conference on Machine noise, which captures uncertainty in state evolution, and
+                                         Learning, Seoul, South Korea. PMLR 306, 2026. Copyright 2026
+                                                                                                                 1
+                                         by the author(s).                                                           Code: github.com/vaisakh-shaj/kalman-linear-attention
+
+                                                                                                         1
+                                                                Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+                                                           A5 State Tracking (NC1 )
+                                                                                                                                                                   Downstream scaling: pure GPT vs. hybrids
+
+
+
+
+                                                                                                                                   Avg. downstream accuracy (%)
+                                                                                                   Mamba
+                                                                                                                                                                  46                                44.95
+                             4
+                                                                                                   ✓ Parallel Training
+                                                                                                   ✗ Nonlinear Recurrence
+                                                                                                                                                                               GPT (pure)
+                                                                                                                                                                  44           GPT+Mamba                            43.28
+ Minimum # Blocks Required
+
+
+
+
+                                                                                                                                                                                                       42.2 42.25
+                                                                                                                                                                  42           GPT+GDN
+                                                                                                   Transformer
+                             3                                                                     ✓ Parallel Training                                                         GPT+KLA (ours)
+                                                                                                   No Recurrence
+                                                                                                                                                                  40
+                                                                                                                                                                                               38.33
+                                                                                                   Kalman Attention
+                                                                                                                                                                  38                   37.21
+                             2                                                                     ✓ Parallel Training                                                         36.34
+                                                                                                   ✓ Nonlinear Recurrence
+                                                                                                                                                                  36
+                                                                                                                                                                       34.78
+
+                             1
+                                                                                                   RNN                                                            34
+                                                                                                   ✗ Parallel Training
+                                                                                                   ✓ Nonlinear Recurrence
+                                 Threshold: 90% accuracy                                                                                                                         45M                 180M
+                                 3   4    5   6    7   8   9   10    11   12   14   16   18   20
+                                                                    Sequence Length
+                                                                                                                                                                                  Model size (parameters)
+
+Figure 1. (a) Expressivity. Minimum number of blocks required to solve the A5 (alternating group on 5 elements) permutation-
+composition task (Merrill et al., 2024). KLA’s fractional-linear (Möbius) updates fall between a fully nonlinear RNN and linear
+SSMs/transformers, solving the task at constant depth (1–2 blocks) where linear SSMs/attention require depth growing with sequence
+length, while remaining parallel-trainable. (b) Downstream scaling. Zero-shot accuracy (averaged over eight commonsense benchmarks)
+of softmax-attention GPT vs. GPT+SSM hybrids at 45M and 180M parameters. Replacing a single final attention layer with KLA
+(GPT+KLA) gives the strongest complement to attention.
+
+observation noise, which captures uncertainty in the                                                                                     drop-in sequence mixer for modern language-modelling
+information provided by each input token. Crucially, this                                                                                pipelines that produces explicit belief-state uncertainty.
+uncertainty is not merely an output: it directly controls how
+new information is gated in state spaces.                                                                                       C4 Scaling and empirical validation: our scan-based
+                                                                                                                                   implementation scales efficiently with sequence length
+At first glance, such Bayesian updates seem inherently                                                                             and matches or outperforms modern SSMs and GLAs
+sequential. Our key insight is that the information form of the                                                                    on state-tracking, associative recall, and zero-shot
+Kalman filter admits a fractional-linear / Möbius associative                                                                      commonsense reasoning, and is among the first stacked
+structure that can be implemented using parallel scan-based                                                                        Bayesian filters pretrained at the billion-token scale.
+algorithms, despite its nonlinear update computation. This
+allows Kalman-style updates to achieve the same O(log T )
+parallel depth as models such as Mamba. The result is the Conflict of Interest Disclosure. The authors declare no
+KLA layer: a drop-in replacement for standard SSM or financial or other conflicts of interest; this is purely academic
+attention layers.                                               work.
+
+It is not enough to implement a new primitive without es-
+tablishing that the extra expressiveness provides a benefit.
+                                                                2. Related Work
+We study the suitability of this continuous-state probabilistic Attention as filtering. The idea that intelligent systems
+model for discrete language modelling both theoretically and must filter information predates modern self-attention:
+empirically, demonstrating important gains.                     in cognitive science, early theories framed attention as a
+                                                                mechanism that suppresses irrelevant signals and routes
+Contributions. Our contributions are as follows:                task-relevant ones under limited processing capacity
+                                                                (Broadbent, 1957; Treisman, 1969; Deutsch & Deutsch,
+ C1 Associative reparameterisation of Kalman filtering: 1963; Nielsen & Garcia, 2009). The core theme across
+      we reparameterise the diagonal linear-Gaussian filter in these views is that attention allocates scarce processing by
+      information form, showing the precision recursion is a selecting what matters in context.
+      Möbius (fractional-linear) map that composes associa- In modern language models, transformer self-attention can
+      tively, enabling parallel prefix scans.                   be viewed as a form of context-based filtering (Vaswani et al.,
+C2 Nonlinear gating from uncertainty: the precision-  2017). Tokens compete via similarity and the softmax sup-
+                                                      presses most inputs whilst allowing a small subset to dom-
+   ratio gates are history-dependent and nonlinear, going
+                                                      inate the update. But this selection is exemplar-based: it
+   beyond linear/affine SSM and gated linear-attention up-
+   dates while preserving linear-time scan structure. requires retaining and comparing against all past keys/values
+                                                      rather than compressing them into a fixed-size state, incurring
+C3 Kalman Linear Attention layer: we introduce KLA, a O(T 2 ) cost at long context lengths.
+
+                                                                                                                            2
+                            Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Bayesian filtering and precision-control as attention.                  bilistic primitives into learnable neural sequence models for
+Bayesian filters perform filtering as posterior inference: prior        language, where token-dependent observation likelihoods
+beliefs are updated with new observations weighted by their             and dynamics are learned from data rather than specified a
+precision (inverse variance), so more reliable observations             priori.
+exert greater influence whilst unreliable evidence is down-
+weighted. This yields a principled, interpretable gating mech-          Deep Kalman filters and probabilistic state-space models.
+anism where selection follows from uncertainty propagation.             Kalman filtering (Kalman, 1960) has a long history in RL,
+Precision-weighted prediction errors have also been proposed            control, and world modelling (Haarnoja et al., 2017; Watter
+as a computational account of attention in neuroscience and             et al., 2015; Hafner et al., 2019; 2020; Shaj Kumar et al.,
+predictive coding (Rao & Ballard, 1999; Feldman & Friston,              2023). Deep Kalman filters embed linear-Gaussian SSMs
+2010). In this view, attention modulation is based upon                 in neural networks, trained by exact or variational inference
+confidence in sensory signals as opposed to deterministic               (Krishnan et al., 2015; 2017; Karl et al., 2017; Fraccaro
+reweighting. We adopt this view and show that Bayesian                  et al., 2016; Becker et al., 2019; Shaj et al., 2021), but their
+filters can be integrated into modern sequence modelling.               recurrent update limits scalability to long contexts. Recent
+                                                                        deep-RL work pairs deterministic SSM backbones with
+                                                                        Kalman-style dynamics via Särkkä’s temporal parallelisation
+Sequence models as test-time in-context online learners.                (Becker et al., 2024), or replaces them with parallelised
+Concurrently, recent sub-quadratic mixers have been unified             Kalman layers for uncertainty under partial observability
+as online learners that solve a per-token regularised regres-           (Luis et al., 2024). In contrast, we adopt KLA as a
+sion in closed form, a view first articulated for SSMs by               standalone, closed-form probabilistic primitive for language
+Longhorn (Liu et al., 2025; Wang et al., 2025) and extended             modelling, competing directly with modern SSM/GLA
+in linear-attention and delta-rule variants (Yang et al., 2023;         mixers without an extra deterministic scaffold. Crucially,
+2024; Hatamizadeh et al., 2026); we situate KLA within this             whereas these prior approaches typically employ a single
+view in Section 4.2 (with the full template in Section 4.3),            Kalman layer, we hierarchically stack KLA across many lay-
+where its posterior-mean update emerges as a gated RNN                  ers, training deep multi-layer Bayesian-filtering architectures
+update with an adaptive learning rate from filtering. The               for language modelling at the billion-token scale.
+closest layers to KLA, MesaNet (von Oswald et al., 2025)
+and Gated KalmaNet (Peng et al., 2026), solve a regularised
+least-squares objective much like ours, but (i) assume a static,        3. Background and Preliminaries
+deterministic latent state - no transition dynamics, unlike a           Modern language models can be abstracted as the composi-
+Bayesian filter - and (ii) require expensive iterative solvers          tion of two functions (Alonso et al., 2025): a shared represen-
+(conjugate gradient and Chebyshev, respectively). KLA in-               tation (compression) map f (·; θ) and a task-specific head g.
+stead retains a transition and process noise, giving a closed-          Given a prompt x1:T of sequence length T , the backbone (the
+form, scan-parallel fractional-linear (Möbius) posterior-mean           pretrained model) produces a compact latent representation
+update (Theorems 1 and 2) that needs neither a steady-state             z1:T = f (x1:T ; θ) that captures structure in the language; the
+assumption nor an inner solver. More broadly, KLA shows                 head then maps z1:T to outputs y1:T (e.g., next-token predic-
+that exact Bayesian filtering is itself scan-parallelisable, with       tion, tagging, regression). Concrete parameterisations for f
+no approximations, steady-state assumptions, or test-time               balance expressivity with computational tractability: trans-
+solvers. Unlike recent mixers, it moreover admits a strictly            formers use softmax attention as the core primitive, whereas
+more expressive Möbius update, which translates into mea-               state-space models (SSMs) such as Mamba adopt structured
+surable gains on state tracking and common-sense reasoning              recurrence with linear complexity.
+(Figure 1 and Table 4).
+                                                                        Deterministic state-space models (SSMs) and Mamba.
+Temporal parallelisation of Bayesian filters. Särkkä &                  Popular SSMs such as Mamba originate from structured state-
+García-Fernández (2020) pioneered temporal parallelisation              space models (Gu et al., 2021). Building on their diagonal
+of Bayesian filtering and smoothing using prefix-sum al-                simplification (Gupta et al., 2022), a linear SSM maps a
+gorithms, requiring specialised parameterisations to ensure             scalar input signal x(t) to an output y(t) through a latent
+associativity. To achieve associativity, they construct it by           state h(t) ∈ RN :
+lifting each filtering step into a 5-tuple augmented representa-
+tion, in the linear case. We show that no such augmentation is                  h′ (t) = Ah(t) + Bx(t),         y(t) = Ch(t),       (1)
+needed: Kalman updates in the information form are already
+Möbius maps, so precision composes by 2 × 2 matrix mul-                 with x(t), y(t) ∈ R, A = diag(a1 , . . . , aN ), B ∈ RN ,
+tiplication, a minimal, GPU-friendly structure (Theorems 1              and C ∈ RN . After discretisation, one processes a D-
+and 2). Beyond parallelisation, we integrate these proba-               dimensional sequence X ∈ RT ×D by running D indepen-
+
+                                                                    3
+                           Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+dent copies of this recurrence, one per feature coordinate, or Identifying Gt ≡ Āt , k⊤
+                                                                                       t ≡ B̄t and qt ≡ Ct shows that
+channel, each with its own scalar input x(t).                  GLA (Yang et al., 2023) matches Mamba when Wv = I.
+Mamba (S6) (Gu & Dao, 2023) makes this recurrence input-
+dependent (selective). For a single channel the update is           Gaussian state-space models and Bayesian filtering. A
+                                                                    classical probabilistic lens on sequential data is state es-
+                                                                                                                                d
+           ht = āt ⊙ ht−1 + b̄t xt ,                  ⊤
+                                               yt = ct ht ,     (2) timation: we posit an (unobserved) latent state zt ∈ R
+                                                                    that evolves over time, and assume the observed sequence
+where xt , yt ∈ R; this system can be applied independently ot ∈ Rp provides noisy evidence about that state. The
+to each feature channel of a D-dimensional sequence. Here goal of Bayesian filtering is to maintain the posterior be-
+ht ∈ RN is the latent state, āt , b̄t ∈ RN are discretised diago- lief p(zt | o1:t ) online, recursively combining a dynamics
+nal dynamics, and ct ∈ RN is an input-dependent readout (the prior (predict) with an observation likelihood (update).
+selective counterpart of C in Equation (1)). The key property
+                                                                    When the dynamics and observations are linear with Gaus-
+is selectivity: all parameters (āt , b̄t , ct ) are computed from
+                                                                    sian noise, we obtain a linear-Gaussian state-space model:
+the current input xt , allowing the model to selectively filter
+which information to retain or discard at each step, while                    zt = At zt−1 + wt ,       wt ∼ N (0, Pt ),      (5)
+preserving linear-time scanning. This input-dependent gat-                                                        obs
+ing can be seen as a learned form of filtering; in Section 3                  ot = Ct zt + vt ,      vt ∼ N (0, Σt ),         (6)
+we formalise this intuition through Bayesian filtering with
+explicit uncertainty.                                               in which the filtering posterior remains Gaussian, p(zt |
+                                                                    o1:t ) = N (µt , Σt ) and can be computed in closed form via
+                                                                    the Kalman filter (KF), which is optimal in the minimum
+State expansion. The dimension N in Equation (2) is a
+                                                                    mean-squared error (MMSE) sense under these assumptions.
+design choice known as state expansion (Gupta et al., 2022;
+Poli et al., 2024; Yu & Erichson, 2025). With N =1, each
+feature channel maintains a single scalar recurrence and the Control versus observation: two ways to read a token
+state is ht ∈ RD . Setting N >1 equips every channel with N sequence. This filtering view contrasts with the common
+parallel memory slots, expanding the state to Ht ∈ RN ×D . “controlled dynamics” interpretation of deterministic mixers
+Stacking the per-channel dynamics accordingly, we write (e.g. SSM/CDE-style models) (Muca Cirone et al., 2024),
+Āt , B̄t ∈ RN ×D and Ct ∈ R1×N . How the dynamics are where the input is an exogenous control driving the hidden
+allocated across these slots is itself an algorithmic decision: state forward; Bayesian filtering instead treats it as noisy
+Āt and B̄t may be distinct per slot or shared (tied) across observations of a stochastic latent process. This swap,
+channels, depending on the model variant. State expansion control versus observation, changes what is random and
+trades a larger memory footprint (N ×D vs. D) for richer what computation is appropriate, forward simulation versus
+per-channel recurrence histories, as each slot can capture a posterior inference (Figure 8). We adopt the filtering
+different effective time-scale.                                     perspective throughout, yielding an attention-like mixer with
+                                                                    explicit uncertainty propagation.
+Attention from the SSM perspective. Ignoring scaling
+constants, auto-regressive softmax self-attention computes   Notational conventions. We index token sequences by
+                                                             t ∈ {1, . . . , T }. Bold uppercase terms denote matrices
+               Y = softmax(QK⊤ + M)V,                    (3) (or collections over time), lowercase denotes scalars, and
+                                                             boldface denotes vectors/sequences (e.g., xt ). In the
+where Q, K, V = XWq , XWk , XWv for X, Q, K, V ∈ diagonal (per-coordinate) parameterisation, we identify
+RT ×D , Wq , Wk , Wv ∈ RD×D and M ∈ (−∞, 1)T ×T is diagonal matrices with their diagonal terms and apply scalar
+an auto-regressive mask.                                     recursions elementwise. An overbar denotes the discretised
+                                                             counterpart of a continuous-time parameter, e.g. āt is
+Unlike the linear recurrence in Equation (2), softmax
+                                                             obtained by discretising a continuous-time decay parameter.
+attention maintains a distinct memory of each Kt and Vt ,
+              2
+yielding O(T ) time and memory complexity.                   For completeness, Appendix C includes additional back-
+                                                             ground material on related mathematical constructs such
+By removing
+         Pt softmax    we obtain Linear Attention
+                                                             as Möbius (Fractional Linear) Transforms, the Information
+yt = qt i=0 k⊤    i vi which permits an alternate recurrent
+                                                             Form of Gaussian distributions, and Information Filters.
+form (Katharopoulos et al., 2020) that can be calculated in
+O(T ) time and O(1) memory complexity, given by
+                                                                    4. Method
+  Ht = Gt ⊙ Ht−1 + k⊤
+                    t vt            and      yt = qt Ht . (4)
+                                                                    We introduce Kalman Linear Attention (KLA) as a probabilis-
+where Gt ∈ RN ×D is an optional gating term.                        tic sequence mixer. Instead of deterministically updating a
+
+                                                                4
+                                  Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+    x(t)                                                                            Notation and scope. Throughout this section, blue terms
+       Continuous OU Process (Prior Dynamics)                                       denote uncertainty-aware quantities absent in deterministic
+                                        dx = −a(x − µ)dt + σdW                      SSMs. For readability, the remainder of this section fixes
+                                                                          µ         the state-expansion factor to N =1 and presents the diagonal
+                                                                                    (per-channel) Kalman filter, so that every recursion reduces to
+                                                                          t         scalar (elementwise) operations. The state-expanded (N >1)
+            tk−1                 tk                 tk+1
+                                                                                    form - in which the state becomes a matrix Ht ∈ RN ×D - is
+                                                                                    given in Table 3 and Algorithm 1. We stress that this matrix
+                                                                 discretize         arises solely from state expansion (parallel memory slots per
+       Discretized Gaussian SSM                                                     channel) and is not a full covariance: KLA’s covariance/pre-
+                   N (āz, p̄)                                                      cision remains diagonal throughout.2
+      ···   zk−1                 zk                 zk+1   ···
+                                                       ā = e−a∆t
+                                                       p̄ = p
+                                                             2
+                                                            2a (1 − e
+                                                                      −2a∆t
+                                                                            )       4.1. Stochastic Dynamics and Token Likelihood
+            vk−1                 vk                 vk+1
+                                                                                    Dynamics prior (predict step) via OU discretisation.
+                                                                                    Modern SSM mixers (Gu et al., 2021; Smith et al., 2022)
+                                      information form                              are often motivated from continuous-time dynamics and then
+       Parallel Inference
+                                                                                    discretised to operate on token sequences. In this view, a
+                                                                                    simple linear ODE yields a discrete-time recurrence in which
+      ···   M1      ◦     M2      ◦      M3   ···    MT                             the discretised decay āt acts as a forget factor, and the step
+                         Möbius Assoc Scan
+                                                                                    size ∆t controls the effective time scale. This provides an
+                                                                                    appealing interpretation of SSM channels as a spectrum of
+                     (ηt , λt ) transforms via Mt                                   memories parameterised by their decay rates.
+
+Figure 2. From OU dynamics to parallel inference. (Top) KLA adopts the same continuous-to-discrete modelling
+Continuous-time OU prior. (Middle) Discrete linear-Gaussian SSM. pipeline, but makes one conceptual change: we treat latent
+(Bottom) Möbius scan for parallel posterior state estimation.    evolution as inherently uncertain. Concretely, we specify
+                                                                                    a continuous-time stochastic dynamics prior and discretise
+                                                                                    it exactly. We use an Ornstein-Uhlenbeck (OU) process as
+                                                                                    the prior because it is the canonical mean-reverting diffusion
+hidden state as in modern SSM mixers, KLA maintains a                               (and the continuous-time analogue of a stable AR(1)): it pre-
+belief state over a latent representation, consisting of a poste-                   serves exponential forgetting while introducing an explicit
+rior mean and an explicit uncertainty (precision/covariance).                       process-noise term that captures unmodelled variability and
+This probabilistic view turns sequence mixing into state esti-                      uncertainty in the latent dynamics. Under exact discretisation,
+mation from noisy token evidence, and provides a principled                         the OU prior induces a Gaussian transition
+mechanism for adaptivity and a gating mechanism derived                                                                
+from relative uncertainties of state and observation.                                  zt | zt−1 ∼ N āt ⊙ zt−1 , p̄t ,                         (7)
+                                                                                                                          2
+                                                                                                                         p                
+Our method is organised around two ideas. (i) A probabilis-                                   āt = e−a ∆t ,      p̄t =     ⊙ 1 − e−2a ∆t , (8)
+                                                                                                                         2a
+tic SSM view of sequence mixing. We cast token processing
+as inference in a linear-Gaussian state-space model. Each                           where āt denotes the decay and p̄t the process-noise vari-
+token contributes a (noisy) observation vt of the latent state                      ance.
+through an observation operator kt , while the latent evolves
+under a continuous-time stochastic prior that we discretise     Multi-channel specialisation. Importantly, p̄t is coupled
+for sequences.                                                  to āt by construction: the same decay and time-scale param-
+                                                                eters a that control decay also determine how uncertainty
+(ii) Parallelisable filtering via information form. We ad-
+                                                                accumulates between observations. This yields per-channel
+dress the main obstacle to using Bayesian filters as sequence
+                                                                specialisation along two linked axes: memory decay and drift.
+mixers: classical filtering is recursive and appears inherently
+sequential. We show that by working in information form             2
+                                                                      KLA uses two equivalent state parameterisations related by
+(precisions and natural parameters), the posterior updates the precision: ηt , µt are the per-channel (N =1) information- and
+                                                                                                        N ×D
+acquire a parallelisation-friendly Möbius (fractional-linear) moment-form means, and Ht , St ∈ R             their state-expanded
+structure. This yields a scalable implementation of Bayesian    (N >1)  counterparts, related by H t = Λt ⊙ St (i.e. ηt = λt ⊙ µt ).
+                                                                The parallel scan runs in the information form (Ht , Algorithm 1);
+sequence mixing with the computational profile of modern the moment form (S , Table 3) is an equivalent representation        used
+                                                                                     t
+linear-time mixers, while preserving clear probabilistic by the query readout. The explicit state-expanded recursions are
+semantics.                                                      given in Equations (22) and (23).
+
+                                                                                5
+                             Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Table 2. Notation alignment across attention, SSMs, and KLA. read out from the inferred belief state at time t. To make this
+Precisions (λ, Λv , Λp ) are inverse variances encoding confidence:
+higher precision means lower uncertainty.
+                                                                    explicit, we introduce a (linear-Gaussian) readout model
+
+                                                                                    yt | zt ∼ N qt ⊙ zt , (Λout −1
+                                                                                                                   
+                                                                                                            t )      ,               (10)
+Attention           Deterministic SSM / KLA (probabilistic)
+                    GLA                                          where Λout   is an output precision (readout noise). In this
+                                                                          t
+Query operator qt   Output/readout map Query/readout opera- work we take the deterministic-readout limit Λout      t   → ∞
+                    Ct                     tor qt                (equivalently, zero readout noise), so that the output is the
+Key operator kt     Input to latent map bt Observation model/op- posterior mean projection
+                                        erator kt
+Value vt            Token input/control Noisy observation vt                                   yt = qt ⊙ µt ,                        (11)
+                    ut
+Output yt           Output yt           Output yt                       which mirrors the role of a query-conditioned readout in
+Hidden state (implicit in attention, explicit in SSMs/ KLA):            attention and a Ct -projection in SSMs. An intuitive anal-
+—                    Hidden state ht             Posterior       belief ogy is accumulating beliefs over time via posterior inference
+                                                 N (µt , Λ−1
+                                                           t ) over zt  through an input modality vt (say image sensors) via obser-
+—                    State decay āt = State decay āt = vation model kt and converting the latent beliefs to an output
+                     e−a(t)∆t                    e−a∆t                  modality (say proprioceptive sensors) yt via query model qt .
+Uncertainty terms (explicit in KLA only):
+—                    —                      Value precision Λvt        Gaussian SSM view of q-k-v interactions. We can sum-
+—                    —                      State precision λt         marise the attention-aligned probabilistic interpretation as a
+—                    —                      Process noise p̄t =        linear-Gaussian state-space model in which keys and values
+                                            p2
+                                            2a
+                                                ⊙ (1 − e−2a∆t )        parameterise the likelihood (token evidence), while queries
+                                                                       parameterise a readout applied after inference. Let zt denote
+Different coordinates can learn different decay rates (short-          the latent state and let (kt , vt , Λvt ) be token-dependent like-
+vs. long-memory channels), and their process noise p̄t sets            lihood parameters produced from the input sequence. The
+how freely each channel can drift away from its predicted tra-         generative model is:
+jectory between tokens. This is different from Mamba, where                                                                 
+                                                                          Prior           zt | zt−1 ∼ N āt ⊙ zt−1 , p̄t ,            (12)
+the timescale/discretisation parameter is token-dependent
+                                                                                                                          v −1
+                                                                                                                               
+and undertakes the role of selection/filtering at each timestep,          Evidence          vt | zt ∼ N kt ⊙ zt , (Λt )          ,    (13)
+whereas in our case selection/filtering is achieved purely via                                                            out −1
+                                                                                                                                  
+                                                                          Readout           yt | zt ∼ N qt ⊙ zt , (Λt )             . (14)
+uncertainties without overloading ∆t with additional roles.
+                                                                       In this view, kt specifies the observation geometry (how
+Input token likelihood as noisy evidence (update step).                token evidence constrains the latent), vt is the observed token
+To connect this dynamics prior to input token sequences,               evidence, and Λvt is its reliability (precision). The query qt
+we model each token as providing noisy evidence about the              instead specifies what component of the inferred latent state
+latent state:                                                          is exposed as the output.
+              vt | zt ∼ N kt ⊙ zt , (Λvt )−1 ,
+                                            
+                                                      (9)
+                                                                       4.2. Parallel Inference via Möbius and Affine Scans
+where vt is token-derived content, kt is an observation oper-
+ator, and Λvt is the value precision representing confidence           A major obstacle to using Bayesian filters as sequence mixers
+in the token evidence. Combining Equation (7) with Equa-               is that classical filtering is recursive and thus appears inher-
+tion (9) yields a linear-Gaussian state-space model, and se-           ently sequential. Our key observation is that, in information
+quence mixing corresponds to posterior inference of the la-            form, the updates admit a compositional structure that can be
+tent state given token evidence.                                       implemented with parallel scans.
+
+Output readout as a query/task-conditioned projection                  Information form. We represent the Gaussian posterior by
+of the belief state. So far, (kt , vt , Λvt ) define how input         its precision and natural (canonical) parameter:
+token evidence updates the latent belief p(zt | v1:t ). A re-             p(zt | v1:t ) = N (µt , λ−1
+                                                                                                   t ),         ηt := λt ⊙ µt .      (15)
+maining design choice is how to use this belief to produce an
+output representation for downstream prediction. Determin-             This parameterisation is convenient because, in linear-
+istic SSM mixers typically apply a readout yt = Ct ⊙ ht ,              Gaussian models, incorporating token evidence corresponds
+while transformers use a query to determine what informa-              to adding canonical parameters (precisions and information
+tion should be extracted from stored context. KLA adopts               means), while the remaining “predict” transformation in-
+an analogous view: the query qt specifies what we want to              duced by the dynamics takes a structured form. As we show
+
+                                                                   6
+                              Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+next, these structured updates compose associatively across               4.3. KLA as an In-Context Online Learner: A
+time, which is exactly what enables parallel prefix scans.                     Precision-Weighted Least-Squares View
+Theorem 1 (Precision Update as a Möbius Transformation).                      Recent sub-quadratic mixers are increasingly unified through
+Let λt be the posterior precision at time t in the diagonal                   an online-learning / fast-weight lens, first articulated for
+linear-Gaussian model Equation (7)–Equation (9). Define                       SSMs by Longhorn (Liu et al., 2025) and developed in follow-
+ϕt := k2t ⊙ Λvt . Then the map λt−1 7→ λt is a linear-                        up linear-attention and delta-rule work (Schlag et al., 2021;
+fractional (Möbius) transform:                                                Yang et al., 2023; 2024; Katharopoulos et al., 2020; Dao &
+                                                                              Gu, 2024): each recurrent update is the closed-form min-
+                                 αt ⊙ λt−1 + βt
+     λt = Mt (λt−1 ) =                             ,                    (16) imiser of a per-token objective that trades a proximal term
+                                 γt ⊙ λt−1 + δt                               (stay close to the decayed memory) against a fit term (absorb
+                                                      2                       the current token evidence).
+                                                             
+              αt βt                 1 + p̄t ⊙ ϕt āt ⊙ ϕt
+   Mt =                      =                            2        . (17)
+               γt δt                       p̄t          āt                   We can show that KLA’s equivalent moment-form recursion
+                                                                              admits an online update that is a gated RNN update solving
+Interpretation: precision track as uncertainty-driven gat- a local precision-weighted least-squares objective. Reading
+ing. While Equation (16) is nonlinear in λt−1 , it admits a the information-mean recursion of Theorem 2 in moment
+simple “gate-like” rearrangement:                                             coordinates, µt = ηt ⊘ λt , collapses the predict/update pair
+                                                                              into this single gated recurrence - the diagonal/scalar instance
+λt = (ā2t + p̄t ⊙ λt−1 )−1 ⊙ λt−1 +                ϕt = k2t ⊙ Λvt . of the KLA row of Table 3:
+      |                  {z                   }     |        {z         }
+                 (confidence history)           (confidence in current token) Corollary 2.2 (Posterior-mean recursion as a gated RNN
+                                                                        (18) update). The moment-form posterior mean µt = ηt ⊘ λt of
+                                                                              the information recursion in Theorem 2 satisfies the gated
+The shared denominator ā2t + p̄t ⊙ λt−1 introduces history recurrence
+dependence: as accumulated precision grows, the model
+naturally becomes more selective about incorporating new
+                                                                                                k2 ⊙ Λvt               kt ⊙ Λvt ⊙ vt
+                                                       2                        µt = āt ⊙ 1− t              ⊙µt−1 +                    , (20)
+evidence. We name its inverse ρt := 1 ⊘ (āt + p̄t ⊙ λt−1 ),                                         λt                        λt
+so the history term of Equation (18) is ρt ⊙ λt−1 . The same
+factor ρt reappears in the mean recursion below as the forget the diagonal/scalar instance of the KLA state update in
+gate ft = ρt ⊙ āt (Theorem 2), tying the precision and mean Table 3.
+tracks together and inducing the input/forget-gate behaviour
+                                                                              We prove Corollary 2.2 in Section D. Concretely, this gated
+of the mean update (Equation (19)).
+                                                                              update is the exact minimiser µt = arg minµ Lt of the
+Corollary 1.1 (Precision Updates via Parallel Prefix Scan). precision-weighted least-squares objective
+Given λ0 and matrices {Mt }Tt=1 from Theorem 1, the poste-
+rior precisions {λt }Tt=1 can be computed by a parallel prefix Lt (µ) = Λv vt −kt ⊙µ 2 + ρt ⊙ λt−1 µ−āt ⊙µt−1 2 ,
+                                                                                           t
+scan over {Mt } with O(T ) work and O(log T ) depth.                                                                                      (21)
+                                                                              balancing a fit term (weighted by the observation precision
+Theorem 2 (Mean Update as Affine Transformations). Let
+                                                                              Λvt ) against a proximal term anchoring µ to the propa-
+ηt := λt ⊙ µt be the posterior information mean and Λvt
+                                                                              gated mean āt ⊙ µt−1 with weight the prior precision
+the value precision. Given the precision path {λt }, the infor-
+                                                                              λprior
+                                                                                t     = ρt ⊙ λt−1 - the history-dependent factor ρt of
+mation mean evolves affinely:
+                                                                              Equation (18), i.e. the prior-to-previous precision ratio.
+ ηt = (ā2t + p̄t ⊙ λt−1 )−1 ⊙ āt ⊙ηt−1 + kt ⊙ Λvt ⊙ vt . Table 3 places KLA in this template alongside representative
+       |                {z                }             |       {z        }   delta-rule and gated mixers. KLA’s nonlinearity is supplied
+        ft (history-dependent forget gate)                token evidence
+                                                                              entirely by the process noise p̄t , which enters only through
+                                                                        (19) the state-dependent factor ρ of the Möbius precision re-
+                                                                                                              t
+                                                                              cursion (Theorem 1). Fixing p̄t = 0 makes ρt constant and
+Corollary 2.1 (Mean Updates via Parallel Prefix Scan). The linearises the recursion, collapsing KLA to a fixed-forgetting
+posterior information means {ηt }Tt=1 are computable via linear recurrence. We isolate the effect of p̄t in Section 5.6.
+parallel prefix scan over the affine transformations in Theo-
+rem 2 in O(T ) work and O(log T ) depth.                                      4.4. KLA as a Drop-in Probabilistic Sequence Mixer
+Special cases: Under deterministic (pt = 0) and linear time-              In order to instantiate the above parallel Bayesian filter as a
+invariant (LTI) settings, the KLA updates reduce to convolu-              neural network layer, we parametrise the observation value
+tions computable in O(log T ) time via FFT (see Theorem 3                 and precision (vt , Λvt ) as well as the observation and read-
+in the Appendix).                                                         out operators (kt , qt ) in terms of the layer input sequence
+
+                                                                      7
+                                                        Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+                                                                                                                                   OU Discretization Ablation: Test Accuracy (SC Task)
+     Linear                                                  1 Block KLA: Test Accuracy                                           2 Block KLA: Test Accuracy                                          3 Block KLA: Test Accuracy                                          4 Block KLA: Test Accuracy
+                                                  1.0                                                                   1.0                                                                 1.0                                                                 1.0
+         ×
+                                                  0.8                                                                   0.8                                                                 0.8                                                                 0.8
+    Kalman
+
+
+
+
+                                  Test Accuracy
+
+
+
+
+                                                                                                        Test Accuracy
+
+
+
+
+                                                                                                                                                                            Test Accuracy
+
+
+
+
+                                                                                                                                                                                                                                                Test Accuracy
+     Filter
+                                                  0.6                                                                   0.6                                                                 0.6                                                                 0.6
+     Linear
+                                                  0.4                                                                   0.4                                                                 0.4                                                                 0.4
+        silu             silu
+                                                  0.2                                                                   0.2                                                                 0.2                                                                 0.2
+    Conv1D                                                                           With OU Disc.
+                                                                                     Without OU Disc.
+                                                                                                                                                         With OU Disc.
+                                                                                                                                                         Without OU Disc.
+                                                                                                                                                                                                                            With OU Disc.
+                                                                                                                                                                                                                            Without OU Disc.
+                                                                                                                                                                                                                                                                                               With OU Disc.
+                                                                                                                                                                                                                                                                                               Without OU Disc.
+                                                  0.0                                                                   0.0                                                                 0.0                                                                 0.0
+     Linear         Linear                               0        200        400        600                                   0     100   200     300    400     500                              0     50   100    150    200   250      300                         0     50   100     150   200     250
+                                                                          Epoch                                                                 Epoch                                                              Epoch                                                               Epoch
+
+     (a) KLA block.                                                                             (b) Importance of OU stochastic dynamics for filter stability.
+Figure 3. (a) The KLA block follows Mamba’s fused-MLP design, with the Kalman filter as a drop-in mixer (full architecture in
+Section A). (b) Ablating the OU prior dynamics and discretisation (Section 4.1): OU discretisation improves accuracy and learning
+stability, especially for deeper models.
+Table 3. Local online objectives and state updates across linear-attention mixers. Orange marks the forget gate (coefficient of St−1 ),
+green the write gate (coefficient of kt vt⊤ ), and blue the quantities unique to KLA - the precision weights in the objective (the only
+precision-weighted least-squares in the table, as marked by the underbrace) and the Möbius recursion supplying Λt . Subscript t denotes
+per-token learned quantities; symbols without subscript denote global parameters. KLA differs structurally by deriving its gating from a
+coupled recursion - the matrix-Möbius precision update of Theorem 1 (Equation (22)) - whose solution Λt supplies the precision-ratio
+gain visible in both forget and write terms.
+
+Method                                            Local online objective Lt (S)                                                                                        State update∗                                                                                             Gates from
+
+Correlation write into a (decayed) state
+
+Linear Attn.                                      ∥S − St−1 ∥2F − 2⟨S⊤ kt , vt ⟩                                                                                       St = St−1 + kt vt⊤                                                                                        -
+Mamba-1 (S6)                                      ∥S − Āt St−1 ∥2F − 2⟨S⊤ kt , vt ⟩                                                                                   St = Āt St−1 + kt vt⊤                                                                                    A, Āt
+Mamba-2                                           ∥S − αt St−1 ∥2F − 2⟨S⊤ kt , vt ⟩                                                                                    St = αt St−1 + kt vt⊤                                                                                     a, αt
+
+Delta (residual) write
+
+DeltaNet (Schlag et al., 2021)                    ∥S − St−1 ∥2F − 2⟨S⊤ kt , βt (vt − S⊤
+                                                                                      t−1 kt )⟩                                                                        St = (I − βt kt k⊤                ⊤
+                                                                                                                                                                                        t )St−1 + βt kt vt                                                                       βt
+Gated DeltaNet                                    ∥S − αt St−1 ∥2F − 2⟨S⊤ kt , βt (vt − (αt St−1 )⊤ kt )⟩                                                              St = αt (I − βt kt k⊤                ⊤
+                                                                                                                                                                                           t )St−1 + βt kt vt                                                                    αt , βt
+KDA (Team et al., 2025)                           ∥S − Dt St−1 ∥2F − 2⟨S⊤ kt , βt (vt − (Dt St−1 )⊤ kt )⟩                                                              St = (I − βt kt k⊤                   ⊤
+                                                                                                                                                                                        t )Dt St−1 + βt kt vt                                                                    Dt , β t
+GDN-2 (Hatamizadeh et al., 2026)                  ∥S − Dt St−1 ∥2F − 2⟨S⊤ kt , wt vt − (Dt St−1 )⊤ bt kt ⟩                                                             St = (I − kt (bt kt )⊤ )Dt St−1 + kt (wt vt )⊤                                                            Dt , bt , wt
+
+Bayesian filtering write
+                                                        prior                         2            v                ⊤                     2
+                                                                                                                                                                                 k2 (Λv )⊤         kt (Λv
+                                                                                                                                                                                                          t vt )
+                                                                                                                                                                                                                ⊤
+                                                                                                                                                                                                                                                                                 Ā, P̄, Λv
+                                                                                                                                                                                                                                                                                          t,
+KLA (Ours)                                        Λ             ∥S − ĀSt−1 ∥F + Λt ∥S kt − vt ∥                                                                       St = Ā I − t t        St−1 +
+                                                  | t                        {z                  }                                                                                    Λt                  Λt                                                                     Möbius recursion (Λt )
+                                                                uncertainty- (precision-) weighted least squares
+∗
+ For two matrices A, B of equal shape we overload the fraction A/B to denote element-wise (Hadamard) division; products between
+vectors of equal dimension (e.g. bt kt , wt vt , Λvt vt ) are element-wise. Vector outer products such as kt vt⊤ and k2t (Λvt )⊤ form dk ×dv
+matrices in the standard way.
+
+
+x1:T . The observation variance is parametrised such that it                                                                                         to be necessary in order to minimise memory movement
+is positive. For the continuous stochastic prior (Section 4.1),                                                                                      and achieve peak performance in other SSMs, especially
+we treat at and pt as learnable, time-invariant parameters                                                                                           for the backward pass. Additionally, the KLA posterior
+a and p, respectively, in contrast to Mamba where at is                                                                                              mean recurrence can be unrolled into an equivalent matrix
+token-dependent and time-varying.                                                                                                                    multiplication with a lower-triangular “attention” matrix; we
+                                                                                                                                                     visualise this structure in Figure 10 (Appendix E).
+The block architecture follows a fused MLP architecture
+as shown in Figure 3a. Following the Mamba design, we
+employ standard scaffolding components paired with the                                                                                                  4.5. Training Loss
+KLA sequence mixer: a 1D causal convolution with kernel                                                                                              We use two training losses. (i) Posterior mean: logits ℓt =
+size 4 and SiLU activation, along with residual connections                                                                                          gθ (yt ) are read out from the posterior mean yt = qt ⊙µt and
+and simple nonlinearities. See Figure 7 and Appendix A for                                                                                           trained with cross-entropy. (ii) Log marginal likelihood: we
+more architecture and implementation details. We implement                                                                                           minimise the negative log marginal likelihood of the output
+efficient Triton (Tillet et al., 2019) kernels for the Linear and                                                                                    token under the latent posterior (a Monte-Carlo objective),
+Möbius parallel scan primitives; however, we do not fuse                                                                                             which provides an additional training signal for the posterior
+the whole block into a single kernel, which has been shown                                                                                           variances; the equations and details are given in Appendix A.
+
+
+                                                                                                                                                 8
+                           Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+5. Experiments
+We evaluate KLA as a drop-in sequence mixer for language
+modelling. Although KLA is derived from continuous-time
+Gaussian filtering, our goal is pragmatic: to test whether a
+Bayesian filtering view of selection/attention can retain the ef-
+ficiency and accuracy of modern deterministic mixers, while
+yielding interpretable uncertainty-driven gating behaviour,
+and, crucially, whether such a probabilistic primitive can be Figure 4. Compute scaling of parallel KLA. Forward+backward
+stacked into deep networks and trained at scale.                  (training) runtime vs. sequence length across the four KLA im-
+                                                          plementations: a naive recurrent (time-stepped) Kalman update, a
+Experimental questions. We address four questions:        Torch associative scan, a custom Triton associative-scan kernel, and
+                                                          a custom CUDA Möbius-scan kernel that avoids materialising ex-
+ • (Q1) Compute and scaling: how does the parallel imple- panded states in HBM. The scan-based variants match the O(log T )
+   mentation of KLA scale with sequence length, and how profile of modern SSM/GLA mixers; the recurrent baseline OOMs
+   does it compare to a recurrent (time-stepped) Kalman at long sequence lengths. The forward-only (prompt-processing)
+   implementation in wall-clock and memory?               curve and full setup are in Appendix E.3.
+ • (Q2) Model quality as a single-block primitive: as a
+   drop-in mixer block, does KLA match or improve upon
+   deterministic sub-quadratic alternatives (SSMs / linear            SSM architectures and representing the current state of the
+   attention) on controlled synthetic language-modelling              art in SSM-based language modelling. (iii) Linear attention.
+   tasks that probe core LM skills (long-range dependence,            GLA (Gated Linear Attention) (Yang et al., 2023): a linear-
+   retrieval, and compression)?                                       attention variant that unifies several modern linear RNN/SSM
+ • (Q3) State-tracking expressivity: does the fractional-             formulations, including Mamba, under a common framework.
+   linear structure induced by information-form filtering             Throughout, models are matched on parameter count and ef-
+   translate into stronger state-tracking capabilities (e.g.,         fective state size; full configurations are in Appendix G.
+   permutation composition) than linear SSM/attention base-
+   lines, while retaining scan-parallelisability?                     5.2. Compute Scaling of Parallel KLA
+ • (Q4) Stacking and scale: can KLA be stacked into deep              Scaling probabilistic primitives to long contexts while re-
+   architectures and pretrained at the billion-token scale,           taining efficient training parallelism remains comparatively
+   matching attention and SSM/GLA backbones as a stan-                underexplored, and competitive throughput is won not by
+   dalone mixer and complementing attention as a hybrid               asymptotics alone but by mathematical reparameterisation
+   on zero-shot commonsense benchmarks?                               and hardware-aware programming acting in sync. To make
+                                                                      this concrete, we benchmark four KLA implementations
+Finally, we ablate architectural choices within the KLA block         that progressively expose this interplay: (i) a naive recurrent
+to isolate what enables stable deep stacking of a probabilistic       (time-stepped) Kalman update; (ii) a mathematically parallel
+primitive.                                                            formulation via a Torch associative scan; (iii) a hardware-
+                                                                      optimised custom Triton associative-scan kernel; and (iv)
+5.1. Baselines                                                        a custom CUDA kernel that implements the Möbius scan
+We compare KLA against softmax attention and four re-                 directly with a fused scan that avoids materialising the ex-
+cent state-of-the-art sub-quadratic mixers spanning the main          panded (lifted) states in HBM, keeping the recurrence in
+architectural paradigms for efficient sequence modelling.             fast on-chip (SRAM) memory - the same kernel-fusion prin-
+GPT (Vaswani et al., 2017): a standard softmax-attention              ciple that underpins the selective-scan implementation of
+transformer, included as a strong O(T 2 ) reference in the            Mamba (Gu & Dao, 2023). The scan-based implementations
+pretraining setting. (i) Recurrent architectures. mL-                 scale efficiently with sequence length compared to the recur-
+STM (Beck et al., 2024): a modern LSTM variant featuring              rent counterpart, confirming that information-form filtering
+multiplicative interactions between hidden states and inputs,         admits the same scan-parallel O(log T ) profile as modern
+exponential gating, and improved training parallelisation.            SSM/GLA-style mixers. Crucially, the Torch scan captures
+(ii) Structured state-space models. Mamba (Gu & Dao,                  only the reparameterisation, whereas the CUDA kernel adds
+2023): a widely used selective SSM with input-dependent               the memory-traffic savings on top: at T =2048 - the longest
+state-transition matrices and gating, discussed in Section 3.         sequence the recurrent baseline fits before running out of
+GDN (Gated DeltaNet) (Yang et al., 2024): a delta-rule-based          memory - the CUDA kernel is roughly 350× faster than the
+state-space model with selective gating for memory updates,           classic recurrent Kalman update, and this gap widens with
+combining principles from associative memory with modern              T (the recurrent update OOMs at T =4096). At pre-training
+                                                                      scale such per-step gains compound across billions of tokens
+
+                                                                  9
+                             Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+
+              Compre- Memori- Context Noisy Fuzzy Selective
+Algorithm
+               ssion   zation  Recall Recall Recall Copy
+GDN            65.53     99.93    99.94   99.95   37.04   90.30
+GLA            49.45     99.99    73.60   85.24   18.22   82.41
+Mamba          78.35     99.96    99.92   99.93   30.83   80.60
+mLSTM          57.17     99.98    99.98   99.99   25.43   36.61
+KLA (Ours)     85.03     98.87    99.95   99.93   45.70   90.67
+KLA+ (Ours)    88.87     99.94    99.94   99.95   43.32   91.45
+
+                  (a) MAD-Lab accuracy (%).
+                                                                                    (b) Posterior variance on Selective Copy.
+Figure 5. KLA as a single-block primitive: quality and uncertainty. (a) Test accuracy (%, ↑) on the MAD synthetic-LM suite for
+GDN, GLA, Mamba, mLSTM, KLA, and probabilistic decoding KLA +; all methods are matched on parameter count and effective state
+size, with darker shading = higher accuracy. (b) Posterior variance on Selective Copy: variance decreases as evidence accumulates while
+sharp spikes align with copy-relevant tokens, an interpretable filtering/selection signal.
+
+
+and thousands of optimisation steps into hours-to-days of              age of a static key–value dictionary into weights, a sensible
+saved GPU wall-clock, and correspondingly more efficient               trade-off given its uncertainty-weighted inductive bias. Fi-
+and sustainable use of expensive accelerator resources. The            nally, probabilistic decoding (KLA+, marginalisation under
+forward+backward (training) runtime curve is shown in Fig-             the learned posterior) further improves Selective Copy and
+ure 4; the forward-only (prompt-processing) curve and full             Compression and closes the Memorization gap, indicating
+setup are in Appendix E.3.                                             that propagating the full predictive distribution - i.e. second-
+                                                                       order (variance) statistics - through the loss in a principled
+5.3. KLA as a Single-Block Primitive on Synthetic                      manner yields measurable gains and is a promising avenue
+     Language Modelling                                                for future research.
+MAD synthetic LM suite. We evaluate KLA and the
+baselines as a single-block primitive on the MAD-Lab                   Mechanistic behaviour: posterior uncertainty visualisa-
+benchmark (Poli et al., 2024), a set of six synthetic token-           tions. To characterise how KLA filters information, we vi-
+manipulation tasks that test different LM skills (Table 7).            sualise the posterior variance on Selective Copy (Figure 5b).
+We match parameter counts and effective state sizes and                Rather than claiming calibrated uncertainty estimation, we
+use a common encoder-decoder training protocol across all              use it as a diagnostic of the model’s internal filtering dy-
+methods (dataset details in Appendix F; hyperparameters                namics. In Selective Copy, the posterior variance generally
+in Appendix G). Evaluating as a single block isolates                  decreases over time as evidence accumulates, while sharp
+the contribution of the update mechanism itself, free of               variance spikes align with copy-relevant positions, indicat-
+confounds from depth or memory budget.                                 ing timesteps where the model treats the input as especially
+                                                                       informative for updating its belief.
+Results. Figure 5a shows that KLA is competitive across
+the suite and best-in-class precisely where selection under un-        Long-context associative recall (MQAR). As a stress test
+certainty is required: it attains the top score on Fuzzy Recall        of the single-block primitive under heavy memory load, we
+(45.7) and Selective Copy (90.7), the latter a task popularised        evaluate on Multi-Query Associative Recall (MQAR) (Arora
+by Mamba (Gu & Dao, 2023). Notably, whereas Mamba’s                    et al., 2023), which directly probes the capacity of a fixed-
+selectivity is driven by token-dependent, time-varying transi-         size recurrent state to store and retrieve many key-value
+tion dynamics, KLA keeps its dynamics parameters (a, ∆,                associations. Following the Zoology benchmark, we adopt a
+p) as time-invariant global parameters and instead derives se-         considerably harder configuration than typically studied - se-
+lectivity from the uncertainty ratios of the Möbius precision          quence length T =2048 with vocabulary size V =256 - which
+recurrence (Equation (16)). On Compression - which mea-                directly probes the storage-capacity limits of fixed-size states.
+sures how faithfully a model can reconstruct its context from          KLA consistently outperforms Mamba across all dimensions
+a single final hidden-state vector - KLA (85.0) and KLA+               and substantially outperforms GLA (which fails to learn the
+(88.9) lead all baselines, consistent with information-form            task in this extreme setting), reaching near-perfect accuracy
+filtering acting as a near least-squares-optimal context com-          (> 95%) at dimension 256; GDN’s delta rule is stronger
+pressor. The one mild exception is pure Memorization (98.9             at the lowest dimensions, where it also operates with a
+vs. ∼99.9 for the strongest baselines): we read this small gap         larger effective state. We attribute KLA’s robustness to its
+as KLA favouring adaptive in-context filtering over rote stor-         Möbius precision updates (Equation (18)), which adaptively
+
+                                                                  10
+                                                    Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+                                       Multi Query Associative Recall (Seq Len 2048, Vocab 256)
+                                 100                                                                                                               Process Noise Ablation
+                                                                                                                                                                                  KLA-Möbius
+                                                                                                                                                                                  KLA-Linear (process noise = 0)
+                                 80                                                                                                       98.9 100.0   100.0 100.0   99.9 100.0
+                                                                                                                      100
+             Test Accuracy (%)
+                                                                                                                                                                                                  90.7
+                                                                                                                            85.0
+
+
+
+
+                                                                                                       Accuracy (%)
+                                 60                                                                                    80          72.9                                                                  75.7
+
+                                                                                                                       60
+                                 40                                                                                                                                                45.7 43.2
+                                                                                                                       40
+                                                                                          KLA
+                                 20                                                       GDN                          20
+                                                                                          Mamba
+                                                                                          GLA                           0
+                                  0                                                                                           COMP          MEM            CR           NR             FR             SC
+                                       64               128                                 256                                                            MADLAB Task
+                                                         Model Dimension
+                                                                                                                            (b) Process-noise ablation on MAD tasks.
+           (a) Long-context MQAR accuracy vs. dimension.
+Figure 6. Single-block analyses of KLA. (a) Long-context MQAR (T =2048, V =256): KLA reaches near-perfect accuracy (> 95%)
+at dimension 256, outperforming GDN and Mamba, while GLA fails to learn the task in this challenging setting. (b) Process-noise
+ablation on MAD tasks: fixing pt =0 (deterministic dynamics) collapses the Möbius precision recurrence to a fixed-gate linear recurrence,
+degrading the selection-heavy tasks (Selective Copy, Compression) while leaving memorisation and exact recall unchanged (full per-task
+breakdown in Table 6, Appendix E.1).
+
+
+down-weight new observations once the state saturates —                                                SSM/linear-attention models.
+an implicit, learned compression mechanism analogous to
+selective pattern storage in high-capacity associative memo-                                           5.5. Stacking KLA for Language Modelling at Scale
+ries (Storkey & Valabregue, 1997), without requiring explicit
+dimension scaling. The full dimension sweep is shown in                                            The experiments above isolate KLA as a single (1-2 block)
+Figure 6a; the data configuration is given in Appendix E.2.                                        primitive. We now ask whether it can be stacked into deep
+                                                                                                   networks and trained at scale: we pretrain KLA and all base-
+                                                                                                   lines from scratch on FineWeb-Edu at 45M (1.8B tokens) and
+5.4. State Tracking and Permutation-Group Expressivity
+                                                                                                   180M (10.9B tokens) parameters, with matched optimiser
+Why A5 matters. A central open question is whether                                                 and token budget, reporting zero-shot accuracy on eight com-
+sub-quadratic sequence models can track state beyond                                               monsense benchmarks (full protocol in Appendix G). To our
+highly-parallel shortcut computation (Merrill & Sabharwal,                                         knowledge this is the first large-scale from-scratch pretrain-
+2023; Merrill et al., 2024). Recent theory shows that                                              ing of a stacked probabilistic-filtering primitive propagating
+common linear/diagonal SSMs (e.g. S4, Mamba), despite                                              belief states between blocks, and we regard stable training at
+their recurrent form, share the bounded-depth expressivity                                         this scale as a contribution in itself. Stacking also raises an in-
+limits of transformers, they are simulable by highly-parallel                                      terface question absent for deterministic mixers: KLA emits
+circuit classes (informally TC0 ) and cannot solve inherently                                      a full posterior at every step; as a first iteration we propagate
+sequential state-tracking whose difficulty grows with se-                                          only the mean between blocks (a single posterior sample
+quence length. A canonical example is the word problem for                                         performs comparably), leaving full-posterior propagation to
+the alternating group A5 (the smallest non-solvable subgroup                                       future work.
+of S5 ), which is NC1 -complete and serves as a minimal
+benchmark for hard state tracking (Merrill et al., 2024).     Standalone KLA is competitive. Table 4 shows KLA
+                                                              is competitive with softmax attention, Mamba, and GDN
+Result. Following Merrill et al. (2024), Figure 1(a) shows at both scales (with per-task strengths on HellaSwag and
+that KLA solves the A5 task at constant depth with only PIQA). Its advantage is largest at shallow depth and narrows
+1-2 layers, whereas linear SSM/attention baselines require as baselines add layers (in our 24-layer experiments), as
+depth that grows with sequence length in this regime. predicted by our expressivity analysis (Section 5.4). It
+Among the parallel-trainable architectures we consider, underperforms on the clean copying task LAMBADA,
+KLA is the only one to solve the task at constant depth; consistent with uncertainty-weighted updates favouring
+concurrent work shows linear RNNs can also acquire robust over verbatim recall (cf. Section 5.3).
+state tracking through negative eigenvalues (Grazzi et al.,
+2025), whereas KLA achieves it through the nonlinearity                                                A single KLA layer improves a GPT. Unlike prior
+of the Möbius precision recurrence. This is consistent                                                 hybrids that interleave many layers, we replace only the
+with KLA’s fractional-linear (information-form) updates:                                               final layer of a softmax-attention GPT with an SSM-like
+each step stays scan-parallelisable, yet the state evolution                                           block (KLA, Mamba, or GDN), motivated by evidence
+is richer than a linear recurrence, placing KLA beyond                                                 that uncertainty concentrates in later layers (Agarwal et al.,
+TC0 while preserving the parallel-scan structure of efficient                                          2025). At 180M, GPT+KLA improves over pure GPT and
+
+                                                                                                  11
+                             Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Table 4. Language modelling at two academic scales. Zero-shot accuracy (%) on eight commonsense benchmarks at 45M (1.8B tokens)
+and 180M (10.9B tokens). Bold = best within each size block, underline = second. Rows above the dashed line are standalone mixers; the
+row below it is the hybrid GPT+KLA, in which only the final attention layer of GPT is replaced with a KLA block. Per-size comparisons
+against the analogous GPT+Mamba and GPT+GDN hybrids are in Figure 1(b).
+
+             Model                LAMB.      HellaS.   PIQA    Arc-E    Arc-C    WinoGr.     OBQA     BoolQ     Average
+                                   acc ↑     accn ↑    acc ↑   acc ↑    accn ↑    acc ↑       acc ↑    acc ↑     acc ↑
+             GPT-45M               16.00      28.60    58.00    40.20    20.60     50.00      27.40    37.40     34.78
+             Mamba-45M              9.20      29.20    59.80    37.20    25.40     48.80      25.40    61.60     37.08
+             GDN-45M               16.00      28.20    58.40    39.00    23.40     52.60      27.20    45.20     36.25
+             KLA-45M                7.60      28.80    58.60    40.60    23.20     52.20      27.40    63.00     37.68
+             GPT+KLA-45M           16.00      28.20    58.60    42.80    23.00     50.80      24.40    62.80     38.33
+             GPT-180M              28.80      32.20    63.40    51.00    27.00     49.20      31.20    54.80     42.20
+             Mamba-180M            24.00      30.60    63.00    51.00    27.20     53.80      33.00    55.80     42.30
+             GDN-180M              27.80      31.60    60.40    45.60    25.80     53.40      30.00    60.80     41.93
+             KLA-180M              22.40      34.00    63.00    50.00    26.00     53.60      32.40    60.80     42.78
+             GPT+KLA-180M          30.20      34.40    64.20    55.80    29.00     51.80      31.00    63.20     44.95
+
+
+over the analogous GPT+Mamba and GPT+GDN hybrids 6. Conclusion
+on average and most tasks (Table 4; Figure 1(b)), showing
+KLA is an effective drop-in complement to attention, not In this paper, we propose a scalable probabilistic sequence-
+merely a substitute.                                             modelling primitive, the KLA layer, which treats language
+                                                                 modelling as a state estimation problem from noisy
+                                                                 observations. We show that posterior inference in these
+5.6. Ablations
+                                                                 models is tractable for very long sequences via parallel scans,
+Finally, we isolate the two modelling choices that matter and that the resulting gating mechanisms are strictly more
+most. Stable deep stacking of a probabilistic primitive expressive than those of modern deterministic linear SSMs
+was possible only because of the mean-reverting Ornstein- and RNNs. Our experiments indicate the promise of KLA
+Uhlenbeck (OU) prior (Section 4.1, Figure 2): naive stacking as a scalable primitive within the language and probabilistic
+was unstable and standard fixes (gradient clipping, lower sequence-modelling toolbox.
+learning rates) did not help at the root, whereas the OU prior
+keeps the latent dynamics bounded, letting KLA stack to 12 7. Limitations and Future Work
+and 24 blocks stably with no gradient explosions (gradient
+clipping 3.0 for all models; Figure 3b confirms improved This paper is a first iteration on a fundamental algorithmic
+stability and accuracy on Selective Copy, especially at family - exact Bayesian filters as parallelisable sequence-
+depth) - to our knowledge the first stable backpropagation modelling primitives - and we deliberately start from the sim-
+through stacked blocks that propagate belief states between plest possible assumptions: diagonal, linear time-invariant
+layers and through time. A second ablation (Figure 6b, (LTI) dynamics with a linear-Gaussian observation model.
+Appendix E.1) isolates the process-noise parameter pt as the Accordingly, the focus is to isolate what the Bayesian filtering
+source of KLA’s nonlinear gating: pt enters only through update contributes in a minimal but impactful setting; most
+the Möbius precision recurrence (Theorem 1), via the experiments use shallow configurations rather than deep,
+state-dependent factor ρt = 1 ⊘ (ā2t + p̄t ⊙ λt−1 ), so setting large-scale pretraining, and we do not claim state-of-the-
+pt =0 freezes ρt to a constant and collapses the recurrence to art performance on web-scale corpora, very long-context
+a fixed-gate linear update. This costs both expressivity (the regimes, or open-ended generative benchmarks.
+gate no longer adapts to accumulated history) and stability:
+                                                                 This minimal starting point yields a clear capability profile.
+without injected process noise the posterior precision λt
+                                                                 KLA is already directly usable where its strengths are struc-
+accumulates unbounded, making the filter overconfident,
+                                                                 tural: state tracking and permutation composition, associative
+whereas a non-zero pt caps it and maintains a fading
+                                                                 recall (MQAR), and, as a single drop-in block, complement-
+memory. Removing process noise leaves memorisation
+                                                                 ing attention in a hybrid with gains that carry over to zero-
+and exact recall essentially unchanged but degrades the
+                                                                 shot commonsense reasoning. Its current headroom lies in
+selection-heavy tasks (Selective Copy −14.9, Compression
+                                                                 standalone long-context retrieval and raw next-token quality,
+−12.1 points), a 4.7-point average drop (Table 6).
+                                                                 which we attribute to the deliberately minimal, time-invariant
+                                                                 dynamics of this first iteration; relaxing these assumptions is
+
+
+                                                                 12
+                          Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+a natural direction for future members of the family.           Alonso, C. A., Sieber, J., and Zeilinger, M. N. State
+                                                                  space models as foundation models: A control theoretic
+We have also not explicitly exploited the posterior covari-
+                                                                  overview. In 2025 American Control Conference (ACC),
+ance for applications where uncertainty quantification may
+                                                                  pp. 146–153. IEEE, 2025.
+be critical (e.g., epistemic prompt uncertainty, hallucination
+detection, and out-of-distribution prompt detection), which Anderson, B. D. and Moore, J. B. Optimal filtering. Courier
+are likely areas where KLA could excel; we leave this for         Corporation, 2005.
+future work. Finally, because the underlying state-space for-
+mulation is inherently continuous, a promising direction is Arora, S., Eyuboglu, S., Timalsina, A., Johnson, I., Poli,
+to move beyond the language domain to vision and multi-           M., Zou, J., Rudra, A., and Ré, C. Zoology: Measuring
+modal foundation models over continuous modalities, where         and improving recall in efficient language models. arXiv
+an explicit belief-state uncertainty may be especially natural.   preprint arXiv:2312.04927, 2023.
+
+Impact Statement                                               Beck, M., Pöppel, K., Spanring, M., Auer, A., Prudnikova,
+                                                                 O., Kopp, M., Klambauer, G., Brandstetter, J., and Hochre-
+This paper presents work whose goal is to advance the field      iter, S. xLSTM: Extended long short-term memory. Ad-
+of Machine Learning. There are many potential societal           vances in Neural Information Processing Systems, 37:
+consequences of our work, none of which we believe must          107547–107603, 2024.
+be specifically highlighted here. The KLA layer provides
+principled uncertainty quantification, which could benefit Becker, P., Pandya, H., Gebhardt, G., Zhao, C., Taylor, C. J.,
+applications requiring calibrated predictions, though, as with   and Neumann, G. Recurrent Kalman networks: Factorized
+any language modelling primitive, deployment should con-         inference in high-dimensional deep feature spaces. In
+sider potential misuse.                                          International Conference on Machine Learning, pp. 544–
+                                                                 552. PMLR, 2019.
+Acknowledgements                                            Becker, P., Freymuth, N., and Neumann, G. KalMamba:
+We thank Henry Gouk, Nikolay Malkin, Thomas Lee, and          Towards efficient probabilistic state space models for RL
+Stephan Kostov for their valuable feedback on this draft at   under uncertainty. In ICML 2024 Workshop: Aligning
+various stages. We also thank Wouter Boomsma, Frederikke      Reinforcement    Learning Experimentalists and Theorists,
+Isa Marin, Jose Cano Reyes, and Jude Harris for the infor-    2024.
+mative discussions over the course of this research. This
+                                                            Bisk, Y., Zellers, R., Gao, J., Choi, Y., et al. Piqa: Reasoning
+project has received funding from the European Union’s
+                                                              about physical commonsense in natural language. In Pro-
+Horizon Europe research and innovation programme under
+                                                              ceedings of the AAAI Conference on Artificial Intelligence,
+grant agreement No. 101120726. This work was funded by
+                                                              volume 34, pp. 7432–7439, 2020.
+UK Research and Innovation (UKRI) under the UK govern-
+ment’s Horizon Europe funding Guarantee 10085198. We Blelloch, G. E. Prefix sums and their applications. In Synthe-
+also gratefully acknowledge the support of the UK Engineer-   sis of Parallel Algorithms, pp. 35–60. Morgan Kaufmann,
+ing and Physical Sciences Research Council (EPSRC), under     1990.
+grant EP/W002876/1 and through PhD Studentships within
+the CDT in Machine Learning Systems, School of Informat- Broadbent, D. E. A mechanical model for human attention
+ics, University of Edinburgh (EP/Y03516X/1). The authors      and immediate memory. Psychological review, 64(3):205,
+acknowledge the use of resources provided by the Isambard-    1957.
+AI National AI Research Resource (AIRR) (McIntosh-Smith
+et al., 2024). Isambard-AI is operated by the University Clark, C., Lee, K., Chang, M.-W., Kwiatkowski, T., Collins,
+of Bristol and is funded by the UK Government’s Depart-       M., and Toutanova, K. Boolq: Exploring the surprising
+ment for Science, Innovation and Technology (DSIT) via UK     difficulty of natural yes/no questions. In Proceedings
+Research and Innovation; and the Science and Technology       of the 2019 conference of the north American chapter
+Facilities Council [ST/AIRR/I-A-I/1023].                      of the association for computational linguistics: Human
+                                                              language technologies, volume 1 (long and short papers),
+References                                                    pp. 2924–2936, 2019.
+
+Agarwal, N., Dalal, S. R., and Misra, V. The bayesian Clark, P., Cowhey, I., Etzioni, O., Khot, T., Sabharwal, A.,
+  geometry of transformer attention.    arXiv preprint  Schoenick, C., and Tafjord, O. Think you have solved
+  arXiv:2512.22471, 2025.                               question answering? try arc, the ai2 reasoning challenge.
+                                                        arXiv preprint arXiv:1803.05457, 2018.
+
+                                                            13
+                          Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Dao, T. and Gu, A. Transformers are ssms: Generalized              Advances in Neural Information Processing Systems, 35,
+  models and efficient algorithms through structured state         2022.
+  space duality. arXiv preprint arXiv:2405.21060, 2024.
+                                                                 Kalman, R. E. A new approach to linear filtering and pre-
+Deutsch, J. A. and Deutsch, D. Attention: Some theoretical         diction problems. Transactions of the ASME–Journal of
+  considerations. Psychological review, 70(1):80, 1963.            Basic Engineering, 82(Series D):35–45, 1960.
+Feldman, H. and Friston, K. J. Attention, uncertainty, and Karl, M., Sölch, M., Bayer, J., and van der Smagt, P. Deep
+  free-energy. Frontiers in human neuroscience, 4:215,       variational Bayes filters: Unsupervised learning of state
+  2010.                                                      space models from raw data. In International Conference
+Fraccaro, M., Sønderby, S. K., Paquet, U., and Winther, O.   on Learning Representations, 2017.
+  Sequential neural models with stochastic layers. Advances
+                                                               Karpathy, A. nanochat: The best chatgpt that $100 can buy,
+  in Neural Information Processing Systems, 29:2207–2215,
+                                                                 2025. URL https://github.com/karpathy/
+  2016.
+                                                                 nanochat.
+Grazzi, R., Siems, J., Franke, J. K. H., Zela, A., Hutter, F.,
+  and Pontil, M. Unlocking state-tracking in linear RNNs Katharopoulos, A., Vyas, A., Pappas, N., and Fleuret, F.
+  through negative eigenvalues. In International Conference      Transformers are RNNs: Fast autoregressive transform-
+  on Learning Representations, 2025.                             ers with linear attention. In International Conference on
+                                                                 Machine Learning, pp. 5156–5165. PMLR, 2020.
+Gu, A. and Dao, T. Mamba: Linear-time sequence
+  modeling with selective state spaces. arXiv preprint Khan, M. E. Matrix inversion lemma and information filter.
+  arXiv:2312.00752, 2023.                                        Honeywell Techonology Solutions Lab, Bangalore, India,
+                                                                 2005.
+Gu, A., Goel, K., and Re, C. Efficiently modeling long
+  sequences with structured state spaces. In International Kingma, D. P. and Ba, J. Adam: A method for stochastic
+  Conference on Learning Representations, 2021.                  optimization. In International Conference on Learning
+                                                                 Representations, 2015.
+Gupta, A., Gu, A., and Berant, J. Diagonal state spaces are
+  as effective as structured state spaces. Advances in Neural Krishnan, R. G., Shalit, U., and Sontag, D. Deep Kalman
+  Information Processing Systems, 35:22982–22994, 2022.          filters. arXiv preprint arXiv:1511.05121, 2015.
+Haarnoja, T., Tang, H., Abbeel, P., and Levine, S. Rein- Krishnan, R. G., Shalit, U., and Sontag, D. Structured in-
+  forcement learning with deep energy-based policies. In   ference networks for nonlinear state space models. In
+  International Conference on Machine Learning, pp. 1352–  Proceedings of the AAAI Conference on Artificial Intelli-
+ 1361. PMLR, 2017.                                         gence, pp. 2101–2109, 2017.
+Hafner, D., Lillicrap, T., Fischer, I., Villegas, R., Ha, D.,
+                                                               Liu, B., Wang, R., Wu, L., Feng, Y., Stone, P., and Liu,
+  Lee, H., and Davidson, J. Learning latent dynamics for
+                                                                 Q. Longhorn: State space models are amortized online
+  planning from pixels. In International Conference on
+                                                                 learners. In International Conference on Learning Repre-
+ Machine Learning, pp. 2555–2565. PMLR, 2019.
+                                                                 sentations, 2025.
+Hafner, D., Lillicrap, T., Ba, J., and Norouzi, M. Dream
+  to control: Learning behaviors by latent imagination. In Luis, C. E., Bottero, A. G., Vinogradska, J., Berkenkamp,
+  International Conference on Learning Representations,          F., and Peters, J. Uncertainty representations in state-
+  2020.                                                          space layers for deep reinforcement learning under partial
+                                                                 observability. arXiv preprint arXiv:2409.16824, 2024.
+Hatamizadeh, A., Choi, Y., and Kautz, J. Gated deltanet-
+  2: Decoupling erase and write in linear attention. arXiv McIntosh-Smith, S., Alam, S., and Woods, C. Isambard-AI:
+  preprint arXiv:2605.22791, 2026.                               a leadership-class supercomputer optimised specifically
+                                                                 for Artificial Intelligence. In Proceedings of the Cray User
+Hoffmann, J., Borgeaud, S., Mensch, A., Buchatskaya, E.,         Group, pp. 44–54. 2024.
+  Cai, T., Rutherford, E., de Las Casas, D., Hendricks, L. A.,
+ Welbl, J., Clark, A., Hennigan, T., Noland, E., Millican, Merrill, W. and Sabharwal, A. The parallelism tradeoff:
+  K., van den Driessche, G., Damoc, B., Guy, A., Osindero,       Limitations of log-precision transformers. Transactions
+  S., Simonyan, K., Elsen, E., Vinyals, O., Rae, J. W., and      of the Association for Computational Linguistics, 11:531–
+  Sifre, L. Training compute-optimal large language models.      545, 2023.
+
+                                                            14
+                           Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Merrill, W., Petty, J., and Sabharwal, A. The illusion of state Sakaguchi, K., Bras, R. L., Bhagavatula, C., and Choi, Y.
+ in state-space models. arXiv preprint arXiv:2404.08819,          Winogrande: An adversarial winograd schema challenge at
+ 2024.                                                            scale. Communications of the ACM, 64(9):99–106, 2021.
+
+Mihaylov, T., Clark, P., Khot, T., and Sabharwal, A. Can Särkkä, S. and García-Fernández, Á. F. Temporal paral-
+  a suit of armor conduct electricity? a new dataset for         lelization of bayesian smoothers. IEEE Transactions on
+  open book question answering. In Proceedings of the            Automatic Control, 66(1):299–306, 2020.
+  2018 conference on empirical methods in natural language
+  processing, pp. 2381–2391, 2018.                             Schlag, I., Irie, K., and Schmidhuber, J. Linear transformers
+                                                                 are secretly fast weight programmers. In International
+Muca Cirone, N., Orvieto, A., Walker, B., Salvi, C., and         Conference on Machine Learning, pp. 9355–9366. PMLR,
+  Lyons, T. Theoretical foundations of deep selective state-     2021.
+  space models. Advances in Neural Information Processing
+  Systems, 37:127226–127272, 2024.                             Shaj, V., Becker, P., Büchler, D., Pandya, H., van Duijk-
+                                                                 eren, N., Taylor, C. J., Hanheide, M., and Neumann, G.
+Nielsen, F. and Garcia, V. Statistical exponential families: A
+                                                                 Action-conditional recurrent kalman networks for forward
+  digest with flash cards. arXiv preprint arXiv:0911.4863,
+                                                                 and inverse dynamics learning. In Conference on Robot
+  2009.
+                                                                 Learning, pp. 765–781. PMLR, 2021.
+Paperno, D., Kruszewski, G., Lazaridou, A., Pham, N.-Q.,
+                                                             Shaj Kumar, V., Gholam Zadeh, S., Demir, O., Douat, L., and
+  Bernardi, R., Pezzelle, S., Baroni, M., Boleda, G., and
+                                                               Neumann, G. Multi time scale world models. Advances in
+  Fernández, R. The lambada dataset: Word prediction
+                                                               Neural Information Processing Systems, 36:26764–26775,
+  requiring a broad discourse context. In Proceedings of the
+                                                               2023.
+  54th annual meeting of the association for computational
+  linguistics (volume 1: Long papers), pp. 1525–1534, 2016.
+                                                             Smith, J. T., Warrington, A., and Linderman, S. Simplified
+Paszke, A., Gross, S., Massa, F., Lerer, A., Bradbury, J.,     state space layers for sequence modeling. In International
+  Chanan, G., Killeen, T., Lin, Z., Gimelshein, N., Antiga,    Conference   on Learning Representations, 2022.
+  L., Desmaison, A., Kopf, A., Yang, E., DeVito, Z., Raison,
+                                                                 Storkey, A. and Valabregue, R. Hopfield learning rule with
+  M., Tejani, A., Chilamkurthy, S., Steiner, B., Fang, L.,
+                                                                   high capacity storage of time-correlated patterns. Electron-
+  Bai, J., and Chintala, S. PyTorch: An Imperative Style,
+                                                                   ics Letters, 33:1803 – 1804, 11 1997.
+  High-Performance Deep Learning Library. Advances in
+  Neural Information Processing Systems, 32, 2019.
+                                                                 Team, K., Zhang, Y., Lin, Z., Yao, X., Hu, J., Meng, F.,
+Penedo, G., Kydlíček, H., allal, L. B., Lozhkov, A., Mitchell,    Liu, C., Men, X., Yang, S., Li, Z., et al. Kimi linear: An
+  M., Raffel, C., Von Werra, L., and Wolf, T. The fineweb          expressive, efficient attention architecture. arXiv preprint
+  datasets: Decanting the web for the finest text data at scale.   arXiv:2510.26692, 2025.
+  Advances in Neural Information Processing Systems, 37:
+                                                              Tillet, P., Kung, H.-T., and Cox, D. Triton: an intermediate
+  30811–30849, 2024.
+                                                                language and compiler for tiled neural network computa-
+Peng, L., Chattopadhyay, A., Zancato, L., Nunez, E., Xia, W.,   tions. In Proceedings of the 3rd ACM SIGPLAN Interna-
+  and Soatto, S. Gated kalmanet: A fading memory layer          tional Workshop on Machine Learning and Programming
+  through test-time ridge regression. In Proceedings of the     Languages, pp. 10–19, 2019.
+  IEEE/CVF Conference on Computer Vision and Pattern
+  Recognition, pp. 20212–20222, 2026.                         Treisman, A. M. Strategies and models of selective attention.
+                                                                Psychological review, 76(3):282, 1969.
+Poli, M., Thomas, A. W., Nguyen, E., Ponnusamy, P., Deis-
+  eroth, B., Kersting, K., Suzuki, T., Hie, B., Ermon, S., Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L.,
+  Re, C., Zhang, C., and Massaroli, S. Mechanistic design       Gomez, A. N., Kaiser, Ł., and Polosukhin, I. Attention is
+  and scaling of hybrid architectures. In International Con-    all you need. Advances in Neural Information Processing
+  ference on Machine Learning, pp. 40908–40950. PMLR,           Systems, 30, 2017.
+  2024.
+                                                              von Oswald, J., Scherrer, N., Kobayashi, S., Versari, L.,
+Rao, R. P. and Ballard, D. H. Predictive coding in the visual   Yang, S., Schlegel, M., Maile, K., Schimpf, Y., Sieberling,
+  cortex: a functional interpretation of some extra-classical   O., Meulemans, A., et al. Mesanet: Sequence model-
+  receptive-field effects. Nature neuroscience, 2(1):79–87,     ing by locally optimal test-time training. arXiv preprint
+  1999.                                                         arXiv:2506.05233, 2025.
+
+                                                             15
+                           Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Wang, K. A., Shi, J., and Fox, E. B. Test-time regression: a
+ unifying framework for designing sequence models with
+ associative memory. arXiv preprint arXiv:2501.12352,
+ 2025.
+Watter, M., Springenberg, J. T., Boedecker, J., and Riedmiller,
+ M. A. Embed to control: A locally linear latent dynamics
+ model for control from raw images. Advances in Neural
+ Information Processing Systems, 28:2746–2754, 2015.
+Yang, G., Hu, E., Babuschkin, I., Sidor, S., Liu, X., Farhi,
+  D., Ryder, N., Pachocki, J., Chen, W., and Gao, J. Tuning
+  large neural networks via zero-shot hyperparameter trans-
+  fer. Advances in Neural Information Processing Systems,
+  34:17084–17097, 2021.
+Yang, S., Wang, B., Shen, Y., Panda, R., and Kim, Y. Gated
+  linear attention transformers with hardware-efficient train-
+  ing. arXiv preprint arXiv:2312.06635, 2023.
+Yang, S., Kautz, J., and Hatamizadeh, A. Gated delta net-
+  works: Improving Mamba2 with delta rule. arXiv preprint
+  arXiv:2412.06464, 2024.
+Yu, A. and Erichson, N. B.       Block-biased mamba
+  for long-range sequence processing. arXiv preprint
+  arXiv:2505.09022, 2025.
+
+Zellers, R., Holtzman, A., Bisk, Y., Farhadi, A., and Choi, Y.
+  Hellaswag: Can a machine really finish your sentence? In
+  Proceedings of the 57th annual meeting of the association
+  for computational linguistics, pp. 4791–4800, 2019.
+
+
+
+
+                                                              16
+                        Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Appendix
+Appendix outline
+  • Appendix A: Architecture Details (p. 18)
+      – Figure 5: Model Architecture Diagram (p. 18)
+      – Algorithm 1: Kalman Linear Attention (p. 19)
+      – Training Loss
+
+  • Appendix B: Notation (p. 20)
+  • Appendix C: Extended Background (p. 20)
+      – Mobius / Fractional-Linear Transformations (p. 20)
+      – Information Form of Gaussian Distributions (p. 20)
+      – Kalman and Information Filters (p. 21)
+  • Appendix D: Theorems and Proofs (p. 23)
+
+  • Appendix E: Additional Empirical Results (p. 27)
+      – Ablation On The Importance Of Process Noise Parameter (p. 27)
+      – Forward Pass Runtime Scaling (p. 28)
+      – Equivalent Attention Matrix (p. 28)
+      – Attention Map Visualisation (p. 28)
+
+  • Appendix F: Datasets and Benchmarks Used (p. 31)
+      – MAD LM Suite (p. 31)
+      – Long-Context MQAR (p. 32)
+  • Appendix G: Hyperparameters Used (p. 33)
+      – Experimental Protocol (p. 33)
+      – Training Hyperparameters (p. 33)
+      – MAD-Lab Hyperparameters (p. 33)
+      – MQAR Hyperparameters (p. 33)
+      – A5 State Tracking Hyperparameters (p. 34)
+
+
+
+
+                                                          17
+                             Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+A. Architecture Details
+
+                                                                     Linear
+
+
+                                                                        ×                                        Decoder
+                              ×
+               Aﬃne
+             Transform                                              Kalman
+            (Theorem 2)
+                                                                     Filter
+
+               Mobius
+             Transform                                               Linear
+            (Theorem 1)
+                                                                                                                    KLA           xN
+
+                                                                        silu               silu
+
+              N                  ×        N
+                                                                    Conv1D                                       Encoder
+
+
+        Embedding Mixing             Sequence Mixing
+                                                                     Linear             Linear
+   N    L2 Normalization             Element Wise
+
+
+Figure 7. Model architecture used in our experiments. The KLA block is a drop-in replacement for Transformer or SSM blocks. We
+follow a similar block structure to Mamba, fusing the sequence mixing and gated MLP into a single block. We additionally employ
+QK-Norm and use an expansion factor of 1. Tokens are embedded and passed through a sequence mixer, then decoded to logits. The
+sequence mixer is a drop-in primitive that can be instantiated as attention variants, or other SSM/Filter modules. Many mixers are paired
+with standard scaffolding - e.g., 1D convolutions, residual/skip connections, and simple nonlinearities (elementwise multiplication or
+activations) - shown on the right.
+
+State-expanded matrix form of the scans. The Mobius-Scan and Linear-Scan steps are the state-expanded (N >1)
+matrix versions of the per-channel recursions Equations (16) and (19). Adopting the column-vector convention of Table 3
+(kt ∈ RN , vt , Λvt ∈ RD , information-mean state Ht = ηt and precision Λt in RN ×D ; see footnote 2), they read
+                                   (1 + P̄ ⊙ Φt ) ⊙ Λt−1 + Ā2 ⊙ Φt
+                           Λt =                                     ,             Φt = k2t (Λvt )⊤ ,                                (22)
+                                            P̄ ⊙ Λt−1 + Ā2
+                           Ht = Ft ⊙ Ht−1 + kt (Λvt ⊙ vt )⊤ ,             Ft = Ā ⊘ Ā2 + P̄ ⊙ Λt−1 ,
+                                                                                                   
+                                                                                                                                    (23)
+
+where ⊙, ⊘ act elementwise on N × D arrays, and the rank-one outer products k2t (Λvt )⊤ and kt (Λvt ⊙ vt )⊤ supply the
+per-slot evidence (mirroring the kt vt⊤ term of Table 3). Here Ht = ηt is the information (natural-parameter) mean; the
+moment-form state of Table 3 is St = Ht ⊘ Λt (i.e. µt = ηt ⊘ λt ), and the posterior mean reads out as yt = qt St . Setting
+N =1 recovers the scalar recursions Equations (16) and (19).
+
+Architecture. We use a consistent language modelling architecture across all models and baselines, as illustrated in
+Figure 7. The architecture follows a standard pattern: input tokens are embedded, passed through a sequence mixer layer,
+and then decoded to output logits. The sequence mixer serves as a drop-in primitive that can be instantiated as KLA, Mamba,
+GLA, or other SSM/attention variants.
+Following the Mamba design, we employ standard scaffolding components paired with the sequence mixer: a 1D causal
+convolution with kernel size 4 and SiLU activation, along with residual connections and simple nonlinearities (elementwise
+multiplication). We use standard state expansion (see Section 3); the state-expansion factor N (sometimes called d_state
+in SSM codebases) is set to 16 by default, following Gu & Dao (2023). More extensive exploration of scaffolding
+configurations optimally suited to the KLA filtering mixer can be a direction for future work.
+We implemented KLA with PyTorch (Paszke et al., 2019) and used the Adam optimiser (Kingma & Ba, 2015) for training
+the models.
+
+                                                                   18
+                            Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Algorithm 1 Kalman Linear Attention
+ 1: Input: X : (B, T, 1, D)
+ 2: Output Y µ : (B, T, 1, D)
+ 3: Output (Optional) Y Σ : (B, T, 1, D)
+ 4: A, P, ∆ : (N, D) ← Parameters                                   ▷ A: Gating/decay, P: Process noise, ∆: Discretisation step size
+ 5: K : (B, T, N, 1) ← fθk (X)                                                                              ▷ Observation operator
+ 6: Q : (B, T, 1, N) ← fθq (X)                                                                                 ▷ Readout operator
+ 7: V, Λv : (B, T, 1, D) ← fθv,λv (X)                                                   ▷ Observation mean and precision, λv ∈ R+
+ 8: Ā : (N, D) ← OU-Discretisation(A, ∆)                                                                       ▷ See Equation (8)
+ 9: P̄ : (N, D) ← OU-Discretisation(A, P, ∆)
+10: Λ : (B, T, N, D) ← Mobius-Scan(K, Λv , P̄, Ā)                                                   ▷ matrix form: Equation (22)
+11: H : (B, T, N, D) ← Linear-Scan(K, Λv , V, Λ, P̄, Ā)                         ▷ information mean η; matrix form: Equation (23)
+12: Yµ : (B, T, 1, D) ← Q(HΛ−1 )
+13: if Decode Variance then
+14:    YΣ : (B, T, 1, D) ← Q2 Λ−1
+15:    Return: Yµ , YΣ
+16: else
+17:    Return: Yµ
+18: end if
+
+
+Training loss. We consider two training losses. Throughout, the decoder is applied to the query-conditioned readout
+yt = qt ⊙ zt ; when the readout noise is zero this is a deterministic linear map, so conditioning on zt or yt is equivalent up
+to this transformation.
+(i) Posterior mean: logits ℓt = gθ (yt ) are obtained from the posterior-mean readout yt = qt ⊙ µt and trained with
+cross-entropy.
+(ii) Log marginal likelihood: minimises the negative log marginal likelihood of the output token ot under the latent
+posterior,
+                                                       Z
+                              − log pθ (ot | X) = − log pθ (ot | yt ) pθ (zt | X) dzt
+                                                          | {z } | {z }
+                                                                    decoder   KLA posterior
+                                                                    S
+                                                                                  !
+                                                              1     X         (s)
+                                                      ≈ − log       pθ (ot | yt ) ,                                            (24)
+                                                              S s=1
+
+      (s)                      (s)            (s)
+with zt     ∼ pθ (zt | X) and yt     = qt ⊙ zt . Equivalently, the estimator can be written as a logsumexp:
+
+                                         − log pθ (ot | X)
+                                                      S
+                                                                       !
+                                                    1X             (s)
+                                          ≈ − log        pθ (ot | yt )
+                                                   S s=1
+                                                   S                      
+                                                                       (s)
+                                          = − logsumexp log pθ (ot | yt ) + log S,                                             (25)
+                                                    s=1
+
+which reduces to cross-entropy when S=1. We show this for a single time-step; it can be trivially extended across timesteps.
+
+
+
+
+                                                               19
+                              Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+B. Notation
+Throughout the paper we use the following convention:
+
+
+   Symbol                            Meaning
+   t                                 Time index
+   zt                                Latent state at time t
+   vt                                Value (observed token/features) at time t
+   At                                State transition matrix
+   Pt                                Process noise covariance (discretized: P̄t )
+   Ct                                Observation (likelihood) matrix
+   Λvt                               Value precision (inverse observation variance)
+   N (µ, Σ)                          Gaussian in moment form
+   N (η, Λ)                          Gaussian in canonical form; η = Λµ, Λ = Σ−1
+   µprior
+     t    , Σprior
+             t                       Predictive prior mean/cov at t (canonical: ηtprior , Λprior
+                                                                                           t     )
+   µt , Σt                           Posterior mean/cov at t (canonical: ηt , Λt )
+   Beliefs (linear–Gaussian case):
+   zt | v1:t−1 ∼ N (µprior
+                       t   , Σprior
+                              t     ) (predictive prior)
+   zt | v1:t ∼ N (µt , Σt ) (posterior)
+
+Diagonal (per-dimension) specialisation. When matrices are diagonal, we identify them with their diagonal vectors and
+switch to bold lowercase: At ≡ at , Bt ≡ bt , Kt ≡ kt (key), Pt ≡ pt (process noise); value precision Λvt is treated as a scalar.
+All algebra becomes elementwise: products use the Hadamard operator ⊙, superscripts like a2t denote elementwise squares,
+and (·)−1 on lowercase vectors means elementwise inverse.
+
+                     Full (matrix)    Diagonal notation (this paper)     Implication (elementwise)
+                     At               at                                 (At x) = at ⊙ x; A2t ⇒ a2t
+                     Kt               kt                                 Kt ΣKt⊤ ⇒ k2t ⊙ Σ (key)
+                     Pt               pt                                 Process noise cov.; P̄t ⇒ p̄t (discretized)
+                     Λvt              Λvt                                Scalar value precision (variance = (Λvt )−1 )
+
+
+C. Extended Background
+C.1. Möbius / Fractional-Linear Transformations.
+A Möbius (a.k.a. fractional-linear) transformation is the map
+                                                      az + b
+                                                  z 7→       ,     ad − bc ̸= 0.
+                                                      cz + d
+It generalises the familiar affine form (c = 0 gives az + b) by introducing an additional denominator    term. Each transform
+is represented (up to multiplication by a nonzero scalar) by a 2 × 2 matrix M = ac db and acts on a scalar z via the
+                                                                                              
+
+linear–fractional rule
+                                                                 az + b
+                                                      M (z) :=           .
+                                                                 cz + d
+Composing multiple transforms amounts to multiplying their representing matrices, so associativity and invertibility
+(whenever det M ̸= 0) follow directly. Geometrically, Möbius transforms can be viewed as compositions of translations,
+rotations/scalings, and a crucial nonlinear ingredient—inversion—which affine transformations cannot capture. The
+denominator also provides a built-in self-normalisation: as the state grows, it is automatically rescaled, producing saturation
+and stability effects reminiscent of gating or normalisation layers, but achieved directly through the update itself.
+
+C.2. Information Form of Gaussian Distributions and Information Filters.
+Gaussians belong to the exponential family (Nielsen & Garcia, 2009), so the posterior can be written in canonical
+(information) form with precision Λt = Σ−1
+                                        t and natural parameter ηt = Λt µt . Filtering recursions in this parameterisation
+
+
+                                                                   20
+                                Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+are known as information filters (IF) (Anderson & Moore, 2005; Khan, 2005). They are algebraically equivalent to the
+standard (moment) Kalman updates; only the representation of the Gaussian belief differs. Crucially, the canonical posterior
+updates are linear–additive in (η, Λ), a property we leverage for scalable sequence modelling in Section 4.
+
+C.3. Control vs Observation View Of Token Processing
+State-space models can be understood from two complementary perspectives (Figure 8):
+
+Observation view (traditional SSM/Kalman filter). In classical Bayesian filtering, input tokens are treated as noisy
+observations of a hidden state. The model assumes: (i) a latent state zt evolves over time via learned dynamics, and (ii)
+each token vt is a noisy measurement generated from this state. The goal is to infer the hidden state from the observed
+tokens—asking “what underlying state could have produced these observations?”
+
+Control view (Mamba/S6). In contrast, Mamba treats input tokens as control signals that directly drive the state. There is
+no observation noise or inference step; tokens deterministically update the hidden state via zt = At zt−1 + Bt ut . The state
+simply accumulates information from inputs—asking “how should I update my memory given this new input?”
+
+Why this matters. The observation view naturally provides uncertainty quantification: since tokens are noisy measure-
+ments, the model maintains a posterior distribution over states rather than a point estimate. This is the foundation of
+KLA—we treat language modelling as Bayesian filtering where tokens inform our belief about an underlying semantic state.
+
+                      zt+1 | zt ∼ N (āt zt , p̄t )
+              zt                                      zt+1
+                                                                                    ut−1                               ut
+
+
+ inference         vt | zt ∼ N (kt zt , (Λvt )−1 )                                                                          control inputs
+
+
+             vt                                       vt+1                          zt−1                               zt
+                                                                                            zt = Āt zt−1 + B̄t ut
+
+(a) Observation view: tokens vt are noisy observations of latent        (b) Control view: tokens ut directly drive state updates by forward
+state zt . Blue arrows show inference direction.                        simulation rather than posterior inference.
+Figure 8. Two views of state-space sequence models. Left: Bayesian/observation view - tokens are measurements, inference recovers
+hidden state. Right: Control view (Mamba) - tokens are inputs that deterministically update state.
+
+C.4. Kalman and Information Filters
+C.4.1. BAYESIAN FILTERING AS POSTERIOR INFERENCE .
+Bayesian filters (Kalman, information-filter variants) are inference schemes—procedures that compute posterior beliefs
+about latent states from noisy data. The Kalman filter assumes a Gaussian linear state-space model: the latent evolves via a
+(possibly time-varying) linear transition At with unmodelled variability captured by process noise Pt , and each observed
+token feature vt is generated by an observation model Ct with observation noise covariance Σobs
+                                                                                              t . The filter then computes
+p(zt | v1:t ) sequentially by combining the dynamics prior with token evidence.
+In this linear–Gaussian setting, inference has closed-form solutions: in the moment parametrisation (µt , Σt ) the scheme
+is called the Kalman filter, while in the canonical parametrisation (ηt , Λt ) it is called the information filter. Both are
+algebraically equivalent, differing only in how Gaussian beliefs are represented.
+
+Intuition on noise. In our linear–Gaussian state-space model, the “noise” terms εt and νt are not claims that language
+or the world is intrinsically random; they compactly represent uncertainty and unmodeled effects (domain shift, annota-
+tion/embedding error, missing context). Their covariances Pt and Σobs     t   calibrate trust in dynamics vs. data—larger Pt
+yields more adaptivity (faster forgetting), while larger Σobs
+                                                          t   leans  on the prior—producing     principled “gates” via precision
+ratios. In contrast, ‘noise’ in diffusion models is an algorithmic corruption deliberately added in a forward process to
+define a denoising/score-matching objective; its schedule (βt ) is chosen for optimisation/SNR shaping rather than for model
+
+                                                                   21
+                             Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Table 5. Two equivalent views at time t: moment (KF) vs. canonical (IF). Superscript “prior” denotes the predictive prior; unadorned
+symbols denote the posterior.
+
+ Belief / Parameters                         Kalman Filter (moment form)                  Information Filter (canonical form)
+
+ Prior / Prediction                          µprior
+                                              t     = At µt−1                            ηtprior = Λprior
+                                                                                                    t     At Λ−1
+                                                                                                              t−1 ηt−1
+ zt | v1:t−1 ∼ N (µprior
+                    t    , Σprior
+                            t     )          Σprior
+                                              t     = At Σt−1 A⊤
+                                                               t + Pt                    Λtprior
+                                                                                                 = At Λt−1 A⊤
+                                                                                                         −1
+                                                                                                               t + Pt
+                                                                                                                      −1
+
+                                             µt = µprior  + Kt vt − Ct µprior             Λt = Λprior + Ct⊤ Λvt Ct
+                                                                               
+ Posterior / Update                                   t                   t                       t
+ zt | v1:t ∼ N (µt , Σt )                    Σt = (I − Kt Ct )Σprior
+                                                                 t
+                                                                                                prior
+                                                                                          ηt = ηt     + Ct⊤ Λvt vt
+                                             Kt       =    Σprior
+                                                             t    Ct⊤ (Ct Σprior
+                                                                            t    Ct⊤ +
+                                             (Λvt )−1 )−1
+
+
+
+measurement uncertainty.
+
+
+
+
+                                                                22
+                           Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+D. Theorems and Proofs
+Theorem 1 (Precision Update as a Möbius Transformation). Let λt be the posterior precision at time t in the diagonal
+linear-Gaussian model Equation (7)–Equation (9). Define ϕt := k2t ⊙ Λvt . Then the map λt−1 7→ λt is a linear-fractional
+(Möbius) transform:
+                                                              αt ⊙ λt−1 + βt
+                                         λt = Mt (λt−1 ) =                   ,                                                 (16)
+                                                              γt ⊙ λt−1 + δt
+                                                                1 + p̄t ⊙ ϕt ā2t ⊙ ϕt
+                                                                                    
+                                                  αt    βt
+                                     Mt =                   =                            .                                     (17)
+                                                  γt    δt           p̄t          ā2t
+
+  Proof of Theorem 1. Consider the 1D (or diagonal) linear–Gaussian state space model
+
+                  zt = āt zt−1 + εt ,       εt ∼ N (0, p̄t ),         vt = kt zt + νt ,         νt ∼ N (0, (Λvt )−1 ),
+
+  and define the posterior precision λt := Var(zt | v1:t )−1 .
+  Step 1 (Information-form predict/update).
+                                                       −1            λt−1
+            (predict)   λprior
+                         t     =     ā2t λ−1
+                                           t−1 + p̄t         =     2            ,         (update)   λt = λprior
+                                                                                                           t     + kt2 Λvt .
+                                                                 āt + p̄t λt−1
+
+  Step 2 (Single-step recursion and rearrangement). Eliminate the intermediate λprior
+                                                                                t     to obtain
+
+                                          λt−1          2 v   (1 + p̄t kt2 Λvt ) λt−1 + ā2t kt2 Λvt
+                            λt =                    + k  Λ
+                                                       t t  =                                        .
+                                    ā2t + p̄t λt−1                     p̄t λt−1 + ā2t
+
+  Hence λt is a linear–fractional (Möbius) transform of λt−1 ,
+
+                                                                                                              ā2t ϕt
+                                                                                                                   
+                                   αt λt−1 + βt                                 αt   βt          1 + p̄t ϕt
+                 λt = Mt (λt−1 ) =              ,                  Mt =                       =                         ,
+                                   γt λt−1 + δt                                 γt   δt             p̄t         ā2t
+
+  where ϕt := kt2 Λvt . Thus, the precision recursion is a Möbius transformation with the stated matrix form. The diagonal
+  multivariate case follows by applying the same scalar derivation to each diagonal element.
+
+
+Corollary 1.1 (Precision Updates via Parallel Prefix Scan). Given λ0 and matrices {Mt }Tt=1 from Theorem 1, the posterior
+precisions {λt }Tt=1 can be computed by a parallel prefix scan over {Mt } with O(T ) work and O(log T ) depth.
+
+  Proof of Corollary 1.1. By Theorem 1, each precision update is a Möbius transformation: λt = Mt (λt−1 ). Since
+  Möbius transformations compose via matrix multiplication, the precision at time t can be expressed as
+                                                                
+                                  λt = Mt ◦ Mt−1 ◦ · · · ◦ M1 (λ0 ) = M1:t (λ0 ),
+                                     Qt
+  where the composition M1:t := s=1 Ms is computed via standard 2 × 2 matrix multiplication. Since matrix
+  multiplication is associative, the product M1:T can be computed via a parallel prefix scan (Blelloch, 1990) with
+  O(T ) work and O(log T ) depth on T processors. Once the prefix products {M1:t }Tt=1 are available, each precision
+  λt = M1:t (λ0 ) is obtained in O(1) time, yielding the claimed complexity.
+Remark (Practical Implementation). In practice, the parallel prefix scan can be implemented efficiently on modern
+hardware using frameworks such as JAX’s lax.associative_scan or PyTorch’s parallel primitives. The O(log T )
+depth translates to logarithmic wall-clock time on sufficiently parallel hardware, matching the computational efficiency of
+deterministic SSMs like Mamba while maintaining probabilistic semantics.
+
+
+
+
+                                                                    23
+                           Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Theorem 2 (Mean Update as Affine Transformations). Let ηt := λt ⊙ µt be the posterior information mean and Λvt the
+value precision. Given the precision path {λt }, the information mean evolves affinely:
+                                 ηt = (ā2t + p̄t ⊙ λt−1 )−1 ⊙ āt ⊙ηt−1 + kt ⊙ Λvt ⊙ vt .                                  (19)
+                                      |             {z           }         |    {z     }
+                                        ft (history-dependent forget gate)                  token evidence
+
+
+  Proof of Theorem 2. Write the information parameters as ηt := Λt µt and let Λvt denote the value precision. The
+  information-form measurement update is
+
+                                    Λt = Λprior
+                                          t     + kt2 Λvt ,                  ηt = ηtprior + kt Λvt vt ,
+
+  so the observation contribution is affine with coefficient kt Λvt .
+  For the time-prediction of the information mean, use µprior
+                                                           t  = āt µt−1 and ηtprior = Λprior
+                                                                                        t     µprior
+                                                                                               t     . Eliminating the
+  means gives
+                                   ηtprior = Λprior
+                                              t     āt µt−1 = Λprior
+                                                                t     āt Λ−1
+                                                                           t−1 ηt−1 .
+
+  Hence, given the (known) precision path {Λt , Λprior
+                                                  t    },
+
+                            ηt = Λprior    āt Λ−1             v
+                                                                                            µt = Λ−1
+                                                    
+                                      t         t−1 ηt−1 + kt Λt vt ,                             t ηt .
+                                   |      {z        }
+                                          ft
+
+  Finally, substituting the information-form predict step Λprior
+                                                           t     = Λt−1 /(ā2t + p̄t Λt−1 ) (Step 1 of the proof of Theorem 1)
+                prior
+  eliminates Λt       from the forget gate,
+                                                                     āt                                  −1
+                             ft = Λprior
+                                   t     āt Λ−1
+                                              t−1 =                                =    ā2t + p̄t Λt−1         āt ,
+                                                              ā2t + p̄t Λt−1
+
+  which is exactly the forget gate in the statement of Theorem 2. This proves the claimed affine form.
+Corollary 2.2 (Posterior-mean recursion as a gated RNN update). The moment-form posterior mean µt = ηt ⊘ λt of the
+information recursion in Theorem 2 satisfies the gated recurrence
+                                                 k2 ⊙ Λvt            kt ⊙ Λvt ⊙ vt
+                               µt = āt ⊙ 1 − t               ⊙ µt−1 +               ,                        (20)
+                                                      λt                    λt
+the diagonal/scalar instance of the KLA state update in Table 3.
+
+  Proof of Corollary 2.2. By Theorem 2, ηt = ft ηt−1 + kt Λvt vt with forget gate ft = λprior
+                                                                                        t     at λ−1
+                                                                                                  t−1 . By Step 1 of the
+  proof of Theorem 1, the predicted precision is
+
+                                              λt−1
+                             λprior
+                              t     =                  = ρt λt−1 ,                   λt = λprior
+                                                                                           t     + kt2 Λvt .
+                                         a2t + pt λt−1
+
+  Substituting ηt−1 = λt−1 µt−1 and µt = ηt /λt , and using ft λt−1 = λprior
+                                                                       t     at ,
+
+                                                          λprior
+                                                           t     at µt−1 + kt Λvt vt
+                                                µt =                                 .
+                                                                      λt
+
+  Since λprior
+         t     = λt − kt2 Λvt , we have λprior
+                                         t     /λt = 1 − kt2 Λvt /λt , hence
+                                                     k 2 Λv     kt Λvt
+                                           µt = at 1 − t t µt−1 +        vt ,
+                                                        λt         λt
+  the claimed gated recurrence. The diagonal multivariate case applies elementwise.
+Theorem 3 (Convolutional Form for Deterministic LTI Systems). Under the conditions: (i) time-invariant dynamics, at ≡ a,
+kt ≡ k; (ii) deterministic dynamics, process noise pt = 0; and (iii) zero initial conditions λ0 = η0 = 0, both the precision
+and information mean updates reduce to block-Toeplitz convolutions computable in O(T log T ) time via FFT/NTT:
+
+                                                                      24
+                          Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+                            Pt     −2(t−s)
+Precision updates:   Λt =     s=0 a        ⊙ k2 ⊙ Λvs
+                                            Pt
+Information mean updates:        ηt = k ⊙    s=0 a
+                                                     −(t−s)
+                                                                ⊙ Λvs ⊙ vs ,   µt = Λ−1
+                                                                                     t ⊙ ηt
+
+  Proof of Theorem 3. When pt = 0 (deterministic dynamics), the Möbius transformation from Theorem 1 simplifies.
+  Specifically, with zero process noise, the precision recursion becomes λt = a−2 λt−1 + k 2 Λvt . For time-invariant a
+  and k, this unrolls to:
+                                                               Xt
+                                            λt = a−2t λ0 + k 2    a−2(t−s) Λvs
+                                                                       s=0
+                                                         2 −2n
+  which is a discrete convolution with kernel κ[n] = k a           .
+  Similarly, from Theorem 2, when pt = 0 we have ft = a−1 constant, so the information mean recursion ηt =
+  a−1 ηt−1 + kΛvt vt unrolls to:
+                                                 Xt
+                                          ηt = k    a−(t−s) Λvs vs
+                                                            s=0
+                                                       −n
+  which is also a convolution with kernel h[n] = k a        .
+  Both convolutions have Toeplitz structure and can be computed via FFT in O(log T ) parallel time using the convolution
+  theorem.
+Remark (Practical Note). While theoretically interesting, the convolutional form is primarily relevant for perfectly
+deterministic systems (p = 0). In practice, KLA uses the more general parallel scan formulation (Corollary 1.1) which
+handles stochastic dynamics (pt > 0) efficiently.
+
+
+
+
+                                                                  25
+                           Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Corollary 2.1 (Mean Updates via Parallel Prefix Scan). The posterior information means {ηt }Tt=1 are computable via
+parallel prefix scan over the affine transformations in Theorem 2 in O(T ) work and O(log T ) depth.
+
+  Proof of Corollary 2.1. From Theorem 2, the information mean update has the affine form:
+
+                                                        ηt = ft ηt−1 + kt Λvt vt
+
+  where ft = a2 +pattλt−1 (which simplifies to a−1 when pt = 0).
+                t
+
+  Define the binary associative operator ⊕ on pairs (f, b) by:
+
+                                              (f2 , b2 ) ⊕ (f1 , b1 ) = (f2 f1 , f2 b1 + b2 )
+
+  This is the standard associative operator for affine transformations.
+  The composed transformation at time t is:
+
+                         (f1:t , b1:t ) = (ft , kt Λvt vt ) ⊕ (ft−1 , kt−1 Λvt−1 vt−1 ) ⊕ · · · ⊕ (f1 , k1 Λv1 v1 )
+
+  which gives ηt = f1:t η0 + b1:t .
+  Since ⊕ is associative, the sequence of compositions can be computed via a parallel prefix scan (Blelloch, 1990) with
+  O(T ) work and O(log T ) depth. Once all information means {ηt }Tt=1 are computed, the posterior means are obtained
+  by normalising with the precision path from Corollary 1.1: µt = Λ−1
+                                                                    t ηt .
+
+
+
+
+                                               –appendices continue on next page–
+
+
+                                                                    26
+                             Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+E. Additional Empirical Results
+E.1. Ablation on the Importance of Process Noise Parameter
+We conduct an ablation that isolates the process-noise parameter by fixing pt = 0 (deterministic dynamics) while leaving the
+rest of KLA unchanged — in particular its adaptive, input-dependent observation operator kt . Setting pt = 0 freezes the
+state-dependent factor ρt in the Möbius precision recurrence to a constant and collapses it to a fixed-gate linear update; the
+recurrence is still a parallel prefix scan with O(T ) work and O(log T ) depth, but its gating is no longer history-dependent.
+(The stronger convolutional form of Theorem 3, computable via FFT, requires both pt = 0 and a time-invariant observation
+operator kt ≡ k; with the adaptive kt retained here the ablated system is linear but not time-invariant.) This ablation
+investigates whether the nonlinear gating supplied by process noise translates into practical benefits.
+Table 6 compares full KLA (learnable, time-invariant process noise p) against a deterministic variant with process noise
+fixed to zero (pt =0, but retaining observation variance (Λv )−1 ), which collapses the Möbius precision recurrence to a
+fixed-gate linear update. In the single-block MAD-Lab baseline setting the memorisation and recall tasks are essentially
+saturated for every architecture and show little cross-method variance (Figure 5a); the skills that actually discriminate
+between models are Compression, Fuzzy Recall, and Selective Copy. Turning process noise off degrades exactly these three
+hardest tasks, while leaving memorisation, context recall, and noisy recall at ∼100%: Selective Copy and Compression each
+fall by more than 10 points (−14.9 and −12.1, respectively) and Fuzzy Recall by 2.5, for a 4.7-point average drop.
+Table 6. Process-noise ablation on the MAD-Lab suite (accuracy %, ↑). Full KLA (learnable, time-invariant process noise p) versus a
+deterministic variant with pt =0, which collapses the Möbius precision recurrence to a fixed-gate linear update. With-noise baselines are
+the single-block MAD results of Figure 5a. Removing process noise leaves memorisation and exact recall unchanged but degrades the
+selection-heavy tasks (Selective Copy, Compression).
+
+                       KLA variant             Compr.     Mem.      CR       NR      Fuzzy Sel. Copy       Avg.
+                       Learnable p (full)       85.03    98.87 99.95 99.93           45.70      90.67      86.69
+                       pt =0 (deterministic)    72.91    100.00 100.00 100.00        43.21      75.73      81.98
+                       ∆ (zero − full)         −12.12 +1.13        +0.05    +0.07 −2.49        −14.94     −4.71
+
+These drops move KLA from best-in-class to near the bottom of the field on the very skill it is designed for: on Selective
+Copy the deterministic variant (75.7) trails every baseline except mLSTM (Figure 5a), erasing KLA’s selection-under-
+uncertainty advantage. The effect is more pronounced at the larger pretraining scale of Section 5.5, with longer contexts and
+multiple stacked KLA blocks: there, fixing pt =0 frequently destabilises training and diverges to NaNs, as the precision
+recursion degenerates into a linear scan in which the posterior precision λt grows unbounded and the nonlinear, history-
+dependent gating (Equation (18)) is lost; a non-zero process noise caps the accumulated precision and restores a fading,
+well-conditioned memory. A theoretical investigation of the stability properties of the system, particularly regarding Riccati
+controllability and observability, and the role of pt in system stabilisation, represents an interesting direction for future
+work.
+
+E.2. Long-Context Associative Recall (Full Sweep)
+Multi-Query Associative Recall (MQAR) (Arora et al., 2023) is particularly demanding for fixed-size recurrent architectures,
+as it directly tests their capacity to store and retrieve multiple key–value associations — a fundamental bottleneck often
+limited by state dimensionality. Following the Zoology benchmark (Arora et al., 2023), we evaluate on a considerably harder
+configuration than typically studied: sequence length T = 2048 with vocabulary size V = 256 (matching or exceeding
+model dimensions; see Table 9).
+Figure 6a reveals distinct scaling behaviours across architectures. KLA consistently outperforms Mamba across all
+dimensions and substantially outperforms GLA, which fails to learn the task under this extreme setting. At lower dimensions
+(d = 64, 128), GDN performs best; its delta-rule mechanism is specifically designed for strong associative recall at limited
+capacity (Yang et al., 2024), and it operates with a slightly higher effective state size (see Table 12). At d = 256, KLA
+outperforms all baselines and reaches near-perfect accuracy (> 95%).
+We hypothesise that uncertainty-weighted updates help mitigate state “saturation” under heavy key–value load. Unlike
+purely additive accumulators, KLA’s fractional-linear (Möbius) precision updates (Equation (18)) adaptively down-weight
+observations based on posterior uncertainty: when the latent state becomes saturated with many associations, high-confidence
+
+
+                                                                   27
+                           Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+historical information naturally suppresses unreliable new observations. This provides an implicit, learned compression
+mechanism, analogous to selective pattern storage in high-capacity associative memories (Storkey & Valabregue, 1997),
+without requiring explicit dimension scaling.
+
+E.3. Runtime Scaling
+Setup. We benchmark forward-only runtimes for three KLA implementations: a recurrent (time-stepped) Kalman update,
+the built-in Torch associative scan, and a custom Triton associative scan kernel. All measurements use Torch 2.9.1 on an
+NVIDIA A100 (80GB), hidden size 960, and float32 precision. The forward-only pass uses a batch size of 1, simulating
+test-time prompt processing for a 182 million parameter model—critical for deploying sequence models in production
+settings.
+
+Results. Figure 9 shows that the scan-based implementations scale efficiently with sequence length compared to the
+recurrent counterparts. These results confirm that information-form filtering can be implemented with the same scan-parallel
+profile as modern SSM/GLA-style mixers, making KLA practical for long-context prompt processing.
+                                                         Forward Pass Benchmark (BS=1, dim=960, A100 80GB)
+                                                        KLA Recurrent
+                                           1000         KLA Torch Scan
+                                                        KLA Triton Scan
+                               Time (ms)
+
+
+
+
+                                           100
+
+
+
+                                            10
+                                                  128        256          512        1024         2048   4096   8192
+                                                                                Sequence Length
+
+Figure 9. Forward pass (prompt processing) runtime scaling. Wall-clock runtime of KLA implementations across sequence lengths
+during forward-only pass. Torch Scan uses torch._higher_order_ops.associative_scan; Triton Scan uses custom forward
+kernels.
+
+E.4. Equivalent Attention Matrix
+As shown in Theorem 2, the information-mean recurrence ηt = ft ηt−1 + kt Λvt vt (Equation (19)) can be unrolled into a
+lower-triangular attention matrix W whose entries are products of history-dependent forget gates fs , keys kj , and observation
+precisions Λvj . Folding in the output readout query q and posterior precision scaling λ−1 gives the full per-channel sequence
+transformation Mseq = diag(q ⊙ λ−1 ) W, so that y = Mseq v (plus init-state terms). Figure 10 visualises this two-step
+structure.
+
+E.5. Kalman Attention Map Visualisation
+Unrolling the information-mean recurrence equation 19 yields the lower-triangular matrix W described in Section E.4;
+folding in the readout query qt and precision scaling λ−1 gives the per-channel sequence transformation Mseq = diag(q ⊙
+λ−1 ) W (cf. Figure 10). Because Mseq is lower-triangular, it has the same causal structure as a standard attention matrix;
+we therefore call it the Kalman Attention Matrix.
+Figures 11 to 13 visualise the Kalman attention patterns learned by KLA on three MAD-Lab tasks, each showing four
+randomly chosen channels. The attention weight at position (t, s) reflects how much the posterior mean at step t is influenced
+by the observation at step s, weighted by the learned precision ratio.
+These visualisations demonstrate that KLA learns task-appropriate attention patterns: selective retrieval for copying tasks,
+channel specialisation for recall, and uniform retention for memorization—all while maintaining the causal structure inherent
+to the Kalman filter formulation.
+
+
+
+
+                                                                                   28
+                                 Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+
+
+
+        
+                    k1 Λv1                  0       ···         0
+                                                                                                 Linear
+    f k Λv                             k2 Λv2      ···         0
+                                                                                                    ×
+                                                                      
+      2 1 1                                                          
+ W=
+                                                                     
+         ..                                 ..      ..          ..    
+         .                                  .           .       .    
+                                                                               attention
+                                                                                           view
+                                                                                                  Kalman
+                                                                     
+    QT          v                QT             v
+     s=2 fs k1 Λ1                    s=3 fs k2 Λ2   ···      kT ΛvT
+                                                                                                   Filter
+       i
+      
+      
+         Y
+             fs · kj Λvj if i ≥ j                                                                 Linear
+Wij = s=j+1
+      
+       0                                                                                            silu                   silu
+      
+                         otherwise
+Mseq = diag q ⊙ λ−1 W
+                    
+                              (output readout & precision scaling)
+
+y = Mseq v + (q ⊙ λ−1 ) ⊙ b ⊙ η0
+    | {z } |         {z        }
+                                                                                                  Conv1D
+                                                                                                  Linear               Linear
+        attention              init-state
+
+
+   forget gates fs       uncertainty Λv, λ (KLA-only)        shared with SSM/GLA
+
+Figure 10. Block architecture and equivalent attention form. Left: The block architecture follows the fused-MLP design of Mamba,
+with the Kalman Filter as a drop-in replacement for any SSM/Attention primitive. Right: Unrolling the information-mean recurrence
+(Equation (19): ηt = ft ηt−1 + kt Λvt vt ) yields a lower-triangular matrix W whose entries are products of history-dependent forget gates
+fs , keys kj , and observation precisions Λvj . Applying the output readout query qi and posterior precision λ−1
+                                                                                                               i   gives the full sequence
+transformation Mseq = diag(q ⊙ λ−1 ) W—the precision terms being unique to KLA and absent in standard SSMs/GLA.
+
+
+
+
+Figure 11. Attention maps for Selective Copying (sequence length 256). The model learns sparse, intermittent vertical bands, attending
+strongly to a small set of task-relevant positions (mostly copy positions). They either activate or suppress these relevant positions.
+Differences across channels indicate channel-level specialisation in which positions are retrieved.
+
+
+
+                                                                          29
+                              Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+
+
+
+Figure 12. Attention maps for In-Context Recall (sequence length 128). The patterns are sparse and “pointer-like”: within each channel,
+attention concentrates on a small set of source positions (vertical bands) across many target steps, with a mostly low-activation background.
+Channels show specialisation trends.
+
+
+
+
+Figure 13. Attention maps for Memorization (sequence length 32). The smoother, more gradual decay reflects the task’s requirement to
+maintain information uniformly across the sequence. All channels show similar patterns, indicating that memorization benefits from
+redundant, distributed storage rather than selective attention.
+
+
+                                                                    30
+                              Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Table 7. Mapping from language skills/capabilities to the synthetic probe tasks. Green ✓ indicates the primary probes/tasks for these
+skills.
+
+                                                                                In-context     Fuzzy      Noisy       Selective    Com-      Memo-
+Language Skill / Capability
+                                                                                 (MQAR)        Recall     Recall       Copy       pression   rization
+Prompt-level associative retrieval & in-context learning
+                                                                                     ✓            ✓         ✓            ✓           ✗          ✗
+(bindings, multi-query, remapping, basic composition)
+Selective attention & noise robustness
+                                                                                     ✗            ✗         ✓            ✓           ✗          ✗
+(noise filtering, long-context stability, calibration)
+Ordered copying & pointer-like control flow
+                                                                                     ✗            ✗         ✗            ✓           ✗          ✗
+(order-sensitive working memory)
+Information aggregation/bottlenecking
+                                                                                     ✗            ✗         ✗            ✗           ✓          ✗
+(token concatenation for downstream decoding)
+Parametric memory of stable facts
+                                                                                     ✗            ✗         ✗            ✗           ✗          ✓
+(weight-based knowledge)
+
+
+
+F. Datasets and Benchmarks Used
+F.1. MAD LM Suite
+To evaluate KLA as a language-modelling primitive, we use a standardised suite of six discrete token manipulation tasks.
+We adopt the MAD framework (Poli et al., 2024), which consolidates synthetic tasks from prior work into a common
+specification of data generation, splits, and evaluation. Each task probes a distinct capability (associative retrieval, span
+compositionality, noise robustness, ordered copying, single-token information aggregation, and parametric memory),
+allowing us to disentangle model strengths and weaknesses across language skills (see Table 7).
+We use the baseline configuration from the MAD framework for all six tasks. Table 8 summarises the key parameters for
+each task.
+                           Table 8. Baseline configurations for the six MAD tasks used in our experiments.
+
+                              Parameter          In-context   Fuzzy    Noisy    Selective   Compression   Memorization
+                                                  (MQAR)      Recall   Recall    Copy
+                              Vocab size            16          16       16        16           16            256
+                              Training seqs       12,800      12,800   12,800    12,800       12,800          256
+                              Sequence length      128         128      128       256           32             32
+                              Noise tokens (%)      –            –      20%         –            –              –
+                              Key/value split      8/8         8/8       8/8        –            –          128/128
+
+
+Additional task-specific settings: Selective Copy (SC) uses num_copy=16; In-Context Recall (CR) and Fuzzy Recall
+(FR) use multi_query=True; FR uses motif sizes k = v = 3; Noisy Recall (NR) uses noise_vocab=16 with noise
+fraction 0.2.
+
+F.1.1. TASK D ESCRIPTIONS
+In-context recall (MQAR). Sequences consist of key-value pairs with separate vocabularies. The model must predict
+values for keys that appeared earlier in the sequence. Key-value mappings are randomly shuffled between sequences, forcing
+the model to learn in-context rather than memorising fixed associations.
+
+Fuzzy in-context recall. An extension of in-context recall where keys and values are represented by variable-length spans
+(1–3 tokens). This tests the model’s ability to handle compositional keys and maintain associations across multi-token
+representations.
+
+Noisy in-context recall. Similar to in-context recall, but with 20% of tokens from a separate noise vocabulary randomly
+inserted. This evaluates the model’s robustness to irrelevant information and selective attention capabilities.
+
+Selective copying. Sequences contain random tokens interspersed with special [blank] and [insert] tokens. The model
+must copy non-special tokens to [insert] positions in order, while learning to ignore tokens near [blank] markers. This tests
+selective memorisation and order-preserving working memory.
+
+                                                                         31
+                          Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+Compression. Sequences of random tokens ending with a compression token [c]. The model must compress all sequence
+information into the representation at the compression token position, such that a fixed two-layer MLP can reconstruct any
+input token given the compressed representation plus a positional encoding.
+
+Memorization. A fixed key-value dictionary is used across all sequences. In each sequence, keys appear with their values
+masked by [insert] tokens. The model must learn the fixed mappings from the training data, as values never appear in the
+input during training.
+
+F.1.2. S TANDARD T RAINING S ETUP IN MAD F RAMEWORK
+All tasks use the same architectural scaffolding and training procedure. Training hyperparameters are detailed in Section G.
+For most tasks, the training objective is standard next-token prediction via log likelihood (cross-entropy loss). The
+Compression task uses a different setup: the model’s output at the compression token position is passed through a
+separate two-layer MLP decoder (dimensions [240, 120]) along with a positional encoding to reconstruct each token in
+the sequence. During training, the model learns to compress the entire sequence into a single representation that enables
+accurate reconstruction.
+All models use a single-layer architecture with a model dimension dmodel = 128 and an effective state size of 2048.
+
+F.2. Long-Context MQAR
+Table 9 lists the data configuration for the long-context MQAR benchmark task (Arora et al., 2023).
+                                       Table 9. Long-Context MQAR data parameters.
+
+                                  Long-Context Multi-Query Associative Recall (MQAR)
+                             Setting      Seq. length   Vocab size   Training seqs   Eval seqs
+                             CR (hard)      2,048          256          12,800         1,280
+
+
+
+
+                                                            32
+                           Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+G. Implementation Details
+G.1. Experimental Protocol
+Statistical significance. For the synthetic and state-tracking experiments we report results averaged over 5 random seeds
+to ensure statistical reliability, with all model comparisons using the same random seeds to ensure fairness; for these tasks
+we report the mean performance across seeds. For the A5 state tracking task, we consider a task solved if the model achieves
+≥ 90% accuracy in at least one of the five seeds. The language-modelling pretraining experiments of Section 5.5 are the
+exception: following standard pretraining practice, each model is trained once owing to its substantially higher compute
+cost.
+
+Open-source code. The complete implementation, including all custom kernels and experimental code, is publicly
+available at github.com/vaisakh-shaj/kalman-linear-attention to facilitate reproducibility and future research.
+
+G.2. Training Hyperparameters
+We use default settings unless specifically stated otherwise. Table 10 lists the training configuration used across all
+experiments.
+                            Table 10. Training Hyperparameters (fixed across all models and tasks)
+
+                                             Hyperparameter               Value
+                                             Optimizer                    AdamW
+                                             Learning rate                1 × 10−3
+                                             Learning rate schedule       None
+                                             Maximum epochs               750
+                                             Early stopping patience      70 epochs
+                                             Gradient clipping            5.0
+                                             Weight decay                 0.0
+                                             Precision                    32-bit float
+
+KLA-specific settings: We use encoder MLP hidden dimension = 120, decoder MLP dimensions = [240, 120], process
+noise scale p = 0.01 (initial value), discretisation timestep range ∆t ∈ [0.001, 0.1], causal convolution kernel size = 4, and
+Monte Carlo samples = 10 (used for KLA probabilistic decoding; see Figure 5a).
+
+G.3. MAD-Lab Hyperparameters
+To ensure fair comparison, all models are configured with equal effective state sizes by adjusting architecture-specific
+expansion parameters. For each model dimension, we match the total number of parameters used for state representation
+across architectures. Note that GatedDeltaNet does not allow exact state-size matching due to constraints on the minimum
+number of heads and the requirement that expanded key and value dimensions be multiples of 16 or 32. Hence, we assign
+GatedDeltaNet the next-largest feasible value compared to the other baselines. Table 11 shows the dimensional configuration
+for each architecture.
+                             Table 11. Model Dimensions (configured for equal state size S = 2048)
+
+                          Model            # Blocks    dmodel    dstate            Other           S
+                          KLA (Ours)           1        128        8            expand=1          2048
+                          Mamba                1        128       16            expand=1          2048
+                          GatedDeltaNet        1        128        -      ek =0.5, ev =1.0, H=4   2048
+                          GLA                  1        128        -      ek =0.5, ev =1.0, H=4   2048
+                          mLSTM                1        128        -      H=16, proj_factor=2.0   2048
+
+Batch size: We use a batch size of 172 for all MAD-Lab experiments.
+
+G.4. MQAR Hyperparameters
+For the MQAR (hard) experiments, we evaluate across three model dimensions with equal state sizes per dimension. All
+models use 2 layers (repeated blocks). As in the MAD-Lab setup, GatedDeltaNet is given the nearest feasible configuration
+
+                                                                33
+                           Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+
+(see above). Table 12 lists the configuration for each architecture at each dimension.
+                             Table 12. MQAR Model Configurations (state-matched per dimension)
+
+                        Model           # Blocks    dmodel   dstate            Other           State Size
+                                                   d = 64 (batch size = 64)
+                        KLA                 2         64      16             expand=1            2,048
+                        Mamba               2         64      16             expand=2            2,048
+                        GatedDeltaNet       2         64       -      ek =0.75, ev =1.5, H=2     2,304
+                        GLA                 2         64       -       ek =1.0, ev =1.0, H=4     2,048
+                                                   d = 128 (batch size = 32)
+                        KLA                 2        128      16             expand=1            4,096
+                        Mamba               2        128      16             expand=2            4,096
+                        GatedDeltaNet       2        128       -      ek =0.75, ev =1.5, H=4     4,608
+                        GLA                 2        128       -       ek =0.5, ev =1.0, H=4     4,096
+                                                   d = 256 (batch size = 16)
+                        KLA                 2        256      16             expand=1            8,192
+                        Mamba               2        256      16             expand=2            8,192
+                        GatedDeltaNet       2        256       -      ek =0.75, ev =1.5, H=8     9,216
+                        GLA                 2        256       -      ek =0.25, ev =1.0, H=4     8,192
+
+G.5. A5 State Tracking Hyperparameters
+For the A5 state tracking experiments (Section 5.4), we use dmodel = 1024 and dstate = 16 for KLA. We train for up to 500
+epochs with early stopping (patience 50), and a learning rate of 3 × 10−4 , and we evaluate over 5 seeds. Values for the
+baselines are reported as in Merrill et al. (2024).
+
+G.6. Language-Modelling Pretraining and Evaluation Details
+This appendix gives the pretraining and evaluation details for the language-modelling experiments of Section 5.5 (results
+in Table 4). Our pretraining pipeline - data loading, the AdamW parameter grouping, the µP-style learning-rate scaling,
+and the trapezoidal learning-rate schedule - follows the nanochat recipe (Karpathy, 2025), which we adapt to our two
+academic compute budgets and to KLA’s state-space parameters.
+
+Compute. All language-modelling models were trained on NVIDIA GH200 Grace Hopper Superchips on the Isambard-AI
+National AI Research Resource (AIRR) (McIntosh-Smith et al., 2024).
+
+Pretraining corpus and objective. All models are pretrained on FineWeb-Edu (Penedo et al., 2024) with the standard
+next-token-prediction (cross-entropy) objective in single precision (fp32); only the token-embedding table is stored in
+bfloat16 for memory, while all computation - including the parallel scan - runs in fp32. We use the nanochat BPE
+tokenizer (Karpathy, 2025) with a vocabulary of 32,768 tokens, trained on the pretraining corpus. We train at two academic
+scales: a 45M-parameter model on 1.8B tokens and a 180M-parameter model on 10.9B tokens, in both cases following an
+approximately Chinchilla-style token budget (Hoffmann et al., 2022).
+
+Models and baselines. Both the 45M and 180M models use a 12-layer backbone, and all architectures are parameter-
+matched at each scale. We compare four standalone mixers - GPT (softmax attention), Mamba, Gated DeltaNet (GDN),
+and KLA- and the hybrid GPT+KLA, in which only the final attention layer of the GPT backbone is replaced by a KLA
+block (Section 5.5). Baseline state/expansion settings are matched following the conventions in Section G.3; we report the
+KLA-specific per-scale configuration in Table 13.
+
+Optimisation. Following nanochat (Karpathy, 2025), all parameters are optimised with AdamW (β = (0.8, 0.95),
+ϵ = 10−10 ) and gradient clipping 3.0 (Section 5.6); the Muon optimiser is disabled. Parameters are partitioned into groups
+- token embeddings, the unembedding (LM head), 2-D hidden weights, 1-D parameters, and the state-space parameters
+(λ, ∆, q, A) - and the state-space group is trained at 0.1× the hidden learning rate with zero weight decay, reflecting its
+higher sensitivity inside the recurrent scan. Base learning rates are tuned at a reference width dmodel = 768 and token batch
+
+                                                              34
+                            Parallel, Scalable and Efficient Bayesian Filters for Language Modelling
+                                                                                     p
+size B = 219 , and transferred topother widths and batch sizes by the µP-style factor 768/dmodel (Yang et al., 2021) and
+the Adam batch-scaling factor B/219 . The learning-rate schedule is constant followed by a linear warmdown over the
+final 40% of training, with no warmup. The remaining settings are summarised in Table 13.
+Table 13. KLA language-modelling pretraining configurations. We report KLA-specific settings only; both scales use a 12-layer KLA
+backbone, and baseline configurations are state-matched following Section G.3. Following nanochat (Karpathy, 2025), all parameters
+                                                     −10
+are optimised with AdamW
+                    p       (β = (0.8,
+                                   p 0.95), ϵ = 10       ) and Muon is disabled. The per-group AdamW learning rate is the base rate
+scaled internally by 768/dmodel · B/2 (with B the token batch size); the state-space parameters (λ, ∆, q, A) use an additional
+                                           19
+
+0.1× multiplier, and token embeddings use a separate base rate of 0.3 (scaled by the same factor).
+
+                  KLA hyperparameter                                 45M                         180M
+                  Layers (depth)                                     12                            12
+                  dmodel                                             496                          1360
+                  dstate                                             32                            32
+                  Causal conv. kernel size                            4                             4
+                  Process-noise init p                              0.01                          0.01
+                  Discretisation range ∆t                       [0.001, 0.1]                  [0.001, 0.1]
+                  Context length                                    2048                          2048
+                  Training tokens                                   1.8B                         10.9B
+                  Tokenizer vocabulary                             32,768                        32,768
+                  Optimiser                                        AdamW                        AdamW
+                  Base learning rate (hidden)                     4 × 10−3                     4 × 10−3
+                  SSM learning-rate multiplier                        0.1                          0.1
+                  Effective peak LR (hidden)                     2.5 × 10−3                   3.0 × 10−3
+                  Effective peak LR (SSM)                        2.5 × 10−4                   3.0 × 10−4
+                  Embedding learning rate (base)                      0.3                          0.3
+                  LR schedule                             constant then linear decay   constant then linear decay
+                  Warmup steps                                         0                            0
+                  Warmdown fraction                                   0.4                          0.4
+                  Weight decay (2-D hidden/lm_head)                   0.1                          0.1
+                  Weight decay (embed/1-D/SSM)                        0.0                          0.0
+                  Global batch size (tokens)                       131,072                      524,288
+                  Gradient clipping                                   3.0                          3.0
+                  Precision                                          fp32                         fp32
+
+
+Zero-shot evaluation. We report zero-shot performance on eight commonsense benchmarks: LAMBADA (OpenAI
+split) (Paperno et al., 2016), HellaSwag (Zellers et al., 2019), PIQA (Bisk et al., 2020), ARC-Easy and ARC-Challenge (Clark
+et al., 2018), WinoGrande (Sakaguchi et al., 2021), OpenBookQA (Mihaylov et al., 2018), and BoolQ (Clark et al., 2019)
+(Table 4). We report accuracy (acc) for all tasks except HellaSwag and ARC-Challenge, for which we report length-
+normalised accuracy (accn ).
+
+
+
+
+                                                                35
+

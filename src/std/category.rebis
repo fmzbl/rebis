@@ -28,6 +28,8 @@
 ; judge-based std-fan already covers.
 ;
 ; Structural module: no prompt text of its own.
+; Context integration: std-context-join.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
   ; (std-dagger work) — ^, named: the involutive dual of work's syntax.
   ;
@@ -85,7 +87,7 @@
   ; Example:
   ;   (-> (std-gather-two (read-the-logs) (read-the-diff))
   ;       write-one-report-citing-both)
-  (_ std-gather-two ([Pair] (var A) (var B)) ([Pair] (var A) (var B)))
+  (_ std-gather-two ([Pair] (? A) (? B)) ([Pair] (? A) (? B)))
   (~ std-gather-two (a b) '([(.)] ,a ,b))
 
   ; (std-gather-three a b c) — the same, over three branches.
@@ -95,7 +97,7 @@
   ; Example:
   ;   (-> (std-gather-three (read-the-logs) (read-the-diff) (read-the-tests))
   ;       write-one-report-citing-all-three)
-  (_ std-gather-three ([Triple] (var A) (var B) (var C)) ([Triple] (var A) (var B) (var C)))
+  (_ std-gather-three ([Triple] (? A) (? B) (? C)) ([Triple] (? A) (? B) (? C)))
   (~ std-gather-three (a b c) '([(.)] ,a ,b ,c))
 
   ; (std-case condition when-true when-false) — %, named: a coproduct's case
@@ -119,7 +121,7 @@
   ;
   ; Example:
   ;   (std-case (published) (deliver-the-release) (queue-for-review))
-  (_ std-case ([Case] (var C) (var A) (var A)) (var A))
+  (_ std-case ([Case] (? C) (? A) (? A)) (? A))
   (~ std-case (condition when-true when-false)
     '(% ,condition ,when-true ,when-false))
 
@@ -145,7 +147,19 @@
   ; Example:
   ;   (std-bimap sharpen-the-title tighten-the-body headline draft)
   (_ std-bimap
-     ([Bimap] (-> (var A) (var C)) (-> (var B) (var D)) (var A) (var B))
-     ([Pair] (var C) (var D)))
+     ([Bimap] (-> (? A) (? C)) (-> (? B) (? D)) (? A) (? B))
+     ([Pair] (? C) (? D)))
   (~ std-bimap (f g a b) '(std-gather-two (,f ,a) (,g ,b)))
+
+  ; (std-context-join scope first second) — An ordered union of two query branches. This joins selections; it does not serialize a mediator product into text.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   first   pure lexical query text; all its terms must match within one node.
+  ;   second   pure lexical query text; all its terms must match within one node.
+  ;
+  ; Example:
+  ;   (std-context-join scope first second)
+  ; Cost: nothing; zero model calls.
+  (~ std-context-join (scope first second)
+    '?< (within ,scope) < ,first > < ,second > >)
 )

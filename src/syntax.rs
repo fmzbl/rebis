@@ -527,6 +527,10 @@ pub enum Expr {
     /// the record, so recall neither costs a call nor feeds on itself. A topic
     /// the record holds nothing on answers with nothing.
     Flashback(Vec<Expr>),
+    /// `(?~ topic)` searches the full charged context without calling a model.
+    ContextSearch(Vec<Expr>),
+    /// `?< selector <selector> ... >`: a structural context value.
+    ContextSelect(Vec<Expr>),
     /// `([M] A B ...)`: branches execute first; `M` mediates their results.
     Square {
         /// Rebis code executed after all branches, with their ordered results.
@@ -637,6 +641,8 @@ pub fn invert_syntax(expr: &Expr) -> Expr {
         | Expr::Symbol(_)
         | Expr::Ask
         | Expr::Concat(_)
+        | Expr::ContextSelect(_)
+        | Expr::ContextSearch(_)
         | Expr::Flashback(_)
         | Expr::Function { .. }
         | Expr::Identity
@@ -762,6 +768,13 @@ enum Tok {
     Unquote,
     Dollar,
     Question,
+    /// `?~` — charged context search.
+    ContextSearch,
+    /// `?<` opens a structural context operation.
+    ContextSelect,
+    /// A nested context delimiter.
+    ContextAngle,
+    CloseContext,
     Bang,
     Equals,
     Load,
@@ -816,6 +829,12 @@ pub enum TokenKind {
     Dollar,
     /// `?`.
     Question,
+    /// `?~` — charged context search.
+    ContextSearch,
+    /// `?<` opens a structural context operation.
+    ContextSelect,
+    /// A nested context delimiter.
+    ContextAngle,
     /// `!`.
     Bang,
     /// `=`.
@@ -967,12 +986,13 @@ fn scan_prompt(chars: &[(usize, char)], start: usize) -> usize {
 
 /// Advance past a bare word at char index `start`; returns the char index just
 /// past it. `->` and `<-` end a word so an arrow is never absorbed into one.
-fn scan_word(chars: &[(usize, char)], start: usize) -> usize {
+fn scan_word(chars: &[(usize, char)], start: usize, context: bool) -> usize {
     let mut i = start;
     while i < chars.len() {
         let ch = chars[i].1;
         let next = chars.get(i + 1).map(|x| x.1);
         if breaks_word(ch)
+            || (context && matches!(ch, '<' | '>'))
             || (ch == '-' && next == Some('>'))
             // Only the WHOLE `>-<` ends a word. Breaking on `>-` alone was a
             // hang: `>-<` is a token but `>-x` is not, so a word starting with
@@ -1019,7 +1039,10 @@ pub fn tokens(src: &str) -> Vec<Token> {
     };
     let mut out = Vec::new();
     let mut i = 0;
+    let mut grouping = 0usize;
+    let mut context_frames = Vec::new();
     while i < chars.len() {
+        let in_context = context_frames.last() == Some(&grouping);
         let (at, c) = chars[i];
         // Each arm reports the token's kind and the char index just past it; the
         // push and the cursor advance happen once, below.
@@ -1027,6 +1050,15 @@ pub fn tokens(src: &str) -> Vec<Token> {
             // Two characters, checked before the one-character arm so a bare
             // `&` never swallows the `:` that makes it a load.
             (TokenKind::Load, i + 2)
+        } else if arrow_at(i, '?', '<') {
+            (TokenKind::ContextSelect, i + 2)
+        } else if in_context
+            && ((c == '>' && !angle3_at(i, '>', '-', '<'))
+                || (c == '<' && !arrow_at(i, '<', '-') && !arrow_at(i, '<', '>')))
+        {
+            (TokenKind::ContextAngle, i + 1)
+        } else if arrow_at(i, '?', '~') {
+            (TokenKind::ContextSearch, i + 2)
         } else if let Some(kind) = single_kind(c) {
             (kind, i + 1)
         } else if c.is_whitespace() {
@@ -1074,8 +1106,23 @@ pub fn tokens(src: &str) -> Vec<Token> {
         } else if arrow_at(i, '>', '<') {
             (TokenKind::Meta, i + 2)
         } else {
-            (TokenKind::Symbol, scan_word(&chars, i))
+            (TokenKind::Symbol, scan_word(&chars, i, in_context))
         };
+        match kind {
+            TokenKind::ContextSelect => context_frames.push(grouping),
+            TokenKind::ContextAngle if c == '<' => context_frames.push(grouping),
+            TokenKind::ContextAngle => {
+                context_frames.pop();
+            }
+            TokenKind::Paren | TokenKind::Bracket | TokenKind::Brace => {
+                if matches!(c, '(' | '[' | '{') {
+                    grouping += 1;
+                } else {
+                    grouping = grouping.saturating_sub(1);
+                }
+            }
+            _ => {}
+        }
         out.push(Token {
             kind,
             start: at,
@@ -1118,6 +1165,10 @@ fn lex(src: &str) -> Result<Vec<Spanned>, Error> {
             TokenKind::Unquote => Tok::Unquote,
             TokenKind::Dollar => Tok::Dollar,
             TokenKind::Question => Tok::Question,
+            TokenKind::ContextSearch => Tok::ContextSearch,
+            TokenKind::ContextSelect => Tok::ContextSelect,
+            TokenKind::ContextAngle if text == "<" => Tok::ContextAngle,
+            TokenKind::ContextAngle => Tok::CloseContext,
             TokenKind::Bang => Tok::Bang,
             TokenKind::Equals => Tok::Equals,
             TokenKind::Load => Tok::Load,
@@ -1157,14 +1208,18 @@ fn validate_limits(toks: &[Spanned]) -> Result<(), Error> {
     let mut prefix_depth = 0usize;
     for token in toks {
         match token.tok {
-            Tok::Open | Tok::OpenSquare | Tok::OpenBrace => {
+            Tok::Open
+            | Tok::OpenSquare
+            | Tok::OpenBrace
+            | Tok::ContextSelect
+            | Tok::ContextAngle => {
                 structural_depth += 1;
                 prefix_depth = 0;
                 if structural_depth > MAX_SYNTAX_DEPTH {
                     return Err(Error::at("maximum syntax depth exceeded", token.offset));
                 }
             }
-            Tok::Close | Tok::CloseSquare | Tok::CloseBrace => {
+            Tok::Close | Tok::CloseSquare | Tok::CloseBrace | Tok::CloseContext => {
                 structural_depth = structural_depth.saturating_sub(1);
                 prefix_depth = 0;
             }
@@ -1272,6 +1327,7 @@ const fn operator_symbol(tok: &Tok) -> Option<&'static str> {
         Tok::Dollar => Some("$"),
         Tok::Meta => Some("><"),
         Tok::Question => Some("?"),
+        Tok::ContextSearch => Some("?~"),
         Tok::Bang => Some("!"),
         Tok::Star => Some("*"),
         Tok::At => Some("@"),
@@ -1301,6 +1357,7 @@ fn items_until(
                     | Tok::Open
                     | Tok::OpenBrace
                     | Tok::Bar
+                    | Tok::ContextSelect
                     | Tok::Source,
                 ..
             }) => items.push(parse_expr(toks, pos, end)?),
@@ -1352,6 +1409,7 @@ fn fold_arrow(mut items: Vec<Expr>, forward: bool, at: usize) -> Result<Expr, Er
     Ok(acc)
 }
 
+#[allow(clippy::too_many_lines)] // Validate the complete macro header and body.
 fn parse_function(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Result<Expr, Error> {
     // `~` may omit its name: `(~ (v) body)` is the anonymous abstraction, and
     // the two are told apart by what follows — a list opens a parameter list, a
@@ -1391,10 +1449,10 @@ fn parse_function(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> R
             at,
         ));
     }
-    if !anonymous && name == "_" {
+    if !anonymous && matches!(name.as_str(), "_" | "__") {
         return Err(Error::at(
-            "`_` is reserved for a morphism signature declaration, read by \
-             the category-theoretic type checker (docs/CATEGORY.md)",
+            "`_` and `__` are reserved for declarations and checked categorical terms \
+             (docs/CATEGORY.md)",
             at,
         ));
     }
@@ -1653,10 +1711,10 @@ fn parse_bind(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resul
             at,
         ));
     }
-    if name == "_" {
+    if matches!(name.as_str(), "_" | "__") {
         return Err(Error::at(
-            "`_` is reserved for a morphism signature declaration, read by \
-             the category-theoretic type checker (docs/CATEGORY.md)",
+            "`_` and `__` are reserved for declarations and checked categorical terms \
+             (docs/CATEGORY.md)",
             at,
         ));
     }
@@ -1802,6 +1860,18 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
         }
         *pos += 1;
         return Ok(Expr::Concat(operands));
+    }
+    if matches!(
+        toks.get(*pos).map(|token| &token.tok),
+        Some(Tok::ContextSearch)
+    ) {
+        *pos += 1;
+        let operands = items_until(toks, pos, end, Closer::Paren)?;
+        if operands.len() != 1 {
+            return Err(Error::at("a `?~` search needs exactly one query", at));
+        }
+        *pos += 1;
+        return Ok(Expr::ContextSearch(operands));
     }
     if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Question)) {
         *pos += 1;
@@ -1979,6 +2049,8 @@ fn unapply(expr: Expr) -> Expr {
         Expr::Program(items) => Expr::Program(items.into_iter().map(unapply).collect()),
         Expr::Concat(items) => Expr::Concat(items.into_iter().map(unapply).collect()),
         Expr::Flashback(items) => Expr::Flashback(items.into_iter().map(unapply).collect()),
+        Expr::ContextSearch(items) => Expr::ContextSearch(items.into_iter().map(unapply).collect()),
+        Expr::ContextSelect(items) => Expr::ContextSelect(items.into_iter().map(unapply).collect()),
         Expr::Numeric(items) => Expr::Numeric(items.into_iter().map(unapply).collect()),
         Expr::Imaginary(items) => Expr::Imaginary(items.into_iter().map(unapply).collect()),
         Expr::Meta(items) => Expr::Meta(items.into_iter().map(unapply).collect()),
@@ -2060,8 +2132,46 @@ fn empty_group_at(toks: &[Spanned], pos: usize) -> bool {
         )
 }
 
+fn parse_context_selection(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, Error> {
+    let at = toks[*pos].offset;
+    *pos += 1;
+    let selector = parse_expr(toks, pos, end)?;
+    let mut items = vec![selector];
+    while matches!(
+        toks.get(*pos).map(|token| &token.tok),
+        Some(Tok::ContextAngle)
+    ) {
+        items.push(parse_context_selection(toks, pos, end)?);
+    }
+    if !matches!(
+        toks.get(*pos).map(|token| &token.tok),
+        Some(Tok::CloseContext)
+    ) {
+        return Err(Error::at(
+            "a context selection needs one selector, nested `< ... >` branches, and a closing `>`",
+            toks.get(*pos).map_or(at, |token| token.offset),
+        ));
+    }
+    let closed_at = toks[*pos].offset;
+    *pos += 1;
+    if let Some(Spanned {
+        tok: Tok::Word(word),
+        offset,
+    }) = toks.get(*pos)
+    {
+        if *offset == closed_at + 1 && word.starts_with('>') {
+            return Err(Error::at("unmatched closing context angle", *offset));
+        }
+    }
+    Ok(Expr::ContextSelect(items))
+}
+
 fn parse_primary(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, Error> {
     match toks.get(*pos) {
+        Some(Spanned {
+            tok: Tok::ContextSelect,
+            ..
+        }) => parse_context_selection(toks, pos, end),
         Some(Spanned {
             tok: Tok::Quote,
             offset,
@@ -2193,6 +2303,22 @@ fn write_escaped_prompt(text: &str, out: &mut String) {
     out.push('"');
 }
 
+fn write_context_selection(items: &[Expr], out: &mut String, root: bool) {
+    out.push_str(if root { "?< " } else { "< " });
+    if let Some((selector, branches)) = items.split_first() {
+        out.push_str(&format(selector));
+        for branch in branches {
+            out.push(' ');
+            if let Expr::ContextSelect(nested) = branch {
+                write_context_selection(nested, out, false);
+            } else {
+                out.push_str(&format(branch));
+            }
+        }
+    }
+    out.push_str(" >");
+}
+
 /// Render a parsed expression as canonical Rebis source.
 ///
 /// The name as it was written, with any hygiene mark removed.
@@ -2320,8 +2446,13 @@ pub fn format(expr: &Expr) -> String {
                 }
                 out.push(')');
             }
-            Expr::Flashback(items) => {
-                out.push_str("(?");
+            Expr::ContextSelect(items) => write_context_selection(items, out, true),
+            Expr::Flashback(items) | Expr::ContextSearch(items) => {
+                out.push_str(if matches!(expr, Expr::ContextSearch(_)) {
+                    "(?~"
+                } else {
+                    "(?"
+                });
                 for item in items {
                     out.push(' ');
                     write(item, out);
@@ -2558,8 +2689,13 @@ pub fn pretty_format(expr: &Expr) -> String {
             }
             // A flashback's operands are a topic, not a program: keep them on
             // one line like `$`, so recall reads as the short phrase it is.
-            Expr::Flashback(items) => {
-                out.push_str("(?");
+            Expr::ContextSelect(items) => write_context_selection(items, out, true),
+            Expr::Flashback(items) | Expr::ContextSearch(items) => {
+                out.push_str(if matches!(expr, Expr::ContextSearch(_)) {
+                    "(?~"
+                } else {
+                    "(?"
+                });
                 for item in items {
                     out.push(' ');
                     write(item, out, depth);

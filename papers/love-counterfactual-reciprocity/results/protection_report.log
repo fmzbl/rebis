@@ -1,0 +1,128 @@
+{
+  "language": [
+    {
+      "kind": "protected",
+      "parameters": 53108,
+      "effective_parameters": 53108,
+      "validation": 2.666368937987351,
+      "test_bpb": 2.673222437666804,
+      "test_sd": 0.008551839306112483
+    },
+    {
+      "kind": "unprotected",
+      "parameters": 53108,
+      "effective_parameters": 51128,
+      "validation": 2.6929235340243447,
+      "test_bpb": 2.691530135065769,
+      "test_sd": 0.005617940521922282
+    },
+    {
+      "kind": "reflection",
+      "parameters": 50208,
+      "effective_parameters": 50208,
+      "validation": 2.6682173331721577,
+      "test_bpb": 2.6675095591746203,
+      "test_sd": 0.010283040834037626
+    },
+    {
+      "kind": "gru",
+      "parameters": 55088,
+      "effective_parameters": 55088,
+      "validation": 2.5684740447718193,
+      "test_bpb": 2.57372031552161,
+      "test_sd": 0.006325405026713362
+    },
+    {
+      "kind": "transformer",
+      "parameters": 49920,
+      "effective_parameters": 49920,
+      "validation": 3.139627605995157,
+      "test_bpb": 3.1515207329991886,
+      "test_sd": 0.023182610273409943
+    }
+  ],
+  "paired": {
+    "text": [
+      -0.032220801841556845,
+      -0.017986722236390307,
+      -0.004715568118947022
+    ],
+    "care": [
+      0.0005475431680679321,
+      -0.0006048902869224548,
+      -0.0008973553776741028
+    ]
+  },
+  "ablations": [
+    {
+      "task": "language",
+      "change": 0.6313664483210929,
+      "sd": 0.05454613019272554,
+      "per_seed": [
+        0.6748730920945971,
+        0.5701712796257059,
+        0.6490549732429756
+      ]
+    },
+    {
+      "task": "care",
+      "change": -0.004215831557909648,
+      "sd": 0.0009963305499626476,
+      "per_seed": [
+        -0.005137719213962555,
+        -0.004350930452346802,
+        -0.003158845007419586
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "task": "language",
+      "seed": 0,
+      "retention": 0.6866744458675385,
+      "protection": 0.526085689663887,
+      "alignment_squared": 0.5061034858226776,
+      "conditional_interference_ratio": 0.5289406031370163
+    },
+    {
+      "task": "language",
+      "seed": 1,
+      "retention": 0.6923332810401917,
+      "protection": 0.4818495810031891,
+      "alignment_squared": 0.5256754159927368,
+      "conditional_interference_ratio": 0.5729415416717529
+    },
+    {
+      "task": "language",
+      "seed": 2,
+      "retention": 0.7134273648262024,
+      "protection": 0.46432384848594666,
+      "alignment_squared": 0.5069122314453125,
+      "conditional_interference_ratio": 0.5871164798736572
+    },
+    {
+      "task": "care",
+      "seed": 0,
+      "retention": 0.9579659998416901,
+      "protection": 0.39161358773708344,
+      "alignment_squared": 0.47859857976436615,
+      "conditional_interference_ratio": 0.6488389372825623
+    },
+    {
+      "task": "care",
+      "seed": 1,
+      "retention": 0.959489494562149,
+      "protection": 0.4078734666109085,
+      "alignment_squared": 0.4866492599248886,
+      "conditional_interference_ratio": 0.634566068649292
+    },
+    {
+      "task": "care",
+      "seed": 2,
+      "retention": 0.9588831961154938,
+      "protection": 0.3653026968240738,
+      "alignment_squared": 0.5204089283943176,
+      "conditional_interference_ratio": 0.6802654564380646
+    }
+  ]
+}

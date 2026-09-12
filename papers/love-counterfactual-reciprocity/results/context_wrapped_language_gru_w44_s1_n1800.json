@@ -1,0 +1,23 @@
+{
+  "kind": "gru",
+  "seed": 1,
+  "checkpoint_sha256": "3128406000d8553116f7e2d7075a6e504e6e2ad93c5cb9918405fc6b55c17233",
+  "position_mode": "wrapped_128",
+  "rows": [
+    {
+      "context": 128,
+      "bpb": 2.5936831999290244,
+      "target_bytes": 65536
+    },
+    {
+      "context": 256,
+      "bpb": 2.5723448260480413,
+      "target_bytes": 65536
+    },
+    {
+      "context": 512,
+      "bpb": 2.572344807237439,
+      "target_bytes": 65536
+    }
+  ]
+}

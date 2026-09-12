@@ -1,0 +1,58 @@
+[
+  {
+    "task": "care",
+    "kind": "exchange",
+    "stream_error": 3.5762786865234375e-07,
+    "causal_error": 0.0,
+    "state_scalars_per_example": 64
+  },
+  {
+    "task": "care",
+    "kind": "independent",
+    "stream_error": 4.172325134277344e-07,
+    "causal_error": 0.0,
+    "state_scalars_per_example": 64
+  },
+  {
+    "task": "care",
+    "kind": "reflection",
+    "stream_error": 3.5762786865234375e-07,
+    "causal_error": 0.0,
+    "state_scalars_per_example": 64
+  },
+  {
+    "task": "care",
+    "kind": "gru",
+    "stream_error": 3.8743019104003906e-07,
+    "causal_error": 0.0,
+    "state_scalars_per_example": 56
+  },
+  {
+    "task": "language",
+    "kind": "exchange",
+    "stream_error": 2.384185791015625e-07,
+    "causal_error": 0.0,
+    "state_scalars_per_example": 96
+  },
+  {
+    "task": "language",
+    "kind": "independent",
+    "stream_error": 2.384185791015625e-07,
+    "causal_error": 0.0,
+    "state_scalars_per_example": 96
+  },
+  {
+    "task": "language",
+    "kind": "reflection",
+    "stream_error": 3.2782554626464844e-07,
+    "causal_error": 0.0,
+    "state_scalars_per_example": 96
+  },
+  {
+    "task": "language",
+    "kind": "gru",
+    "stream_error": 2.1979212760925293e-07,
+    "causal_error": 0.0,
+    "state_scalars_per_example": 88
+  }
+]

@@ -1,25 +1,10 @@
 //! What a Rebis expression evaluates to.
 //!
-//! Until this module existed, the answer was always `String`. That one fact is
-//! why the language could not do anything a Lisp does with lists: `'` and `<>`
-//! have always PRODUCED syntax, and the runtime threw it away because there was
-//! no value kind to carry it. `(= p '(1 2) p)` reported `UnboundValue`, and
-//! `($ "list=" '(1 2 3))` interpolated to `"list="`.
-//!
-//! So the language gains no operator here, and no `Expr` variant. It gains one
-//! value kind, and the gaps close from the operators already written.
-//!
-//! # Why syntax and text, and nothing else
-//!
-//! Quantities deliberately do NOT get a variant. A quantity crossing out of the
-//! numeric plane is its decimal text and a numeral crossing back in reads as
-//! itself — SPEC property 3, and the reason `|($ n 1)|` composes with a `(= n
-//! …)` written in the text plane. Adding `Value::Number` would break that
-//! composition to buy nothing, so `Value` is `Text | Syntax` and stays that way.
-//!
-//! Syntax earns a kind because it is the one thing that cannot be reconstructed
-//! from its rendering. Text to syntax is exactly the step that costs a firing,
-//! which is what the next section is about.
+//! Text, syntax and immutable context selections are distinct value kinds.
+//! Context selections retain entry identity, tree paths, tokens and charges;
+//! rendering is an explicit boundary and never replaces the stored value.
+//! Quantities cross the numeric plane as decimal text, so existing text and
+//! numeric composition keeps the same meaning.
 //!
 //! # The rule that keeps cost readable
 //!
@@ -67,6 +52,8 @@ pub enum Value {
     /// only when the shipped collection was run: `source/self`'s `self-explain`
     /// is exactly that form.
     Syntax(Box<Expr>),
+    /// Immutable charged subtrees selected by `?< ... >`.
+    Context(Box<crate::ContextSelection>),
 }
 
 impl Value {
@@ -88,6 +75,7 @@ impl Value {
         match self {
             Value::Text(text) => text.clone(),
             Value::Syntax(expr) => crate::syntax::format(expr),
+            Value::Context(selection) => selection.render(crate::FLASHBACK_CHARS),
         }
     }
 
@@ -97,24 +85,40 @@ impl Value {
         Value::Syntax(Box::new(expr))
     }
 
+    /// Wrap selected tree nodes as a value without rendering them.
+    #[must_use]
+    pub fn context(selection: crate::ContextSelection) -> Self {
+        Self::Context(Box::new(selection))
+    }
+
+    /// Borrow the selected trees when this is a structural context value.
+    #[must_use]
+    pub fn as_context(&self) -> Option<&crate::ContextSelection> {
+        match self {
+            Self::Context(selection) => Some(selection),
+            _ => None,
+        }
+    }
+
     /// The text, borrowed, when this is already text.
     ///
-    /// `None` for syntax rather than a rendering, so a caller that needs the
+    /// `None` for syntax or context rather than a rendering, so a caller that needs the
     /// characters has to say whether it wants the cheap borrow or the render.
     #[must_use]
     pub const fn as_text(&self) -> Option<&String> {
         match self {
             Value::Text(text) => Some(text),
-            Value::Syntax(_) => None,
+            Value::Syntax(_) | Value::Context(_) => None,
         }
     }
 
-    /// The value as an owned `String`, rendering syntax if that is what it is.
+    /// The value as an owned `String`, rendering syntax or context when necessary.
     #[must_use]
     pub fn into_text(self) -> String {
         match self {
             Value::Text(text) => text,
             Value::Syntax(expr) => crate::syntax::format(expr.as_ref()),
+            Value::Context(selection) => selection.render(crate::FLASHBACK_CHARS),
         }
     }
 
@@ -123,7 +127,7 @@ impl Value {
     pub fn as_syntax(&self) -> Option<&Expr> {
         match self {
             Value::Syntax(expr) => Some(expr.as_ref()),
-            Value::Text(_) => None,
+            Value::Text(_) | Value::Context(_) => None,
         }
     }
 
@@ -136,6 +140,7 @@ impl Value {
         match self {
             Value::Text(text) => text.trim().is_empty(),
             Value::Syntax(_) => false,
+            Value::Context(selection) => selection.is_empty(),
         }
     }
 }

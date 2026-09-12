@@ -1,0 +1,15 @@
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Method & Seeds & Validation & Test, 64 & Test, 128\\
+\midrule
+Delta control & 3 & $2.8051\pm0.0123$ & $2.9071\pm0.0389$ & $2.8918\pm0.0419$\\
+Line care & 3 & $2.8955\pm0.0399$ & $2.9710\pm0.0235$ & $2.9583\pm0.0244$\\
+Routed care & 3 & $2.8069\pm0.0588$ & $2.9197\pm0.0801$ & $2.9054\pm0.0802$\\
+Transformer & 3 & $3.1270\pm0.0401$ & $3.1572\pm0.0257$ & $3.7523\pm0.0784$\\
+\bottomrule
+\end{tabular}
+\caption{Complete byte language models: bits per byte, lower is better. Intervals are Student-$t$ 95\% intervals over training seeds on fixed held-out bytes. Test columns use 64- and 128-byte windows.}
+\label{tab:lm}
+\end{table}

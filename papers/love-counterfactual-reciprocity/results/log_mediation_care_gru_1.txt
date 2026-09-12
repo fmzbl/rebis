@@ -1,0 +1,6 @@
+{"tag": "mediation_care_gru_s1_n1000", "step": 200, "loss": 0.5018799901008606, "validation": 0.4992958642542362, "seconds": 34.88260545197409}
+{"tag": "mediation_care_gru_s1_n1000", "step": 400, "loss": 0.4896106421947479, "validation": 0.4977479698136449, "seconds": 60.701088118948974}
+{"tag": "mediation_care_gru_s1_n1000", "step": 600, "loss": 0.514854907989502, "validation": 0.4962175330147147, "seconds": 84.76693646702915}
+{"tag": "mediation_care_gru_s1_n1000", "step": 800, "loss": 0.49205902218818665, "validation": 0.4961783615872264, "seconds": 110.38292931194883}
+{"tag": "mediation_care_gru_s1_n1000", "step": 1000, "loss": 0.4784463942050934, "validation": 0.49495323095470667, "seconds": 140.85944872000255}
+{"tag": "mediation_care_gru_s1_n1000", "kind": "gru", "task": "care", "seed": 1, "parameters": 44268, "used_parameters": 44268, "best_step": 1000, "validation": 0.49495323095470667, "training_targets": 1536000, "wall_seconds": 140.87204621196724, "checkpoint_sha256": "99c49aa3ab9b39aad1918eb4a319bafdf65212098488c9b53bc12783b57bd0a6"}

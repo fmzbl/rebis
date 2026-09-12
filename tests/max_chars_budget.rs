@@ -40,7 +40,12 @@ fn an_answer_over_the_declared_budget_declines_and_is_reported() {
         } => {
             assert_eq!(name, "draft");
             assert_eq!(*max_chars, 5);
-            assert_eq!(*actual_chars, "this answer is much longer than five characters".chars().count());
+            assert_eq!(
+                *actual_chars,
+                "this answer is much longer than five characters"
+                    .chars()
+                    .count()
+            );
         }
         other => panic!("expected OverBudget, got {other:?}"),
     }

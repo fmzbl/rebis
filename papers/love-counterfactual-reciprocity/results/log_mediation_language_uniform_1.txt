@@ -1,0 +1,7 @@
+{"tag": "mediation_language_uniform_s1_n1200", "step": 200, "loss": 2.3825125694274902, "validation": 3.465234248816833, "seconds": 103.61307878803927}
+{"tag": "mediation_language_uniform_s1_n1200", "step": 400, "loss": 2.1425533294677734, "validation": 3.0491123521752166, "seconds": 204.74726179195568}
+{"tag": "mediation_language_uniform_s1_n1200", "step": 600, "loss": 2.005671977996826, "validation": 2.8748516029957054, "seconds": 304.4174150970066}
+{"tag": "mediation_language_uniform_s1_n1200", "step": 800, "loss": 1.883376121520996, "validation": 2.789577574205387, "seconds": 372.3440015539527}
+{"tag": "mediation_language_uniform_s1_n1200", "step": 1000, "loss": 2.0665762424468994, "validation": 2.736798982052222, "seconds": 424.67024136299733}
+{"tag": "mediation_language_uniform_s1_n1200", "step": 1200, "loss": 1.765060305595398, "validation": 2.7054847222611946, "seconds": 530.4457854230423}
+{"tag": "mediation_language_uniform_s1_n1200", "kind": "uniform", "task": "language", "seed": 1, "parameters": 55682, "used_parameters": 55552, "best_step": 1200, "validation": 2.7054847222611946, "training_targets": 1843200, "wall_seconds": 530.4904475969961, "checkpoint_sha256": "50dd753979d5218dede3a93e7dd4d7f7dce687b124d193ecf76ee73e75e8cdb0"}

@@ -14,13 +14,14 @@ parts = [
     root / "docs" / "STD.md",
     root / "docs" / "STD_API.md",
     root / "docs" / "AGENT_GUIDE.md",
+    root / "docs" / "STD_CONTEXT.md",
 ]
 
 sections=[]
 for i,p in enumerate(parts):
     text=p.read_text()
     if i:
-        label={1:'Appendix A · Normative language specification',2:'Appendix B · Host contract',3:'Appendix C · Standard-library architecture',4:'Appendix D · Standard-library API',5:'Appendix E · Authoring large programs'}[i]
+        label={1:'Appendix A · Normative language specification',2:'Appendix B · Host contract',3:'Appendix C · Standard-library architecture',4:'Appendix D · Standard-library API',5:'Appendix E · Authoring large programs',6:'Appendix F · Context applications'}[i]
         sections.append(f'<div class="appendix-label">{label}</div>')
     sections.append(markdown(text))
 

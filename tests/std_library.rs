@@ -70,8 +70,8 @@ fn every_embedded_module_parses_and_imports_cleanly() {
 }
 
 #[test]
-fn the_inventory_is_forty_modules_and_three_hundred_and_nine_macros() {
-    assert_eq!(std_modules().len(), 40);
+fn the_inventory_matches_the_documented_exports() {
+    assert_eq!(std_modules().len(), 44);
     // Definitions, counted where a definition can be: at the head of a line.
     // Counting `(~ ` anywhere counted the language's own grammar wherever a
     // module quoted it — `std/grimoire` shows a generator the macro form, and
@@ -85,7 +85,7 @@ fn the_inventory_is_forty_modules_and_three_hundred_and_nine_macros() {
                 .count()
         })
         .sum();
-    assert_eq!(macros, 309);
+    assert_eq!(macros, 376);
 }
 
 #[test]
@@ -143,7 +143,7 @@ fn importing_std_loads_the_whole_standard_library_folder() {
     let (result, oracle) = run("((# std) (std-twice \"probe\"))", &["one", "two"]);
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
     assert_eq!(oracle.calls(), 2);
-    // 309, and the number is the point: the source defines 309 macros and
+    // 376, and the number is the point: the source defines 376 macros and
     // the loader used to report 307, because `std-keep` and
     // `std-considered` were each defined twice and the later module
     // silently won. This count is the only signal the library ever had
@@ -154,7 +154,7 @@ fn importing_std_loads_the_whole_standard_library_folder() {
     assert!(result.events.iter().any(|event| matches!(
         event,
         ExecutionEvent::ModuleLoaded { module, definitions }
-            if module.as_str() == "std" && *definitions == 309
+            if module.as_str() == "std" && *definitions == 376
     )));
 }
 

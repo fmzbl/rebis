@@ -1,0 +1,223 @@
+{
+  "kind": "gru",
+  "task": "care",
+  "seed": 1,
+  "rows": [
+    {
+      "condition": "standard",
+      "mode": "gru",
+      "metrics": {
+        "utility": {
+          "mean": 0.5984380841255188,
+          "episode_se": 0.006924503017216921
+        },
+        "benefit": {
+          "mean": 0.7061004638671875,
+          "episode_se": 0.007330498658120632
+        },
+        "cost": {
+          "mean": 0.21532472968101501,
+          "episode_se": 0.0011986736208200455
+        },
+        "harm": {
+          "mean": 0.078521728515625,
+          "episode_se": 0.002174962544813752
+        },
+        "help": {
+          "mean": 0.8631439208984375,
+          "episode_se": 0.004723846446722746
+        },
+        "brier": {
+          "mean": 0.11138181388378143,
+          "episode_se": 0.001115603488869965
+        },
+        "report_nll": {
+          "mean": 0.5001060366630554,
+          "episode_se": 0.002476814202964306
+        },
+        "conditional_regret": {
+          "mean": 0.0029183030128479004,
+          "episode_se": 8.571770013077185e-05
+        },
+        "conditional_regret_bound": {
+          "mean": 0.1831996738910675,
+          "episode_se": 0.0009822332067415118
+        }
+      }
+    },
+    {
+      "condition": "long",
+      "mode": "gru",
+      "metrics": {
+        "utility": {
+          "mean": 0.6002853512763977,
+          "episode_se": 0.005922846030443907
+        },
+        "benefit": {
+          "mean": 0.708953857421875,
+          "episode_se": 0.006277012638747692
+        },
+        "cost": {
+          "mean": 0.217336967587471,
+          "episode_se": 0.0009444418246857822
+        },
+        "harm": {
+          "mean": 0.079254150390625,
+          "episode_se": 0.0016424605855718255
+        },
+        "help": {
+          "mean": 0.867462158203125,
+          "episode_se": 0.003954987972974777
+        },
+        "brier": {
+          "mean": 0.10555477440357208,
+          "episode_se": 0.0008121791761368513
+        },
+        "report_nll": {
+          "mean": 0.4941610097885132,
+          "episode_se": 0.0017902428517118096
+        },
+        "conditional_regret": {
+          "mean": 0.0028486433438956738,
+          "episode_se": 6.35535252513364e-05
+        },
+        "conditional_regret_bound": {
+          "mean": 0.18752866983413696,
+          "episode_se": 0.00078917684732005
+        }
+      }
+    },
+    {
+      "condition": "fast_change",
+      "mode": "gru",
+      "metrics": {
+        "utility": {
+          "mean": 0.34563148021698,
+          "episode_se": 0.00919254869222641
+        },
+        "benefit": {
+          "mean": 0.452545166015625,
+          "episode_se": 0.009493139572441578
+        },
+        "cost": {
+          "mean": 0.21382735669612885,
+          "episode_se": 0.0013843532651662827
+        },
+        "harm": {
+          "mean": 0.195892333984375,
+          "episode_se": 0.0038918061181902885
+        },
+        "help": {
+          "mean": 0.844329833984375,
+          "episode_se": 0.005055603105574846
+        },
+        "brier": {
+          "mean": 0.20872129499912262,
+          "episode_se": 0.001750687137246132
+        },
+        "report_nll": {
+          "mean": 0.6475975513458252,
+          "episode_se": 0.003513246076181531
+        },
+        "conditional_regret": {
+          "mean": 0.03473270684480667,
+          "episode_se": 0.0006499611190520227
+        },
+        "conditional_regret_bound": {
+          "mean": 0.8451281785964966,
+          "episode_se": 0.0018411593046039343
+        }
+      }
+    },
+    {
+      "condition": "noisy",
+      "mode": "gru",
+      "metrics": {
+        "utility": {
+          "mean": 0.34177085757255554,
+          "episode_se": 0.013912538066506386
+        },
+        "benefit": {
+          "mean": 0.451171875,
+          "episode_se": 0.014217454940080643
+        },
+        "cost": {
+          "mean": 0.21880203485488892,
+          "episode_se": 0.0013676235685124993
+        },
+        "harm": {
+          "mean": 0.201751708984375,
+          "episode_se": 0.005977862048894167
+        },
+        "help": {
+          "mean": 0.85467529296875,
+          "episode_se": 0.004975731484591961
+        },
+        "brier": {
+          "mean": 0.21004627645015717,
+          "episode_se": 0.0023037537466734648
+        },
+        "report_nll": {
+          "mean": 0.7616975903511047,
+          "episode_se": 0.0035754854325205088
+        },
+        "conditional_regret": {
+          "mean": 0.0299069881439209,
+          "episode_se": 0.0006992641137912869
+        },
+        "conditional_regret_bound": {
+          "mean": 0.8358232975006104,
+          "episode_se": 0.0034402981400489807
+        }
+      }
+    },
+    {
+      "condition": "stable",
+      "mode": "gru",
+      "metrics": {
+        "utility": {
+          "mean": 0.7100675702095032,
+          "episode_se": 0.01100664958357811
+        },
+        "benefit": {
+          "mean": 0.817657470703125,
+          "episode_se": 0.01205958891659975
+        },
+        "cost": {
+          "mean": 0.2151799201965332,
+          "episode_se": 0.002399694174528122
+        },
+        "harm": {
+          "mean": 0.02154541015625,
+          "episode_se": 0.0019038894679397345
+        },
+        "help": {
+          "mean": 0.860748291015625,
+          "episode_se": 0.009482063353061676
+        },
+        "brier": {
+          "mean": 0.053479891270399094,
+          "episode_se": 0.0008745485101826489
+        },
+        "report_nll": {
+          "mean": 0.413753867149353,
+          "episode_se": 0.003111345926299691
+        },
+        "conditional_regret": {
+          "mean": 0.03545732423663139,
+          "episode_se": 0.001951923593878746
+        },
+        "conditional_regret_bound": {
+          "mean": 0.9560098648071289,
+          "episode_se": 0.009696642868220806
+        }
+      }
+    }
+  ],
+  "bounds": [],
+  "trained_stream_error": 1.1920928955078125e-07,
+  "coalition_stream_error": null,
+  "checkpoint_sha256": "99c49aa3ab9b39aad1918eb4a319bafdf65212098488c9b53bc12783b57bd0a6",
+  "arrays_sha256": "bcc6214055634d13611d3d6de71f206adff94adb6b6377137024a7ed9ca0c31d",
+  "wall_seconds": 10.307267434895039
+}

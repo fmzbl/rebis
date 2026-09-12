@@ -1,0 +1,23 @@
+{
+  "kind": "unprotected",
+  "seed": 1,
+  "checkpoint_sha256": "48fcf4bb7c6ec831bf395404a84353fcf67827074259f64772fe152b7500efb1",
+  "position_mode": "wrapped_128",
+  "rows": [
+    {
+      "context": 128,
+      "bpb": 2.7172956469325715,
+      "target_bytes": 65536
+    },
+    {
+      "context": 256,
+      "bpb": 2.700738871759551,
+      "target_bytes": 65536
+    },
+    {
+      "context": 512,
+      "bpb": 2.700738783080997,
+      "target_bytes": 65536
+    }
+  ]
+}

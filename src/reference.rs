@@ -40,6 +40,10 @@ pub const REFERENCE: &[Document] = &[
     ("docs/STD.md", include_str!("../docs/STD.md")),
     ("docs/STD_API.md", include_str!("../docs/STD_API.md")),
     (
+        "docs/STD_CONTEXT.md",
+        include_str!("../docs/STD_CONTEXT.md"),
+    ),
+    (
         "docs/AGENT_GUIDE.md",
         include_str!("../docs/AGENT_GUIDE.md"),
     ),
@@ -129,7 +133,7 @@ mod tests {
         // that they agree today is what makes that claim testable at all.
         let joined = joined();
         for form in [
-            "(-> ", "(<- ", "(% ", "(= ", "(+ ", "(? ", "(! ", "(# ", "(~ ",
+            "(-> ", "(<- ", "(% ", "(= ", "(+ ", "(? ", "(?~ ", "?< ", "(! ", "(# ", "(~ ",
         ] {
             assert!(joined.contains(form), "the reference never shows {form}");
         }

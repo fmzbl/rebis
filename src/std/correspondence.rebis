@@ -39,7 +39,10 @@
 ; first, and read everything else against that floor.
 ;
 ; Structural module: no prompt text of its own — every phrasing is a caller's.
+; Context integration: std-shared-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   (# std/canon)
   (# std/memory)
 
@@ -71,10 +74,10 @@
   ;   (std-share agreed-risk assess-blast-radius assess-detection
   ;     assess-rollback (diagnose the-incident))
   (_ std-share
-     ([Sharing] (-> ([Triple] (var A) (var A) (var A)) (var R))
-                (-> (var S) (var A)) (-> (var S) (var A)) (-> (var S) (var A))
-                (var S))
-     (var R))
+     ([Sharing] (-> ([Triple] (? A) (? A) (? A)) (? R))
+                (-> (? S) (? A)) (-> (? S) (? A)) (-> (? S) (? A))
+                (? S))
+     (? R))
   (~ std-share (judge first second third subject)
     '(= seen ,subject
         ([,judge] (,first seen) (,second seen) (,third seen))))
@@ -102,7 +105,7 @@
   ;
   ; Example:
   ;   (std-memo the-retry-queue diagnose)
-  (_ std-memo ([Memo] Topic (-> Topic (var A))) (var A))
+  (_ std-memo ([Memo] Topic (-> Topic (? A))) (? A))
   (~ std-memo (topic work)
     '(= remembered (? ,topic)
         (% (std-substantive remembered)
@@ -137,8 +140,8 @@
   ; Example:
   ;   (std-settled the-migration investigate std-agreed)
   (_ std-settled
-     ([Settled-Record] Topic (-> Topic (var A)) (-> ([Pair] (var B) (var B)) Verdict))
-     (var A))
+     ([Settled-Record] Topic (-> Topic (? A)) (-> ([Pair] (? B) (? B)) Verdict))
+     (? A))
   (~ std-settled (topic work same)
     '(= before (? ,topic)
         (= after (,work ,topic)
@@ -170,7 +173,7 @@
   ;
   ; Example:
   ;   (std-invariant orientation-holds (-> the-claim derive-consequences))
-  (_ std-invariant ([Invariance] (-> ([Pair] (var A) (var A)) (var R)) (var A)) (var R))
+  (_ std-invariant ([Invariance] (-> ([Pair] (? A) (? A)) (? R)) (? A)) (? R))
   (~ std-invariant (judge work)
     '(= direct ,work
         ([,judge] direct (^ (^ ,work)))))
@@ -200,8 +203,8 @@
   ; Example:
   ;   (std-through std-with-evidence tighten short-enough rough-draft)
   (_ std-through
-     ([Through] (-> (var B) (var A)) (-> (var A) (var B)) (-> (var A) Verdict) (var A))
-     (var A))
+     ([Through] (-> (? B) (? A)) (-> (? A) (? B)) (-> (? A) Verdict) (? A))
+     (? A))
   (~ std-through (wrap step stop value)
     '(% (,stop ,value)
         ,value
@@ -235,13 +238,13 @@
   ;
   ; Example:
   ;   (std-descend the-service-boundary sketch-the-shape specify-the-interface)
-  ; `outer` answers a Topic, not a free `(var B)`. Its answer is bound to
+  ; `outer` answers a Topic, not a free `(? B)`. Its answer is bound to
   ; `above` and then handed to std-preface in the position std-preface
   ; declares as `Topic` — so the body already required this, and the wider
   ; declaration was a promise the body could not keep. Written out, it also
   ; says something true about the shape: descending means the coarse
   ; reading names the subject the fine reading is then given.
-  (_ std-descend ([Descend] Topic (-> Topic Topic) (-> Topic (var A))) (var A))
+  (_ std-descend ([Descend] Topic (-> Topic Topic) (-> Topic (? A))) (? A))
   (~ std-descend (topic outer inner)
     '(= above (,outer ,topic)
         (,inner (std-preface ,topic (std-preface above (? ,topic))))))
@@ -272,9 +275,33 @@
   ; Example:
   ;   (std-corresponds unchanged-by-memory the-retry-queue diagnose)
   (_ std-corresponds
-     ([Correspondence] (-> ([Pair] (var A) (var A)) (var R)) Topic (-> Topic (var A)))
-     (var R))
+     ([Correspondence] (-> ([Pair] (? A) (? A)) (? R)) Topic (-> Topic (? A)))
+     (? R))
   (~ std-corresponds (judge topic work)
     '(= bare (,work ,topic)
         ([,judge] bare (std-grounded ,topic ,work))))
+
+  ; (std-shared-context scope query judge first second third) — Compare three readings of the same snapshot instead of three fresh retrievals.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   judge   mediator expression; a symbol judges locally, an executable mediator may call models.
+  ;   first   one-argument worker macro; receives the selected tree.
+  ;   second   one-argument worker macro; receives the selected tree.
+  ;   third   one-argument worker macro; receives the selected tree.
+  ;
+  ; Example:
+  ;   (std-shared-context scope query judge first second third)
+  ; Cost: One invocation per reading, plus judge mediation.
+  (~ std-shared-context (scope query judge first second third)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (
+      std-share
+      ,judge
+      ,first
+      ,second
+      ,third
+      selected)))
 )

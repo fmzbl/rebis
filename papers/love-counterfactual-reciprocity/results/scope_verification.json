@@ -1,0 +1,29 @@
+{
+  "reference_error": 0.0,
+  "revision_cross_field_change": 0.0,
+  "oracle_labels_not_inputs": true,
+  "bayes_enumeration_error": 2.384185793236071e-08,
+  "models": [
+    {
+      "kind": "scoped",
+      "parameters": 273,
+      "future_error": 0.0
+    },
+    {
+      "kind": "global32",
+      "parameters": 8737,
+      "future_error": 0.0
+    },
+    {
+      "kind": "global128",
+      "parameters": 64705,
+      "future_error": 0.0
+    },
+    {
+      "kind": "transformer",
+      "parameters": 19553,
+      "future_error": 0.0
+    }
+  ],
+  "corruption_preserves_exogenous_world": true
+}

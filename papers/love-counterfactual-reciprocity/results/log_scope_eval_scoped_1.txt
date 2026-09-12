@@ -1,0 +1,5 @@
+{"kind": "scoped", "seed": 1, "condition": "standard", "mode": "scoped", "utility": 0.14859771728515625, "harm": 0.012664794921875}
+{"kind": "scoped", "seed": 1, "condition": "many_people", "mode": "scoped", "utility": 0.09150390326976776, "harm": 0.0115966796875}
+{"kind": "scoped", "seed": 1, "condition": "long", "mode": "scoped", "utility": 0.13692322373390198, "harm": 0.0102691650390625}
+{"kind": "scoped", "seed": 1, "condition": "noisy", "mode": "scoped", "utility": 0.0715789794921875, "harm": 0.048187255859375}
+{"kind": "scoped", "seed": 1, "condition": "wrong_addresses", "mode": "scoped", "utility": 0.12406310439109802, "harm": 0.024444580078125}

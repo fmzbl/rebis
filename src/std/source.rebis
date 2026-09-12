@@ -21,6 +21,8 @@
 ;
 ; Nothing here phrases anything: this module is prompt-free like the rest of
 ; the structural tier, and asks its caller for every worker, judge and framing.
+; Context integration: std-source-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
   (# std/memory)
 
@@ -38,7 +40,7 @@
   ;   (std-reflected explain-in-one-paragraph)
   ;
   ; Cost: whatever `worker` costs. Reading the program is free.
-  (_ std-reflected (-> Program (var A)) (var A))
+  (_ std-reflected (-> Program (? A)) (? A))
   (~ std-reflected (worker) '(,worker <>))
 
   ; (std-self-framed body) — every prompt inside sees the program.
@@ -56,7 +58,7 @@
   ;   (std-self-framed (diagnose the-failure))
   ;
   ; Cost: exactly what `body` costs, in calls. In tokens, one program per call.
-  (_ std-self-framed (var A) (var A))
+  (_ std-self-framed (? A) (? A))
   (~ std-self-framed (body) '(+ <> ,body))
 
   ; (std-self-recall) — what has this run learned about this program?
@@ -93,7 +95,7 @@
   ;
   ; Cost: per pass, the value once and the gate once, plus a re-entry on
   ; rejection. Bounded by the gate, and by the expansion budget behind it.
-  (_ std-until ([Until] (-> (var A) (var C)) (var A)) (var A))
+  (_ std-until ([Until] (-> (? A) (? C)) (? A)) (? A))
   (~ std-until (gate value)
     '(= settled ,value
         (% (,gate settled) settled <>)))
@@ -120,6 +122,18 @@
   ;
   ; Cost: one firing for the gate, plus the body when it is selected. The
   ; recall itself is free.
-  (_ std-first-pass ([First-Pass] Topic (var A)) (var A))
+  (_ std-first-pass ([First-Pass] Topic (? A)) (? A))
   (~ std-first-pass (topic body)
-    '(std-recalled ,topic nothing ,body)))
+    '(std-recalled ,topic nothing ,body))
+  ; (std-source-context scope query limit) — Inspect retained program source without executing it.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   limit   nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+  ;
+  ; Example:
+  ;   (std-source-context scope query limit)
+  ; Cost: nothing; zero model calls.
+  (~ std-source-context (scope query limit)
+    '?< (within ,scope) < (origin source) < ,query < (take ,limit) > > > >)
+)

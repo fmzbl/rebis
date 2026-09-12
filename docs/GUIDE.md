@@ -25,14 +25,17 @@ Its central ideas are:
 ```text
 program := expr+ EOF
 expr    := primary
-primary := prompt | symbol | numeral | '<>' | '\'' primary | ',' primary
+primary := context | prompt | symbol | numeral | '<>' | '\'' primary | ',' primary
          | '(' form ')' | '{' expr+ '}' | '|' expr+ '|'
 prompt  := quoted string
+context := '?<' expr context-branch* '>'
+context-branch := '<' expr context-branch* '>'
 form    := '~' symbol '(' symbol* ')' expr
          | '#' module
          | '[' expr ']' expr+
          | '$' expr+
          | '?' expr+
+      | '?~' expr
          | '*' expr expr+
          | '@' expr expr+
          | '!' expr
@@ -356,6 +359,36 @@ put the dream outside the brace: `(! { … })` marks what crossed.
 
 A space isolates the record, not the world. If prompts are allowed to edit
 files, a space does not undo the edits — it only declines to remember them.
+
+### Navigating the complete context
+
+The archive holds lossless tokens from program source, inputs, outputs and
+host-supplied chat history. `?< "retry" <"queue">>` selects entry roots
+containing both tokens. Matching is lowercase lexical matching: it does not
+require a phrase or infer synonyms. Source includes the written query itself;
+restrict provenance when looking only for observations.
+
+```rebis
+(= selected
+   ?< .
+      <(origin output) <"retry queue" <(take 4)>>>
+      <(origin chat-assistant) <"retry queue" <(take 2)>>>
+   >
+   (-> selected
+       ?< (children) <"timeout" <(parent)>> >))
+```
+
+Sibling selections combine nodes in written branch order. An arrow here
+carries an immutable tree selection; the next operation uses it as its scope.
+`children` splits an entry into Fibonacci subtrees; `parent` restores a larger
+region of the same entry. `(span min max)` and `(charge min max)` filter
+occupied token count and stored charge, with inclusive bounds. Empty results
+remain valid tree values. These steps do not call a model or alter evidence.
+
+To send a selection to a model, interpolate it with `$`. The model receives
+bounded excerpts, while the bound value retains the complete selection.
+[The incident investigation](../examples/context-investigation.rebis) combines
+run findings, chat requirements, two levels of navigation and one final call.
 
 ## 4. Arrows
 
@@ -1020,7 +1053,10 @@ limit:
 
 Higher-order macros and repeated parameters make these limits important:
 small source programs can expand into many calls.
-`RuntimeLimits` configures macro, module, model-call, and concurrency budgets.
+`RuntimeLimits` configures macro, module, model-call, concurrency and context
+traversal budgets. `with_context_visits` bounds each outer `?< ... >` operation,
+including all nested selectors: the default is 8,388,608 work units. Selections
+are limited to 65,536 nodes; neither limit silently truncates a tree value.
 Convenience entry points default to 256 expansions, 64 distinct module loads,
 and 1,024 model calls per orchestration.
 

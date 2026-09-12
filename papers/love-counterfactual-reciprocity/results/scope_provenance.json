@@ -1,0 +1,16 @@
+{
+  "src/scoped_care.py": "53e04b531e58885d74a4b239aad0e9447279aa71ae85ed465228228c3001d190",
+  "src/scope_report.py": "b6136e6bcdfed9aeb6b6331b8c1d4fd352cfd23d8fccc0e72240d1256631d7ef",
+  "src/demo_scope.py": "f82c2cf3eed8f6cec1f53ff98428d168f26e3f396bfe17bf1a12ff6cb3a7f453",
+  "src/verify_scope.py": "62be33b0c7c713f2b714df9568e0e70a8bbccc49db6e916181e79be533510bb6",
+  "src/train_scope.py": "36410efa89d7d40bd749bff371efd14b361f27d3274ce359b0b2ff2db4b1fcb1",
+  "src/fetch_scope.py": "abdab9e95be313615884df270feff80a74e35f3a1127c5768d423fc0b048f88c",
+  "src/evaluate_scope.py": "5ee01273d84e4c71041ebf8cede5b617af57bbf5fb0b7514e30cec00bb3fe5b9",
+  "scope_protocol.md": "fc6c13c2a7acb13d8babb292fe03397dc24c138a59dc7c35be9f06e1dc397814",
+  "rebis_revision": "f30cf6a04db06a27db7b9e3b095588b75f387589",
+  "rebis_documents": {
+    "README.md": "806cbb4984ee9fed56afc770e6d474e65bc5a8edad839bb7e44c038643065eb7",
+    "docs/ALGEBRA.md": "fbcfebcc534242fcf08ede14d259c90a2ac1a006309f2a418c6de01ed1fdedab",
+    "docs/CATEGORY.md": "d729374b9d94bcbaa03ca92b1d8a52d26adf7ffc20a970840f35304d86a493ba"
+  }
+}

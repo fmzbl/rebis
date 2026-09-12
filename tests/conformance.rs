@@ -482,7 +482,10 @@ fn a_type_declaration_living_in_an_imported_module_is_still_enforced() {
         &broken_modules,
         &mut |_| {},
     );
-    assert!(oracle.prompts().is_empty(), "a refused run must fire nothing");
+    assert!(
+        oracle.prompts().is_empty(),
+        "a refused run must fire nothing"
+    );
     assert_eq!(result.diagnostics.len(), 1);
     assert!(
         matches!(
@@ -1276,7 +1279,10 @@ fn a_wrong_argument_count_is_refused_before_the_run() {
     let oracle = ScriptedOracle::new(&[Some("unexpected")]);
     let mut record = empty_record();
     let result = orchestrate(&parse(source).unwrap(), &mut record, &oracle);
-    assert!(oracle.prompts().is_empty(), "a refused program fires nothing");
+    assert!(
+        oracle.prompts().is_empty(),
+        "a refused program fires nothing"
+    );
     assert!(result.firings.is_empty());
     assert_eq!(result.output, None);
     let reported = format!("{:?}", result.diagnostics);
@@ -1288,14 +1294,12 @@ fn a_wrong_argument_count_is_refused_before_the_run() {
 
 #[test]
 fn unknown_and_wrong_arity_calls_are_typed_diagnostics() {
-    let cases = [
-        (
-            "(missing \"must not fire\")",
-            RuntimeDiagnostic::UndefinedMacro {
-                name: "missing".into(),
-            },
-        ),
-    ];
+    let cases = [(
+        "(missing \"must not fire\")",
+        RuntimeDiagnostic::UndefinedMacro {
+            name: "missing".into(),
+        },
+    )];
     for (source, expected) in cases {
         let oracle = ScriptedOracle::new(&[Some("unexpected")]);
         let mut record = empty_record();

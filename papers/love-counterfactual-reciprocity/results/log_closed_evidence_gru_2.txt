@@ -1,0 +1,7 @@
+{"tag": "closed_evidence_gru_s2_n1200", "step": 200, "loss": 0.542049765586853, "validation": 0.545590979478912, "seconds": 36.58154268004}
+{"tag": "closed_evidence_gru_s2_n1200", "step": 400, "loss": 0.4852373003959656, "validation": 0.5454805119578823, "seconds": 67.14930122205988}
+{"tag": "closed_evidence_gru_s2_n1200", "step": 600, "loss": 0.5166102647781372, "validation": 0.5439983418701678, "seconds": 111.30654462601524}
+{"tag": "closed_evidence_gru_s2_n1200", "step": 800, "loss": 0.5294345021247864, "validation": 0.5432811973018666, "seconds": 131.90145596198272}
+{"tag": "closed_evidence_gru_s2_n1200", "step": 1000, "loss": 0.49804723262786865, "validation": 0.5439880950783488, "seconds": 158.09707106207497}
+{"tag": "closed_evidence_gru_s2_n1200", "step": 1200, "loss": 0.48123255372047424, "validation": 0.5424779226900073, "seconds": 179.63995074806735}
+{"tag": "closed_evidence_gru_s2_n1200", "kind": "evidence_gru", "seed": 2, "config": {"kind": "evidence_gru", "task": "care", "width": 28, "layers": 2}, "parameters": 18312, "steps": 1200, "best_step": 1200, "validation": 0.5424779226900073, "observed_training_targets": 1880648, "wall_seconds": 179.6490724190371, "checkpoint_sha256": "8c0032914bbf8cbc31ee77c30dad05d3f050672401f8eed3b282be46e1a159cd"}

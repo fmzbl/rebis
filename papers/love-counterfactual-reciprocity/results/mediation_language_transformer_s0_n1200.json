@@ -1,0 +1,51 @@
+{
+  "tag": "mediation_language_transformer_s0_n1200",
+  "kind": "transformer",
+  "task": "language",
+  "seed": 0,
+  "parameters": 50176,
+  "used_parameters": 50176,
+  "best_step": 1200,
+  "validation": 2.836245278808095,
+  "training_targets": 1843200,
+  "curve": [
+    {
+      "step": 200,
+      "loss": 2.6005115509033203,
+      "validation": 3.658697183432647,
+      "seconds": 40.37545671698172
+    },
+    {
+      "step": 400,
+      "loss": 2.2008626461029053,
+      "validation": 3.198460699574357,
+      "seconds": 74.04557903297246
+    },
+    {
+      "step": 600,
+      "loss": 2.0395538806915283,
+      "validation": 3.033551915494307,
+      "seconds": 101.61442613101099
+    },
+    {
+      "step": 800,
+      "loss": 1.987097144126892,
+      "validation": 2.9330879382742427,
+      "seconds": 132.25488694396336
+    },
+    {
+      "step": 1000,
+      "loss": 2.0176913738250732,
+      "validation": 2.8712315643627546,
+      "seconds": 164.33018479892053
+    },
+    {
+      "step": 1200,
+      "loss": 1.9867620468139648,
+      "validation": 2.836245278808095,
+      "seconds": 189.6525481849676
+    }
+  ],
+  "wall_seconds": 189.6641309389379,
+  "checkpoint_sha256": "ff04ec0e2207d4d2d2e9343bb310b0acdb1484d949982ef060eebe83a4a646d5"
+}

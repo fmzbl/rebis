@@ -17,7 +17,7 @@ is the one the checker enforces.
 
 A signature here reads in Rebis's own object grammar: a bare name is a
 leaf, `(-> A B)` is a morphism passed rather than called, `([Tag] A B)` is
-an ordered tuple, `(var A)` is generic. A domain written as a product of
+an ordered tuple, `(? A)` is generic. A domain written as a product of
 the macro's own arity describes its PARAMETER LIST — which is the common
 shape in this library, because a structural combinator names its subject
 through parameters and leaves what an arrow routes in free.
@@ -27,6 +27,17 @@ symbols such as inspect or task; define those in a surrounding program before
 running an example. A worker, judge, merger, or stop argument is normally a
 bare macro symbol. A branch or continuation argument is a complete expression
 when the entry says so.
+
+## Structural context is built in
+
+`?< selector <refinement> ... >` needs no import. It navigates charged archive
+trees and preserves them through bindings and arrows; `?` and `std/memory`
+continue to recall accepted evidence. These are different stores. The selector
+names `(children)`, `(parent)`, `(origin ...)`, `(span ...)`, `(charge ...)` and
+`(take ...)` have their special meaning inside `?< ... >`; they are not global
+standard-library macros. See [REFERENCE](REFERENCE.md) for examples and
+[SPEC](SPEC.md#structural-context-selection) for exact limits and semantics.
+
 
 ## Kernel
 
@@ -725,8 +736,8 @@ is why most of the module is `{ }`: a generated program's prompts are evidence
 like any others, and nobody wrote them.
 
 std-drafted(writing) runs a written program inside a space, so only what the
-whole thing answered survives and its working does not. std-tried-out(writing)
-goes one further and keeps nothing at all — what the written program produced
+whole thing answered becomes evidence; its working remains in the archive. std-tried-out(writing)
+goes one further and keeps no accepted evidence — what the written program produced
 is marked to the imaginary plane, readable by the next generation, and the
 record is untouched. That is the turn of the ratchet, and note what does not
 move while it turns: `<>` is the run's own program, so every attempt writes
@@ -739,9 +750,9 @@ std-rewritten(gate, writing) is the loop: write, run, judge, write again.
 Each attempt's ANSWER is evidence in that loop, and cannot not be — a verdict
 has to be passed on something, and an attempt that crosses `nothing` leaves the
 gate with an unbound name. What is contained is each attempt's working. To
-forget the rejected answers too, put the whole loop in a space; that is the
-caller's call, since a program that discards its rejected attempts cannot
-report why it took four tries.
+exclude rejected answers from accepted evidence, put the whole loop in a space.
+Retained attempts remain searchable as imagined-output; this is not archive
+deletion.
 
 Two costs no macro here removes. What a generated program costs cannot be read
 off the page, and only the expansion budget bounds it. And a model's answer
@@ -912,3 +923,503 @@ form states nothing, and the reason to state one is to spend differently on the
 node a run turns on than on the twenty that surround it. `std-deliberated` is
 the pairing worth having by name: buying a page of deliberation and then
 discarding it is the expensive way to learn nothing.
+
+## Context application APIs
+
+These additions bring the inventory to **44 modules and 376 macros**.
+`scope` is an already-bound tree unless an exact observer explicitly accepts
+a pure selection. A worker name is a macro symbol; a complete expression is
+required wherever the entry says branch or continuation. The structural helpers
+add zero model calls; costs below count callback invocations, which may be pure
+or may make multiple calls. Errors propagate; they never select a fallback.
+See [Context applications](STD_CONTEXT.md) for runtime limits and worked uses.
+
+### std/amend: context APIs
+
+`(std-corrected-from-context scope query topic worker)` — Correct accepted evidence under topic using worker over selected archive data. The archive itself remains unchanged.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **topic**: caller text or prompt composition; interpolated by the enclosing operation. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+
+Cost: One invocation of worker.
+
+### std/archive: context APIs
+
+`(std-archive )` — Capture the incoming tree scope, or all retained entry roots when no tree is flowing.
+
+
+
+Cost: Zero model calls. Snapshot work is bounded.
+
+`(std-select scope query)` — Keep nodes in scope containing all lexical terms in query.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired.
+
+Cost: Zero model calls.
+
+`(std-context-children scope)` — Descend one occupied Fibonacci level in scope.
+
+**scope**: already-bound context tree; bind a selection before passing it here.
+
+Cost: Zero model calls.
+
+`(std-context-parent scope)` — Widen scope one level within each entry; duplicate parents collapse.
+
+**scope**: already-bound context tree; bind a selection before passing it here.
+
+Cost: Zero model calls.
+
+`(std-context-origin scope origin)` — Keep only the requested origin in scope.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **origin**: one of the documented archive origin labels.
+
+Cost: Zero model calls.
+
+`(std-context-span scope low high)` — Keep scope nodes with occupied token counts in the inclusive low/high range.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **low**: inclusive nonnegative integer lower bound. **high**: inclusive nonnegative integer upper bound.
+
+Cost: Zero model calls.
+
+`(std-context-charged scope low high)` — Keep scope nodes with total charge in the inclusive low/high range.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **low**: inclusive nonnegative integer lower bound. **high**: inclusive nonnegative integer upper bound.
+
+Cost: Zero model calls.
+
+`(std-context-take scope limit)` — Keep the first limit nodes in the current scope order.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+`(std-context-union scope left right)` — Union left and right within their explicitly supplied common scope. Keeps branch order and removes identical nodes.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **left**: already-bound context tree to combine within scope. **right**: already-bound context tree to combine within scope.
+
+Cost: Zero model calls.
+
+`(std-context-intersection scope other)` — Intersect scope with other; overlapping ancestor/descendant pairs keep the descendant.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **other**: already-bound context tree to combine within scope.
+
+Cost: Zero model calls.
+
+### std/assurance: context APIs
+
+`(std-review-context scope query judge worker critic repairer)` — Run the review strategy against one immutable context selection.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **judge**: mediator expression; a symbol judges locally, an executable mediator may call models. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result. **critic**: one-argument macro; receives the subject or previous result as specified by the strategy. **repairer**: one-argument macro; receives the subject or previous result as specified by the strategy.
+
+Cost: The existing review strategy: two worker invocations, critic, repairer, and judge mediation.
+
+### std/canon: context APIs
+
+`(std-context-answer question scope)` — Answer question from scope, retaining explicit provenance and uncertainty in the response contract.
+
+**question**: caller text or prompt composition; interpolated by the enclosing operation. **scope**: already-bound context tree; bind a selection before passing it here.
+
+Cost: One model call; question and scope interpolate without firing.
+
+### std/category: context APIs
+
+`(std-context-join scope first second)` — An ordered union of two query branches. This joins selections; it does not serialize a mediator product into text.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **first**: pure lexical query text; all its terms must match within one node. **second**: pure lexical query text; all its terms must match within one node.
+
+Cost: Zero model calls.
+
+### std/committee: context APIs
+
+`(std-context-panel scope query judge first second third)` — Give three panelists the same archived snapshot.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **judge**: mediator expression; a symbol judges locally, an executable mediator may call models. **first**: one-argument worker macro; receives the selected tree. **second**: one-argument worker macro; receives the selected tree. **third**: one-argument worker macro; receives the selected tree.
+
+Cost: One invocation per panelist, plus judge mediation.
+
+### std/context: context APIs
+
+`(std-context-briefed scope query body)` — Frame body with bounded excerpts from the selected scope. Bindings retain the complete tree.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **body**: complete expression evaluated under the selected context framing.
+
+Cost: Exactly the cost of body; framing adds zero calls.
+
+### std/control: context APIs
+
+`(std-if-context scope query present absent)` — Choose present or absent from exact selection cardinality, without asking a model.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **present**: complete lazy continuation for nonempty context. **absent**: complete lazy continuation for empty context.
+
+Cost: Only the chosen continuation runs.
+
+### std/correspondence: context APIs
+
+`(std-shared-context scope query judge first second third)` — Compare three readings of the same snapshot instead of three fresh retrievals.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **judge**: mediator expression; a symbol judges locally, an executable mediator may call models. **first**: one-argument worker macro; receives the selected tree. **second**: one-argument worker macro; receives the selected tree. **third**: one-argument worker macro; receives the selected tree.
+
+Cost: One invocation per reading, plus judge mediation.
+
+### std/debate: context APIs
+
+`(std-debate-context scope query judge advocate critic)` — Give advocate and critic the same selected record.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **judge**: mediator expression; a symbol judges locally, an executable mediator may call models. **advocate**: one-argument macro; receives the tree or the preceding computed value. **critic**: one-argument macro; receives the subject or previous result as specified by the strategy.
+
+Cost: One advocate and one critic invocation, plus judge mediation.
+
+### std/dialectic: context APIs
+
+`(std-context-refined scope first second)` — Refine first by second in the same structural region.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **first**: pure lexical query text; all its terms must match within one node. **second**: pure lexical query text; all its terms must match within one node.
+
+Cost: Zero model calls.
+
+### std/divine-geometry: context APIs
+
+`(std-context-section scope)` — Expose the occupied Fibonacci children of each node in scope. These are structural partitions, not semantic chunks.
+
+**scope**: already-bound context tree; bind a selection before passing it here.
+
+Cost: Zero model calls.
+
+### std/escalate: context APIs
+
+`(std-arbitrate-context scope query writing left right)` — Frame generative arbitration with archived context while retaining its ordinary generation limits.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **writing**: caller text or prompt composition; interpolated by the enclosing operation. **left**: complete independently evaluated branch expression. **right**: complete independently evaluated branch expression.
+
+Cost: Costs left and right, generation, and whatever generated code executes.
+
+### std/evolve: context APIs
+
+`(std-evolve-context scope query judge improver)` — Use one selected snapshot as the initial value for an improvement round.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **judge**: mediator expression; a symbol judges locally, an executable mediator may call models. **improver**: one-argument macro; receives the tree or the preceding computed value.
+
+Cost: One improver invocation, plus judge mediation.
+
+### std/flow: context APIs
+
+`(std-context-apply scope query worker)` — Pass a selected tree as an explicit worker argument, independent of nested arrow input.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+
+Cost: One invocation of worker.
+
+### std/gate: context APIs
+
+`(std-gate-context scope query worker missing)` — Call worker only for nonempty context; otherwise run missing. Errors do not trigger missing.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result. **missing**: complete lazy continuation for missing or rejected context.
+
+Cost: One chosen continuation; no model gate.
+
+### std/geometry: context APIs
+
+`(std-context-radial scope query judge first second third)` — Use a selected tree as the common input of three complete branch expressions.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **judge**: mediator expression; a symbol judges locally, an executable mediator may call models. **first**: complete branch expression; receives the selected tree through INPUT. **second**: complete branch expression; receives the selected tree through INPUT. **third**: complete branch expression; receives the selected tree through INPUT.
+
+Cost: Costs first, second, third and judge mediation.
+
+### std/grimoire: context APIs
+
+`(std-draft-context scope query wish)` — Draft a spell with bounded archived context in its prompt; does not cast it.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **wish**: caller text or prompt composition; interpolated by the enclosing operation.
+
+Cost: One drafting call.
+
+### std/group: context APIs
+
+`(std-context-orbit scope query judge act)` — Compare a selected tree with one and two applications of act. Act can be a pure tree transformation.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **judge**: mediator expression; a symbol judges locally, an executable mediator may call models. **act**: one-argument macro; receives the tree or the preceding computed value.
+
+Cost: Three invocations of act through structural substitution, plus judge mediation.
+
+### std/harness: context APIs
+
+`(std-context-attempt scope query judge first second third task)` — Frame all three attempt prompts with the same archived selection.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **judge**: mediator expression; a symbol judges locally, an executable mediator may call models. **first**: pure lead-in text interpolated into one attempt prompt. **second**: pure lead-in text interpolated into one attempt prompt. **third**: pure lead-in text interpolated into one attempt prompt. **task**: caller text or prompt composition; interpolated by the enclosing operation.
+
+Cost: Three attempt calls, plus judge mediation.
+
+### std/imaginary: context APIs
+
+`(std-reconsidered scope query worker)` — Reconsider speculative history inside a fresh imaginary scope. Reading it alone adds no evidence.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+
+Cost: One invocation of worker; its final result crosses the space normally.
+
+### std/investigate: context APIs
+
+`(std-investigate scope query limit worker)` — Give worker two tree arguments: observations and user requirements. Empty trees remain explicit inputs.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes. **worker**: two-argument macro: findings tree, then user-requirements tree.
+
+Cost: One invocation of worker; retrieval adds zero model calls.
+
+`(std-compare-context scope first second limit worker)` — Give worker two independently selected subjects, without flattening either.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **first**: pure lexical query text; all its terms must match within one node. **second**: pure lexical query text; all its terms must match within one node. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes. **worker**: two-argument macro: first subject tree, then second subject tree.
+
+Cost: One invocation of worker.
+
+`(std-investigate-failures scope query limit worker)` — Give worker three trees: failures, speculative attempts, and ordinary output.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes. **worker**: three-argument macro: failures, imagined attempts, ordinary output.
+
+Cost: One invocation of worker.
+
+### std/linear: context APIs
+
+`(std-context-weighted scope weights)` — Contract weights with the selected-node charge vector in selection order. Requires equal vector lengths.
+
+**scope**: bound tree, pure selection expression, or pure selection macro. **weights**: numeric vector aligned to the selected node order.
+
+Cost: Zero model calls; exact quantity arithmetic.
+
+### std/list: context APIs
+
+`(std-context-charges scope)` — Expose per-node charge as an exact numeric list, without rendering text.
+
+**scope**: bound tree, pure selection expression, or pure selection macro.
+
+Cost: Zero model calls.
+
+`(std-context-spans scope)` — Expose occupied token counts as an exact numeric list in selection order.
+
+**scope**: bound tree, pure selection expression, or pure selection macro.
+
+Cost: Zero model calls.
+
+### std/loops: context APIs
+
+`(std-context-loop scope query step stop)` — Seed a judged loop from one selected tree. Step and stop receive the current value.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **step**: one-argument macro producing the next value of the loop. **stop**: one-argument gate macro over the current value; 1 stops before the next step.
+
+Cost: The existing loop cost; selection adds no calls.
+
+### std/map: context APIs
+
+`(std-map-context scope first second merge worker)` — Run the same worker over two explicitly selected tree arguments.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **first**: pure lexical query text; all its terms must match within one node. **second**: pure lexical query text; all its terms must match within one node. **merge**: mediator expression for ordered branch results. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+
+Cost: Two worker invocations, plus merge mediation.
+
+### std/measure: context APIs
+
+`(std-context-count scope)` — Read exact selected-node cardinality, including zero for an empty tree.
+
+**scope**: bound tree, pure selection expression, or pure selection macro.
+
+Cost: Zero model calls.
+
+`(std-context-tokens scope)` — Sum occupied lexical tokens, including whitespace, over selected nodes. Overlapping nodes count their shared tokens twice.
+
+**scope**: bound tree, pure selection expression, or pure selection macro.
+
+Cost: Zero model calls.
+
+`(std-context-charge scope)` — Sum stored charge over selected nodes. Overlap is counted per node; charge is not truth.
+
+**scope**: bound tree, pure selection expression, or pure selection macro.
+
+Cost: Zero model calls.
+
+### std/memory: context APIs
+
+`(std-context-informed scope query worker)` — Read retained archive data separately from accepted-evidence recall. No automatic dream or acceptance.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+
+Cost: One invocation of worker.
+
+### std/meta: context APIs
+
+`(std-drafted-context scope query writing)` — Generate and run within an imaginary boundary with explicit archived context. This executes generated code under normal budgets.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **writing**: caller text or prompt composition; interpolated by the enclosing operation.
+
+Cost: One generation call plus generated-program cost.
+
+### std/mirror: context APIs
+
+`(std-context-reflection scope query judge worker)` — Compare normal and syntax-inverted worker graphs over the same snapshot. The tree itself is not inverted.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **judge**: mediator expression; a symbol judges locally, an executable mediator may call models. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+
+Cost: Two worker invocations, plus judge mediation.
+
+### std/parallel: context APIs
+
+`(std-context-paired scope first second merge left-worker right-worker)` — Give independent workers their own selected trees before the square starts.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **first**: pure lexical query text; all its terms must match within one node. **second**: pure lexical query text; all its terms must match within one node. **merge**: mediator expression for ordered branch results. **left-worker**: one-argument macro; receives the tree or the preceding computed value. **right-worker**: one-argument macro; receives the tree or the preceding computed value.
+
+Cost: One call to each worker, plus merge mediation.
+
+### std/provenance: context APIs
+
+`(std-user-requirements scope query limit)` — Retrieve prior user turns matching query, within scope and limit.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+`(std-run-findings scope query limit)` — Retrieve generated run output matching query. Findings still require verification.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+`(std-prior-advice scope query limit)` — Retrieve prior assistant advice separately from observations.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+`(std-attempt-history scope query limit)` — Inspect archived speculative attempts without accepting them as evidence.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+`(std-failure-context scope query limit)` — Combine refusals and diagnostics, then cap the combined result.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+`(std-conversation-context scope query limit)` — Combine user turns then assistant turns with a single limit. This is branch order, not a chronological merge.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+### std/reflexion: context APIs
+
+`(std-reflexion-context scope query worker critic)` — Bind draft before criticism and deliver the critique to the second worker attempt.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result. **critic**: one-argument macro; receives the subject or previous result as specified by the strategy.
+
+Cost: Two worker invocations and one critic invocation.
+
+### std/retrieve: context APIs
+
+`(std-retrieve scope query limit)` — Select query matches from bound scope and retain at most limit nodes.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+`(std-retrieve-window scope query limit)` — Search one level below scope, then recover matching parents. A term split between children does not match; use std-retrieve for the wider scale.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+`(std-retrieve-either scope query alternative limit)` — Use alternative only if query returns an empty selection. An error propagates; it is not an empty result.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **alternative**: pure lexical query text; all its terms must match within one node. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls; the fallback query is lazy.
+
+`(std-retrieve-both scope first second limit)` — Require both first and second query matches within the same scope node.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **first**: pure lexical query text; all its terms must match within one node. **second**: pure lexical query text; all its terms must match within one node. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+`(std-retrieve-any scope first second limit)` — Union first and second matches, then apply one global limit after deduplication.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **first**: pure lexical query text; all its terms must match within one node. **second**: pure lexical query text; all its terms must match within one node. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+### std/sample: context APIs
+
+`(std-context-mean-charge scope)` — Mean total charge per selected node. Empty scope is an explicit division-by-zero diagnostic.
+
+**scope**: bound tree, pure selection expression, or pure selection macro.
+
+Cost: Zero model calls.
+
+### std/seam: context APIs
+
+`(std-context-from-input scope query)` — Inspect retained host input matching query; no new input is requested.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired.
+
+Cost: Zero model calls and no host reads.
+
+### std/search: context APIs
+
+`(std-search-context scope first second limit)` — Use lazy exact archive retrieval before more expensive search strategies.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **first**: pure lexical query text; all its terms must match within one node. **second**: pure lexical query text; all its terms must match within one node. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+### std/shape: context APIs
+
+`(std-context-report scope query worker)` — Run worker on archived context, then apply the existing evidence-report contract.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+
+Cost: One worker invocation and one formatting call.
+
+### std/sieve: context APIs
+
+`(std-sieve-context scope query first second worker missing)` — Require nonempty context and two exact 0/1 checks, short-circuiting missing cases.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **first**: one-argument gate macro over the tree; must return exactly 0 or 1. **second**: one-argument gate macro over the tree; must return exactly 0 or 1. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result. **missing**: complete lazy continuation for missing or rejected context.
+
+Cost: At most two judge invocations and worker once; missing runs only on rejection.
+
+### std/source: context APIs
+
+`(std-source-context scope query limit)` — Inspect retained program source without executing it.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **limit**: nonnegative integer text or a bound integer; applies to node count, not rendered bytes.
+
+Cost: Zero model calls.
+
+### std/spiral: context APIs
+
+`(std-restart-context scope query frame distil worker gate seed grown)` — Start a restart schedule with the selected tree as the initial crossing.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **frame**: one-argument macro producing directive text from the rung allowance; interpolated. **distil**: one-argument macro evaluating a rejected attempt into the next crossing. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result. **gate**: one-argument gate macro over an evaluated attempt; returns exactly 0 or 1. **seed**: pure text for the first or second rung allowance; recurrence concatenates it. **grown**: pure text for the first or second rung allowance; recurrence concatenates it.
+
+Cost: The restart strategy cost; selection adds zero calls.
+
+### std/spread: context APIs
+
+`(std-best-context scope query judge worker)` — Run three independent attempts over one immutable selection.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **judge**: mediator expression; a symbol judges locally, an executable mediator may call models. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+
+Cost: Three worker invocations, plus judge mediation.
+
+### std/thought: context APIs
+
+`(std-considered-context scope query worker gate)` — Run a reasoned worker on archived context, then the caller-supplied closing gate.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result. **gate**: complete closing-gate expression.
+
+Cost: Worker cost plus gate cost.
+
+### std/tournament: context APIs
+
+`(std-context-tournament scope query judge worker)` — Compare four attempts over a single snapshot using the existing bracket.
+
+**scope**: already-bound context tree; bind a selection before passing it here. **query**: pure lexical query text; interpolated, never fired. **judge**: mediator expression; a symbol judges locally, an executable mediator may call models. **worker**: one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+
+Cost: Four worker invocations and three judge mediations.

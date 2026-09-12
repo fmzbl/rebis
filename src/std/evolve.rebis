@@ -17,7 +17,10 @@
 ; Judge convention, as everywhere in std: a SYMBOL judge mediates
 ; deterministically and fires no model; a prompt or program judge mediates
 ; conventionally and costs one call per round.
+; Context integration: std-evolve-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-evolve judge improver value) — one step: current against improved, and
   ; the judge keeps the better of the two.
   ;
@@ -36,7 +39,7 @@
   ;
   ; Example:
   ;   (std-evolve testable-plan add-a-verification-step migration-plan)
-  (_ std-evolve ([Evolve] (var J) (-> (var I) (var A)) (var A)) (var A))
+  (_ std-evolve ([Evolve] (? J) (-> (? A) (? A)) (? A)) (? A))
   (~ std-evolve (judge improver value) '([,judge] ,value (,improver ,value)))
 
   ; (std-ascend value improver judge stop) — iterate std-evolve to a judged stop.
@@ -61,10 +64,30 @@
   ;   (std-ascend migration-plan add-a-verification-step
   ;               testable-plan every-step-verifiable)
   (_ std-ascend
-     ([Ascend] (var A) (-> (var A) (var A)) (var J) (-> (var A) (var C)))
-     (var A))
+     ([Ascend] (? A) (-> (? A) (? A)) (? J) (-> (? A) (? C)))
+     (? A))
   (~ std-ascend (value improver judge stop)
     (% (stop value)
       value
       (std-ascend (std-evolve judge improver value) improver judge stop)))
+
+  ; (std-evolve-context scope query judge improver) — Use one selected snapshot as the initial value for an improvement round.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   judge   mediator expression; a symbol judges locally, an executable mediator may call models.
+  ;   improver   one-argument macro; receives the tree or the preceding computed value.
+  ;
+  ; Example:
+  ;   (std-evolve-context scope query judge improver)
+  ; Cost: One improver invocation, plus judge mediation.
+  (~ std-evolve-context (scope query judge improver)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (
+      std-evolve
+      ,judge
+      ,improver
+      selected)))
 )

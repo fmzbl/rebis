@@ -38,7 +38,10 @@
 ; Structural module: no prompt text. Leads, judges, verifiers and gates are all
 ; caller parameters, per the library's rule. See std/canon for the canonical
 ; binary phrasing a gate should use.
+; Context integration: std-context-attempt.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-attempt judge lead-a lead-b lead-c task) — three approaches, judged.
   ;
   ;   judge    mediator over the three attempts. A symbol keeps the selection
@@ -60,8 +63,8 @@
   ;   (std-attempt pick-the-agreed
   ;     step-by-step second-method restate-constraints the-question)
   (_ std-attempt
-     ([Attempt] (var J) (var L) (var L) (var L) (var T))
-     (var C))
+     ([Attempt] (? J) (? L) (? L) (? L) (? T))
+     (? C))
   (~ std-attempt (judge lead-a lead-b lead-c task)
     '([,judge]
       ($ ,lead-a ,task)
@@ -83,8 +86,8 @@
   ;
   ; Cost: five firings — the brief, three attempts, one mediation.
   (_ std-briefed-attempt
-     ([Briefed] (var B) (var J) (var L) (var L) (var L) (var T))
-     (var C))
+     ([Briefed] (? B) (? J) (? L) (? L) (? L) (? T))
+     (? C))
   (~ std-briefed-attempt (brief judge lead-a lead-b lead-c task)
     '(-> ($ ,brief ,task)
          (std-attempt ,judge ,lead-a ,lead-b ,lead-c ,task)))
@@ -109,7 +112,7 @@
   ; verification nobody branches on is a paragraph, not a check.
   ;
   ; Cost: `work`, plus three firings — verify, gate, and one branch.
-  (_ std-checked ([Checked] (var A) (var G) (var A) (var A) (var A)) (var A))
+  (_ std-checked ([Checked] (? A) (? G) (? A) (? A) (? A)) (? A))
   (~ std-checked (verify gate accept repair work)
     '(-> ,work
          (-> ,verify
@@ -135,10 +138,35 @@
   ; they reach std-briefed-attempt, which is instantiated fresh here and
   ; genuinely does not constrain them.
   (_ std-solve
-     ([Solve] (var B) (var J) (var L) (var L) (var L)
-              (var A) (var G) (var A) (var A) (var T))
-     (var A))
+     ([Solve] (? B) (? J) (? L) (? L) (? L)
+              (? A) (? G) (? A) (? A) (? T))
+     (? A))
   (~ std-solve (brief judge lead-a lead-b lead-c verify gate accept repair task)
     '(std-checked ,verify ,gate ,accept ,repair
        (std-briefed-attempt ,brief ,judge ,lead-a ,lead-b ,lead-c ,task)))
+
+  ; (std-context-attempt scope query judge first second third task) — Frame all three attempt prompts with the same archived selection.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   judge   mediator expression; a symbol judges locally, an executable mediator may call models.
+  ;   first   pure lead-in text interpolated into one attempt prompt.
+  ;   second   pure lead-in text interpolated into one attempt prompt.
+  ;   third   pure lead-in text interpolated into one attempt prompt.
+  ;   task   caller text or prompt composition; interpolated by the enclosing operation.
+  ;
+  ; Example:
+  ;   (std-context-attempt scope query judge first second third task)
+  ; Cost: Three attempt calls, plus judge mediation.
+  (~ std-context-attempt (scope query judge first second third task)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (+ selected (
+      std-attempt
+      ,judge
+      ,first
+      ,second
+      ,third
+      ,task))))
 )

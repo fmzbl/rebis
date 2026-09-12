@@ -183,7 +183,7 @@ Exit criteria:
 2. Diagnose:
    - wrong operand count;
    - non-symbol declaration targets;
-   - malformed `(var ...)`;
+   - malformed `(? ...)`;
    - empty or malformed sums;
    - non-tagged sum variants;
    - duplicate sum tags;

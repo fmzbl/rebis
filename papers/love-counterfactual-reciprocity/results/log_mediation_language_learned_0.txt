@@ -1,0 +1,7 @@
+{"tag": "mediation_language_learned_s0_n1200", "step": 200, "loss": 2.5070319175720215, "validation": 3.4913048892572704, "seconds": 51.87466519093141}
+{"tag": "mediation_language_learned_s0_n1200", "step": 400, "loss": 2.1597795486450195, "validation": 3.092448438424928, "seconds": 121.11208549200092}
+{"tag": "mediation_language_learned_s0_n1200", "step": 600, "loss": 1.977936029434204, "validation": 2.919486797819914, "seconds": 188.8887736350298}
+{"tag": "mediation_language_learned_s0_n1200", "step": 800, "loss": 1.9438676834106445, "validation": 2.823712569823336, "seconds": 357.82436898793094}
+{"tag": "mediation_language_learned_s0_n1200", "step": 1000, "loss": 1.9350603818893433, "validation": 2.7624831237315925, "seconds": 500.87445711297914}
+{"tag": "mediation_language_learned_s0_n1200", "step": 1200, "loss": 1.9432711601257324, "validation": 2.7214501538998257, "seconds": 633.6633392149815}
+{"tag": "mediation_language_learned_s0_n1200", "kind": "learned", "task": "language", "seed": 0, "parameters": 55682, "used_parameters": 55682, "best_step": 1200, "validation": 2.7214501538998257, "training_targets": 1843200, "wall_seconds": 633.6824506369885, "checkpoint_sha256": "00ee96bbfa14574721d79a7d6b284cef10bbb8383b810563d79a0c82311d55c5"}

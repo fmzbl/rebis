@@ -48,7 +48,10 @@
 ; node that decides something than on the twenty that do not.
 ;
 ; Structural module: no prompt text — every working is a caller parameter.
+; Context integration: std-considered-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   (# std/canon)
 
   ; ── closing deliberation where it buys nothing ──────────────────────────
@@ -63,7 +66,7 @@
   ;
   ; Cost: exactly what `work` costs. The wrapper is free — what it changes is
   ; how the call is spent, never how many are made.
-  (_ std-terse (var A) (var A))
+  (_ std-terse (? A) (? A))
   (~ std-terse (work) '(>-< ,work))
 
   ; (std-decided question) — a 0/1 verdict, asked the cheap way.
@@ -91,7 +94,7 @@
   ;   right   the second result.
   ;
   ; Cost: two firings plus one mediation.
-  (_ std-sorted ([Sorted] (var J) (var A) (var A)) (var B))
+  (_ std-sorted ([Sorted] (? J) (? A) (? A)) (? B))
   (~ std-sorted (judge left right)
     '(>-< ([,judge] ,left ,right)))
 
@@ -106,7 +109,7 @@
   ; not pay for it.
   ;
   ; Cost: exactly what `work` costs.
-  (_ std-reasoned (var A) (var A))
+  (_ std-reasoned (? A) (? A))
   (~ std-reasoned (work) '(<-> ,work))
 
   ; (std-accountable work) — a decision that must be explainable afterwards.
@@ -120,7 +123,7 @@
   ; summary written afterwards by something that was not there.
   ;
   ; Cost: exactly what `work` costs.
-  (_ std-accountable (var A) (var A))
+  (_ std-accountable (? A) (? A))
   (~ std-accountable (work) '(<-> ,work))
 
   ; ── the shape a whole run wants ─────────────────────────────────────────
@@ -156,7 +159,7 @@
   ;
   ; Cost: the same call. What changes is what the call is allowed to spend on
   ; thinking, which on a reasoning model is most of what it spends.
-  (_ std-hard (var A) (var A))
+  (_ std-hard (? A) (? A))
   (~ std-hard (work) '(: max ,work))
 
   ; (std-deliberated work) — think as hard as possible, and keep why.
@@ -169,7 +172,7 @@
   ; expensive way to learn nothing.
   ;
   ; Cost: exactly what `work` costs.
-  (_ std-deliberated (var A) (var A))
+  (_ std-deliberated (? A) (? A))
   (~ std-deliberated (work) '(: max (<-> ,work)))
 
   ; (std-panel judge a b c) — three readings deliberated, one verdict not.
@@ -182,7 +185,28 @@
   ; an argument. A symbol judge makes that mediation free as well as terse.
   ;
   ; Cost: three firings, plus the mediation if the judge is a prompt.
-  (_ std-panel ([Panel] (var J) (var A) (var A) (var A)) (var A))
+  (_ std-panel ([Panel] (? J) (? A) (? A) (? A)) (? A))
   (~ std-panel (judge a b c)
     '(>-< ([,judge] (<-> ,a) (<-> ,b) (<-> ,c))))
+
+  ; (std-considered-context scope query worker gate) — Run a reasoned worker on archived context, then the caller-supplied closing gate.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;   gate   complete closing-gate expression.
+  ;
+  ; Example:
+  ;   (std-considered-context scope query worker gate)
+  ; Cost: Worker cost plus gate cost.
+  (~ std-considered-context (scope query worker gate)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (
+      std-considered
+      (
+        ,worker
+        selected)
+      ,gate)))
 )

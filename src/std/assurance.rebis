@@ -21,7 +21,10 @@
 ; Judge convention, as everywhere in std: a SYMBOL judge mediates
 ; deterministically and fires no model; a prompt or program judge mediates
 ; conventionally and costs one call.
+; Context integration: std-review-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-verified judge worker verifier task) — compare an independent worker
   ; result against the same result passed through a verifier.
   ;
@@ -39,8 +42,8 @@
   ; Example:
   ;   (std-verified verified-deployment design check migration-task)
   (_ std-verified
-     ([Verification] (-> ([Pair] (var A) (var A)) (var R)) (var W) (var V) (var T))
-     (var R))
+     ([Verification] (-> ([Pair] (? A) (? A)) (? R)) (? W) (? V) (? T))
+     (? R))
   (~ std-verified (judge worker verifier task)
     '([,judge]
       (,worker ,task)
@@ -69,8 +72,8 @@
   ; Example:
   ;   (std-review strongest-safe-plan design attack repair retry-queue-task)
   (_ std-review
-     ([Reviewing] (-> ([Pair] (var A) (var A)) (var R)) (var W) (var C) (var P) (var T))
-     (var R))
+     ([Reviewing] (-> ([Pair] (? A) (? A)) (? R)) (? W) (? C) (? P) (? T))
+     (? R))
   (~ std-review (judge worker critic repairer task)
     '([,judge]
       (,worker ,task)
@@ -103,9 +106,9 @@
   ; Example:
   ;   (std-repair-until improve attack repair settled draft-with-rollback-risk)
   (_ std-repair-until
-     ([Repair-Until] (-> (var A) (var W)) (-> (var A) (var C)) (-> (var A) (var A))
-                     (-> (var A) Verdict) (var A))
-     (var A))
+     ([Repair-Until] (-> (? A) (? W)) (-> (? A) (? C)) (-> (? A) (? A))
+                     (-> (? A) Verdict) (? A))
+     (? A))
   (~ std-repair-until (worker critic repairer stop value)
     '(% (,stop ,value)
       ,value
@@ -146,8 +149,8 @@
   ; Example:
   ;   (std-bounded draft-summary shorten-summary 280)
   (_ std-bounded
-     ([Bounded] (-> (var U) (var A)) (-> (var A) (var A)) Number)
-     (var A))
+     ([Bounded] (-> (? U) (? A)) (-> (? A) (? A)) Number)
+     (? A))
   (~ std-bounded (worker reviser max)
     '(= _drafted (,worker)
       (% |([more] ([length] _drafted) ,max)|
@@ -163,11 +166,35 @@
   ;
   ; Cost: one firing per round, same as `std-bounded`.
   (_ std-bounded-retry
-     ([Bounded-Retry] (-> (var A) (var A)) Number (var A))
-     (var A))
+     ([Bounded-Retry] (-> (? A) (? A)) Number (? A))
+     (? A))
   (~ std-bounded-retry (reviser max previous)
     '(= _revised (,reviser ,previous)
       (% |([more] ([length] _revised) ,max)|
         (std-bounded-retry ,reviser ,max _revised)
         _revised)))
+
+  ; (std-review-context scope query judge worker critic repairer) — Run the review strategy against one immutable context selection.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   judge   mediator expression; a symbol judges locally, an executable mediator may call models.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;   critic   one-argument macro; receives the subject or previous result as specified by the strategy.
+  ;   repairer   one-argument macro; receives the subject or previous result as specified by the strategy.
+  ;
+  ; Example:
+  ;   (std-review-context scope query judge worker critic repairer)
+  ; Cost: The existing review strategy: two worker invocations, critic, repairer, and judge mediation.
+  (~ std-review-context (scope query judge worker critic repairer)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (
+      std-review
+      ,judge
+      ,worker
+      ,critic
+      ,repairer
+      selected)))
 )

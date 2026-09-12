@@ -1,0 +1,23 @@
+{
+  "src/mediation.py": "c83de84305a3610e70ec5a93589539ec98237ad7ef8bd89dcd21493388a439cf",
+  "src/demo_mediation.py": "e019ef8b9af7a43e1cf014ebba2f0c040d88cfead46bf7bb356d7a8946f8d5a5",
+  "src/train_mediation.py": "14a5da805e65980cd9162223b6cb597b9c338dabb89e87e307edd6709309e004",
+  "src/fetch_mediation.py": "0f1f03243c827b8de71c97aaeb479f23b8d22b599d18ee3a4e96c55303175671",
+  "src/evaluate_mediation.py": "256a9da75b11676768ff5d615a8486ceb38fa33887586791187a716f49a6583f",
+  "src/mediation_report.py": "cb07e62bd36e5954533930b02ec41c765b350a98be947459be99cf82ce2fe54b",
+  "src/verify_mediation.py": "9a5b23ae0f290a0afbc4dfc0dd24fb8fc12ba3afb04cdc1d2e5726983d66d6b6",
+  "protocol_sha256": "34251984ecb034f17efd455ea790787046b85a1da8bfad27fa1b7c800959b463",
+  "shared_dependencies": {
+    "src/commitment.py": "651f0675ebd02b6e47cee076d4f220b59844e86b196d308e9f1e424d0c64b058",
+    "src/train.py": "485a0a2c76c9c16694dba5a33d836f3c14f3f260de53ee3a011b4d82d0f70062",
+    "src/care.py": "f0513d8d094711cfee0828fd77872930c79cafe605f45fcb07980a5a2c096bf1",
+    "src/fetch_scope.py": "abdab9e95be313615884df270feff80a74e35f3a1127c5768d423fc0b048f88c",
+    "data/manifest.json": "e67d4a721a3bfcb6d5aef22f8cbfc0d18c32789892b1151a3d6d9c0b4fefa002"
+  },
+  "rebis_revision": "f30cf6a04db06a27db7b9e3b095588b75f387589",
+  "rebis_documents": {
+    "src/std/dialectic.rebis": "173ed1e220a2554b202aa049d8f7159694dc31163a94dda74d80583a92d4c7c3",
+    "src/std/assurance.rebis": "3f0882923b19aee185ffcc3a9454cce017c45203c4141aeecc2576f084381d67",
+    "docs/ALGEBRA.md": "fbcfebcc534242fcf08ede14d259c90a2ac1a006309f2a418c6de01ed1fdedab"
+  }
+}

@@ -14,3 +14,6 @@ chmod +x presentation/build.sh
 The source is semantic HTML and CSS. Diagrams are code-native circles, arrows,
 squares, and planes; there are no remote assets or raster screenshots. Set
 `CHROMIUM=/path/to/chromium` to choose a renderer explicitly.
+
+The memory slide distinguishes accepted evidence from charged context trees,
+including nested `?< ... >`, navigation, typed flow and bounded rendering.

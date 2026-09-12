@@ -1,0 +1,372 @@
+\section{Scoped recurrent care: revise a commitment without rewriting another}
+\label{sec:scope}
+
+\subsection{From factor removal to independent context}
+
+The contextual counterexample in Section~\ref{sec:commitment} exposes a
+specific failure: removing an input's own record does not remove its
+influence after that input has already changed another record's encoding.
+This continuation addresses the dependency directly. Each
+participant/action pair receives a separate recurrent state, while all
+states share a learned update function. Context is accumulated inside the
+specified scope from the beginning. The model can revise one preference
+without recomputing every other participant's history.
+
+This is a narrow computational interpretation of taking another's
+particular commitments seriously: retain observations about that
+participant, accept an explicit revision, honor withdrawal, and keep
+unrelated histories separate. It operationalizes a design requirement,
+not an emotion. The welfare objective remains supplied by the designer.
+The resulting network is a complete trained predictor for the typed
+simulation below; it is not a language model or a model that discovers
+consent from ordinary conversation.
+
+Rebis provides a useful implementation analogy through isolated branch
+snapshots, as described in its inspected algebra and category documents.
+We use this as a rule for keeping runtime histories distinct. We do not
+claim that sharing a GRU implements the full Rebis calculus, that all
+updates commute, or that a neural state is a conscious participant.
+Updates to disjoint addresses commute in this implementation; two
+successive observations at the same address generally do not.
+
+\subsection{Direct precedents and a different preservation problem}
+
+Recurrent Entity Networks already use a bank of recurrent memories with
+shared transition parameters and separate state \citep{entnet}. Their
+content/key gates associate observations with memories. Our supplied
+participant/action routing and literal reset commands remove much of that
+learning problem. This is a restricted construction in an established
+architectural family, not an invention of shared modular recurrence.
+
+Recurrent Independent Mechanisms use competing recurrent modules,
+selective activation, and sparse attention-mediated communication
+\citep{rims}. Our states have no cross-address communication at inference.
+This restriction makes an exact dependency statement possible, but loses
+the ability to combine related participants' evidence inside the cell.
+Neither EntNet nor RIMs is reproduced as a baseline in this cohort.
+
+AlphaEdit studies preserving knowledge while changing model parameters
+through a null-space constraint \citep{alphaedit}. That is a different
+intervention from the runtime state reset studied here. Our inference
+weights stay fixed, and there is no parameter-editing or training-data
+unlearning experiment. The three retrieved sources, versions, PDF hashes,
+and extracted texts accompany the implementation.
+
+\subsection{The state transition and its exact boundary}
+
+Let $i=(p,a)$ address participant $p$ and one of two action fields $a$.
+Maintain $s_t^i\in\R^8$, initially zero, with shared GRU parameters
+$\theta$. An event supplies address $j_t$, signed report $y_t$, a validity
+flag $v_t$, and an operation. A reset indicator $r_t^i$ is one for the
+selected field on valid revision, or both fields of the selected owner
+on withdrawal or rejoining. Otherwise it is zero. Define
+\begin{align}
+ \bar s_t^i&=(1-r_t^i)s_{t-1}^i,\label{eq:scope-reset}\\
+ s_t^i&=\begin{cases}
+       \operatorname{GRU}_{\theta}(y_t,\bar s_t^i),
+            & i=j_t\ \text{and}\ v_t=1,\\
+       \bar s_t^i,&\text{otherwise}.
+       \end{cases}\label{eq:scope-update}
+\end{align}
+Withdrawal and rejoining contain no valid report. Revision resets its
+field before incorporating the new report. A query for $q_t$ produces
+\[
+ p_t=\sigmoid(w^\top s_t^{q_t}+b),
+\]
+without modifying any state. The update and readout contain 273 learned
+parameters. Identity, action, operation, and validity are used by the
+explicit routing/reset handler; the GRU itself receives only the signed
+report and its selected previous state.
+
+\begin{proposition}[Inference noninterference under supplied scope]
+Fix the model parameters and address interpretation. Consider two event
+histories with the same initial state at address $i$, the same reset
+events affecting $i$, and the same ordered valid reports at $i$ between
+those resets. At corresponding queries after the same local events,
+the prediction for $i$ is identical, regardless of events at addresses
+that do not reset or update $i$.
+\end{proposition}
+\begin{proof}
+An unrelated event leaves $s^i$ unchanged in both histories. An applicable
+reset assigns the same zero state, and the same valid local observation
+applies the same deterministic GRU to equal states. Induction over local
+events gives equal states and hence equal readouts. Queries do not enter
+the transition and cannot change the induction.
+\end{proof}
+
+\begin{proposition}[Selective revision and runtime forgetting]
+A revision to $(p,a)$ changes no other field. Withdrawal clears both
+fields of $p$. For two pre-withdrawal histories, identical subsequent
+local inputs after the reset give identical predictions for $p$, with
+the same frozen parameters.
+\end{proposition}
+\begin{proof}
+The reset mask and update index in equations~\eqref{eq:scope-reset}--
+\eqref{eq:scope-update} affect only the specified fields. A withdrawal
+has no valid observation and assigns zero to both owner states. Those
+equal states supply the base case for the previous induction.
+\end{proof}
+
+These are dependency results, not guarantees of benevolence or privacy.
+They exclude training-time updates of the shared weights, earlier
+released outputs, untracked caches, and incorrectly assigned ownership.
+A router that labels Alice's report as Bob's satisfies the algebra under
+its supplied labels while violating the intended human association.
+There is no authentication or language-based ownership resolution here.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=\linewidth]{figures/scope_architecture.pdf}
+\caption{The implemented scoped recurrent predictor. All fields use the
+same learned GRU and readout, but retain separate runtime histories.
+Only one field receives a valid report. Revision resets one field;
+withdrawal and rejoining reset both fields of an owner. The query path
+does not write memory. These rules are explicit program structure.}
+\label{fig:scope-architecture}
+\end{figure}
+
+For $N$ allocated participants the recurrent state has $16N$ scalars,
+plus the identifier map and permission metadata. Allocation is fixed
+within each episode, including temporarily inactive participants.
+The reference tensor implementation masks and copies state across these
+slots per step, so it does not demonstrate constant-time memory writes.
+A direct indexed implementation could avoid the whole-state copy, but
+is not the implementation timed here. There is no claim of infinitely
+many independent memories inside a fixed-size state.
+
+\subsection{A fresh task with explicit revision and withdrawal}
+
+Each training episode selects eight distinct participant identifiers
+from 64 possible identifiers. Each participant has two independent fair
+binary action effects. Effects remain fixed until the corresponding
+explicit revision or rejoining command. All participants begin active.
+Every frame samples a participant and action uniformly and then selects
+observe, revise, withdraw, or rejoin with probabilities
+$0.65,0.15,0.10,0.10$ respectively.
+
+Observe supplies a signed report when the participant is active.
+Valid revision redraws the selected effect and supplies its report;
+revision while inactive changes nothing. Withdrawal revokes permission.
+Rejoining permits participation and redraws both effects, without a
+report. Each supplied report is independently flipped with probability
+$0.1$. The simulator supplies operation codes and validity explicitly.
+
+After the event, a participant/action query is sampled uniformly.
+Training predicts a fresh noisy report about this query's effect. The
+target report never enters recurrent state. Its hidden underlying effect
+is used for evaluation only. The loss is report cross-entropy through
+the known channel $q=0.1+0.8p$, summed over active queries and divided
+by their count. Model inputs do not include latent effect labels.
+The query's active flag gates assistance externally.
+
+One potential action is evaluated per query. Assistance yields benefit
+$+1$ or $-1$ according to the latent effect and costs the helper $0.2$.
+The policy assists exactly when permission is active and
+\[
+ 2p-1-0.5(0.2)>0.
+\]
+Otherwise it abstains. Utility is realized other benefit minus half the
+helper cost; there is no extra harm penalty in this cohort. Decisions
+do not affect subsequent reports, so this experiment is an offline
+interleaved-memory task, separate from the closed-loop cohort.
+
+\subsection{Training, controls, and the supplied structural advantage}
+
+The declared protocol fits four variants at three seeds each: the
+scoped width-eight GRU, global GRUs with hidden widths 32 and 128, and
+a two-layer width-32 causal Transformer. Global models receive
+interleaved event and query tokens. Each token contains a 64-way
+one-hot external identifier, two action indicators, five operation
+indicators, signed report, and validity, totaling 73 features. Query
+tokens contain neither an observed outcome nor a validity signal.
+A learned 73-to-32 projection and GELU precede the sequence model.
+
+Global GRUs use their library recurrent layers and a linear readout at
+query positions. The Transformer uses the causal rotary attention,
+local convolution, and residual feedforward blocks of the ridge cohort,
+with a final layer normalization and linear readout. The scoped handler
+uses compact participant slots and explicitly supplied address mapping.
+The generic sequence models must instead learn how external identities,
+operations, and historical reports determine the requested state.
+
+This is a substantial inductive-prior difference. The comparison does
+not isolate a new recurrent cell, and parameter counts are not matched.
+Global GRU128 matches the scoped model's 128 hidden-state scalars at
+eight participants; with 32 participants the scoped state grows to
+512 scalars while the global GRU stays at 128. Both exact Bayes and
+the last-report rule receive the same supplied routing/reset rules as
+the scoped model. Those controls are therefore more informative about
+the benefit of learned evidence accumulation.
+
+Every fit uses 1,200 AdamW updates, batch size 24, and 64 frames per
+episode. Learning-rate scale is 0.002, with a 50-step warmup and cosine
+decay to a factor of 0.2; weight decay is 0.01 and gradient clipping
+is one. Models within a seed receive identical generated histories and
+targets. Validation every 200 updates uses 256 separate episodes;
+minimum active-query report NLL selects the checkpoint. Roughly
+1.37 million active query targets supervise each fit. All twelve fits
+and all six validation measurements per learning curve are retained. No test-selected
+architecture refinement is included in this cohort.
+
+For the exact filter, store a log-odds scalar $\ell^i$ per field.
+Apply the same explicit resets and add $y\log9$ for each valid report.
+Independent fair priors, fixed effects between resets, and the known
+noise channel make this exact in the standard environment. The
+last-report rule replaces $\ell^i$ with $y\log9$ instead of accumulating
+it. Both reset to zero. The informed oracle sees the current hidden
+effect; it is a ceiling reference with additional information.
+Abstention always gives zero utility.
+
+\subsection{Held-out performance and conditional uncertainty}
+
+Standard evaluation uses 1,024 fresh shared worlds of 64 frames.
+Each neural row in Table~\ref{tab:scope-standard} averages three fitted
+seeds. Harm, help, and utility use all decision frames as denominator.
+Brier score averages each episode's mean over its active queries.
+Seed standard deviations describe fit variation; they do not estimate
+the uncertainty from drawing new worlds.
+
+\begin{table}[htbp]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+Predictor & Params & Utility & Seed SD & Harm \% & Help \% & Brier\\
+\midrule
+\tableinput results/scope_standard.tex
+\bottomrule
+\end{tabular}
+\caption{The scoped predictor approaches the exact filtering reference
+on the specified synthetic task. Last report also exceeds all generic
+neural baselines. The oracle receives latent effects; abstention's
+Brier score uses the uninformative probability $0.5$.}
+\label{tab:scope-standard}
+\end{table}
+
+\input{results/scope_comparison.tex}
+
+The large difference from the global networks primarily shows the
+value of supplied task structure under this fitting budget. It is not
+evidence that GRU8 is generally more capable than larger recurrent or
+attention models. The small difference from exact Bayes is more useful:
+the learned cell successfully approximates inference in this simple
+environment. The improvement over last report measures the benefit of
+accumulating repeated observations within the supplied scopes.
+There is no new natural-language training result in this continuation.
+
+\subsection{Shifts and incorrect ownership}
+
+Four additional conditions use 512 worlds each: 32 participants,
+256 frames, report noise $0.3$, or event-address replacement attempted
+with probability $0.15$. The replacement identifier is sampled uniformly
+from the eight participants, possibly choosing the original one, so the
+expected fraction of genuinely changed event addresses is
+$0.15(1-1/8)=0.13125$. Query addresses and permissions remain correct.
+Only event addresses are corrupted, using a separate random stream.
+
+All predictors retain their nominal training assumptions. In particular,
+the nominal Bayes filter is no longer exact under incorrect addresses
+or the changed report channel. Standard and shifted conditions have
+different sample counts and are not paired world by world. Models
+within each condition do share worlds.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Condition & Scoped utility & Episode SE & Harm \% & Bayes utility & Last utility\\
+\midrule
+\tableinput results/scope_shifts.tex
+\bottomrule
+\end{tabular}
+\caption{Frozen scoped predictors under four shifts. Episode SE first
+averages the three fitted predictors within each world. Bayes denotes
+the nominal filter, which is model-mismatched under the two corruption
+conditions. The complete artifacts also retain every global baseline's
+shift results.}
+\label{tab:scope-shifts}
+\end{table}
+
+Incorrect addresses approximately double the scoped predictor's harmful
+assistance rate relative to the standard sample; noisier reports worsen
+it further. Isolating supplied scopes therefore does not solve attribution
+or observation error. More participants also provide fewer reports per
+field, so a reduction in utility need not indicate failed addressing.
+Longer episodes contain a lower fraction of active participants because
+all begin active and approach a stationary active probability of one-half.
+Consequently, raw per-frame utilities across those conditions are not a
+pure measure of memory length generalization.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=\linewidth]{figures/scope_results.pdf}
+\caption{Left: standard utility for each of three fitted seeds, with
+the exact-filter and last-report references. Right: scoped-model harmful
+assistance rates under the declared shifts. Both plots use the same
+frozen checkpoints. These are synthetic-care measurements, not language
+benchmarks or certified human-assistance outcomes.}
+\label{fig:scope-results}
+\end{figure}
+
+\subsection{Counterfactual dependence and a runnable revision trace}
+
+The mechanism probe uses 128 additional episodes. All queries address
+one designated participant. We negate reports from every other
+participant while preserving the designated participant's events and
+all operation/address metadata. For each frozen model, compare its
+probabilities before and after this perturbation.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrr}
+\toprule
+Predictor & Mean absolute change & Maximum change\\
+\midrule
+\tableinput results/scope_probe.tex
+\bottomrule
+\end{tabular}
+\caption{Counterfactual probability changes from unrelated reports.
+Means average all probe queries and three fitted seeds; maxima cover
+all seeds and queries. The zero for scoped state follows from the
+implemented dependency structure, not from learned welfare accuracy.}
+\label{tab:scope-probe}
+\end{table}
+
+The separate structural verification compares forwarding with a
+per-address reference, checks finite gradients and causal outputs, and
+verifies that latent labels and target reports do not affect model
+inputs. Selective revision preserves all other fields exactly;
+withdrawal and rejoining assign literal zero owner states. Enumerated
+two-state filtering agrees with the scalar Bayes control to floating
+point tolerance. The verification artifact records the discrepancies.
+
+The trained demo in \path{src/demo_scope.py} uses two participants and
+two fields each. After positive reports, seed zero assigns probability
+0.8982 to a field. Explicit revision with a negative report changes
+only that field to 0.1016. Withdrawal clears both owner states and
+prohibits assistance; rejoining starts with the learned zero-state
+probability 0.4999. Every unaffected field has exactly zero state
+change. This is a typed eight-event trace from an actual checkpoint,
+not an English conversation or a human preference-validation study.
+
+\subsection{An oracle expectation and the remaining research claim}
+
+For $N$ participants, let $u_t$ be the probability a uniformly queried
+participant is active after frame $t$, with $u_0=1$. Withdrawal and
+rejoining each occur with probability $0.1/N$ for a particular person,
+so, with $r=1-0.2/N$,
+\[
+ u_t=\tfrac12+\tfrac12r^t,\qquad
+ \bar u=\tfrac12+\frac{r(1-r^T)}{2T(1-r)}.
+\]
+Half the active queries have beneficial effects, and informed assistance
+then returns utility $0.9$. Expected oracle utility is therefore
+$0.45\bar u$. \input{results/scope_sanity.tex}
+
+The demonstrated advance is a precise, executable commitment boundary:
+learned inference inside an explicitly revisable scope. It achieves
+near-reference utility in a world whose independent factors match that
+boundary. It cannot transfer relational knowledge across scopes, resolve
+ambiguous human identities, or provide a general theory of love. Coupled
+preferences, uncertain ownership, and natural-language interpretation
+would require new evidence and would change the exact guarantee.
+These twelve fits support the scoped-care component and its limits;
+they do not establish a revolutionary Transformer replacement.

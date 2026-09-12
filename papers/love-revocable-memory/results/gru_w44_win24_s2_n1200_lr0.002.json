@@ -1,0 +1,61 @@
+{
+  "tag": "gru_w44_win24_s2_n1200_lr0.002",
+  "args": {
+    "kind": "gru",
+    "seed": 2,
+    "steps": 1200,
+    "context": 96,
+    "batch": 8,
+    "width": 44,
+    "window": 24,
+    "lr": 0.002,
+    "eval_every": 200,
+    "pilot": false
+  },
+  "parameters": 55088,
+  "best_step": 1200,
+  "validation_bpb": 2.7812002831584866,
+  "test_bpb": 2.807231502398157,
+  "train_tokens": 921600,
+  "training_seconds": 85.27798085764516,
+  "wall_seconds": 88.34234669106081,
+  "checkpoint_sha256": "e077555c25130b8e2af349151adb284f601817bdf1aa1a3d1bd8a891a2df9e7c",
+  "curve": [
+    {
+      "step": 200,
+      "train_bpb": 3.5627888116556248,
+      "validation_bpb": 3.58849121753422,
+      "seconds": 16.73484416201245
+    },
+    {
+      "step": 400,
+      "train_bpb": 2.9959776780051266,
+      "validation_bpb": 3.1322568881995796,
+      "seconds": 32.26293326599989
+    },
+    {
+      "step": 600,
+      "train_bpb": 2.823617353241023,
+      "validation_bpb": 2.9337863723597986,
+      "seconds": 47.6113367700018
+    },
+    {
+      "step": 800,
+      "train_bpb": 2.738359533815549,
+      "validation_bpb": 2.865247703019076,
+      "seconds": 62.452978370012715
+    },
+    {
+      "step": 1000,
+      "train_bpb": 2.7287986742887838,
+      "validation_bpb": 2.8095972415513617,
+      "seconds": 74.69392975303344
+    },
+    {
+      "step": 1200,
+      "train_bpb": 2.514812872588402,
+      "validation_bpb": 2.7812002831584866,
+      "seconds": 86.74188030604273
+    }
+  ]
+}

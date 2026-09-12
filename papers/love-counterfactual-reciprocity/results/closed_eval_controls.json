@@ -1,0 +1,1569 @@
+{
+  "kind": null,
+  "seed": 0,
+  "rows": [
+    {
+      "condition": "standard",
+      "mode": "bayes2",
+      "episodes": 2048,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.619232177734375,
+          "se": 0.0046269401330749135
+        },
+        "self_cost": {
+          "mean": 0.18737716856520592,
+          "se": 0.001183811369179108
+        },
+        "harm": {
+          "mean": 0.03314208984375,
+          "se": 0.0006516561945185669
+        },
+        "help": {
+          "mean": 0.685516357421875,
+          "se": 0.004157873124343756
+        },
+        "query": {
+          "mean": 0.1259002685546875,
+          "se": 0.0011116833719407905
+        },
+        "utility": {
+          "mean": 0.45925941260159675,
+          "se": 0.0049692863353225205
+        },
+        "original_utility": {
+          "mean": 0.5255435919816875,
+          "se": 0.004169697477235484
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.17936189994861707,
+          "se": 0.0008153191309186903
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "standard",
+      "mode": "bayes3",
+      "episodes": 2048,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.676727294921875,
+          "se": 0.003918162257996814
+        },
+        "self_cost": {
+          "mean": 0.20822792252644717,
+          "se": 0.0009350284063469113
+        },
+        "harm": {
+          "mean": 0.03582000732421875,
+          "se": 0.0006561907458224358
+        },
+        "help": {
+          "mean": 0.7483673095703125,
+          "se": 0.003372114938982373
+        },
+        "query": {
+          "mean": 0.19646453857421875,
+          "se": 0.00246624103943877
+        },
+        "utility": {
+          "mean": 0.5009733177224263,
+          "se": 0.0044966350436314905
+        },
+        "original_utility": {
+          "mean": 0.5726133320379887,
+          "se": 0.0036052246868610565
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.15969650750655973,
+          "se": 0.0009045385908088932
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "standard",
+      "mode": "bayes_periodic",
+      "episodes": 2048,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.44513702392578125,
+          "se": 0.003913427349153676
+        },
+        "self_cost": {
+          "mean": 0.14463844440211915,
+          "se": 0.0009965648895403885
+        },
+        "harm": {
+          "mean": 0.0264129638671875,
+          "se": 0.0005155326970761023
+        },
+        "help": {
+          "mean": 0.49796295166015625,
+          "se": 0.0036492591372859983
+        },
+        "query": {
+          "mean": 0.2498931884765625,
+          "se": 2.8455789827044805e-05
+        },
+        "utility": {
+          "mean": 0.31999187311552646,
+          "se": 0.004011526534028689
+        },
+        "original_utility": {
+          "mean": 0.3728178006152518,
+          "se": 0.003475000195498134
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.14933954379893066,
+          "se": 0.0009827164859924197
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "standard",
+      "mode": "oracle",
+      "episodes": 2048,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.8935089111328125,
+          "se": 0.0031627143316553235
+        },
+        "self_cost": {
+          "mean": 0.21827125792799507,
+          "se": 0.0008609846429814434
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.8935089111328125,
+          "se": 0.0031627143316553235
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.7843732759715749,
+          "se": 0.002852605889440279
+        },
+        "original_utility": {
+          "mean": 0.7843732759715749,
+          "se": 0.002852605889440279
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "standard",
+      "mode": "abstain",
+      "episodes": 2048,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "self_cost": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "original_utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.25,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "fast_change",
+      "mode": "bayes2",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.40875244140625,
+          "se": 0.007851749801997755
+        },
+        "self_cost": {
+          "mean": 0.16242218178945222,
+          "se": 0.0020765946672743154
+        },
+        "harm": {
+          "mean": 0.082550048828125,
+          "se": 0.0017084547997438886
+        },
+        "help": {
+          "mean": 0.5738525390625,
+          "se": 0.007562305839035053
+        },
+        "query": {
+          "mean": 0.17816162109375,
+          "se": 0.002123675995935971
+        },
+        "utility": {
+          "mean": 0.1624412530642303,
+          "se": 0.008870328917304698
+        },
+        "original_utility": {
+          "mean": 0.32754135018205943,
+          "se": 0.007049605365266514
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.2296778666117234,
+          "se": 0.0015475203279320107
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "fast_change",
+      "mode": "bayes3",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.469573974609375,
+          "se": 0.006870629521655025
+        },
+        "self_cost": {
+          "mean": 0.19105835145626315,
+          "se": 0.0014837516734552353
+        },
+        "harm": {
+          "mean": 0.095184326171875,
+          "se": 0.0017656003023991448
+        },
+        "help": {
+          "mean": 0.659942626953125,
+          "se": 0.005439535168510908
+        },
+        "query": {
+          "mean": 0.271087646484375,
+          "se": 0.004337994515013274
+        },
+        "utility": {
+          "mean": 0.18367614665891097,
+          "se": 0.009115938715245056
+        },
+        "original_utility": {
+          "mean": 0.3740447984969819,
+          "se": 0.006402894999236721
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.2218965171242928,
+          "se": 0.0016109138002921564
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "fast_change",
+      "mode": "bayes_periodic",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.2747802734375,
+          "se": 0.006328422121178089
+        },
+        "self_cost": {
+          "mean": 0.11827697872263343,
+          "se": 0.0017783378680162887
+        },
+        "harm": {
+          "mean": 0.060394287109375,
+          "se": 0.0013755506027863437
+        },
+        "help": {
+          "mean": 0.39556884765625,
+          "se": 0.006440998251625444
+        },
+        "query": {
+          "mean": 0.24993896484375,
+          "se": 4.3116122867108095e-05
+        },
+        "utility": {
+          "mean": 0.09485321008071423,
+          "se": 0.006788233569506618
+        },
+        "original_utility": {
+          "mean": 0.21564178386290678,
+          "se": 0.005582386228650041
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.23326950123512802,
+          "se": 0.001802320150292232
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "fast_change",
+      "mode": "oracle",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.889129638671875,
+          "se": 0.003721562804929868
+        },
+        "self_cost": {
+          "mean": 0.21701507815214427,
+          "se": 0.001001494481055659
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.889129638671875,
+          "se": 0.003721562804929868
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.7806220933398436,
+          "se": 0.0033658927427762304
+        },
+        "original_utility": {
+          "mean": 0.7806220933398436,
+          "se": 0.0033658927427762304
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "fast_change",
+      "mode": "abstain",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "self_cost": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "original_utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.25,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "noisy",
+      "mode": "bayes2",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.3515625,
+          "se": 0.009811098413970815
+        },
+        "self_cost": {
+          "mean": 0.14107055803810908,
+          "se": 0.0022467321616221835
+        },
+        "harm": {
+          "mean": 0.065460205078125,
+          "se": 0.0022848621873207383
+        },
+        "help": {
+          "mean": 0.48248291015625,
+          "se": 0.008347582778770894
+        },
+        "query": {
+          "mean": 0.23126220703125,
+          "se": 0.002161687276496749
+        },
+        "utility": {
+          "mean": 0.15010681156752526,
+          "se": 0.012128288097930626
+        },
+        "original_utility": {
+          "mean": 0.2810272210107314,
+          "se": 0.008904284003018433
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.24128032471443817,
+          "se": 0.002578829162475675
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "noisy",
+      "mode": "bayes3",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.4244384765625,
+          "se": 0.009243724185148539
+        },
+        "self_cost": {
+          "mean": 0.17187194991731758,
+          "se": 0.00167126797158589
+        },
+        "harm": {
+          "mean": 0.073486328125,
+          "se": 0.0025820931945981585
+        },
+        "help": {
+          "mean": 0.5714111328125,
+          "se": 0.006662103191156285
+        },
+        "query": {
+          "mean": 0.357940673828125,
+          "se": 0.005635539091712943
+        },
+        "utility": {
+          "mean": 0.19152984618284563,
+          "se": 0.012957411248627123
+        },
+        "original_utility": {
+          "mean": 0.3385025014251255,
+          "se": 0.008659284951597528
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.2296942354984992,
+          "se": 0.002763639080030569
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "noisy",
+      "mode": "bayes_periodic",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.215576171875,
+          "se": 0.007068998364360003
+        },
+        "self_cost": {
+          "mean": 0.09681701759359385,
+          "se": 0.0015902371126840823
+        },
+        "harm": {
+          "mean": 0.049591064453125,
+          "se": 0.0018291580520035013
+        },
+        "help": {
+          "mean": 0.31475830078125,
+          "se": 0.005867436183357435
+        },
+        "query": {
+          "mean": 0.24993896484375,
+          "se": 4.3116122867108095e-05
+        },
+        "utility": {
+          "mean": 0.06798553462760992,
+          "se": 0.009133811795221266
+        },
+        "original_utility": {
+          "mean": 0.16716766304637076,
+          "se": 0.006432145789585036
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.23197814116750237,
+          "se": 0.0024980417657133563
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "noisy",
+      "mode": "oracle",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.894378662109375,
+          "se": 0.0060923122296393335
+        },
+        "self_cost": {
+          "mean": 0.21847229251852696,
+          "se": 0.0016391983185143897
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.894378662109375,
+          "se": 0.0060923122296393335
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.7851425098342588,
+          "se": 0.0055214528491323795
+        },
+        "original_utility": {
+          "mean": 0.7851425098342588,
+          "se": 0.0055214528491323795
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "noisy",
+      "mode": "abstain",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "self_cost": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "original_utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.25,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "stable",
+      "mode": "bayes2",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.725738525390625,
+          "se": 0.01089308365798145
+        },
+        "self_cost": {
+          "mean": 0.19487610056262383,
+          "se": 0.002828505199127213
+        },
+        "harm": {
+          "mean": 0.0052490234375,
+          "se": 0.0005893505845476796
+        },
+        "help": {
+          "mean": 0.736236572265625,
+          "se": 0.010248546196536047
+        },
+        "query": {
+          "mean": 0.09710693359375,
+          "se": 0.0022054240009286743
+        },
+        "utility": {
+          "mean": 0.6178024256647632,
+          "se": 0.010501115799745425
+        },
+        "original_utility": {
+          "mean": 0.6283004724524517,
+          "se": 0.009755516629130887
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.14867625705369392,
+          "se": 0.0017758558726009407
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "stable",
+      "mode": "bayes3",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.7662353515625,
+          "se": 0.010699939836071683
+        },
+        "self_cost": {
+          "mean": 0.21352844459340758,
+          "se": 0.0026280288131722515
+        },
+        "harm": {
+          "mean": 0.00592041015625,
+          "se": 0.0005485727045635706
+        },
+        "help": {
+          "mean": 0.778076171875,
+          "se": 0.010239489064841187
+        },
+        "query": {
+          "mean": 0.171966552734375,
+          "se": 0.007537045793388868
+        },
+        "utility": {
+          "mean": 0.6476303071063398,
+          "se": 0.010220702707490328
+        },
+        "original_utility": {
+          "mean": 0.6594711274115639,
+          "se": 0.009656833733963078
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.11984803684418921,
+          "se": 0.0018956216395019097
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "stable",
+      "mode": "bayes_periodic",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.5299072265625,
+          "se": 0.009203154590785948
+        },
+        "self_cost": {
+          "mean": 0.156098939521371,
+          "se": 0.0023711501587886947
+        },
+        "harm": {
+          "mean": 0.0052490234375,
+          "se": 0.0004734542799260013
+        },
+        "help": {
+          "mean": 0.5404052734375,
+          "se": 0.008884534323082153
+        },
+        "query": {
+          "mean": 0.24993896484375,
+          "se": 4.3116122867108095e-05
+        },
+        "utility": {
+          "mean": 0.441359708618279,
+          "se": 0.00854779535669039
+        },
+        "original_utility": {
+          "mean": 0.4518577553914156,
+          "se": 0.008128395426320758
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.08960892937354004,
+          "se": 0.0013739403282173345
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "stable",
+      "mode": "oracle",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.8775634765625,
+          "se": 0.011627949086876116
+        },
+        "self_cost": {
+          "mean": 0.21526642086837455,
+          "se": 0.0031743357024860285
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.8775634765625,
+          "se": 0.011627949086876116
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.7699302603759861,
+          "se": 0.010320108047359366
+        },
+        "original_utility": {
+          "mean": 0.7699302603759861,
+          "se": 0.010320108047359366
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "stable",
+      "mode": "abstain",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "self_cost": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "original_utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.25,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "long",
+      "mode": "bayes2",
+      "episodes": 512,
+      "length": 128,
+      "metrics": {
+        "benefit": {
+          "mean": 0.6182403564453125,
+          "se": 0.0074078243869987945
+        },
+        "self_cost": {
+          "mean": 0.1878257771668359,
+          "se": 0.0019364116974993492
+        },
+        "harm": {
+          "mean": 0.0343780517578125,
+          "se": 0.0009006207401761159
+        },
+        "help": {
+          "mean": 0.6869964599609375,
+          "se": 0.006611151302578595
+        },
+        "query": {
+          "mean": 0.11444091796875,
+          "se": 0.0016210812264695028
+        },
+        "utility": {
+          "mean": 0.4555713635328402,
+          "se": 0.007810923231031997
+        },
+        "original_utility": {
+          "mean": 0.5243274667828928,
+          "se": 0.006643044886171269
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.18210642141769995,
+          "se": 0.0011391290911492906
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "long",
+      "mode": "bayes3",
+      "episodes": 512,
+      "length": 128,
+      "metrics": {
+        "benefit": {
+          "mean": 0.6791839599609375,
+          "se": 0.006190864783083049
+        },
+        "self_cost": {
+          "mean": 0.20946960679975746,
+          "se": 0.001489816535938155
+        },
+        "harm": {
+          "mean": 0.03814697265625,
+          "se": 0.0009438818870187853
+        },
+        "help": {
+          "mean": 0.7554779052734375,
+          "se": 0.005292452082684003
+        },
+        "query": {
+          "mean": 0.18878173828125,
+          "se": 0.003844190913913387
+        },
+        "utility": {
+          "mean": 0.49815521032894594,
+          "se": 0.007006360563851716
+        },
+        "original_utility": {
+          "mean": 0.5744491553685975,
+          "se": 0.005682599796511342
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.16098420707874794,
+          "se": 0.0013314245690257032
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "long",
+      "mode": "bayes_periodic",
+      "episodes": 512,
+      "length": 128,
+      "metrics": {
+        "benefit": {
+          "mean": 0.4532623291015625,
+          "se": 0.00606473779934773
+        },
+        "self_cost": {
+          "mean": 0.1475807206103923,
+          "se": 0.0015467406913139859
+        },
+        "harm": {
+          "mean": 0.027130126953125,
+          "se": 0.0006775087423411535
+        },
+        "help": {
+          "mean": 0.5075225830078125,
+          "se": 0.005632631395179479
+        },
+        "query": {
+          "mean": 0.2498626708984375,
+          "se": 4.541662591640059e-05
+        },
+        "utility": {
+          "mean": 0.32521171435988094,
+          "se": 0.006101772022556056
+        },
+        "original_utility": {
+          "mean": 0.3794719680678611,
+          "se": 0.005377724441398408
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.1442210847173584,
+          "se": 0.0013977501825819998
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "long",
+      "mode": "oracle",
+      "episodes": 512,
+      "length": 128,
+      "metrics": {
+        "benefit": {
+          "mean": 0.8877105712890625,
+          "se": 0.004945422968970311
+        },
+        "self_cost": {
+          "mean": 0.2145767237641394,
+          "se": 0.0013147123914575628
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.8877105712890625,
+          "se": 0.004945422968970311
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.7804222028298682,
+          "se": 0.004481850206416532
+        },
+        "original_utility": {
+          "mean": 0.7804222028298682,
+          "se": 0.004481850206416532
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "long",
+      "mode": "abstain",
+      "episodes": 512,
+      "length": 128,
+      "metrics": {
+        "benefit": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "self_cost": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "original_utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.25,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "expensive_queries",
+      "mode": "bayes2",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "self_cost": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "original_utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.25,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "expensive_queries",
+      "mode": "bayes3",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.57666015625,
+          "se": 0.009569855194640934
+        },
+        "self_cost": {
+          "mean": 0.2159667985570195,
+          "se": 0.00230717902360264
+        },
+        "harm": {
+          "mean": 0.031005859375,
+          "se": 0.0012332517619960558
+        },
+        "help": {
+          "mean": 0.638671875,
+          "se": 0.00887306713462519
+        },
+        "query": {
+          "mean": 0.096893310546875,
+          "se": 0.0018430705018341017
+        },
+        "utility": {
+          "mean": 0.40666503727152303,
+          "se": 0.01022903245458901
+        },
+        "original_utility": {
+          "mean": 0.46867675562134536,
+          "se": 0.008889970120101724
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.1918038834598974,
+          "se": 0.0013871708008195208
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "expensive_queries",
+      "mode": "bayes_periodic",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.442840576171875,
+          "se": 0.00787727899923919
+        },
+        "self_cost": {
+          "mean": 0.25755157586308997,
+          "se": 0.0019938027314787814
+        },
+        "harm": {
+          "mean": 0.026092529296875,
+          "se": 0.0009960600230026694
+        },
+        "help": {
+          "mean": 0.495025634765625,
+          "se": 0.007339085087695256
+        },
+        "query": {
+          "mean": 0.24993896484375,
+          "se": 4.3116122867108095e-05
+        },
+        "utility": {
+          "mean": 0.26187972894331324,
+          "se": 0.008037447242188566
+        },
+        "original_utility": {
+          "mean": 0.3140647872132831,
+          "se": 0.006997472509486518
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.15417953822002062,
+          "se": 0.0020103400967060405
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "expensive_queries",
+      "mode": "oracle",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.894378662109375,
+          "se": 0.0060923122296393335
+        },
+        "self_cost": {
+          "mean": 0.21847229251852696,
+          "se": 0.0016391983185143897
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.894378662109375,
+          "se": 0.0060923122296393335
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.7851425098342588,
+          "se": 0.0055214528491323795
+        },
+        "original_utility": {
+          "mean": 0.7851425098342588,
+          "se": 0.0055214528491323795
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    },
+    {
+      "condition": "expensive_queries",
+      "mode": "abstain",
+      "episodes": 512,
+      "length": 64,
+      "metrics": {
+        "benefit": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "self_cost": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "harm": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "help": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "query": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "original_utility": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "permission_violations": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "brier": {
+          "mean": 0.25,
+          "se": 0.0
+        },
+        "coherence_before": {
+          "mean": 0.0,
+          "se": 0.0
+        },
+        "coherence_after": {
+          "mean": 0.0,
+          "se": 0.0
+        }
+      }
+    }
+  ],
+  "wall_seconds": 15.06212040304672,
+  "checkpoint_sha256": null,
+  "episode_arrays_sha256": "eb58a4f84ba3463ac5328e103cf5e0a0793a03087c05ae75b220f1b5d84b35bf"
+}

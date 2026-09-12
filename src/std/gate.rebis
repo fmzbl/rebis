@@ -18,7 +18,10 @@
 ;
 ; See std/geometry's std-holonomy for the figure this module is named after,
 ; written out with its circuit explicit.
+; Context integration: std-gate-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-gate topic work) — single-branch on-topic guard.
   ;
   ;   topic   a symbol naming what the answer must be about. Spell it as ONE
@@ -36,7 +39,7 @@
   ;
   ; Example:
   ;   (std-gate verified-root-cause explain-the-outage)
-  (_ std-gate ([Gate] Topic (var A)) (var A))
+  (_ std-gate ([Gate] Topic (? A)) (? A))
   (~ std-gate (topic work) '([,topic] ,work))
 
   ; (std-or-else topic primary fallback) — first-choice-with-a-backstop.
@@ -57,7 +60,7 @@
   ;
   ; Example:
   ;   (std-or-else migration-plan derive-from-schema derive-from-changelog)
-  (_ std-or-else ([OrElse] Topic (var A) (var A)) (var A))
+  (_ std-or-else ([OrElse] Topic (? A) (? A)) (? A))
   (~ std-or-else (topic primary fallback) '([,topic] ,primary ,fallback))
 
   ; (std-audit judge work redo) — converge two independent derivations of the
@@ -78,6 +81,30 @@
   ;
   ; Example:
   ;   (std-audit agreed-total sum-from-ledger sum-from-invoices)
-  (_ std-audit ([Audit] (var J) (var A) (var A)) (var A))
+  (_ std-audit ([Audit] (? J) (? A) (? A)) (? A))
   (~ std-audit (judge work redo) '([,judge] ,work ,redo))
+
+  ; (std-gate-context scope query worker missing) — Call worker only for nonempty context; otherwise run missing. Errors do not trigger missing.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;   missing   complete lazy continuation for missing or rejected context.
+  ;
+  ; Example:
+  ;   (std-gate-context scope query worker missing)
+  ; Cost: One chosen continuation; no model gate.
+  (~ std-gate-context (scope query worker missing)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (%
+      |([more]
+        ([context-count]
+          selected)
+        0)|
+      (
+        ,worker
+        selected)
+      ,missing)))
 )

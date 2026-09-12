@@ -268,6 +268,16 @@ and the `std/linear` half.
 
 ---
 
+## Current extension: charged context values
+
+The runtime now includes `Value::Context` alongside text and syntax.
+`?< ... >` creates immutable Fibonacci subtree selections; bindings, identity
+and arrows retain them, while interpolation renders bounded excerpts.
+This is implemented, including host run/chat archives, and its contract lives
+in [SPEC](SPEC.md#structural-context-selection). The string-only runtime quoted
+in the following historical finding describes the starting point, not the
+current implementation.
+
 ## 1. The finding
 
 Five capabilities are missing: lists as data, variadics, anonymous

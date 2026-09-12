@@ -1,0 +1,25 @@
+{
+  "scan_error": 2.220446049250313e-16,
+  "state_bound": 0.9377178977163997,
+  "local_solve_error": 2.220446049250313e-16,
+  "exchange": {
+    "causal_error": 0.0,
+    "allocated_parameters": 50208,
+    "used_parameters": 50208
+  },
+  "independent": {
+    "causal_error": 0.0,
+    "allocated_parameters": 50208,
+    "used_parameters": 45504
+  },
+  "gru": {
+    "causal_error": 0.0,
+    "allocated_parameters": 55088,
+    "used_parameters": 55088
+  },
+  "transformer": {
+    "causal_error": 0.0,
+    "allocated_parameters": 49920,
+    "used_parameters": 49920
+  }
+}

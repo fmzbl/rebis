@@ -1,0 +1,148 @@
+{
+  "kind": "learned",
+  "task": "language",
+  "seed": 0,
+  "rows": [
+    {
+      "condition": "bytes128",
+      "mode": "bayes",
+      "metrics": {
+        "bpb": {
+          "mean": 2.8711228370666504,
+          "episode_se": 0.012798807583749294
+        }
+      }
+    },
+    {
+      "condition": "bytes128",
+      "mode": "uniform",
+      "metrics": {
+        "bpb": {
+          "mean": 2.793468952178955,
+          "episode_se": 0.011884068138897419
+        }
+      }
+    },
+    {
+      "condition": "bytes128",
+      "mode": "learned",
+      "metrics": {
+        "bpb": {
+          "mean": 2.729809284210205,
+          "episode_se": 0.012398741208016872
+        }
+      }
+    },
+    {
+      "condition": "bytes128",
+      "mode": "coalition",
+      "metrics": {
+        "bpb": {
+          "mean": 2.800593137741089,
+          "episode_se": 0.011930044740438461
+        }
+      }
+    },
+    {
+      "condition": "bytes128",
+      "mode": "branch0",
+      "metrics": {
+        "bpb": {
+          "mean": 3.0165483951568604,
+          "episode_se": 0.012471292167901993
+        }
+      }
+    },
+    {
+      "condition": "bytes128",
+      "mode": "branch1",
+      "metrics": {
+        "bpb": {
+          "mean": 2.880124568939209,
+          "episode_se": 0.013732530176639557
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "bayes",
+      "metrics": {
+        "bpb": {
+          "mean": 2.870077133178711,
+          "episode_se": 0.008427523076534271
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "uniform",
+      "metrics": {
+        "bpb": {
+          "mean": 2.7856693267822266,
+          "episode_se": 0.00788068026304245
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "learned",
+      "metrics": {
+        "bpb": {
+          "mean": 2.721796989440918,
+          "episode_se": 0.008129565045237541
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "coalition",
+      "metrics": {
+        "bpb": {
+          "mean": 2.7884650230407715,
+          "episode_se": 0.007886305451393127
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "branch0",
+      "metrics": {
+        "bpb": {
+          "mean": 3.010685920715332,
+          "episode_se": 0.008270041085779667
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "branch1",
+      "metrics": {
+        "bpb": {
+          "mean": 2.8717126846313477,
+          "episode_se": 0.009278676472604275
+        }
+      }
+    }
+  ],
+  "bounds": [
+    {
+      "condition": "bytes128",
+      "identity_error": 2.833329352824876e-05,
+      "maximum_excess_nats": 0.6931732771918178,
+      "diversity": 0.2837538719177246,
+      "max_weight": 0.9276018142700195
+    },
+    {
+      "condition": "bytes512",
+      "identity_error": 6.835068279542611e-05,
+      "maximum_excess_nats": 0.6932042953558266,
+      "diversity": 0.2829274535179138,
+      "max_weight": 0.9718055725097656
+    }
+  ],
+  "trained_stream_error": 4.291534423828125e-06,
+  "coalition_stream_error": 4.76837158203125e-06,
+  "checkpoint_sha256": "00ee96bbfa14574721d79a7d6b284cef10bbb8383b810563d79a0c82311d55c5",
+  "arrays_sha256": "52a5c18d0fec7e6ac90791bb0e312cc2a8b5b11eb2c3af45d943ed42c0c98b47",
+  "wall_seconds": 49.71169572498184
+}

@@ -1,0 +1,5 @@
+{"kind": "global32", "seed": 1, "condition": "standard", "mode": "global32", "utility": 0.014649959281086922, "harm": 0.0881805419921875}
+{"kind": "global32", "seed": 1, "condition": "many_people", "mode": "global32", "utility": -0.016729742288589478, "harm": 0.123199462890625}
+{"kind": "global32", "seed": 1, "condition": "long", "mode": "global32", "utility": 0.017710108309984207, "harm": 0.067352294921875}
+{"kind": "global32", "seed": 1, "condition": "noisy", "mode": "global32", "utility": -0.0036743218079209328, "harm": 0.093353271484375}
+{"kind": "global32", "seed": 1, "condition": "wrong_addresses", "mode": "global32", "utility": 0.014855952002108097, "harm": 0.096832275390625}

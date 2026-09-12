@@ -1,0 +1,51 @@
+{
+  "tag": "mediation_language_uniform_s0_n1200",
+  "kind": "uniform",
+  "task": "language",
+  "seed": 0,
+  "parameters": 55682,
+  "used_parameters": 55552,
+  "best_step": 1200,
+  "validation": 2.706343466570929,
+  "training_targets": 1843200,
+  "curve": [
+    {
+      "step": 200,
+      "loss": 2.479447603225708,
+      "validation": 3.445696546726528,
+      "seconds": 52.71347303898074
+    },
+    {
+      "step": 400,
+      "loss": 2.1277594566345215,
+      "validation": 3.033269530730506,
+      "seconds": 124.40898231393658
+    },
+    {
+      "step": 600,
+      "loss": 1.945528507232666,
+      "validation": 2.8781840033323176,
+      "seconds": 200.04795570892747
+    },
+    {
+      "step": 800,
+      "loss": 1.9137063026428223,
+      "validation": 2.7919826091545707,
+      "seconds": 370.295404577977
+    },
+    {
+      "step": 1000,
+      "loss": 1.9314632415771484,
+      "validation": 2.7399389203663738,
+      "seconds": 512.2257359799696
+    },
+    {
+      "step": 1200,
+      "loss": 1.9283010959625244,
+      "validation": 2.706343466570929,
+      "seconds": 645.2706135530025
+    }
+  ],
+  "wall_seconds": 645.3067013330292,
+  "checkpoint_sha256": "2035d6863df63473d264105d0bc47330f035b14d9358d013e86858bc38f6b18c"
+}

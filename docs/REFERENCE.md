@@ -16,7 +16,7 @@ kaos rebis run <file-or-program>   # live, with the bound model
 Complete programs below run as-is; snippets that reference undefined names
 (`draft`, `branch-a`, …) illustrate shape and want surrounding definitions.
 
-The full token set: `(` `)` `[` `]` `{` `}` `|` `~` `#` `'` `,` `$` `?` `!` `*` `=` `&` `&:`
+The full token set: `(` `)` `[` `]` `{` `}` `|` `~` `#` `'` `,` `$` `?` `?~` `?<` `>` `!` `*` `=` `&` `&:`
 `+` `@` `^` `%` `/` `<>` `><` `->` `<-` `;` and the double quote. `;` starts a line comment (whitespace to the language; literal
 inside quoted prompts). There are no infix operators; `/` heads a routing form, like every
 annotation on a complete expression.
@@ -27,8 +27,9 @@ annotation on a complete expression.
 
 ### `"…"` — prompt
 
-The only form that fires a model. Everything inside the quotes belongs to the
-prompt — spaces, punctuation, casing. Escaped quotes, backslashes, `\n`, `\t`,
+In executable position, a quoted string fires one model call. Inside
+`?< ... >` it is inert query data; inside `$` it contributes to one composed
+prompt. Everything inside the quotes belongs to the text — spaces, punctuation, casing. Escaped quotes, backslashes, `\n`, `\t`,
 and `\r` are supported.
 
 ```rebis
@@ -41,6 +42,37 @@ interpolated or rewritten — a macro parameter named `target` does not alter
 the string `"describe target"`.
 
 Renders as `○` in the tree, `o "prompt"` in the mandala.
+
+### `?< selector <refinement> ... >` — structural context
+
+Select immutable charged subtrees from the full host-supplied run archive.
+`?< "asd" <"fgh">>` requires both lexical tokens in the same selected entry.
+A text match keeps the whole current subtree. Nested branches operate within
+that scope; siblings form an ordered union with identical nodes deduplicated.
+
+| Selector | Meaning |
+| --- | --- |
+| `.` or `(.)` | Keep the current scope. |
+| `(children)` / `(parent)` | Descend / ascend one Fibonacci level within an entry. |
+| `(origin output)` | Filter provenance; also source, input, prompt, imagined-output, refusal, diagnostic, trace, chat-user, chat-assistant. |
+| `(charge min max)` | Filter inclusive total charge. |
+| `(span min max)` | Filter inclusive occupied token count, including whitespace. |
+| `(take n)` | Explicitly keep the first n nodes. |
+| A bound context value | Intersect with that value's nodes. |
+
+```rebis
+(= held ?< (origin input) <"retry" <"queue">>>
+   (-> held ?< (children) <"timeout" <(parent)>> >))
+```
+
+The output is a tree value, including when empty. `=` and `->` preserve it;
+`$` renders at most 1597 UTF-8 bytes of excerpts, with provenance. The operation
+and its selector strings make zero model calls. Charge is a stored retrieval
+weight; Fibonacci capacities describe partitioning, not semantic relevance.
+Work/result limits fail explicitly. See [SPEC](SPEC.md#structural-context-selection).
+`(?~ query)` retains the compatible text-only archive search. `(? topic)`
+continues to recall accepted evidence. Neither archive operator promotes its
+results to evidence.
 
 ### bare word — symbol
 
@@ -1001,6 +1033,13 @@ mediator because that is what `o-[]-o` says a crossing is:
 |([round] value 100)|          the nearest quantity with a denominator ≤ 100
 ```
 
+Tree observations use `[context-count]`, `[context-tokens]`, `[context-charge]`,
+`[context-charges]` and `[context-spans]` with one bound tree or pure selection.
+They read complete node metadata and share the context traversal budget with
+operand evaluation; no model calls occur. See [STD_CONTEXT](STD_CONTEXT.md) for
+empty selections, overlapping spans, scope capture and the standard wrappers.
+`[calls]` counts oracle starts, including refusal/failure, and excludes free steps.
+
 `[count]` is the one measure a fold cannot give you: `[sum]` over a sample is
 the total, and a mean needs the size as well. With no variadic macros a caller
 would otherwise write the size in by hand and be wrong the moment the sample
@@ -1411,8 +1450,8 @@ Rebis expressions, read recursively:
 | `(-> A B)` | the type of a **morphism itself**, from `A` to `B` — for a parameter or answer that IS a macro, passed by name, not a value |
 | `([Tag] A B)` | a tagged product — `[]`'s own shape, reused: a mediator declared this way is checked branch-by-branch against `A`, `B` |
 | `(* Tag A)` | `A`, marked by `Tag` — `*`'s reading, reused for "this object, qualified" |
-| `(Coproduct (* X A) (* Y B))` | an n-ary tagged sum; a macro declared over one, dispatching with a `%`-tree, is checked for exhaustiveness |
-| `(var A)` | a generic variable, scoped to this one declaration and instantiated fresh at every use |
+| `(.. (* X A) (* Y B))` | an n-ary tagged sum with distinct, order-independent tags; `%` checks branch agreement, not tag coverage |
+| `(? A)` | a generic variable, scoped to this one declaration and instantiated fresh at every use |
 
 These nest freely — `(_ route (-> Incident ([Escalation] Severity Owner))
 Plan)` is one declaration, checked in full. `.` is polymorphic: `(-> a .)`
@@ -1432,7 +1471,7 @@ is refused. See `docs/CATEGORY.md`'s "Naming a type".
 A macro with **no** `_` line is not invisible: the checker infers a
 signature for it from its own body, solving macros in dependency order
 (callees before callers) so source order does not decide the outcome, and
-generalizing the result exactly as it generalizes a declared `(var …)`
+generalizing the result exactly as it generalizes a declared `(? …)`
 generic. `rebis typecheck` prints every signature it solved, marking an
 inferred one with `?`.
 
@@ -1456,12 +1495,12 @@ substitutes rather than evaluates, so an argument has no price of its own
 and where its parameter sits decides it: unmentioned it never runs, inside
 a `$` it becomes text and still does not fire. A fifth operand declares a
 ceiling on that floor —
-`(_ pipeline Repo Verdict any 4)`, where `any` skips the character ceiling
+`(_ pipeline Repo Verdict * 4)`, where `*` skips the character ceiling
 — and a program whose structure already guarantees more calls than it
 promised is refused before making the first. See `docs/CATEGORY.md`'s
 "The enrichment".
 
-Two further checks come from the same table. A `(var A)` in a declaration
+Two further checks come from the same table. A `(? A)` in a declaration
 is **rigid** while `f`'s own body is checked — it promised to work for
 every object a caller might choose, so the body may pick none — and a
 call's **argument count** must be one `apply` can bind: exactly the
@@ -1787,3 +1826,17 @@ diagnostics as they happen.
 - **Budget the blast radius.** `(spread …)` does not exist in Rebis — but a
   repeated parameter is a quiet multiplier, and recursion compounds it; set
   the `KAOS_REBIS_MAX_*` limits in production.
+
+
+`?< (within scope) <query>>` explicitly requires a tree binding, while bare
+selector words can be text queries. Nested `(within other)` intersects with
+its current scope. Standard-library context helpers use this assertion to
+reject misspelled or non-tree scope arguments without firing a model.
+
+### Pure categorical terms and equations
+
+`(__ TYPE term)` is the checked bicartesian closed core. `(__ TYPE left
+right certificate)` checks a categorical equation. Both execute without
+model calls and return typed syntax. Products, projections, functions,
+application, tagged sums, exhaustive cases, `0`, `1`, and beta/eta
+certificates are documented in [CATEGORY.md](CATEGORY.md#executable-bicartesian-closed-core).

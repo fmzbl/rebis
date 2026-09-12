@@ -1,0 +1,90 @@
+{
+  "method": "care",
+  "seed": 2,
+  "steps": 600,
+  "batch": 16,
+  "length": 64,
+  "training_tokens": 614400,
+  "parameters": 89952,
+  "training_seconds": 281.2217494499637,
+  "history": [
+    {
+      "step": 1,
+      "train_nll": 5.635294437408447,
+      "grad_norm": 0.9608888626098633,
+      "seconds": 0.5412831068970263
+    },
+    {
+      "step": 100,
+      "train_nll": 2.27150297164917,
+      "grad_norm": 0.6767072677612305,
+      "seconds": 53.178641428938136
+    },
+    {
+      "step": 200,
+      "train_nll": 2.1487081050872803,
+      "grad_norm": 0.7168055176734924,
+      "seconds": 106.77915540896356
+    },
+    {
+      "step": 300,
+      "train_nll": 1.982216238975525,
+      "grad_norm": 0.6311414241790771,
+      "seconds": 159.94794056599494
+    },
+    {
+      "step": 400,
+      "train_nll": 1.9917131662368774,
+      "grad_norm": 7.748602390289307,
+      "seconds": 202.51717382797506
+    },
+    {
+      "step": 500,
+      "train_nll": 1.9243696928024292,
+      "grad_norm": 0.6725136041641235,
+      "seconds": 241.06570540589746
+    },
+    {
+      "step": 600,
+      "train_nll": 1.8380467891693115,
+      "grad_norm": 1.991350531578064,
+      "seconds": 281.22169037896674
+    }
+  ],
+  "validation": {
+    "nll": 1.9945812904191482,
+    "bits_per_byte": 2.8775725363376146,
+    "accuracy": 0.4079631888633754,
+    "tokens": 111488
+  },
+  "test": {
+    "nll": 2.0549834280966617,
+    "bits_per_byte": 2.9647144008240556,
+    "accuracy": 0.4015320034443169,
+    "tokens": 111488
+  },
+  "test_128": {
+    "nll": 2.0453286964775637,
+    "bits_per_byte": 2.950785567396069,
+    "accuracy": 0.40405245407577495,
+    "tokens": 111488
+  },
+  "diagnostics": {
+    "causal_max_error": 0.0,
+    "layers": [
+      {
+        "mean_alpha": 0.7616232633590698,
+        "limited_fraction": 0.35546875,
+        "max_violation": 3.725290298461914e-09
+      },
+      {
+        "mean_alpha": 0.4514434039592743,
+        "limited_fraction": 0.7109375,
+        "max_violation": 5.587935447692871e-09
+      }
+    ],
+    "streaming_max_error": 0.0,
+    "recurrent_state_elements": 1824
+  },
+  "sample": "ROMEO:\nWheve come now sing all would my me; boind tcriar as say,\nIf him the are this, what thou gixlatt me and nave our affes sing ppine he sorn, belad?\n\nMENRIUS:\nThe"
+}

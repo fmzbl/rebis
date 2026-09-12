@@ -1,0 +1,419 @@
+\section{Preserving predictions and learning from outcomes}
+\label{sec:mediation}
+
+\subsection{An independent starting point and an obstruction}
+
+This investigation starts from a different requirement: could two
+competing predictions improve one another without either perspective
+being discarded? Rather than extending a prior memory operator or
+assuming its measured scores, we derive what that requirement would
+mean under a proper predictive loss. The result rules out a tempting
+but invalid definition of computational love as automatic agreement.
+
+For a finite outcome set, a predictor with belief $p$ evaluates a
+proposed distribution $r$ by expected log loss
+$\mathcal L_p(r)=-\sum_x p(x)\log r(x)$. Strict propriety makes a
+forecaster's own distribution its unique optimum \citep{proper}.
+
+\begin{proposition}[Agreement cannot improve distinct beliefs under their own log scores]
+For distinct strictly positive distributions $p$ and $q$, there is no
+distribution $r$ satisfying both
+$\mathcal L_p(r)\leq\mathcal L_p(p)$ and
+$\mathcal L_q(r)\leq\mathcal L_q(q)$.
+\end{proposition}
+\begin{proof}
+$\mathcal L_p(r)-\mathcal L_p(p)=D_{\rm KL}(p\Vert r)\geq0$,
+with equality only at $r=p$. The second inequality similarly forces
+$r=q$, contradicting $p\neq q$.
+\end{proof}
+
+This says nothing against learning from new observations. It says that
+each belief cannot simultaneously certify a different common prediction
+as at least as good under that belief's own optimal proper score.
+The experimental alternative preserves both forecasts and evaluates
+them using realized evidence. This is an epistemic discipline within
+the care computation; concern for another's welfare still comes from
+the separate objective and permission constraint.
+
+\subsection{Preserved forecasts and feedback-dependent influence}
+
+Two recurrent branches produce conditional distributions
+$P_{1,t}(y)$ and $P_{2,t}(y)$ before outcome $Y_t$ arrives. Set initial
+log evidence $e_{1,1}=e_{2,1}=0$ and compute
+\begin{align}
+ w_{j,t}&=\frac{\exp(e_{j,t})}{\sum_k\exp(e_{k,t})},\\
+ M_t(y)&=\sum_{j=1}^2 w_{j,t}P_{j,t}(y),\label{eq:mediation-mix}\\
+ e_{j,t+1}&=e_{j,t}+\log P_{j,t}(Y_t).\label{eq:mediation-evidence}
+\end{align}
+The implementation stores log evidence and normalizes it with
+log-softmax. It evaluates the old forecast against the newly observed
+input before producing the next forecast. No future target is used
+to set its own mixture weight. In batch language training, the
+likelihood of input byte $x_t$ comes from the branch output at
+$t-1$; a shifted cumulative sum supplies the weights at $t$.
+
+This independent derivation recovers ordinary Bayesian sequence mixing,
+whose dominance property is established prior work
+\citep{bayessequence}. It is not a new aggregation algorithm.
+Soft-Bayes studies a more demanding comparison against convex mixtures
+and extensions for tracking \citep{softbayes}; those results must not
+be confused with our comparison against one fixed constituent expert.
+We implement the simple Bayesian update, not Soft-Bayes itself.
+
+Rebis's assurance module preserves the original answer beside a
+reviewed branch, allowing a mediator to judge the completed outputs.
+Here both recurrent branches continue executing and keep their own
+state, while realized observations change their relative influence.
+This is an implementation analogy to preserved branches and mediation,
+not an execution through the Rebis interpreter or a claim that
+probability averaging implements all of its semantics.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=\linewidth]{figures/mediation_architecture.pdf}
+\caption{The implemented observation-driven mediator. Each input first
+provides evidence about forecasts made earlier. Updated weights combine
+the new branch predictions. Both branches continue running, including
+when one has very little mixture weight. Language and care train
+separate weights with this same architecture.}
+\label{fig:mediation-architecture}
+\end{figure}
+
+\subsection{A precise loss guarantee and its limitations}
+
+\begin{proposition}[Sequence-mixture identity and one-bit redundancy]
+For fixed causal experts and equal prior weights, on any sequence of
+$T$ outcomes,
+\[
+ \prod_{t=1}^T M_t(Y_t)
+ =\tfrac12\prod_{t=1}^T P_{1,t}(Y_t)
+  +\tfrac12\prod_{t=1}^T P_{2,t}(Y_t).
+\]
+Consequently the mixture's total negative log likelihood is at most
+$\log2$ nats, or one bit, greater than the smaller total loss of its
+two constituent branches.
+\end{proposition}
+\begin{proof}
+Let $Z_t=\sum_j\tfrac12\prod_{s<t}P_{j,s}(Y_s)$, with $Z_1=1$.
+Equations~\eqref{eq:mediation-mix}--\eqref{eq:mediation-evidence}
+give $M_t(Y_t)=Z_{t+1}/Z_t$. Multiplication telescopes to $Z_{T+1}$,
+which is at least half the likelihood of either branch. Taking negative
+logarithms proves the inequality.
+\end{proof}
+
+The guarantee compares complete constituent sequences. It does not
+compare with the best branch chosen separately at every step, or with
+the best fixed convex combination of the branches. It need not beat
+uniform pooling. The branch distributions can both be inaccurate.
+Resetting the weights restarts the bound and incurs another one-bit
+allowance; the evaluated language windows reset state independently.
+The result concerns the frozen fitted model, not an assertion about
+the optimizer's trajectory during joint parameter training.
+
+On the standard care task, branch $j$ predicts latent action-effect
+probabilities $p_{j,t,a}$. Its likelihood for an observed binary report
+uses $q_{j,t,a}=0.1+0.8p_{j,t,a}$. The same affine channel commutes
+with mixing, so the latent forecast is
+$p_{t,a}=\sum_jw_{j,t}p_{j,t,a}$. Evidence uses only the randomized
+action's observed report; it does not see the four latent effects.
+The policy maximizes $2p_{t,a}-1-0.5c_{t,a}$ over permitted actions
+and abstention. Accepting helper costs is explicitly part of this
+objective, rather than an inference from the architecture's name.
+
+\subsection{Why predictive guarantees need a separate welfare argument}
+
+Better likelihood on an observed action does not by itself certify
+better assistance. Consider two permitted actions with true effects
+$(1,0)$ and helper costs $(0.2,0.2)$. Predictions $(0.6,0.2)$ select
+the beneficial first action, whereas $(0.9,0.99)$ select the harmful
+second action. On a positive report about the first action, the second
+forecast has lower observed log loss, despite its worse chosen
+intervention. This is a counterexample to transferring a realized
+partial-feedback score directly into a welfare claim.
+
+There is a useful conditional relationship. Let $p^*_{t,a}$ be the
+true conditional probability of benefit given the available history,
+and let $a_t^*$ and $\hat a_t$ maximize true and predicted conditional
+utility under the same known costs and permission mask. Define
+$\epsilon_t=\max_a|p_{t,a}-p^*_{t,a}|$.
+
+\begin{proposition}[Decision sensitivity]
+The conditional utility regret satisfies
+\[
+ 0\leq u_t^*(a_t^*)-u_t^*(\hat a_t)\leq4\epsilon_t.
+\]
+\end{proposition}
+\begin{proof}
+Predicted and true utilities differ by at most $2\epsilon_t$ for
+every permitted action and by zero for abstention. Add and subtract
+the predicted utilities at the two selected actions. Predicted
+optimality makes the middle difference nonpositive; the remaining
+two errors sum to at most $4\epsilon_t$.
+\end{proof}
+
+For $K$ uniformly sampled observation actions and known report noise
+$\eta<1/2$, let $D_t$ denote the mean conditional KL divergence between
+true and predicted report distributions over those $K$ actions.
+Let $R_T$ be the sum of the conditional utility regrets over $T$ decisions.
+The binary form of Pinsker's inequality gives
+\[
+ \epsilon_t\leq\frac{1}{1-2\eta}\sqrt{\frac{KD_t}{2}},\qquad
+ R_T\leq\frac{2\sqrt{2K}}{1-2\eta}
+              \sqrt{T\sum_{t=1}^T D_t}.
+\]
+The second expression follows from the decision bound and
+Cauchy--Schwarz. If an exact causal report predictor is one of the
+two experts, the sequence-mixture dominance gives
+$\E\sum_tD_t\leq\log2$, leading to the corresponding expected
+$O(\sqrt T)$ bound by Jensen's inequality. This is a strong
+realizability assumption, not something established for our trained
+branches. The known simulator lets us check the pointwise decision
+bound using its exact filter; it does not make a neural expert exact.
+This distinction preserves a possible theoretical bridge to care
+without misrepresenting the empirical log-loss comparison.
+
+\subsection{Fresh complete models and declared comparisons}
+
+Each dual model has two independently parameterized width-32 recurrent
+branches, each containing two residual blocks. A block applies a GRU
+to layer-normalized input, projects its output into a residual, then
+adds an expansion-two GELU feedforward residual. The branches share
+the input representation. Byte models tie their 256-way output
+projection to the input embedding and use separate output biases;
+care models have separate four-probability heads. Initial update-gate
+input biases are $-1$ and $+1$ in the respective branches, encouraging
+different initial retention. Those biases remain trainable; no fixed
+separation into fast and slow specialists is assumed.
+
+The three dual-model conditions use cumulative outcome weights,
+uniform probability averaging, or a learned two-way gate from the
+concatenated final branch representations. All allocate the same
+130 gate parameters; they are inactive for the first two conditions.
+Training uses $0.9$ times the mediated loss plus $0.1$ times the
+mean constituent loss, so both branches receive direct predictive
+supervision. Validation uses mediated loss alone.
+
+Fresh single-GRU width-44 and Transformer width-48 models provide
+additional controls, each with two comparable residual blocks.
+The Transformer uses four-head rotary causal attention. All variants
+omit local convolutions. Actual allocated and active parameter counts
+are reported rather than asserting exact equality. Language models
+with outcome mediation have 55,682 allocated parameters, versus
+55,344 for the single GRU and 50,176 for the Transformer.
+Every inference step evaluates both branches; this is not sparse
+expert routing or a demonstrated reduction in inference work.
+
+The dual recurrent core keeps 128 hidden-state scalars per sequence.
+Its provided streaming wrapper also retains two log-evidence values
+and both previous forecasts: 512 scalars for bytes or eight for care.
+This extra state is independent of sequence length. It is additional
+to model weights and temporary activations. The parallel cumulative
+sum only parallelizes mediation; the GRU branches still require their
+ordinary recurrent computation. No optimized hardware speed claim is
+made from these CPU runs.
+
+Thirty fresh fits cover five variants, three seeds, and two tasks.
+Language uses the pinned WikiText-2 byte corpus with 1,200 updates,
+batch 12, and length 128. Care uses independent generated histories,
+1,000 updates, batch 24, length 64, effect-redraw hazard 0.04, and
+report noise 0.1. Both use AdamW scale 0.002, 50-step warmup, cosine
+floor 0.2, weight decay 0.01, and gradient clipping at one. Data match
+across model conditions within a seed and task. Validation every
+200 updates selects the checkpoint; all fitted seeds are retained.
+
+Language validation has 256 fixed windows. Test evaluation uses 512
+fixed windows at each of lengths 128 and 512. These remain sampled
+byte scores on a previously inspected corpus, not official WikiText
+word perplexities. Longer windows reset less often and expose more
+context, so their comparison is not purely a memory-capacity test.
+Care uses 1,024 fresh standard worlds and 512 each under longer
+histories, faster changes, noisier reports, and stable effects.
+No earlier trained weights or prior reported scores initialize this
+cohort. The existing corpus, simulator, and rotary helper are reused
+and explicitly identified in the artifact.
+
+\subsection{Measured comparisons and branch interventions}
+
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+Model & Allocated & Active & BPB128 & Seed SD & BPB512 & Seed SD\\
+\midrule
+\tableinput results/mediation_language.tex
+\bottomrule
+\end{tabular}
+\caption{Fresh language fits at the declared budget. BPB128 and BPB512
+score 128- and 512-byte windows respectively. All three fitted seeds
+contribute to each row.}
+\label{tab:mediation-language}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Model & Parameters & Utility & Seed SD & Harm \% & Brier\\
+\midrule
+\tableinput results/mediation_care.tex
+\bottomrule
+\end{tabular}
+\caption{Standard four-action care task. Harm is a fraction of all
+decision frames. The exact filter knows the simulator's parameters;
+the informed oracle additionally sees the realized latent effects.}
+\label{tab:mediation-care}
+\end{table}
+
+\input{results/mediation_interpretation.tex}
+
+The native outcome-weighted model is worse on text than both the
+uniformly trained dual model and the fresh single GRU. Its care utility
+also remains below the GRU and exact-filter references. Thus a valid
+prediction bound has not produced the hoped-for architecture advantage.
+The small Transformer additionally degrades at the longer untrained
+context length; this is an observed extrapolation failure of this
+particular baseline, not evidence about modern Transformers in general.
+
+\subsection{Exploratory revision: preserve the blend as a proposal}
+
+The first three seed-zero language evaluations expose a specific
+problem: uniform pooling can exploit complementary predictions even
+when neither individual branch is consistently good. Weighting only
+the individual experts compares against a weaker reference than that
+successful combination. After inspecting those results, we declared an
+exploratory readout that retains three proposals,
+\[
+ P_{1,t},\qquad P_{2,t},\qquad
+ S_t=\tfrac12(P_{1,t}+P_{2,t}),
+\]
+and applies the same cumulative likelihood weighting with prior
+probabilities $1/3$. No branch is retrained for this extension.
+All eighteen fitted dual models receive it, with the original
+readouts retained. This reuses inspected test data and is explicitly
+exploratory, not an independent confirmation.
+
+The earlier telescoping proof immediately gives
+\[
+ L_T^{(3)}\leq\min\{L_T^{(1)},L_T^{(2)},L_T^{(S)}\}+\log3.
+\]
+The redundancy allowance is about 1.585 bits per sequence, or
+0.0124 bits per byte on a 128-byte window. Unlike weighting only the
+two individuals, it protects the predictive performance of their
+uniform blend as well. This is another application of established
+Bayesian mixing, not a new regret theorem. Both recurrent branches
+still execute; the third proposal is a distribution computed from
+their outputs, with no extra trained parameters.
+
+The distinction is between a mixture of full-sequence likelihoods and
+a product of per-step mixtures. These quantities generally differ.
+For two observed outcomes with branch likelihoods $(0.99,0.01)$ and
+$(0.01,0.99)$, either constituent sequence likelihood is 0.0099,
+whereas the uniform blend's sequence likelihood is $0.5^2=0.25$.
+Retaining that blend as a candidate preserves an option that the
+original expert set omitted. It still supplies no unconditional
+welfare guarantee or advantage over a learned context gate.
+
+\input{results/mediation_coalition_interpretation.tex}
+
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrrrr}
+\toprule
+Task & Trained condition & Bayes & Uniform & Three & Gate & Branch 1 & Branch 2\\
+\midrule
+\tableinput results/mediation_frozen.tex
+\bottomrule
+\end{tabular}
+\caption{Alternative readouts on identical frozen branches. Language
+reports BPB128 (lower is better); care reports standard utility
+(higher is better). Three denotes the exploratory three-proposal
+readout. Learned-gate scores are shown only where that gate
+received training. Each row averages three fitted seeds.}
+\label{tab:mediation-frozen}
+\end{table}
+
+The intervention table distinguishes two questions: whether training
+with a mediator changes the representations, and whether that mediator
+helps when the representations are held fixed. The one-bit theorem
+answers neither question in advance. In particular it does not imply
+that cumulative evidence beats a uniform average or an input-dependent
+gate. Conditional regret and its pointwise bound, per-episode outcomes,
+validation curves, and every frozen readout are retained for inspection.
+\input{results/mediation_decision.tex}
+The measured decision bound is substantially larger than the actual
+conditional regret, so it is a consistency check rather than a tight
+practical certificate of helpfulness.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=\linewidth]{figures/mediation_results.pdf}
+\caption{Every fitted seed in the fresh cohort. Lines mark seed means;
+the care panel also shows the exact filtering reference. Language and
+care models have separate weights and are not a jointly trained
+language-and-welfare assistant.}
+\label{fig:mediation-results}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+Condition & Outcome utility & Harm \% & Uniform & GRU & Nominal & Matched\\
+\midrule
+\tableinput results/mediation_shifts.tex
+\bottomrule
+\end{tabular}
+\caption{Care under distribution shifts. Uniform and GRU refer to
+their independently fitted native conditions. Nominal and matched
+filters respectively retain training parameters or receive the true
+shift parameters. All neural weights and mediation rules remain frozen.}
+\label{tab:mediation-shifts}
+\end{table}
+
+\subsection{Numerical identity, executable examples, and scope}
+
+Verification compares a serial weight update with cumulative evidence,
+streaming with batched outputs, and full-sequence likelihood with the
+mixture of constituent sequence likelihoods. Future inputs cannot
+alter past predictions. Random double-precision checks test finite
+gradients and normalized forecasts; every fitted checkpoint additionally
+receives a streaming comparison. The bound includes the final held-out
+target in each evaluation window. Target and latent labels are supplied
+to losses and evaluation, not to the forecast interface.
+The reported identities are exact in real arithmetic. Single-precision
+evaluation has small accumulated residuals; its maximum measured excess
+can therefore slightly exceed the ideal logarithmic constant. The
+artifact records these residuals and checks a tolerance of 0.005 nats,
+rather than claiming bit-exact floating-point equality.
+
+\begin{table}[htbp]
+\centering\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrr}
+\toprule
+Task & Trained condition & Identity error & Excess nats & Diversity & Max weight\\
+\midrule
+\tableinput results/mediation_bounds.tex
+\bottomrule
+\end{tabular}
+\caption{Bayesian readout diagnostics on frozen dual branches.
+Identity error and excess above the better constituent are maxima
+over windows and seeds; the theoretical excess limit is
+$\log2\simeq0.693147$ nats. Diversity is mean total variation between
+byte distributions or mean absolute difference between latent care
+probabilities. Max weight averages the larger Bayesian weight over
+positions, worlds, and fits. Primary lengths are 128 bytes and 64 care
+frames; extended diagnostics remain in the result files.}
+\label{tab:mediation-bounds}
+\end{table}
+
+The runnable demonstration uses frozen byte and care checkpoints. It
+records generated bytes, constituent forecasts, outcome weights,
+permission, and the chosen intervention. Its care reports are synthetic;
+its generated text is not evidence of instruction following or human
+understanding. A uniform 256-way byte distribution would score eight
+bits per byte, providing a rough scale check on the learned scores.
+
+The independent derivation contributes a clear obstruction, an
+executable outcome-mediated care mechanism, and a comparison that can
+reject that mechanism's claimed benefit. Bayesian mixing and proper
+scoring are established precedents. Neither their guarantees nor the
+small neural experiments establish a revolutionary architecture or a
+complete computation of human love.

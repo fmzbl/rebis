@@ -1,0 +1,9 @@
+{
+  "kind": "full",
+  "seed": 0,
+  "prompt": "The ",
+  "generated_hex": "5468652073686f7720616e64207472616e76617465202e20496e203139313920616e64206465616368206f6620746865207363686f676e202e20537420696e2074686520736f75676874206465617475726564206f662061206361737461727320616e64",
+  "decoded": "The show and tranvate . In 1919 and deach of the schogn . St in the sought deatured of a castars and",
+  "temperature": 0.8,
+  "sampling_seed": 840001
+}

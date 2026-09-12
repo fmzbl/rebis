@@ -20,8 +20,8 @@
 <text x="70" y="576" class="m">$</text><text x="230" y="576" class="s">one, however many parts</text>
 <text x="70" y="614" class="m">&gt;&lt;</text><text x="230" y="614" class="s">one, plus whatever it wrote</text></g>
 
-<g><rect x="620" y="345" width="530" height="300" rx="10" class="free"/>
-<text x="640" y="382" class="g">THESE ARE FREE</text>
+<g><rect x="620" y="345" width="530" height="325" rx="10" class="free"/>
+<text x="640" y="382" class="g">ZERO MODEL CALLS</text>
 <text x="640" y="424" class="m">-&gt; &lt;-</text><text x="800" y="424" class="s">move a value</text>
 <text x="640" y="462" class="m">( ) { }</text><text x="800" y="462" class="s">open a boundary</text>
 <text x="640" y="500" class="m">= + #</text><text x="800" y="500" class="s">bind, frame, import</text>
@@ -29,6 +29,7 @@
 <text x="640" y="576" class="m">| |</text><text x="800" y="576" class="s">exact arithmetic</text>
 <text x="640" y="614" class="m">/ : &lt;-&gt; &gt;-&lt;</text><text x="800" y="614" class="s">every modality</text></g>
 
+<text x="640" y="650" class="m">?&lt; &gt; ?~</text><text x="800" y="650" class="s">select charged context</text>
 <rect x="50" y="680" width="1100" height="180" rx="10" class="warn"/>
 <text x="600" y="718" text-anchor="middle" class="g">THREE THINGS MOVE THE COUNT OFF THE PAGE</text>
 <text x="90" y="762" class="m">a macro</text><text x="330" y="762" class="s">duplicates an argument · bind it with = and it fires once</text>

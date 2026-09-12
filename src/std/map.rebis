@@ -16,7 +16,10 @@
 ; Judge convention, as everywhere in std: a SYMBOL merge mediates
 ; deterministically and fires no model; a prompt or program merge mediates
 ; conventionally and costs one call.
+; Context integration: std-map-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-map-two merge worker a b) — one worker over two inputs, merged.
   ;
   ;   merge    mediator over the two results.
@@ -30,7 +33,7 @@
   ;
   ; Example:
   ;   (std-map-two one-account audit parser-module tokenizer-module)
-  (_ std-map-two ([MapTwo] (var M) (-> (var A) (var B)) (var A) (var A)) (var C))
+  (_ std-map-two ([MapTwo] (? M) (-> (? A) (? B)) (? A) (? A)) (? C))
   (~ std-map-two (merge worker a b) '([,merge] (,worker ,a) (,worker ,b)))
 
   ; (std-map-three merge worker a b c) — one worker over three inputs, merged.
@@ -48,8 +51,8 @@
   ;   (std-map-three one-account audit
   ;     parser-module tokenizer-module evaluator-module)
   (_ std-map-three
-     ([MapThree] (var M) (-> (var A) (var B)) (var A) (var A) (var A))
-     (var C))
+     ([MapThree] (? M) (-> (? A) (? B)) (? A) (? A) (? A))
+     (? C))
   (~ std-map-three (merge worker a b c)
     '([,merge] (,worker ,a) (,worker ,b) (,worker ,c)))
 
@@ -70,8 +73,33 @@
   ; Example:
   ;   (std-zip one-account read-for-safety read-for-performance the-patch)
   (_ std-zip
-     ([Zip] (var M) (-> (var A) (var B)) (-> (var A) (var C)) (var A))
-     (var D))
+     ([Zip] (? M) (-> (? A) (? B)) (-> (? A) (? C)) (? A))
+     (? D))
   (~ std-zip (merge left-worker right-worker value)
     '([,merge] (,left-worker ,value) (,right-worker ,value)))
+
+  ; (std-map-context scope first second merge worker) — Run the same worker over two explicitly selected tree arguments.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   first   pure lexical query text; all its terms must match within one node.
+  ;   second   pure lexical query text; all its terms must match within one node.
+  ;   merge   mediator expression for ordered branch results.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;
+  ; Example:
+  ;   (std-map-context scope first second merge worker)
+  ; Cost: Two worker invocations, plus merge mediation.
+  (~ std-map-context (scope first second merge worker)
+    '(= left (
+      std-select
+      ,scope
+      ,first) (= right (
+      std-select
+      ,scope
+      ,second) (
+      std-map-two
+      ,merge
+      ,worker
+      left
+      right))))
 )

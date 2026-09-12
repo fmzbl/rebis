@@ -1,0 +1,16 @@
+{
+  "src/verify_commitment.py": "90a1d642b9af34decd61fac85224381df1741cc6b0adb5b156bf09700469e1ec",
+  "src/commitment_report.py": "8cd27fc866a781d173bb4d781cd605ef2a50fcfc92492f89b07b31a4775e0346",
+  "src/demo_commitment.py": "bb0545dc22828ae963597789d24b9eb1ecfc6476f051735c59ca34893d20b99f",
+  "src/fetch_commitment.py": "c4b5a46207eed23030145022f2c77283ea97629b679ac837d3bc5c7dd69a76b7",
+  "src/train_commitment.py": "a3b45f8520cd6c8eaee007527249da15c4c4034a68e1ff6cc5b31596b1a7fe3a",
+  "src/commitment_geometry.py": "8b9b9f043311e20fdca9897e90f3253ddf59e3d654a3cdda26fa9c55cf496bea",
+  "src/commitment.py": "651f0675ebd02b6e47cee076d4f220b59844e86b196d308e9f1e424d0c64b058",
+  "protocol_sha256": "1042e7142a5ee69b6021733034966a1a4b0fa3e2a9ad4947d6ec0b21e4d09714",
+  "rebis_revision": "f30cf6a04db06a27db7b9e3b095588b75f387589",
+  "rebis_documents": {
+    "README.md": "806cbb4984ee9fed56afc770e6d474e65bc5a8edad839bb7e44c038643065eb7",
+    "docs/ALGEBRA.md": "fbcfebcc534242fcf08ede14d259c90a2ac1a006309f2a418c6de01ed1fdedab",
+    "docs/CATEGORY.md": "d729374b9d94bcbaa03ca92b1d8a52d26adf7ffc20a970840f35304d86a493ba"
+  }
+}

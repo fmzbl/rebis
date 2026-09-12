@@ -1,0 +1,45 @@
+{
+  "tag": "mediation_care_uniform_s2_n1000",
+  "kind": "uniform",
+  "task": "care",
+  "seed": 2,
+  "parameters": 47434,
+  "used_parameters": 47304,
+  "best_step": 800,
+  "validation": 0.49515950586646795,
+  "training_targets": 1536000,
+  "curve": [
+    {
+      "step": 200,
+      "loss": 0.5093461871147156,
+      "validation": 0.49998082034289837,
+      "seconds": 55.5851144780172
+    },
+    {
+      "step": 400,
+      "loss": 0.45013150572776794,
+      "validation": 0.49648624286055565,
+      "seconds": 112.45908328297082
+    },
+    {
+      "step": 600,
+      "loss": 0.4652218520641327,
+      "validation": 0.49608197901397943,
+      "seconds": 163.45860440190881
+    },
+    {
+      "step": 800,
+      "loss": 0.5026616454124451,
+      "validation": 0.49515950586646795,
+      "seconds": 216.46349892998114
+    },
+    {
+      "step": 1000,
+      "loss": 0.46346455812454224,
+      "validation": 0.49563535023480654,
+      "seconds": 266.214009643998
+    }
+  ],
+  "wall_seconds": 266.22375494998414,
+  "checkpoint_sha256": "ec91104de617880e6b0b7f310cd835cc623fd33e3d4111c64218ab1b1d61f358"
+}

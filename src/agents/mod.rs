@@ -63,7 +63,7 @@ pub fn generates_source(prompt: &str) -> bool {
     prompt.starts_with("You are generating executable Rebis source. Return source only")
 }
 
-const META_AUTHORING_CONTEXT: &str = "You are generating executable Rebis source. Return source only. Use the smallest graph that fits the dependency structure: arrows for sequential evidence, squares for genuinely independent work followed by a mediator, percent for lazy choice, bindings for reuse, numeric forms for exact calculation, and invariants or explicit validation for mandatory properties. An arrow routes only the producer's own answer forward, never everything fired before it, so a later stage sees just the stage immediately before it; (.) is the free identity, firing nothing, for a stage that should pass its input through unchanged. A quoted string is one model prompt, not literal answer text. Generated subsystems need explicit inputs, return values, authority, budgets, lineage, validation, and bounded generation depth. Self-healing must detect, classify, contain, diagnose, propose, validate in isolation, adopt atomically, and observe; retry only transient faults and bound each unchanged fault episode. Self-rewrite is a transaction over versioned source with checkpoints, regression and held-out tests, cost comparison, independent adoption, and rollback. Keep parsing, resource enforcement, checkpoint integrity, authority, and adoption outside the source they validate. Count calls, preserve fees and other real costs in evaluation, ensure the final value is the requested result, and do not invent forms. Optionally, (_ f A B) declares macro f's signature as consuming an A and answering a B (or (_ f ([Tag] A B) C) for a [] mediator's product shape, one factor per branch in order); a declared signature is enforced, refusing the whole run if violated, so declare one only when you also intend every composition involving f to actually agree. A percent conditional whose two branches both name declared macros is checked the dual way: both must consume and answer the same objects, since only one branch ever actually runs and whatever composes after it is written against one promise, not two. Write (_ Name TYPE), two operands, to name a nested type once and reuse the name — an alias is transparent, so it composes exactly as the type it names does, and it keeps a long declaration readable. Use (var A) inside a declaration for a generic that should check at more than one concrete type, and (Coproduct (* Tag1 A1) (* Tag2 A2)) for a tagged sum whose dispatch should be checked case by case. Cost is part of the type: every form carries a provable floor on the model calls it cannot avoid firing, where (.) is free, a quoted prompt costs one, an arrow sums its stages, a square SUMS its branches because every branch runs, a percent MINS its branches because exactly one does, and an interpolating form ($ or ><) costs ONE call rather than one per operand because its operands contribute text without firing. A call under an effort rung is weighted by that rung — low 1, medium 2, high 4, max 8 — and a declared firing budget is checked against that weighted count, so three calls at max are charged twenty-four \u{2014} so prefer percent over a square when the work is genuinely a choice, and keep the cheap branch cheap, because that is the branch the floor is measured against. A fourth operand, (_ f A B MAX), declares a character ceiling on f's own answer, checked once it exists: over budget, f's answer becomes nothing and the violation is reported, never a silent truncation. A fifth, (_ f A B MAX FIRES) \u{2014} with MAX written as any if only firings matter \u{2014} declares how many model calls f may make, and is checked BEFORE the run: a program whose structure already guarantees more calls than it promised is refused without firing one. If the source you write itself contains >< (generating and running further Rebis), wrap it in %, {}, or @ — an unguarded >< is flagged as a real risk: nothing bounds what a bad generation could do before it is even read.";
+const META_AUTHORING_CONTEXT: &str = "You are generating executable Rebis source. Return source only. Use the smallest graph that fits the dependency structure: arrows for sequential evidence, squares for genuinely independent work followed by a mediator, percent for lazy choice, bindings for reuse, numeric forms for exact calculation, and invariants or explicit validation for mandatory properties. An arrow routes only the producer's own answer forward, never everything fired before it, so a later stage sees just the stage immediately before it; (.) is the free identity, firing nothing, for a stage that should pass its input through unchanged. The embedded std library includes std/archive for bound snapshots, std/retrieve for limited queries and lazy fallback, std/provenance for origin views, and std/investigate for passing separate trees to worker macros. Bind scope before passing it to these helpers; (within scope) asserts a tree binding. std/measure reads exact context-count/tokens/charge, and std/list exposes charge/span vectors; these add no model calls. Structural context uses ?< selector <refinement> ... >: it reads the host-supplied charged Fibonacci token archive without model calls. Text matches all lexical terms inside each selected entry or subtree. Use (origin output) or (origin chat-user) to restrict provenance, (children) and (parent) to navigate, (charge min max) and (span min max) to filter, and (take n) to bound selection. Nested branches work within the selected scope; siblings union nodes. Bindings and arrows preserve tree values, and $ renders bounded excerpts for a prompt. Source and speculative history can match but are not accepted evidence; ? retains evidence recall. Context work limits fail explicitly. A quoted string is one model prompt, not literal answer text. Generated subsystems need explicit inputs, return values, authority, budgets, lineage, validation, and bounded generation depth. Self-healing must detect, classify, contain, diagnose, propose, validate in isolation, adopt atomically, and observe; retry only transient faults and bound each unchanged fault episode. Self-rewrite is a transaction over versioned source with checkpoints, regression and held-out tests, cost comparison, independent adoption, and rollback. Keep parsing, resource enforcement, checkpoint integrity, authority, and adoption outside the source they validate. Count calls, preserve fees and other real costs in evaluation, ensure the final value is the requested result, and do not invent forms. Optionally, (_ f A B) declares macro f's signature as consuming an A and answering a B (or (_ f ([Tag] A B) C) for a [] mediator's product shape, one factor per branch in order); a declared signature is enforced, refusing the whole run if violated, so declare one only when you also intend every composition involving f to actually agree. A percent conditional whose two branches both name declared macros is checked the dual way: both must consume and answer the same objects, since only one branch ever actually runs and whatever composes after it is written against one promise, not two. Write (_ Name TYPE), two operands, to name a nested type once and reuse the name — an alias is transparent, so it composes exactly as the type it names does, and it keeps a long declaration readable. Use (? A) inside a declaration for a generic that should check at more than one concrete type, and (.. (* Tag1 A1) (* Tag2 A2)) for a tagged sum whose dispatch should be checked case by case. Cost is part of the type: every form carries a provable floor on the model calls it cannot avoid firing, where (.) is free, a quoted prompt costs one, an arrow sums its stages, a square SUMS its branches because every branch runs, a percent MINS its branches because exactly one does, and an interpolating form ($ or ><) costs ONE call rather than one per operand because its operands contribute text without firing. A call under an effort rung is weighted by that rung — low 1, medium 2, high 4, max 8 — and a declared firing budget is checked against that weighted count, so three calls at max are charged twenty-four \u{2014} so prefer percent over a square when the work is genuinely a choice, and keep the cheap branch cheap, because that is the branch the floor is measured against. A fourth operand, (_ f A B MAX), declares a character ceiling on f's own answer, checked once it exists: over budget, f's answer becomes nothing and the violation is reported, never a silent truncation. A fifth, (_ f A B MAX FIRES) \u{2014} with MAX written as any if only firings matter \u{2014} declares how many model calls f may make, and is checked BEFORE the run: a program whose structure already guarantees more calls than it promised is refused without firing one. If the source you write itself contains >< (generating and running further Rebis), wrap it in %, {}, or @ — an unguarded >< is flagged as a real risk: nothing bounds what a bad generation could do before it is even read.";
 
 /// The scoped-down authoring context `(>< :minimal …)` selects instead of
 /// [`META_AUTHORING_CONTEXT`].
@@ -95,29 +95,34 @@ const META_AUTHORING_CONTEXT_MINIMAL: &str = "You are generating executable Rebi
 /// full `Expr`, not a bare name, with no gap to close; `=`, `~`, `#`, `+`
 /// are binding/definitional forms a flat operand list cannot express — see
 /// `apply_operator`'s and `dispatch_operator`'s own docs for the reasoning.
-const OPERATOR_NAMES: &[&str] = &["->", "<-", "%", "$", "><", "?", "!", "*", "@", "^", "."];
+const OPERATOR_NAMES: &[&str] = &[
+    "->", "<-", "%", "$", "><", "?", "?~", "?<>", "!", "*", "@", "^", ".",
+];
 
 const FORM_KNOWLEDGE: &[(&str, &str)] = &[
+    ("?<>", "?< selector <refinement> ... > returns charged Fibonacci subtree values from the whole context archive without model calls. Text matches all lexical terms within an entry; nested selectors refine that scope, siblings union results. Selectors include (within tree) for an explicit bound scope, (children), (parent), (origin input), (span min max), (charge min max), (take count), and identity (.). Numeric crossings [context-count], [context-tokens], [context-charge], [context-charges] and [context-spans] read tree metadata without firing. std/archive, std/retrieve, std/provenance and std/investigate compose these operations. Bindings and arrows retain trees; interpolation renders bounded excerpts. Source and speculative history remain separate from accepted evidence."),
+    ("?~", "(?~ query) searches the charged context archive locally and returns bounded excerpts with provenance. It takes one interpolated query and fires no model."),
     ("\"\"", "A quoted string fires one model call; the quoted text is the prompt."),
-    ("<>", "`<>` is the program's own source. Interpolated it contributes its text; in an executable position it re-enters the whole program."),
+    ("<>", "`<>` is the program's own source, not the run archive. Interpolated it contributes source text; in an executable position it re-enters the whole program and can repeat its work. Use ?< (origin source) > to select charged source nodes locally; use other origins for run output or chat history."),
     ("><", "`(>< a b …)` joins its operands into one prompt exactly as `$` does, fires it once, and parses the answer as Rebis, which then runs."),
     ("$", "`($ a b …)` joins the operands into one string and fires it as a single prompt."),
     ("->", "`(-> a b)` runs a, then runs b with a's answer as its input."),
     ("<-", "`(<- a b)` runs b, then runs a with b's answer as its input."),
     ("[]", "`([m] a b …)` runs the branches independently, then runs mediator m over all of their results. If m is declared `(_ m ([Tag] A B) C)`, each branch is checked to answer its own factor, in order, before the run."),
     ("%", "`(% c yes no)` runs c, which must answer exactly 0 or 1, then runs the chosen branch. The other branch never runs. If yes and no both name declared macros, they are checked to agree — same object consumed, same object answered — since only one of them ever actually runs and whatever comes after is written against one promise, not two."),
-    ("=", "`(= name value body)` runs value once, binds its answer to name, then runs body, which may refer to name."),
+    ("=", "`(= name value body)` runs value once, binds its answer to name, then runs body, which may refer to name. Context answers retain their tree values. An InvalidOperate failure in value stops the dependent body; an empty selection is still a valid value."),
     ("+", "`(+ ctx body)` prefixes ctx ahead of every prompt inside body. ctx itself never fires on its own."),
     ("?", "`(? topic)` recalls what the record already holds on topic. Fires nothing."),
     ("!", "`(! a)` runs a and keeps its answer beyond this run, for a later space to recall."),
     ("#", "`(# module)` imports macros from a module."),
     ("~", "`(~ name (params) body)` defines a macro; calling (name args) expands it."),
-    ("{}", "`{a}` runs a, but forgets its intermediate steps \u{2014} only a's own answer becomes evidence."),
+    ("{}", "`{a}` runs a; only a's own answer becomes accepted evidence. Its intermediate steps remain in the retained context archive and can be selected by origin; a space does not erase that archive."),
     ("*", "`(* topic body)` runs body and corrects what the record believes about topic with its answer."),
     ("@", "`(@ rule body)` holds an invariant over every arrow inside body."),
     ("^", "`(^ a)` is the orientation dual of a: forward and backward flows exchange roles."),
     (".", "`(.)` is the free identity: it fires nothing and answers with exactly whatever input it already has. `(-> a .)` and `(-> . a)` both equal a."),
-    ("_", "`(_ f A B)` declares macro f's type \u{2014} f consumes an A and answers a B \u{2014} checked before the program runs: a violated declaration refuses the whole run, firing nothing. A and B are objects, read recursively from six shapes: a bare name is a leaf object; `(-> A B)` is the type of a morphism itself, a macro passed by name and not called; `([Tag] A B ...)` is a Tag-labeled product, matched against a `[]` mediator's own branches, one factor per branch, in order; `(* Tag A)` is A qualified by Tag; `(Coproduct (* Tag1 A1) (* Tag2 A2) ...)` is an n-ary tagged sum, and a macro declared over one whose body is a nested `%` dispatch tree is checked for exhaustiveness, one leaf per declared variant; `(var Name)` is a generic variable, scoped to the one declaration it appears in and instantiated fresh at every use, so the same generic macro checks cleanly at two different concrete types \u{2014} and RIGID inside its own definition, so a body may not pick one type for it: `(_ ident (var A) (var A))` cannot be implemented by calling a `Number \u{2192} Number` helper, because it promised to work for every object. Every `->`/`<-` chain, every declared `[]` mediator's branches, every `%` conditional's two branches against each other, a call's single argument against the callee's domain, and every macro's body against its own declared codomain are all checked. A macro with no `_` line is not invisible either \u{2014} its type is inferred from its own body, both halves. ARITY is checked whatever is declared: a macro takes exactly as many arguments as it has parameters, or at least as many as the ones before a gathering `,rest`, and a call that cannot bind is refused before anything fires. A macro's parameter is filled by an ARGUMENT \u{2014} what an arrow routes in is the other channel \u{2014} so `(-> a (f))` on a one-parameter `f` is an arity error, not routing. A name bound by `=` carries the type of what it was bound to, so `(= v (mk \"q\") (want v))` is checked across the binding. A malformed `_` is REFUSED rather than ignored: an unreadable ceiling used to leave the program running with no ceiling at all. A macro's PARAMETERS are typed too, and the SHAPE of a domain says which of Rebis's two input channels it describes: a plain domain is what the macro consumes by whichever channel, and an arrow into it is checked against it; a domain that is a product of the macro's own arity describes the PARAMETER LIST instead, and leaves what an arrow routes in free. So `(_ f ([Args] A B) C)` with `(~ f (x y) ...)` says the first parameter is an A and the second a B, and `(_ wrap ([Rung] (var A)) (var A))` says a wrapper answers whatever its working answers no matter what is routed into it \u{2014} which a plain `(var A) (var A)` would get wrong by claiming the routed value is the answer. Use the product form whenever a macro names its own subject through a parameter and ignores what an arrow hands it, which is what makes an arrow usable for plain sequencing. The same tag may not name products of different arities. COST IS PART OF THE TYPE: every form carries a provable floor on the model calls it cannot avoid firing \u{2014} `(.)` is free, a quoted prompt costs one, `->` sums its stages, a `[]` product SUMS its branches because every branch runs, a `%` coproduct MINS them because exactly one does, and `$`/`><` cost ONE call each rather than one per operand since their operands interpolate as text without firing. A CALL costs whatever its expansion costs \u{2014} the callee's body with the arguments substituted in \u{2014} so an argument has no price of its own: where its parameter sits decides it. `(~ ignore (x) \"fixed\")` never runs its argument, `(~ use (x) ($ \"wrap\" x))` interpolates it into one prompt so it still does not fire, and only a position like `(~ stage (x) (-> \"first\" x))` runs it. Calls under an effort rung are weighted by it (low 1, medium 2, high 4, max 8), and a declared firing budget is checked against that weighted total. Two operands instead of three declares a TYPE ALIAS rather than a morphism: `(_ CodedCase (* Coded ([Case] Narrative Term)))` names that object, and the name may then be used anywhere a type is read, including nested inside another alias or as an arrow type — aliases are transparent, so an alias and the type it names are the same object and compose interchangeably, and a self-referential alias is refused. Name a type whenever the same nested object would otherwise be written more than twice. `(_ f A B MAX)` adds a character ceiling on f's answer, checked once it exists; `(_ f A B MAX FIRES)` adds a ceiling on firings, checked before the run, refusing a program whose own structure already guarantees more calls than it promised. Write `any` for MAX to declare only a firing ceiling. Optional \u{2014} skip it unless asked to type the program."),
+    ("__", "`(__ T term)` checks and evaluates a closed pure categorical term at type T with zero model calls. All operators are ASCII: (.) is unit of type 1; strings are data of type $; ([Tag] a b) constructs a product; (.< index tuple) projects; (.: x A body) binds a typed function; (.:: f x) applies it; (.> SUM Tag value) injects into a tagged sum; (.. value ([Tag] x body) ...) requires exactly every declared tag; (.0 A impossible) eliminates 0. Unknown names and effects are refused. `(__ T left right proof)` checks a typed equational certificate: (.) reflexivity, (..) beta/eta or uniqueness, (.< p) symmetry, (.> middle p q) transitivity, and (. p ...) congruence. See docs/CATEGORY.md."),
+    ("_", "`(_ f A B)` declares macro f's type \u{2014} f consumes an A and answers a B \u{2014} checked before the program runs: a violated declaration refuses the whole run, firing nothing. A and B are objects, read recursively from symbolic shapes: a bare name is a leaf object; `(-> A B)` is the type of a morphism itself, a macro passed by name and not called; `([Tag] A B ...)` is a Tag-labeled product, matched against a `[]` mediator's own branches, one factor per branch, in order; `(* Tag A)` is A qualified by Tag; `(.. (* Tag1 A1) (* Tag2 A2) ...)` is an n-ary tagged sum with distinct, order-independent tags; `0` or `(..)` is the empty sum and `1` is the empty product. Predicate trees check branch agreement, without claiming tag exhaustiveness; `(? Name)` is a generic variable, scoped to the one declaration it appears in and instantiated fresh at every use, so the same generic macro checks cleanly at two different concrete types \u{2014} and RIGID inside its own definition, so a body may not pick one type for it: `(_ ident (? A) (? A))` cannot be implemented by calling a `Number \u{2192} Number` helper, because it promised to work for every object. Every `->`/`<-` chain, every declared `[]` mediator's branches, every `%` conditional's two branches against each other, a call's single argument against the callee's domain, and every macro's body against its own declared codomain are all checked. A macro with no `_` line is not invisible either \u{2014} its type is inferred from its own body, both halves. ARITY is checked whatever is declared: a macro takes exactly as many arguments as it has parameters, or at least as many as the ones before a gathering `,rest`, and a call that cannot bind is refused before anything fires. A macro's parameter is filled by an ARGUMENT \u{2014} what an arrow routes in is the other channel \u{2014} so `(-> a (f))` on a one-parameter `f` is an arity error, not routing. A name bound by `=` carries the type of what it was bound to, so `(= v (mk \"q\") (want v))` is checked across the binding. A malformed `_` is REFUSED rather than ignored: an unreadable ceiling used to leave the program running with no ceiling at all. A macro's PARAMETERS are typed too, and the SHAPE of a domain says which of Rebis's two input channels it describes: a plain domain is what the macro consumes by whichever channel, and an arrow into it is checked against it; a domain that is a product of the macro's own arity describes the PARAMETER LIST instead, and leaves what an arrow routes in free. So `(_ f ([Args] A B) C)` with `(~ f (x y) ...)` says the first parameter is an A and the second a B, and `(_ wrap ([Rung] (? A)) (? A))` says a wrapper answers whatever its working answers no matter what is routed into it \u{2014} which a plain `(? A) (? A)` would get wrong by claiming the routed value is the answer. Use the product form whenever a macro names its own subject through a parameter and ignores what an arrow hands it, which is what makes an arrow usable for plain sequencing. The same tag may not name products of different arities. COST IS PART OF THE TYPE: every form carries a provable floor on the model calls it cannot avoid firing \u{2014} `(.)` is free, a quoted prompt costs one, `->` sums its stages, a `[]` product SUMS its branches because every branch runs, a `%` coproduct MINS them because exactly one does, and `$`/`><` cost ONE call each rather than one per operand since their operands interpolate as text without firing. A CALL costs whatever its expansion costs \u{2014} the callee's body with the arguments substituted in \u{2014} so an argument has no price of its own: where its parameter sits decides it. `(~ ignore (x) \"fixed\")` never runs its argument, `(~ use (x) ($ \"wrap\" x))` interpolates it into one prompt so it still does not fire, and only a position like `(~ stage (x) (-> \"first\" x))` runs it. Calls under an effort rung are weighted by it (low 1, medium 2, high 4, max 8), and a declared firing budget is checked against that weighted total. Two operands instead of three declares a TYPE ALIAS rather than a morphism: `(_ CodedCase (* Coded ([Case] Narrative Term)))` names that object, and the name may then be used anywhere a type is read, including nested inside another alias or as an arrow type — aliases are transparent, so an alias and the type it names are the same object and compose interchangeably, and a self-referential alias is refused. Name a type whenever the same nested object would otherwise be written more than twice. `(_ f A B MAX)` adds a character ceiling on f's answer, checked once it exists; `(_ f A B MAX FIRES)` adds a ceiling on firings, checked before the run, refusing a program whose own structure already guarantees more calls than it promised. Write `*` for MAX to declare only a firing ceiling. Optional \u{2014} skip it unless asked to type the program."),
 ];
 
 /// Assemble a scoped authoring context from exactly the forms named.
@@ -259,6 +264,7 @@ pub struct RuntimeLimits {
     model_calls: usize,
     max_concurrency: usize,
     nesting: usize,
+    context_visits: usize,
 }
 
 impl RuntimeLimits {
@@ -271,7 +277,17 @@ impl RuntimeLimits {
             model_calls: MAX_MODEL_CALLS,
             max_concurrency: MAX_CONCURRENCY,
             nesting: MAX_NESTING,
+            context_visits: crate::MAX_CONTEXT_VISITS,
         }
+    }
+
+    /// Bound traversal work in one `?< ... >` operation, including its nested
+    /// branches, or one numeric context observation including its operand.
+    /// Work counts inspected bytes and visited nodes; zero disables these operations.
+    #[must_use]
+    pub const fn with_context_visits(mut self, limit: usize) -> Self {
+        self.context_visits = limit;
+        self
     }
 
     /// Set how deep the interpreter may nest.
@@ -361,7 +377,10 @@ pub trait ModuleResolver {
     }
 }
 
-struct NoModules;
+/// A host with no external module resolver. Embedded `std/` modules remain
+/// available through the normal orchestration entry points.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoModules;
 
 impl ModuleResolver for NoModules {
     fn resolve(&self, _module: &ModuleName) -> Result<Option<String>, String> {
@@ -385,7 +404,7 @@ impl ModuleResolver for NoModules {
 /// still resolved at most once *within this one call*, guarded against
 /// cycles the same way, but nothing here is meant to be reused afterward.
 ///
-/// Best-effort and silent on failure, matching [`typecheck`]'s own
+/// Best-effort and silent on failure, matching [`crate::category::typecheck`]'s own
 /// tolerance for a shape it does not recognize: a module that fails to
 /// resolve, fails to parse, or is not shaped like a module (see
 /// `Engine::compile_module`'s own validation, mirrored here) is simply left
@@ -401,9 +420,8 @@ impl ModuleResolver for NoModules {
 /// import comes back unresolvable, losing every declaration and definition
 /// in it, not merely the missing piece.
 #[must_use]
+#[allow(clippy::too_many_lines)] // The complete module-resolution walk.
 pub fn resolve_modules(program: &Expr, modules: &dyn ModuleResolver) -> Expr {
-    let modules = crate::stdlib::WithStd(modules);
-    let modules: &dyn ModuleResolver = &modules;
     // Peels through `(: rung body)`/`(/ model body)` wrapping the WHOLE
     // program — `main.rebis`'s own top form is exactly this, one `(: low
     // ...)` around everything, per `loki/metabolism`'s convention — to reach
@@ -492,8 +510,7 @@ pub fn resolve_modules(program: &Expr, modules: &dyn ModuleResolver) -> Expr {
                             );
                         }
                         Expr::Import { module: inner } => {
-                            let (nested, nested_decls) =
-                                resolve_one(inner, modules, seen, stack)?;
+                            let (nested, nested_decls) = resolve_one(inner, modules, seen, stack)?;
                             exports.extend(nested);
                             declarations.extend(nested_decls);
                         }
@@ -510,6 +527,8 @@ pub fn resolve_modules(program: &Expr, modules: &dyn ModuleResolver) -> Expr {
         resolved
     }
 
+    let modules = crate::stdlib::WithStd(modules);
+    let modules: &dyn ModuleResolver = &modules;
     let mut seen = BTreeMap::new();
     let mut stack = Vec::new();
     let mut all_declarations = Vec::new();
@@ -626,6 +645,9 @@ fn freshen(body: &Expr, params: &[String], tag: u64) -> Expr {
         tag: u64,
         depth: usize,
     ) -> Expr {
+        if crate::category::is_categorical_template(expr) {
+            return expr.clone();
+        }
         let go = |e: &Expr| walk(e, renames, params, tag, depth);
         let boxed = |e: &Expr| Box::new(walk(e, renames, params, tag, depth));
         let list = |items: &[Expr]| items.iter().map(&go).collect::<Vec<_>>();
@@ -702,6 +724,8 @@ fn freshen(body: &Expr, params: &[String], tag: u64) -> Expr {
             Expr::Imaginary(items) => Expr::Imaginary(list(items)),
             Expr::Concat(items) => Expr::Concat(list(items)),
             Expr::Flashback(items) => Expr::Flashback(list(items)),
+            Expr::ContextSearch(items) => Expr::ContextSearch(list(items)),
+            Expr::ContextSelect(items) => Expr::ContextSelect(list(items)),
             Expr::Supersede { topic, body } => Expr::Supersede {
                 topic: boxed(topic),
                 body: boxed(body),
@@ -800,6 +824,11 @@ fn effort_level(level: &EffortSelector, bindings: &BTreeMap<String, Expr>) -> Ef
 
 #[allow(clippy::too_many_lines)]
 pub(crate) fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
+    // `__` owns its binders, type names and tags. It is checked as a closed
+    // term, so a same-named host parameter must never rewrite its interior.
+    if crate::category::is_categorical_template(expr) {
+        return expr.clone();
+    }
     match expr {
         // Resolved against the ROOT at run time, so expansion leaves it alone.
         Expr::Source => Expr::Source,
@@ -849,6 +878,12 @@ pub(crate) fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr
         }
         Expr::Flashback(items) => {
             Expr::Flashback(items.iter().map(|e| substitute(e, bindings)).collect())
+        }
+        Expr::ContextSearch(items) => {
+            Expr::ContextSearch(items.iter().map(|e| substitute(e, bindings)).collect())
+        }
+        Expr::ContextSelect(items) => {
+            Expr::ContextSelect(items.iter().map(|e| substitute(e, bindings)).collect())
         }
         Expr::Square { mediator, branches } => Expr::Square {
             // A BARE name in mediator position is the mediation's name, not a
@@ -954,6 +989,9 @@ pub(crate) fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr
 /// quotes remain syntax and require a corresponding nested unquote.
 #[allow(clippy::too_many_lines)]
 fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -> Expr {
+    if crate::category::is_categorical_template(expr) {
+        return expr.clone();
+    }
     match expr {
         Expr::Source => Expr::Source,
         Expr::Numeric(items) => Expr::Numeric(
@@ -1040,6 +1078,18 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
                 .map(|item| expand_quoted(item, bindings, depth))
                 .collect(),
         ),
+        Expr::ContextSearch(items) => Expr::ContextSearch(
+            items
+                .iter()
+                .map(|item| expand_quoted(item, bindings, depth))
+                .collect(),
+        ),
+        Expr::ContextSelect(items) => Expr::ContextSelect(
+            items
+                .iter()
+                .map(|item| expand_quoted(item, bindings, depth))
+                .collect(),
+        ),
         Expr::Square { mediator, branches } => Expr::Square {
             mediator: Box::new(expand_quoted(mediator, bindings, depth)),
             branches: branches
@@ -1118,6 +1168,12 @@ pub(crate) fn normalize(expr: Expr) -> Expr {
         }
         Expr::Concat(items) => Expr::Concat(items.into_iter().map(normalize).collect()),
         Expr::Flashback(items) => Expr::Flashback(items.into_iter().map(normalize).collect()),
+        Expr::ContextSearch(items) => {
+            Expr::ContextSearch(items.into_iter().map(normalize).collect())
+        }
+        Expr::ContextSelect(items) => {
+            Expr::ContextSelect(items.into_iter().map(normalize).collect())
+        }
         Expr::Square { mediator, branches } => Expr::Square {
             mediator: Box::new(normalize(*mediator)),
             branches: branches.into_iter().map(normalize).collect(),
@@ -2398,6 +2454,8 @@ pub struct Orchestration {
     pub concept: Concept,
     /// The textual value returned by the program's structural output path.
     pub output: Option<String>,
+    /// The original typed result, before rendering at the host boundary.
+    pub value: Option<Value>,
     /// Every model call, in execution order.
     pub firings: Vec<Firing>,
     /// Every typed execution transition, in the order it occurred.
@@ -2580,6 +2638,8 @@ fn symbol_text(expr: &Expr) -> String {
 
 /// Everything one branch thread produced, merged back in source order.
 struct BranchOutcome {
+    evidence: Vec<String>,
+    context: Vec<std::sync::Arc<crate::ContextEntry>>,
     trace: Vec<Firing>,
     events: Vec<ExecutionEvent>,
     diagnostics: Vec<RuntimeDiagnostic>,
@@ -2590,6 +2650,8 @@ struct BranchOutcome {
 }
 
 struct Engine<'a> {
+    flow_value: Option<Value>,
+    context_visits: usize,
     record: &'a mut Record,
     oracle: OracleRef<'a>,
     modules: ResolverRef<'a>,
@@ -2659,6 +2721,7 @@ struct Engine<'a> {
     /// the one thing about a declaration that cannot be known until an
     /// answer exists.
     signatures: &'a BTreeMap<String, crate::category::Signature>,
+    categorical_aliases: &'a crate::category::Aliases,
     /// Set when an invariant has refused an edge, and cleared when the scope
     /// that declared it closes.
     ///
@@ -2723,6 +2786,9 @@ impl Engine<'_> {
     }
 
     fn diagnose(&mut self, diagnostic: RuntimeDiagnostic) {
+        self.record
+            .context_mut()
+            .append(crate::ContextOrigin::Diagnostic, &diagnostic.to_string());
         self.emit(ExecutionEvent::Diagnostic(diagnostic.clone()));
         self.diagnostics.push(diagnostic);
     }
@@ -2765,6 +2831,9 @@ impl Engine<'_> {
         } else {
             format!("{}\n\n{prompt}", self.context.join("\n\n"))
         };
+        self.record
+            .context_mut()
+            .append(crate::ContextOrigin::Prompt, &prompt);
         self.emit(ExecutionEvent::PromptStarted {
             prompt: prompt.clone(),
             abstraction,
@@ -2787,8 +2856,18 @@ impl Engine<'_> {
             }
         };
         if let Some(text) = &answer {
-            if !text.trim().eq_ignore_ascii_case("nothing") {
-                self.record.append_text(text);
+            if text.trim().eq_ignore_ascii_case("nothing") {
+                self.record
+                    .context_mut()
+                    .append(crate::ContextOrigin::Refusal, text);
+            } else {
+                self.record.append_evidence(text);
+                let origin = if self.imaginary == 0 {
+                    crate::ContextOrigin::Output
+                } else {
+                    crate::ContextOrigin::ImaginedOutput
+                };
+                self.record.context_mut().append(origin, text);
             }
         }
         let firing = Firing {
@@ -2845,6 +2924,7 @@ impl Engine<'_> {
             .ok_or_else(|| RuntimeDiagnostic::ModuleNotFound {
                 module: module.clone(),
             })?;
+        self.record.context_mut().append_source(&source);
         let expr = parse(&source).map_err(|error| RuntimeDiagnostic::InvalidModule {
             module: module.clone(),
             message: error.to_string(),
@@ -3226,7 +3306,10 @@ impl Engine<'_> {
             };
         }
         let reports = self.answers_since(start);
-        self.run_node(mediator, abstraction + 1, Some(&reports), functions)
+        let prior_value = self.flow_value.take();
+        let result = self.run_node(mediator, abstraction + 1, Some(&reports), functions);
+        self.flow_value = prior_value;
+        result
     }
 
     /// Evaluate square branches concurrently, bounded by `max_concurrency`
@@ -3273,12 +3356,16 @@ impl Engine<'_> {
                     .zip(scope_wave)
                     .map(|(branch, branch_scope)| {
                         let mut branch_record = self.record.clone();
+                        let context_start = branch_record.context().entries().len();
+                        let evidence_start = branch_record.len();
                         let mut branch_functions = functions.clone();
                         let branch_ports = self.ports.clone();
                         let branch_attached = self.attached.clone();
                         let branch_context = self.context.clone();
                         let branch_shifts = self.shifts.clone();
                         let nesting_limit = self.nesting_limit;
+                        let context_visits = self.context_visits;
+                        let flow_value = self.flow_value.clone();
                         let branch_root = self.root;
                         let branch_signatures = self.signatures;
                         let branch_invariants = self.invariants.clone();
@@ -3296,10 +3383,13 @@ impl Engine<'_> {
                         let branch_thinking = self.thinking;
                         let branch_effort = self.effort;
                         let inlet = self.inlet.shareable();
+                        let branch_aliases = self.categorical_aliases;
                         scope.spawn(move || {
                             IN_CONCURRENT_BRANCH.with(|flag| flag.set(true));
                             let mut silent_observer = |_: &ExecutionEvent| {};
                             let mut engine = Engine {
+                                context_visits,
+                                flow_value,
                                 record: &mut branch_record,
                                 oracle: OracleRef::Shareable(oracle),
                                 modules: ResolverRef::Shareable(modules),
@@ -3322,6 +3412,7 @@ impl Engine<'_> {
                                 nesting_limit,
                                 root: branch_root,
                                 signatures: branch_signatures,
+                                categorical_aliases: branch_aliases,
                                 broken: false,
                                 invariants: branch_invariants,
                                 // A branch inside a space is still inside it,
@@ -3347,6 +3438,11 @@ impl Engine<'_> {
                             };
                             engine.run_node(branch, abstraction + 1, input, &mut branch_functions);
                             BranchOutcome {
+                                evidence: (evidence_start..engine.record.len())
+                                    .filter_map(|id| engine.record.raw(id).map(str::to_string))
+                                    .collect(),
+                                context: engine.record.context().entries()[context_start..]
+                                    .to_vec(),
                                 trace: engine.trace,
                                 events: engine.events,
                                 diagnostics: engine.diagnostics,
@@ -3368,14 +3464,13 @@ impl Engine<'_> {
             outcomes.extend(wave_outcomes);
         }
         for outcome in outcomes {
-            // Replay the branch's accepted answers into the shared record —
-            // the same appends the sequential path makes at firing time.
-            for firing in &outcome.trace {
-                if let Some(answer) = &firing.answer {
-                    if !answer.trim().eq_ignore_ascii_case("nothing") {
-                        self.record.append_text(answer);
-                    }
-                }
+            for entry in outcome.context {
+                self.record.context_mut().append_entry(entry);
+            }
+            // Merge actual evidence, not pure retrieval firings. A search
+            // returns context but must never promote it into accepted evidence.
+            for answer in outcome.evidence {
+                self.record.append_evidence(&answer);
             }
             for event in outcome.events {
                 self.emit(event);
@@ -3447,7 +3542,7 @@ impl Engine<'_> {
         input: Option<&str>,
         functions: &mut Functions,
     ) -> NodeResult {
-        let produced = self.run_node(producer, abstraction, input, functions);
+        let upstream = self.run_node(producer, abstraction, input, functions);
         // A producer's own answer can be absent — `(.)` at the head of a
         // chain with nothing before it answers with exactly `input`, `None`
         // included. Routing `Some("")` in that case would hand the consumer
@@ -3455,12 +3550,14 @@ impl Engine<'_> {
         // section at all — so the absence has to survive the hop for
         // `(-> . a) ≡ a` to hold in the fully general case, not just when
         // something already produced text.
-        let routed = produced.text();
+        let routed = upstream.text();
         self.emit(ExecutionEvent::FlowRouted {
             direction,
             value: routed.clone().unwrap_or_default(),
         });
+        let prior_value = std::mem::replace(&mut self.flow_value, upstream.output.clone());
         let result = self.run_node(consumer, abstraction, routed.as_deref(), functions);
+        self.flow_value = prior_value;
         if self.invariants.is_empty() {
             return result;
         }
@@ -3487,7 +3584,10 @@ impl Engine<'_> {
     fn run_identity(&self, input: Option<&str>) -> NodeResult {
         NodeResult {
             concept: eval(&Expr::Identity, self.record),
-            output: input.map(|text| Value::text(text.to_string())),
+            output: self
+                .flow_value
+                .clone()
+                .or_else(|| input.map(|text| Value::text(text.to_string()))),
         }
     }
 
@@ -3512,7 +3612,9 @@ impl Engine<'_> {
         let pair = format!("RESULT 1:\n{before}\n\nRESULT 2:\n{after}");
         let mut ok = true;
         for check in &held {
+            let prior_value = self.flow_value.take();
             let verdict = self.run_node(check, abstraction + 1, Some(&pair), functions);
+            self.flow_value = prior_value;
             let answered = verdict.text();
             // The same reading `%` uses, for the same reason and by the same
             // function: an invariant is a binary gate wearing another name.
@@ -3756,6 +3858,7 @@ impl Engine<'_> {
     /// head: build the real `Expr` a written `->`/`%`/etc. would have parsed
     /// to, from `operands` known only at expansion time. `name` is assumed
     /// already checked against [`OPERATOR_NAMES`] by the caller.
+    #[allow(clippy::too_many_lines)] // One dispatch table for syntax constructors.
     fn dispatch_operator(&mut self, name: &str, operands: Vec<Expr>) -> Option<Expr> {
         let arity_error = |message: String| RuntimeDiagnostic::InvalidOperate { message };
         let built = match name {
@@ -3807,6 +3910,26 @@ impl Engine<'_> {
                     return None;
                 }
                 Expr::Meta(operands)
+            }
+            "?<>" => {
+                if operands.is_empty()
+                    || operands[1..]
+                        .iter()
+                        .any(|branch| !matches!(branch, Expr::ContextSelect(_)))
+                {
+                    self.diagnose(arity_error(
+                        "`?<>` needs one selector followed by context branches".into(),
+                    ));
+                    return None;
+                }
+                Expr::ContextSelect(operands)
+            }
+            "?~" => {
+                if operands.len() != 1 {
+                    self.diagnose(arity_error("`?~` needs exactly one query".to_string()));
+                    return None;
+                }
+                Expr::ContextSearch(operands)
             }
             "?" => {
                 if operands.is_empty() {
@@ -4060,6 +4183,14 @@ impl Engine<'_> {
             // This is what lets a prompt be written around its own memory:
             // `($ "given what we found: " (? retry queue) " — now decide")`.
             Expr::Flashback(items) => self.recall(items, functions).0,
+            Expr::ContextSearch(items) => self.search_context(items, functions).0,
+            Expr::ContextSelect(items) => match self.select_context(items, functions) {
+                Ok(selection) => selection.render(crate::FLASHBACK_CHARS),
+                Err(message) => {
+                    self.diagnose(RuntimeDiagnostic::InvalidOperate { message });
+                    String::new()
+                }
+            },
             Expr::Model { body, .. } => self.interpolate(body, functions),
             // A quantity contributes its own figures. The plane fires nothing,
             // so reading one costs no call — the same reason a flashback and a
@@ -4103,6 +4234,266 @@ impl Engine<'_> {
             // Everything else contributes no text to an interpolation.
             _ => String::new(),
         }
+    }
+
+    fn select_context(
+        &mut self,
+        items: &[Expr],
+        functions: &Functions,
+    ) -> Result<crate::ContextSelection, String> {
+        let mut budget = crate::ContextBudget::new(self.context_visits);
+        self.select_context_budgeted(items, functions, &mut budget)
+    }
+
+    fn select_context_budgeted(
+        &mut self,
+        items: &[Expr],
+        functions: &Functions,
+        budget: &mut crate::ContextBudget,
+    ) -> Result<crate::ContextSelection, String> {
+        budget.claim(1)?;
+        let explicit = match items.first() {
+            Some(Expr::Call { name, args }) if name == "within" => {
+                Some(self.context_scope_operand(args, budget)?)
+            }
+            _ => None,
+        };
+        let bound = items.first().and_then(|selector| match selector {
+            Expr::Symbol(name) => self.ports.get(name).and_then(Value::as_context),
+            _ => None,
+        });
+        let scope = if let Some(selection) = explicit {
+            selection
+        } else if let Some(selection) =
+            bound.or_else(|| self.flow_value.as_ref().and_then(Value::as_context))
+        {
+            selection.clone()
+        } else {
+            crate::ContextSelection::all(self.record.context(), budget)?
+        };
+        self.select_context_items(items, &scope, functions, budget)
+    }
+
+    /// A scope assertion must never fall back to interpreting a name as a query.
+    fn context_scope_operand(
+        &self,
+        args: &[Expr],
+        budget: &mut crate::ContextBudget,
+    ) -> Result<crate::ContextSelection, String> {
+        let [operand] = args else {
+            return Err("context `within` expects one bound tree operand".into());
+        };
+        budget.claim(1)?;
+        let value = match operand {
+            Expr::Symbol(name) => self.ports.get(name),
+            Expr::Identity => self.flow_value.as_ref(),
+            // Selector argument lists retain their literal call syntax.
+            Expr::Call { name, args } if name == "." && args.is_empty() => self.flow_value.as_ref(),
+            _ => None,
+        };
+        let tree = value
+            .and_then(Value::as_context)
+            .ok_or("context `within` requires a bound tree or incoming tree identity")?;
+        budget.claim(tree.nodes().len())?;
+        Ok(tree.clone())
+    }
+
+    fn select_context_items(
+        &mut self,
+        items: &[Expr],
+        scope: &crate::ContextSelection,
+        functions: &Functions,
+        budget: &mut crate::ContextBudget,
+    ) -> Result<crate::ContextSelection, String> {
+        if !self.enter() {
+            return Err("context selection nesting limit exceeded".into());
+        }
+        let result = (|| {
+            budget.claim(1)?;
+            let (selector, branches) = items
+                .split_first()
+                .ok_or("a context selection needs a selector")?;
+            let selected = self.context_selector(selector, scope, functions, budget)?;
+            if branches.is_empty() {
+                return Ok(selected);
+            }
+            let mut result = crate::ContextSelection::default();
+            for branch in branches {
+                let Expr::ContextSelect(nested) = branch else {
+                    return Err("context branches must use `< selector ... >`".into());
+                };
+                let child = self.select_context_items(nested, &selected, functions, budget)?;
+                result = result.union(&child, budget)?;
+            }
+            Ok(result)
+        })();
+        self.leave();
+        result
+    }
+
+    fn context_text(
+        &mut self,
+        expr: &Expr,
+        functions: &Functions,
+        budget: &mut crate::ContextBudget,
+    ) -> Result<String, String> {
+        if !self.enter() {
+            return Err("context selector nesting limit exceeded".into());
+        }
+        let result = (|| {
+            budget.claim(1)?;
+            match expr {
+                Expr::Prompt(text) => {
+                    budget.claim(text.len())?;
+                    Ok(text.clone())
+                }
+                Expr::Symbol(name) => match self.ports.get(name) {
+                    Some(Value::Text(text)) => {
+                        budget.claim(text.len())?;
+                        Ok(text.clone())
+                    }
+                    Some(_) => {
+                        Err("this context selector needs text, not a tree or syntax value".into())
+                    }
+                    None => {
+                        budget.claim(name.len())?;
+                        Ok(name.clone())
+                    }
+                },
+                Expr::Concat(parts) => {
+                    let mut text = String::new();
+                    for part in parts {
+                        text.push_str(&self.context_text(part, functions, budget)?);
+                    }
+                    Ok(text)
+                }
+                Expr::Call { name, args } => {
+                    let expanded = self
+                        .expand_call(name, args, functions)
+                        .ok_or("context selector did not expand")?;
+                    self.context_text(&expanded, functions, budget)
+                }
+                _ => Err(
+                    "context text selectors accept literals, bound text, `$`, and text macros"
+                        .into(),
+                ),
+            }
+        })();
+        self.leave();
+        result
+    }
+
+    fn context_selector(
+        &mut self,
+        selector: &Expr,
+        scope: &crate::ContextSelection,
+        functions: &Functions,
+        budget: &mut crate::ContextBudget,
+    ) -> Result<crate::ContextSelection, String> {
+        budget.claim(1)?;
+        match selector {
+            Expr::Call { name, args } if name == "within" => {
+                let tree = self.context_scope_operand(args, budget)?;
+                if scope == &tree {
+                    Ok(tree)
+                } else {
+                    scope.intersection(&tree, budget)
+                }
+            }
+            Expr::Identity => Ok(scope.clone()),
+            Expr::Symbol(name) if name == "." => Ok(scope.clone()),
+            Expr::Symbol(name) if self.ports.get(name).and_then(Value::as_context).is_some() => {
+                let selected = self.ports[name].as_context().expect("checked above");
+                if scope == selected {
+                    Ok(scope.clone())
+                } else {
+                    scope.intersection(selected, budget)
+                }
+            }
+            Expr::Call { name, args }
+                if matches!(
+                    name.as_str(),
+                    "children" | "parent" | "charge" | "span" | "origin" | "take"
+                ) =>
+            {
+                let expected = match name.as_str() {
+                    "children" | "parent" => 0,
+                    "charge" | "span" => 2,
+                    _ => 1,
+                };
+                if args.len() != expected {
+                    return Err(format!("context `{name}` expects {expected} operands"));
+                }
+                let mut arguments = Vec::new();
+                for arg in args {
+                    arguments.push(self.context_text(arg, functions, budget)?);
+                }
+                let number = |index: usize| -> Result<u64, String> {
+                    arguments[index]
+                        .parse()
+                        .map_err(|_| format!("context `{name}` needs nonnegative integer bounds"))
+                };
+                match name.as_str() {
+                    "children" => scope.children(budget),
+                    "parent" => scope.parents(budget),
+                    "charge" => scope.by_charge(number(0)?, number(1)?, budget),
+                    "span" => scope.by_span(
+                        usize::try_from(number(0)?).map_err(|_| "context span is too large")?,
+                        usize::try_from(number(1)?).map_err(|_| "context span is too large")?,
+                        budget,
+                    ),
+                    "take" => Ok(scope.take(
+                        usize::try_from(number(0)?).map_err(|_| "context count is too large")?,
+                    )),
+                    "origin" => {
+                        use crate::ContextOrigin;
+                        let origin = match arguments[0].as_str() {
+                            "source" => ContextOrigin::Source,
+                            "input" => ContextOrigin::Input,
+                            "prompt" => ContextOrigin::Prompt,
+                            "output" => ContextOrigin::Output,
+                            "imagined-output" => ContextOrigin::ImaginedOutput,
+                            "refusal" => ContextOrigin::Refusal,
+                            "diagnostic" => ContextOrigin::Diagnostic,
+                            "trace" => ContextOrigin::Trace,
+                            "chat-user" => ContextOrigin::ChatUser,
+                            "chat-assistant" => ContextOrigin::ChatAssistant,
+                            other => return Err(format!("unknown context origin `{other}`")),
+                        };
+                        scope.by_origin(origin, budget)
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            Expr::Call { name, args } => {
+                if !self.enter() {
+                    return Err("context selector nesting limit exceeded".into());
+                }
+                let result = match self.expand_call(name, args, functions) {
+                    Some(expanded) => self.context_selector(&expanded, scope, functions, budget),
+                    None => Err("context selector did not expand".into()),
+                };
+                self.leave();
+                result
+            }
+            _ => {
+                let query = self.context_text(selector, functions, budget)?;
+                scope.matching(&query, budget)
+            }
+        }
+    }
+
+    /// Search archived tokens without promoting retrieved text to evidence.
+    fn search_context(&mut self, items: &[Expr], functions: &Functions) -> (String, String) {
+        let topic: String = items
+            .iter()
+            .map(|item| self.interpolate(item, functions))
+            .collect();
+        let text = self
+            .record
+            .context()
+            .search_text(&topic, 8, crate::eval::FLASHBACK_CHARS);
+        (text, topic)
     }
 
     /// Resolve a flashback: build its topic exactly as `$` builds a string,
@@ -4223,7 +4614,7 @@ impl Engine<'_> {
             },
             Expr::Symbol(name) => match self.ports.get(name)? {
                 Value::Syntax(program) => program.as_ref().clone(),
-                Value::Text(_) => return None,
+                Value::Text(_) | Value::Context(_) => return None,
             },
             _ => return None,
         };
@@ -4418,6 +4809,9 @@ impl Engine<'_> {
         let mut depth = abstraction;
         let result = loop {
             match current {
+                Expr::Call { name, .. } if name == "__" => {
+                    break self.run_categorical(current);
+                }
                 Expr::Call { name, args } => {
                     let Some(expanded) = self.expand_call(name, args, functions) else {
                         break silent(eval(current, self.record));
@@ -4462,8 +4856,21 @@ impl Engine<'_> {
                     // The host is told what the value will be called, so an ask
                     // can name what it wants. See `Inlet::ask`.
                     let asked = self.awaiting.replace(name.clone());
+                    let diagnostic_start = self.diagnostics.len();
                     let bound = self.run_node(value, depth, input, functions);
                     self.awaiting = asked;
+                    // Invalid structural operations (including failed context
+                    // selection) are errors, not absent evidence. Do not let
+                    // a dependent worker run against an empty substitute.
+                    if bound.output.is_none()
+                        && self.diagnostics[diagnostic_start..]
+                            .iter()
+                            .any(|diagnostic| {
+                                matches!(diagnostic, RuntimeDiagnostic::InvalidOperate { .. })
+                            })
+                    {
+                        break bound;
+                    }
                     // A value that declined binds the name to NOTHING, rather
                     // than leaving it unbound. The difference matters: an
                     // unbound name contributes its own spelling, so a body that
@@ -4482,7 +4889,7 @@ impl Engine<'_> {
                         Value::Text(text) => !text.trim().eq_ignore_ascii_case("nothing"),
                         // Syntax never declines: a program is not an answer
                         // that could have said `nothing`.
-                        Value::Syntax(_) => true,
+                        Value::Syntax(_) | Value::Context(_) => true,
                     });
                     match &answer {
                         // Both carry the name AS WRITTEN. A binding that came
@@ -4610,6 +5017,22 @@ impl Engine<'_> {
             };
         }
         result
+    }
+
+    // Keep kernel temporaries out of the interpreter's recursive frame.
+    fn run_categorical(&mut self, expr: &Expr) -> NodeResult {
+        match crate::category::normalize_with_aliases(expr, self.categorical_aliases) {
+            Ok(normal) => NodeResult {
+                concept: eval(expr, self.record),
+                output: Some(Value::syntax(normal)),
+            },
+            Err(problem) => {
+                self.diagnose(RuntimeDiagnostic::TypeMismatch {
+                    message: problem.message,
+                });
+                silent(eval(expr, self.record))
+            }
+        }
     }
 
     /// Every form that is not a tail form.
@@ -4942,14 +5365,18 @@ impl Engine<'_> {
                 // parent's working record, which may already hold them.
                 for line in &self.imagined {
                     if !self.record.holds(line) {
-                        self.record.append_text(line);
+                        self.record.append_evidence(line);
                     }
                 }
                 let marks = self.staged.len();
                 self.imaginary += 1;
                 let result = self.run_compose(expr, items, abstraction, input, functions);
                 self.imaginary -= 1;
+                // Archive every observed output, with imaginary provenance, while
+                // restoring the calculus's accepted evidence exactly as before.
+                let context = std::mem::take(self.record.context_mut());
                 *self.record = snapshot;
+                *self.record.context_mut() = context;
                 // A dream inside a space cannot reach the run: a mark made in
                 // something that did not happen must not outlive the run it
                 // did not happen in. It reaches the PLANE instead, committed
@@ -4967,14 +5394,20 @@ impl Engine<'_> {
                 if self.imaginary > 0 {
                     for line in &committed {
                         if !self.record.holds(line) {
-                            self.record.append_text(line);
+                            self.record.append_evidence(line);
                         }
                     }
                 }
                 self.imagined.extend(committed);
                 if let Some(answer) = result.text() {
                     if !answer.trim().eq_ignore_ascii_case("nothing") {
-                        self.record.append_text(&answer);
+                        self.record.append_evidence(&answer);
+                        let origin = if self.imaginary == 0 {
+                            crate::ContextOrigin::Output
+                        } else {
+                            crate::ContextOrigin::ImaginedOutput
+                        };
+                        self.record.context_mut().append(origin, &answer);
                     }
                 }
                 result
@@ -5026,11 +5459,44 @@ impl Engine<'_> {
             // `?` answers from memory instead of from a model. It appears in the
             // trace like any other step — a run must show what it remembered as
             // plainly as what it asked — but with no prompt and no cost.
-            Expr::Flashback(items) => {
-                let (text, topic) = self.recall(items, functions);
+            Expr::ContextSelect(items) => match self.select_context(items, functions) {
+                Ok(selection) => {
+                    let value = Value::context(selection);
+                    let firing = Firing {
+                        agent: format!("?<> context selection · abstraction {abstraction}"),
+                        prompt: String::new(),
+                        answer: Some(value.render()),
+                        abstraction,
+                    };
+                    self.emit(ExecutionEvent::PromptFinished(firing.clone()));
+                    self.trace.push(firing);
+                    NodeResult {
+                        concept: eval(expr, self.record),
+                        output: Some(value),
+                    }
+                }
+                Err(message) => {
+                    self.diagnose(RuntimeDiagnostic::InvalidOperate { message });
+                    silent(eval(expr, self.record))
+                }
+            },
+            Expr::Flashback(items) | Expr::ContextSearch(items) => {
+                let searching = matches!(expr, Expr::ContextSearch(_));
+                let (text, topic) = if searching {
+                    self.search_context(items, functions)
+                } else {
+                    self.recall(items, functions)
+                };
                 let answer = (!text.trim().is_empty()).then_some(text);
                 let firing = Firing {
-                    agent: format!("? flashback {topic} · abstraction {abstraction}"),
+                    agent: format!(
+                        "{} {topic} · abstraction {abstraction}",
+                        if searching {
+                            "?~ context search"
+                        } else {
+                            "? flashback"
+                        }
+                    ),
                     prompt: String::new(),
                     answer: answer.clone(),
                     abstraction,
@@ -5316,6 +5782,7 @@ where
 /// execution actually reaches it — so this pass never turns a resolution
 /// problem into a spurious type diagnostic, a spurious budget violation, or
 /// a request the budget did not actually authorize.
+#[allow(clippy::too_many_lines)] // Mirrors runtime module resolution for the checker.
 fn resolve_for_typecheck(
     expr: &Expr,
     modules: ResolverRef<'_>,
@@ -5398,9 +5865,7 @@ fn resolve_for_typecheck(
         if stack.contains(module) {
             return None;
         }
-        if claim(&budgets.modules).is_none() {
-            return None;
-        }
+        claim(&budgets.modules)?;
         stack.push(module.clone());
         let resolved = (|| {
             let source = modules.as_dyn().resolve(module).ok().flatten()?;
@@ -5528,6 +5993,7 @@ fn run_orchestration(
         return Orchestration {
             concept: eval(expr, record),
             output: None,
+            value: None,
             firings: Vec::new(),
             events: Vec::new(),
             diagnostics: type_diagnostics
@@ -5545,7 +6011,17 @@ fn run_orchestration(
     // budget declared in an imported module must be enforced exactly as one
     // declared in the entry file.
     let signatures = crate::category::signatures(&merged);
+    let mut categorical_aliases = crate::category::Aliases::new();
+    crate::category::collect_aliases(&merged, &mut categorical_aliases);
+    let source = crate::format(expr);
+    record.context_mut().append_source(&source);
+    let expanded_source = crate::format(&merged);
+    if !module_cache.is_empty() && expanded_source != source {
+        record.context_mut().append_source(&expanded_source);
+    }
     let mut engine = Engine {
+        flow_value: None,
+        context_visits: limits.context_visits,
         record,
         oracle,
         modules,
@@ -5554,6 +6030,7 @@ fn run_orchestration(
         effort: None,
         root: expr,
         signatures: &signatures,
+        categorical_aliases: &categorical_aliases,
         broken: false,
         invariants: Vec::new(),
         scope: ExecutionScope::root(),
@@ -5589,7 +6066,8 @@ fn run_orchestration(
         // The public surface stays textual. A host consumes an answer, and
         // syntax renders canonically — so nothing outside the language has to
         // know the value kind exists in order to keep working.
-        output: result.output.map(Value::into_text),
+        output: result.output.as_ref().map(Value::render),
+        value: result.output,
         firings: engine.trace,
         events: engine.events,
         diagnostics: engine.diagnostics,

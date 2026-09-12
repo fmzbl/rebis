@@ -19,7 +19,10 @@
 ; first.
 ;
 ; Nothing here phrases anything. Every prompt is the caller's.
+; Context integration: std-drafted-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   (# std/imaginary)
   (# std/seam)
 
@@ -76,7 +79,7 @@
   ;   (std-vetted (a-program-for the-task) (ship it) (fall-back-to the-task))
   ;
   ; Cost: the write, the run, then one branch. The verdict is free.
-  (_ std-vetted ([Vetted] (var W) (var A) (var A)) (var A))
+  (_ std-vetted ([Vetted] (? W) (? A) (? A)) (? A))
   (~ std-vetted (writing accepted rejected)
     '(std-gated-by (>< ,writing) ,accepted ,rejected))
 
@@ -111,7 +114,24 @@
   ;   (std-rewritten it-worked (a-program-for the-task))
   ;
   ; Cost: per attempt, one write, one run, and one gate.
-  (_ std-rewritten ([Rewritten] (-> (var A) (var C)) (var W)) (var A))
+  (_ std-rewritten ([Rewritten] (-> (? A) (? C)) (? W)) (? A))
   (~ std-rewritten (gate writing)
     '(= made {(! (>< ,writing))}
-        (% (,gate made) made (std-rewritten ,gate ,writing)))))
+        (% (,gate made) made (std-rewritten ,gate ,writing))))
+  ; (std-drafted-context scope query writing) — Generate and run within an imaginary boundary with explicit archived context. This executes generated code under normal budgets.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   writing   caller text or prompt composition; interpolated by the enclosing operation.
+  ;
+  ; Example:
+  ;   (std-drafted-context scope query writing)
+  ; Cost: One generation call plus generated-program cost.
+  (~ std-drafted-context (scope query writing)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (+ selected (
+      std-drafted
+      ,writing))))
+)

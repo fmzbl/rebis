@@ -1,0 +1,61 @@
+{
+  "tag": "delta_w48_win24_s2_n1200_lr0.002",
+  "args": {
+    "kind": "delta",
+    "seed": 2,
+    "steps": 1200,
+    "context": 96,
+    "batch": 8,
+    "width": 48,
+    "window": 24,
+    "lr": 0.002,
+    "eval_every": 200,
+    "pilot": false
+  },
+  "parameters": 56464,
+  "best_step": 1200,
+  "validation_bpb": 2.783058828006923,
+  "test_bpb": 2.848787643168383,
+  "train_tokens": 921600,
+  "training_seconds": 196.06342909357045,
+  "wall_seconds": 203.37643885903526,
+  "checkpoint_sha256": "e41dd59acebe9e1ec115920bad0e38536eba3d03a2b807f3ba0dd767728bfb09",
+  "curve": [
+    {
+      "step": 200,
+      "train_bpb": 3.4788258496084965,
+      "validation_bpb": 3.5178090997520193,
+      "seconds": 48.800327228032984
+    },
+    {
+      "step": 400,
+      "train_bpb": 2.9488389532301396,
+      "validation_bpb": 3.1107097838122564,
+      "seconds": 90.6937953659799
+    },
+    {
+      "step": 600,
+      "train_bpb": 2.8258870082844596,
+      "validation_bpb": 2.94653938753734,
+      "seconds": 122.62909639405552
+    },
+    {
+      "step": 800,
+      "train_bpb": 2.7547130201207914,
+      "validation_bpb": 2.8812854578411096,
+      "seconds": 148.43554507696535
+    },
+    {
+      "step": 1000,
+      "train_bpb": 2.764903164167064,
+      "validation_bpb": 2.8138954176298374,
+      "seconds": 174.05118008097634
+    },
+    {
+      "step": 1200,
+      "train_bpb": 2.5094795186024954,
+      "validation_bpb": 2.783058828006923,
+      "seconds": 199.40560609998647
+    }
+  ]
+}

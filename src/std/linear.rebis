@@ -58,6 +58,8 @@
 ; `'(([sum] a b) 0)` is fine, but a macro call has to be bound outside and
 ; referred to by name.
 ;
+; Context integration: std-context-weighted.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
   (# std/list)
   (# std/measure)
@@ -694,13 +696,13 @@
   ; statement twice: the square of either is a half turn, and `^` is that.
   ;
   ; Cost: nothing.
-  (_ std-quarter-turn (var A) Number)
+  (_ std-quarter-turn (? A) Number)
   (~ std-quarter-turn () '|'('(0 -1) '(1 0))|)
 
   ; (std-reflection) — the matrix that reflects the plane in its first axis.
   ;
   ; Cost: nothing.
-  (_ std-reflection (var A) Number)
+  (_ std-reflection (? A) Number)
   (~ std-reflection () '|'('(1 0) '(0 -1))|)
 
   ; (std-scaling x y) — the matrix that stretches each axis.
@@ -839,4 +841,18 @@
   ;
   ; Cost: nothing.
   (_ std-weighted Quantities Number)
-  (~ std-weighted (ws vs) '|([product] ,ws ,vs)|))
+  (~ std-weighted (ws vs) '|([product] ,ws ,vs)|)
+  ; (std-context-weighted scope weights) — Contract weights with the selected-node charge vector in selection order. Requires equal vector lengths.
+  ;
+  ;   scope   bound tree, pure selection expression, or pure selection macro.
+  ;   weights   numeric vector aligned to the selected node order.
+  ;
+  ; Example:
+  ;   (std-context-weighted scope weights)
+  ; Cost: nothing; zero model calls; exact quantity arithmetic.
+  (~ std-context-weighted (scope weights)
+    '|([product]
+      ,weights
+      ([context-charges]
+        ,scope))|)
+)

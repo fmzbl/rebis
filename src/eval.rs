@@ -235,6 +235,26 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         // the record could answer — 1.0 when memory held every one, 0.0 when the
         // topic is new. Unlike every other form this is not a claim about what
         // WILL run; it is a reading of what already did.
+        Expr::ContextSelect(_) => Concept {
+            terms: BTreeSet::new(),
+            evidence: BTreeSet::new(),
+            score: 0.0,
+        },
+        Expr::ContextSearch(items) => {
+            let topic = items
+                .iter()
+                .map(|item| match item {
+                    Expr::Prompt(text) | Expr::Symbol(text) => text.clone(),
+                    _ => crate::format(item),
+                })
+                .collect::<String>();
+            let hits = record.context().search(&topic, 8);
+            Concept {
+                terms: record.tokens(&topic),
+                evidence: BTreeSet::new(),
+                score: if hits.is_empty() { 0.0 } else { 1.0 },
+            }
+        }
         Expr::Flashback(items) => {
             let mut topic = BTreeSet::new();
             for item in items {
@@ -649,8 +669,8 @@ pub trait Oracle {
 /// A file handed to a model alongside a prompt.
 ///
 /// The core never reads one, sniffs one, or decides what a model can do with
-/// one — a host supplies these through [`Inlet::receive_attached`] and a host
-/// puts them on the wire through [`Oracle::fire_attached`]. What the language
+/// one — a host supplies these through [`Inlet::ask`] and a host
+/// puts them on the wire through [`Oracle::try_fire_attached`]. What the language
 /// contributes is the one thing a host cannot decide for itself: **where an
 /// attachment is in scope**, which is the extent of the `(& port …)` that
 /// received it.
@@ -722,11 +742,16 @@ pub trait Inlet {
 
 // ── the gate application: round-trip fidelity, expressed in the language ──
 
-/// Extract the first well-formed parenthesized Rebis expression embedded in
+/// Extract the first well-formed group or structural context expression embedded in
 /// text (a model reply may wrap it in prose). None when nothing parses.
 #[must_use]
 pub fn parse_embedded(text: &str) -> Option<Expr> {
     for (start, opening) in text.char_indices() {
+        if opening == '?' && text[start..].starts_with("?<") {
+            if let Some(expression) = embedded_context(&text[start..]) {
+                return Some(expression);
+            }
+        }
         if opening != '(' {
             continue;
         }
@@ -770,6 +795,32 @@ pub fn parse_embedded(text: &str) -> Option<Expr> {
                 }
                 _ => {}
             }
+        }
+    }
+    None
+}
+
+// Use the language lexer so quoted angles, comments and ordinary operators in
+// selector expressions have exactly the same boundaries as executable source.
+fn embedded_context(text: &str) -> Option<Expr> {
+    use crate::syntax::{tokens, TokenKind, MAX_SOURCE_BYTES};
+    let mut end = text.len().min(MAX_SOURCE_BYTES);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let candidate = &text[..end];
+    let mut depth = 0usize;
+    for token in tokens(candidate) {
+        match token.kind {
+            TokenKind::ContextSelect => depth += 1,
+            TokenKind::ContextAngle if &candidate[token.start..token.end] == "<" => depth += 1,
+            TokenKind::ContextAngle => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return parse(&candidate[..token.end]).ok();
+                }
+            }
+            _ => {}
         }
     }
     None

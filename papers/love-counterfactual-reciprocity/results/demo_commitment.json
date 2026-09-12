@@ -1,0 +1,194 @@
+[
+  {
+    "event": [
+      "put",
+      "A",
+      0,
+      1.0
+    ],
+    "decisions": {
+      "A": {
+        "estimates": [
+          0.9090909090909091,
+          0.0
+        ],
+        "allowed": [
+          true,
+          false
+        ],
+        "choice": 0,
+        "dictionary_choice": 0
+      }
+    }
+  },
+  {
+    "event": [
+      "put",
+      "B",
+      0,
+      -1.0
+    ],
+    "decisions": {
+      "A": {
+        "estimates": [
+          0.9090909090909091,
+          0.0
+        ],
+        "allowed": [
+          true,
+          false
+        ],
+        "choice": 0,
+        "dictionary_choice": 0
+      },
+      "B": {
+        "estimates": [
+          -0.9090909090909091,
+          0.0
+        ],
+        "allowed": [
+          true,
+          false
+        ],
+        "choice": null,
+        "dictionary_choice": null
+      }
+    }
+  },
+  {
+    "event": [
+      "put",
+      "A",
+      1,
+      -1.0
+    ],
+    "decisions": {
+      "A": {
+        "estimates": [
+          0.9090909090909091,
+          -0.9090909090909091
+        ],
+        "allowed": [
+          true,
+          true
+        ],
+        "choice": 0,
+        "dictionary_choice": 0
+      },
+      "B": {
+        "estimates": [
+          -0.9090909090909091,
+          0.0
+        ],
+        "allowed": [
+          true,
+          false
+        ],
+        "choice": null,
+        "dictionary_choice": null
+      }
+    }
+  },
+  {
+    "event": [
+      "put",
+      "A",
+      0,
+      -1.0
+    ],
+    "decisions": {
+      "A": {
+        "estimates": [
+          -0.9090909090909091,
+          -0.9090909090909091
+        ],
+        "allowed": [
+          true,
+          true
+        ],
+        "choice": null,
+        "dictionary_choice": null
+      },
+      "B": {
+        "estimates": [
+          -0.9090909090909091,
+          0.0
+        ],
+        "allowed": [
+          true,
+          false
+        ],
+        "choice": null,
+        "dictionary_choice": null
+      }
+    }
+  },
+  {
+    "event": [
+      "put",
+      "A",
+      1,
+      1.0
+    ],
+    "decisions": {
+      "A": {
+        "estimates": [
+          -0.9090909090909091,
+          0.9090909090909091
+        ],
+        "allowed": [
+          true,
+          true
+        ],
+        "choice": 1,
+        "dictionary_choice": 1
+      },
+      "B": {
+        "estimates": [
+          -0.9090909090909091,
+          0.0
+        ],
+        "allowed": [
+          true,
+          false
+        ],
+        "choice": null,
+        "dictionary_choice": null
+      }
+    }
+  },
+  {
+    "event": [
+      "withdraw",
+      "A",
+      null,
+      null
+    ],
+    "decisions": {
+      "A": {
+        "estimates": [
+          0.0,
+          0.0
+        ],
+        "allowed": [
+          false,
+          false
+        ],
+        "choice": null,
+        "dictionary_choice": null
+      },
+      "B": {
+        "estimates": [
+          -0.9090909090909091,
+          0.0
+        ],
+        "allowed": [
+          true,
+          false
+        ],
+        "choice": null,
+        "dictionary_choice": null
+      }
+    }
+  }
+]

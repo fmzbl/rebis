@@ -22,7 +22,10 @@
 ;
 ; Structural module: no prompt text — workers, frames, distillers, and gates are
 ; caller parameters.
+; Context integration: std-restart-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; The recurrence itself lives with the proportion it converges to: `std-next`
   ; is defined in std/divine-geometry, beside std-golden. This is an ordinary
   ; nested-import re-export — the same mechanism std/tournament uses for
@@ -50,8 +53,8 @@
   ; Example:
   ;   (std-draw directive repair eight opening-verdict)
   (_ std-draw
-     ([Draw] (-> (var B) (var F)) (-> (var F) (var A)) (var B) (var X))
-     (var A))
+     ([Draw] (-> (? B) (? F)) (-> (? F) (? A)) (? B) (? X))
+     (? A))
   (~ std-draw (frame work budget crossing)
     '(-> ,crossing (,work (,frame ,budget))))
 
@@ -73,13 +76,12 @@
   ; The gate judges the attempt; on rejection the working is banished, only the
   ; distilled verdict crosses the gap, and the lunar twin takes the next rung.
   ;
-  ; Cost: as std/loops, the attempt is spliced twice — it fires inside the gate
-  ; and again in the selected continuation — plus one distil firing on the
-  ; rejection path.
+  ; Cost: one evaluated attempt and one gate invocation per rung, plus
+  ; one distil invocation on rejection. The accepted attempt is reused.
   (_ std-solar
-     ([Solar] (-> (var B) (var F)) (-> (var A) (var X)) (-> (var F) (var A))
-              (-> (var A) (var C)) (var X) (var B) (var B))
-     (var A))
+     ([Solar] (-> (? B) (? F)) (-> (? A) (? X)) (-> (? F) (? A))
+              (-> (? A) (? C)) (? X) (? B) (? B))
+     (? A))
   (~ std-solar (frame distil work gate crossing budget grown)
     (= drawn (std-draw frame work budget crossing)
        (% (gate drawn)
@@ -99,9 +101,9 @@
   ;
   ; Cost: identical to std-solar.
   (_ std-lunar
-     ([Lunar] (-> (var B) (var F)) (-> (var A) (var X)) (-> (var F) (var A))
-              (-> (var A) (var C)) (var X) (var B) (var B))
-     (var A))
+     ([Lunar] (-> (? B) (? F)) (-> (? A) (? X)) (-> (? F) (? A))
+              (-> (? A) (? C)) (? X) (? B) (? B))
+     (? A))
   (~ std-lunar (frame distil work gate crossing budget grown)
     ; The INVERSION is inside the binding, not outside it: `^` transforms
     ; syntax, so inverting a bound name would invert nothing at all.
@@ -130,15 +132,15 @@
   ; and model-call budgets are the hard backstop — the same contract std/loops
   ; states.
   ;
-  ; Cost: per rung, two attempt firings plus one gate call, and one distil on
-  ; rejection. A first-attempt success costs exactly one attempt plus one gate.
+  ; Cost: per rung, one evaluated attempt and one gate invocation, plus
+  ; one distil invocation on rejection. Caller macros determine model calls.
   ;
   ; Example:
   ;   (std-spiral directive verdict-of repair accepted opening eight thirteen)
   (_ std-spiral
-     ([Spiral] (-> (var B) (var F)) (-> (var A) (var X)) (-> (var F) (var A))
-               (-> (var A) (var C)) (var X) (var B) (var B))
-     (var A))
+     ([Spiral] (-> (? B) (? F)) (-> (? A) (? X)) (-> (? F) (? A))
+               (-> (? A) (? C)) (? X) (? B) (? B))
+     (? A))
   (~ std-spiral (frame distil work gate crossing seed grown)
     (std-solar frame distil work gate crossing seed grown))
 
@@ -152,13 +154,42 @@
   ;
   ; Cost: identical to std-solar, minus the inversion.
   (_ std-restart
-     ([Restart] (-> (var B) (var F)) (-> (var A) (var X)) (-> (var F) (var A))
-                (-> (var A) (var C)) (var X) (var B) (var B))
-     (var A))
+     ([Restart] (-> (? B) (? F)) (-> (? A) (? X)) (-> (? F) (? A))
+                (-> (? A) (? C)) (? X) (? B) (? B))
+     (? A))
   (~ std-restart (frame distil work gate crossing seed grown)
-    (% (gate (std-draw frame work seed crossing))
-       (std-draw frame work seed crossing)
-       (std-restart frame distil work gate
-                    (distil (std-draw frame work seed crossing))
-                    grown (std-next seed grown))))
+    (= drawn (std-draw frame work seed crossing)
+       (% (gate drawn)
+          drawn
+          (std-restart frame distil work gate
+                       (distil drawn)
+                       grown (std-next seed grown)))))
+
+  ; (std-restart-context scope query frame distil worker gate seed grown) — Start a restart schedule with the selected tree as the initial crossing.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   frame   one-argument macro producing directive text from the rung allowance; interpolated.
+  ;   distil   one-argument macro evaluating a rejected attempt into the next crossing.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;   gate   one-argument gate macro over an evaluated attempt; returns exactly 0 or 1.
+  ;   seed   pure text for the first or second rung allowance; recurrence concatenates it.
+  ;   grown   pure text for the first or second rung allowance; recurrence concatenates it.
+  ;
+  ; Example:
+  ;   (std-restart-context scope query frame distil worker gate seed grown)
+  ; Cost: The restart strategy cost; selection adds zero calls.
+  (~ std-restart-context (scope query frame distil worker gate seed grown)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (
+      std-restart
+      ,frame
+      ,distil
+      ,worker
+      ,gate
+      selected
+      ,seed
+      ,grown)))
 )

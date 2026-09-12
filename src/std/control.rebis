@@ -16,7 +16,10 @@
 ; Structural module: no prompt text of its own — the phrasing lives in
 ; std/canon, imported below, and every condition and continuation is a caller
 ; parameter. `nothing` is the language's inert no-output symbol.
+; Context integration: std-if-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; Reuse the canonical protocol instead of duplicating prompt wording in each
   ; control macro. The import is definition-only and remains host-independent.
   (# std/canon)
@@ -35,7 +38,7 @@
   ;
   ; Example:
   ;   (std-if (ready task) (ship task) (hold task))
-  (_ std-if ([Branching] (var C) (var A) (var A)) (var A))
+  (_ std-if ([Branching] (? C) (? A) (? A)) (? A))
   (~ std-if (condition when-one when-zero)
     '(% (std-binary ,condition) ,when-one ,when-zero))
 
@@ -52,7 +55,7 @@
   ;
   ; Example:
   ;   (std-when (approved patch) (deploy patch))
-  (_ std-when ([Guarded] (var C) (var A)) (var A))
+  (_ std-when ([Guarded] (? C) (? A)) (? A))
   (~ std-when (condition body)
     '(% (std-binary ,condition) ,body nothing))
 
@@ -68,7 +71,7 @@
   ;
   ; Example:
   ;   (std-unless (healthy service) (open-incident service))
-  (_ std-unless ([Guarded] (var C) (var A)) (var A))
+  (_ std-unless ([Guarded] (? C) (? A)) (? A))
   (~ std-unless (condition body)
     '(% (std-binary ,condition) nothing ,body))
 
@@ -87,7 +90,29 @@
   ;
   ; Example:
   ;   (std-guard (valid input) (accept input) (reject input))
-  (_ std-guard ([Policy] (var C) (var A) (var A)) (var A))
+  (_ std-guard ([Policy] (? C) (? A) (? A)) (? A))
   (~ std-guard (condition success failure)
     '(% (std-binary ,condition) ,success ,failure))
+
+  ; (std-if-context scope query present absent) — Choose present or absent from exact selection cardinality, without asking a model.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   present   complete lazy continuation for nonempty context.
+  ;   absent   complete lazy continuation for empty context.
+  ;
+  ; Example:
+  ;   (std-if-context scope query present absent)
+  ; Cost: Only the chosen continuation runs.
+  (~ std-if-context (scope query present absent)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (%
+      |([more]
+        ([context-count]
+          selected)
+        0)|
+      ,present
+      ,absent)))
 )

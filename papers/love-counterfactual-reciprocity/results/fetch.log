@@ -1,0 +1,335 @@
+Internal Error: xref num 251 not found but needed, try to reconstruct
+[
+  {
+    "key": "attention",
+    "arxiv": "1706.03762",
+    "version": 7,
+    "title": [
+      "Attention Is All You Need"
+    ],
+    "authors": [
+      "Vaswani, Ashish",
+      "Shazeer, Noam",
+      "Parmar, Niki",
+      "Uszkoreit, Jakob",
+      "Jones, Llion",
+      "Gomez, Aidan N.",
+      "Kaiser, Lukasz",
+      "Polosukhin, Illia"
+    ],
+    "date": [
+      "2017/06/12"
+    ],
+    "url": "https://arxiv.org/abs/1706.03762",
+    "sha256": "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697"
+  },
+  {
+    "key": "gru",
+    "arxiv": "1406.1078",
+    "version": 3,
+    "title": [
+      "Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation"
+    ],
+    "authors": [
+      "Cho, Kyunghyun",
+      "van Merrienboer, Bart",
+      "Gulcehre, Caglar",
+      "Bahdanau, Dzmitry",
+      "Bougares, Fethi",
+      "Schwenk, Holger",
+      "Bengio, Yoshua"
+    ],
+    "date": [
+      "2014/06/03"
+    ],
+    "url": "https://arxiv.org/abs/1406.1078",
+    "sha256": "35acfcc574b37588ac0443ac65c9e2fccf794b24df9cf8522d6df5f09b82119c"
+  },
+  {
+    "key": "minimal",
+    "arxiv": "2410.01201",
+    "version": 3,
+    "title": [
+      "Were RNNs All We Needed?"
+    ],
+    "authors": [
+      "Feng, Leo",
+      "Tung, Frederick",
+      "Ahmed, Mohamed Osama",
+      "Bengio, Yoshua",
+      "Hajimirsadeghi, Hossein"
+    ],
+    "date": [
+      "2024/10/02"
+    ],
+    "url": "https://arxiv.org/abs/2410.01201",
+    "sha256": "52828934a227cb83cc72a15194ea1937a6160c6c8e46619a7820dde5d85ccb40"
+  },
+  {
+    "key": "scan",
+    "arxiv": "1709.04057",
+    "version": 2,
+    "title": [
+      "Parallelizing Linear Recurrent Neural Nets Over Sequence Length"
+    ],
+    "authors": [
+      "Martin, Eric",
+      "Cundy, Chris"
+    ],
+    "date": [
+      "2017/09/12"
+    ],
+    "url": "https://arxiv.org/abs/1709.04057",
+    "sha256": "ceb07ec550d210a64ead8efc1f87ed7e629587fb37c35e1eb4b5f2c54532bbf2"
+  },
+  {
+    "key": "qrnn",
+    "arxiv": "1611.01576",
+    "version": 2,
+    "title": [
+      "Quasi-Recurrent Neural Networks"
+    ],
+    "authors": [
+      "Bradbury, James",
+      "Merity, Stephen",
+      "Xiong, Caiming",
+      "Socher, Richard"
+    ],
+    "date": [
+      "2016/11/05"
+    ],
+    "url": "https://arxiv.org/abs/1611.01576",
+    "sha256": "15064c8e9bfb00252ae63d75d7391aba328bc3f239f146cdd8b303180a628399"
+  },
+  {
+    "key": "sru",
+    "arxiv": "1709.02755",
+    "version": 5,
+    "title": [
+      "Simple Recurrent Units for Highly Parallelizable Recurrence"
+    ],
+    "authors": [
+      "Lei, Tao",
+      "Zhang, Yu",
+      "Wang, Sida I.",
+      "Dai, Hui",
+      "Artzi, Yoav"
+    ],
+    "date": [
+      "2017/09/08"
+    ],
+    "url": "https://arxiv.org/abs/1709.02755",
+    "sha256": "1c0c4014c63ea8cb9724e96e63bd06a3c137b5111b15cc56d214640957cf5fb3"
+  },
+  {
+    "key": "negative",
+    "arxiv": "2411.12537",
+    "version": 5,
+    "title": [
+      "Unlocking State-Tracking in Linear RNNs Through Negative Eigenvalues"
+    ],
+    "authors": [
+      "Grazzi, Riccardo",
+      "Siems, Julien",
+      "Zela, Arber",
+      "Franke, J\u00f6rg K. H.",
+      "Hutter, Frank",
+      "Pontil, Massimiliano"
+    ],
+    "date": [
+      "2024/11/19"
+    ],
+    "url": "https://arxiv.org/abs/2411.12537",
+    "sha256": "532db202e321f899882b86ec02664e1303a74f435f67e1ac573c7fc9602cd467"
+  },
+  {
+    "key": "oscillators",
+    "arxiv": "2010.00951",
+    "version": 2,
+    "title": [
+      "Coupled Oscillatory Recurrent Neural Network (coRNN): An accurate and (gradient) stable architecture for learning long time dependencies"
+    ],
+    "authors": [
+      "Rusch, T. Konstantin",
+      "Mishra, Siddhartha"
+    ],
+    "date": [
+      "2020/10/02"
+    ],
+    "url": "https://arxiv.org/abs/2010.00951",
+    "sha256": "6512b6eafeab035d2889f7e151722f8b4a15626578779acc5ca40618fef4354e"
+  },
+  {
+    "key": "theorymind",
+    "arxiv": "1802.07740",
+    "version": 2,
+    "title": [
+      "Machine Theory of Mind"
+    ],
+    "authors": [
+      "Rabinowitz, Neil C.",
+      "Perbet, Frank",
+      "Song, H. Francis",
+      "Zhang, Chiyuan",
+      "Eslami, S. M. Ali",
+      "Botvinick, Matthew"
+    ],
+    "date": [
+      "2018/02/21"
+    ],
+    "url": "https://arxiv.org/abs/1802.07740",
+    "sha256": "40342e82e6f7316119a9bd8a2558063a31b0a1a5c7acbff422ea9bd1cd6d15a6"
+  },
+  {
+    "key": "cirl",
+    "arxiv": "1606.03137",
+    "version": 4,
+    "title": [
+      "Cooperative Inverse Reinforcement Learning"
+    ],
+    "authors": [
+      "Hadfield-Menell, Dylan",
+      "Dragan, Anca",
+      "Abbeel, Pieter",
+      "Russell, Stuart"
+    ],
+    "date": [
+      "2016/06/09"
+    ],
+    "url": "https://arxiv.org/abs/1606.03137",
+    "sha256": "a06213be27baba450cc2024805c320de8b965da989f59b8f43bb01fe0a6d20fd"
+  },
+  {
+    "key": "offswitch",
+    "arxiv": "1611.08219",
+    "version": 3,
+    "title": [
+      "The Off-Switch Game"
+    ],
+    "authors": [
+      "Hadfield-Menell, Dylan",
+      "Dragan, Anca",
+      "Abbeel, Pieter",
+      "Russell, Stuart"
+    ],
+    "date": [
+      "2016/11/24"
+    ],
+    "url": "https://arxiv.org/abs/1611.08219",
+    "sha256": "2e8131110d1921e8de0a096ea3f39a2012be684532ba58db0105186e0eae0f7d"
+  },
+  {
+    "key": "inequity",
+    "arxiv": "1803.08884",
+    "version": 3,
+    "title": [
+      "Inequity aversion improves cooperation in intertemporal social dilemmas"
+    ],
+    "authors": [
+      "Hughes, Edward",
+      "Leibo, Joel Z.",
+      "Phillips, Matthew G.",
+      "Tuyls, Karl",
+      "Du\u00e9\u00f1ez-Guzm\u00e1n, Edgar A.",
+      "Casta\u00f1eda, Antonio Garc\u00eda",
+      "Dunning, Iain",
+      "Zhu, Tina",
+      "McKee, Kevin R.",
+      "Koster, Raphael",
+      "Roff, Heather",
+      "Graepel, Thore"
+    ],
+    "date": [
+      "2018/03/23"
+    ],
+    "url": "https://arxiv.org/abs/1803.08884",
+    "sha256": "02b66ecc00f3282efcda9ffed2c32a23d9bb1ab894f88d53c4b31c1761937ba9"
+  },
+  {
+    "key": "wikitext",
+    "arxiv": "1609.07843",
+    "version": 1,
+    "title": [
+      "Pointer Sentinel Mixture Models"
+    ],
+    "authors": [
+      "Merity, Stephen",
+      "Xiong, Caiming",
+      "Bradbury, James",
+      "Socher, Richard"
+    ],
+    "date": [
+      "2016/09/26"
+    ],
+    "url": "https://arxiv.org/abs/1609.07843",
+    "sha256": "12e43c9ed8fa25ef9ad16bb818270c24fa32ca4d74fd46277b5932a3b82043c8"
+  },
+  {
+    "key": "gateddelta",
+    "arxiv": "2412.06464",
+    "version": 3,
+    "title": [
+      "Gated Delta Networks: Improving Mamba2 with Delta Rule"
+    ],
+    "authors": [
+      "Yang, Songlin",
+      "Kautz, Jan",
+      "Hatamizadeh, Ali"
+    ],
+    "date": [
+      "2024/12/09"
+    ],
+    "url": "https://arxiv.org/abs/2412.06464",
+    "sha256": "55f84f2ae9c4e52ff494bfa699499867f5e9e17514994ac71de43888363a5fb9"
+  },
+  {
+    "key": "ssd",
+    "arxiv": "2405.21060",
+    "version": 1,
+    "title": [
+      "Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality"
+    ],
+    "authors": [
+      "Dao, Tri",
+      "Gu, Albert"
+    ],
+    "date": [
+      "2024/05/31"
+    ],
+    "url": "https://arxiv.org/abs/2405.21060",
+    "sha256": "6fe16414fa471a5ab150cddcba5840d3a94e347e96992c50c12c1fb8b919479f"
+  }
+]
+{
+  "dataset": "Salesforce/wikitext/wikitext-2-raw-v1",
+  "revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+  "license": "CC BY-SA 3.0",
+  "attribution": "WikiText: Stephen Merity, Caiming Xiong, James Bradbury, Richard Socher; source Wikipedia contributors",
+  "transformation": "Join text rows with one newline, encode UTF-8. Official splits unchanged.",
+  "splits": [
+    {
+      "split": "train",
+      "url": "https://huggingface.co/datasets/Salesforce/wikitext/resolve/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1/train-00000-of-00001.parquet",
+      "rows": 36718,
+      "bytes": 10951562,
+      "parquet_sha256": "e83889baabc497075506f91975be5fac0d45c5290b6b20582c8cd1e853d0c9f7",
+      "bytes_sha256": "c58d555a94ada0882d1e8c0b3dc7ba68e1c269da5ad9e7a057300245d130c4e8"
+    },
+    {
+      "split": "validation",
+      "url": "https://huggingface.co/datasets/Salesforce/wikitext/resolve/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1/validation-00000-of-00001.parquet",
+      "rows": 3760,
+      "bytes": 1148007,
+      "parquet_sha256": "204929b7ff9d6184953f867dedb860e40aa69c078fc1e54b3baaa8fb28511c4c",
+      "bytes_sha256": "714a24a5de7459876f7cfdc64837e551dd7cde2a51f95b763ee083fff273e307"
+    },
+    {
+      "split": "test",
+      "url": "https://huggingface.co/datasets/Salesforce/wikitext/resolve/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1/test-00000-of-00001.parquet",
+      "rows": 4358,
+      "bytes": 1292013,
+      "parquet_sha256": "5f1bea067869d04849c0f975a2b29c4ff47d867f484f5010ea5e861eab246d91",
+      "bytes_sha256": "aca2f46735043bcfd0a44eca981d04627b9cdf74c4c9a04bf0856d04066f58fc"
+    }
+  ]
+}

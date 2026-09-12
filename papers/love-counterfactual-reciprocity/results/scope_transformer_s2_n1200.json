@@ -1,0 +1,49 @@
+{
+  "tag": "scope_transformer_s2_n1200",
+  "kind": "transformer",
+  "seed": 2,
+  "parameters": 19553,
+  "best_step": 1200,
+  "validation": 0.6872611556276716,
+  "observed_training_targets": 1372200,
+  "wall_seconds": 134.85398714605253,
+  "curve": [
+    {
+      "step": 200,
+      "loss": 0.6885668635368347,
+      "validation": 0.6888822059020614,
+      "seconds": 29.077829438028857
+    },
+    {
+      "step": 400,
+      "loss": 0.6931226253509521,
+      "validation": 0.6888344532619021,
+      "seconds": 54.27386330300942
+    },
+    {
+      "step": 600,
+      "loss": 0.6799269318580627,
+      "validation": 0.6880944626467749,
+      "seconds": 78.7857841210207
+    },
+    {
+      "step": 800,
+      "loss": 0.6864737868309021,
+      "validation": 0.6874021951257641,
+      "seconds": 98.76397119998
+    },
+    {
+      "step": 1000,
+      "loss": 0.6859470009803772,
+      "validation": 0.6874391645247313,
+      "seconds": 117.14148641203064
+    },
+    {
+      "step": 1200,
+      "loss": 0.6889651417732239,
+      "validation": 0.6872611556276716,
+      "seconds": 134.8497322309995
+    }
+  ],
+  "checkpoint_sha256": "9740b13b255f004e4693092e9e3a572cd298d570f539dae3ef6233430eb22a84"
+}

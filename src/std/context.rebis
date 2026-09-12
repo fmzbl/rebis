@@ -16,10 +16,8 @@
 ;
 ; A receipt is the answer to a firing that had to happen and has nothing to
 ; remember: a command's exit status, a diff, a line of JSON, the word DONE. The
-; work was necessary; its answer is a fact about a subprocess. Measured on one
-; real system, receipts outnumbered findings by more than ten to one, and a
-; flashback on a subject came back carrying phase names and shell output ranked
-; against the finding it was asked for.
+; work was necessary; its answer is a fact about a subprocess. A flashback may retrieve these receipts
+; alongside the finding it was asked for; callers choose what to accept.
 ;
 ; ── the two ways out of a space, and the third this module adds ───────────
 ;
@@ -33,16 +31,19 @@
 ; crosses out as one short line. That is std-performed, and most of this module
 ; is that idea applied to the places it turns out to matter.
 ;
-; ── nothing here adds a model call ────────────────────────────────────────
+; ── cost is explicit at each macro ───────────────────────────────────────
 ;
 ; Spaces, dreams, flashbacks, supersedes and quantities are all free. Every macro
-; below costs exactly what its arguments cost, except std-once, which exists to
-; cost LESS than its argument.
+; declares its own cost below. std-once, std-compacted and the narrowing
+; helpers also invoke canonical judgment or summarization prompts.
 ;
 ; Structural module: no prompt text. Every wording a macro needs is a parameter,
 ; because a phrasing that decides what gets summarised belongs to the caller who
 ; knows the subject, not to a library that does not.
+; Context integration: std-context-briefed.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   (# std/canon)
 
   ; (std-performed work) — do it; remember that it was done, not what it said.
@@ -66,7 +67,7 @@
   ;   (std-performed (write-the-checkpoint))
   ;
   ; Cost: exactly what work costs. The boundary and the quantity are free.
-  (_ std-performed (var A) Verdict)
+  (_ std-performed (? A) Verdict)
   (~ std-performed (work) '{(-> ,work |1|)})
 
   ; (std-obtained work source) — press a button, then read the exact value it
@@ -92,13 +93,14 @@
   ; Cost: exactly what work costs. The obtain and the boundary are free.
   (~ std-obtained (work source) '{(-> ,work (&: ,source))})
 
-  ; (std-forgotten work) — do it and leave nothing anywhere.
+  ; (std-forgotten work) — do it without an evidence, plane-memory or result crossing.
   ;
   ;   work   complete expression. Fires; neither its answer nor any mark from it
-  ;          survives the boundary.
+  ;          survives in accepted evidence or plane memory. The archive persists.
   ;
   ; Weaker than std-noted, which keeps the answer for the plane so a later space
-  ; recalls it. This keeps nothing: no evidence, no plane memory, no crossing.
+  ; recalls it. This keeps no evidence, plane memory or crossing. Retained
+  ; output remains searchable as imagined-output; this is not archive deletion.
   ;
   ; For work whose only product is a side effect. A file was written; the fact
   ; that a file was written is discoverable by looking at the file, and does not
@@ -132,7 +134,7 @@
   ;
   ; Cost: one firing for the gate; then either nothing, or `work` once. The
   ; recall and the dream are free.
-  (_ std-once ([Once] Topic (-> Topic (var A))) (var A))
+  (_ std-once ([Once] Topic (-> Topic (? A))) (? A))
   (~ std-once (topic work)
     '(% (std-substantive (? ,topic))
         (? ,topic)
@@ -156,7 +158,7 @@
   ;   (std-briefed the-retry-queue repair)
   ;
   ; Cost: whatever `work` costs. The recall and the framing are free.
-  (_ std-briefed ([Briefing] Topic (-> Topic (var A))) (var A))
+  (_ std-briefed ([Briefing] Topic (-> Topic (? A))) (? A))
   (~ std-briefed (topic work) '(+ (? ,topic) (,work ,topic)))
 
   ; (std-compacted topic) — replace everything the record holds on a subject
@@ -241,7 +243,7 @@
   ; parameter as that arrow's input and never reads the enclosing one, so the
   ; extract silently arrived empty. A binding hands it over as an argument, which
   ; every working reads the same way.
-  (_ std-narrowed ([Narrowing] Topic Question (-> Memory (var A))) (var A))
+  (_ std-narrowed ([Narrowing] Topic Question (-> Memory (? A))) (? A))
   (~ std-narrowed (topic question work)
     '(= narrowed {(std-bearing-on ,question (? ,topic))}
         (,work narrowed)))
@@ -265,10 +267,25 @@
   ; Cost: three firings — one narrowing per subject, then the working. Both
   ; recalls and the boundaries are free.
   (_ std-narrowed-two
-     ([Double-Narrowing] Topic Topic Question (-> ([Pair] Memory Memory) (var A)))
-     (var A))
+     ([Double-Narrowing] Topic Topic Question (-> ([Pair] Memory Memory) (? A)))
+     (? A))
   (~ std-narrowed-two (topic-a topic-b question work)
     '(= narrowed-a {(std-bearing-on ,question (? ,topic-a))}
         (= narrowed-b {(std-bearing-on ,question (? ,topic-b))}
             (,work narrowed-a narrowed-b))))
+
+  ; (std-context-briefed scope query body) — Frame body with bounded excerpts from the selected scope. Bindings retain the complete tree.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   body   complete expression evaluated under the selected context framing.
+  ;
+  ; Example:
+  ;   (std-context-briefed scope query body)
+  ; Cost: Exactly the cost of body; framing adds zero calls.
+  (~ std-context-briefed (scope query body)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (+ selected ,body)))
 )

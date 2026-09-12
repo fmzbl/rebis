@@ -1,0 +1,90 @@
+{
+  "method": "delta",
+  "seed": 2,
+  "steps": 600,
+  "batch": 16,
+  "length": 64,
+  "training_tokens": 614400,
+  "parameters": 89952,
+  "training_seconds": 189.29258726595435,
+  "history": [
+    {
+      "step": 1,
+      "train_nll": 5.635085582733154,
+      "grad_norm": 0.9610064029693604,
+      "seconds": 0.3155435589142144
+    },
+    {
+      "step": 100,
+      "train_nll": 2.260707139968872,
+      "grad_norm": 0.4595693051815033,
+      "seconds": 29.62226973695215
+    },
+    {
+      "step": 200,
+      "train_nll": 2.113283157348633,
+      "grad_norm": 0.612569272518158,
+      "seconds": 58.91244013688993
+    },
+    {
+      "step": 300,
+      "train_nll": 1.9599710702896118,
+      "grad_norm": 0.5528131127357483,
+      "seconds": 86.94386656093411
+    },
+    {
+      "step": 400,
+      "train_nll": 1.913839340209961,
+      "grad_norm": 0.6011027097702026,
+      "seconds": 117.39516600093339
+    },
+    {
+      "step": 500,
+      "train_nll": 1.8447566032409668,
+      "grad_norm": 0.6657156348228455,
+      "seconds": 148.7654178069206
+    },
+    {
+      "step": 600,
+      "train_nll": 1.7795650959014893,
+      "grad_norm": 0.7737498879432678,
+      "seconds": 189.2925028569298
+    }
+  ],
+  "validation": {
+    "nll": 1.945407656112303,
+    "bits_per_byte": 2.8066299779806414,
+    "accuracy": 0.42542695177956374,
+    "tokens": 111488
+  },
+  "test": {
+    "nll": 2.027557285453367,
+    "bits_per_byte": 2.925146840841861,
+    "accuracy": 0.4134346297359357,
+    "tokens": 111488
+  },
+  "test_128": {
+    "nll": 2.0179391241237847,
+    "bits_per_byte": 2.911270767189203,
+    "accuracy": 0.41583847588978184,
+    "tokens": 111488
+  },
+  "diagnostics": {
+    "causal_max_error": 0.0,
+    "layers": [
+      {
+        "mean_alpha": 1.0,
+        "limited_fraction": 0.0,
+        "max_violation": 0.1271577924489975
+      },
+      {
+        "mean_alpha": 1.0,
+        "limited_fraction": 0.0,
+        "max_violation": 0.25889989733695984
+      }
+    ],
+    "streaming_max_error": 0.0,
+    "recurrent_state_elements": 1824
+  },
+  "sample": "ROMEO:\nWhere frech you do fordure as my rening op this sunso alled the from the brouss, what, digh live me and nave our affer sing ppine pewas thee badn,\nWith\nWker si"
+}

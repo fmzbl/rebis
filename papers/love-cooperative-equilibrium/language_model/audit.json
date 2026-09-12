@@ -1,0 +1,205 @@
+{
+  "checkpoints": [
+    {
+      "method": "care",
+      "seed": 0,
+      "test_replay_nll_error": 0.0,
+      "promise_diagnostics": [
+        {
+          "mean_alpha": 0.5640516877174377,
+          "limited_fraction": 0.62060546875,
+          "max_violation": 6.51925802230835e-09
+        },
+        {
+          "mean_alpha": 0.42929306626319885,
+          "limited_fraction": 0.80908203125,
+          "max_violation": 8.381903171539307e-09
+        }
+      ]
+    },
+    {
+      "method": "care",
+      "seed": 1,
+      "test_replay_nll_error": 0.0,
+      "promise_diagnostics": [
+        {
+          "mean_alpha": 0.5951889753341675,
+          "limited_fraction": 0.57275390625,
+          "max_violation": 6.51925802230835e-09
+        },
+        {
+          "mean_alpha": 0.49646300077438354,
+          "limited_fraction": 0.681396484375,
+          "max_violation": 7.450580596923828e-09
+        }
+      ]
+    },
+    {
+      "method": "care",
+      "seed": 2,
+      "test_replay_nll_error": 0.0,
+      "promise_diagnostics": [
+        {
+          "mean_alpha": 0.7493400573730469,
+          "limited_fraction": 0.377197265625,
+          "max_violation": 5.587935447692871e-09
+        },
+        {
+          "mean_alpha": 0.4647931754589081,
+          "limited_fraction": 0.704345703125,
+          "max_violation": 6.51925802230835e-09
+        }
+      ]
+    },
+    {
+      "method": "delta",
+      "seed": 0,
+      "test_replay_nll_error": 0.0,
+      "promise_diagnostics": [
+        {
+          "mean_alpha": 1.0,
+          "limited_fraction": 0.0,
+          "max_violation": 0.3770853579044342
+        },
+        {
+          "mean_alpha": 1.0,
+          "limited_fraction": 0.0,
+          "max_violation": 0.4707271158695221
+        }
+      ]
+    },
+    {
+      "method": "delta",
+      "seed": 1,
+      "test_replay_nll_error": 0.0,
+      "promise_diagnostics": [
+        {
+          "mean_alpha": 1.0,
+          "limited_fraction": 0.0,
+          "max_violation": 0.30671119689941406
+        },
+        {
+          "mean_alpha": 1.0,
+          "limited_fraction": 0.0,
+          "max_violation": 0.37911009788513184
+        }
+      ]
+    },
+    {
+      "method": "delta",
+      "seed": 2,
+      "test_replay_nll_error": 0.0,
+      "promise_diagnostics": [
+        {
+          "mean_alpha": 1.0,
+          "limited_fraction": 0.0,
+          "max_violation": 0.20594550669193268
+        },
+        {
+          "mean_alpha": 1.0,
+          "limited_fraction": 0.0,
+          "max_violation": 0.45665788650512695
+        }
+      ]
+    },
+    {
+      "method": "routed",
+      "seed": 0,
+      "test_replay_nll_error": 0.0,
+      "promise_diagnostics": [
+        {
+          "mean_alpha": 1.0,
+          "limited_fraction": 0.0,
+          "max_violation": 0.0
+        },
+        {
+          "mean_alpha": 1.0,
+          "limited_fraction": 0.0,
+          "max_violation": 0.0
+        }
+      ]
+    },
+    {
+      "method": "routed",
+      "seed": 1,
+      "test_replay_nll_error": 0.0,
+      "promise_diagnostics": [
+        {
+          "mean_alpha": 1.0,
+          "limited_fraction": 0.0,
+          "max_violation": 0.0
+        },
+        {
+          "mean_alpha": 1.0,
+          "limited_fraction": 0.0,
+          "max_violation": 0.0
+        }
+      ]
+    },
+    {
+      "method": "routed",
+      "seed": 2,
+      "test_replay_nll_error": 0.0,
+      "promise_diagnostics": [
+        {
+          "mean_alpha": 1.0,
+          "limited_fraction": 0.0,
+          "max_violation": 0.0
+        },
+        {
+          "mean_alpha": 1.0,
+          "limited_fraction": 0.0,
+          "max_violation": 0.0
+        }
+      ]
+    },
+    {
+      "method": "transformer",
+      "seed": 0,
+      "test_replay_nll_error": 0.0,
+      "promise_diagnostics": []
+    },
+    {
+      "method": "transformer",
+      "seed": 1,
+      "test_replay_nll_error": 0.0,
+      "promise_diagnostics": []
+    },
+    {
+      "method": "transformer",
+      "seed": 2,
+      "test_replay_nll_error": 0.0,
+      "promise_diagnostics": []
+    }
+  ],
+  "interventions": {
+    "checkpoint": "routed-0",
+    "split": "first 4096 validation targets",
+    "results": {
+      "intact": {
+        "nll": 1.894836962223053,
+        "bits_per_byte": 2.7336718886923066,
+        "accuracy": 0.435302734375,
+        "tokens": 4096
+      },
+      "without_committed_read": {
+        "nll": 1.9338130354881287,
+        "bits_per_byte": 2.7899024763051563,
+        "accuracy": 0.42236328125,
+        "tokens": 4096
+      },
+      "without_transient_read": {
+        "nll": 2.7959158420562744,
+        "bits_per_byte": 4.0336539200774775,
+        "accuracy": 0.224853515625,
+        "tokens": 4096
+      },
+      "without_hard_bound": {
+        "nll": 1.894836962223053,
+        "bits_per_byte": 2.7336718886923066,
+        "accuracy": 0.435302734375,
+        "tokens": 4096
+      }
+    }
+  }
+}

@@ -1,0 +1,380 @@
+\section{Continuation: memory revision with an explicit preservation cost}
+\label{sec:protection}
+
+The first two operators combine or transform a pair of state coordinates.
+Neither directly asks how a write changes a previously useful retrieval.
+The continuation therefore makes the preservation question explicit:
+can a memory learn a new association while limiting damage to its last
+read? This is a local computational interpretation of considering an
+existing commitment before accepting a proposal.
+
+It is also an empirical hypothesis. Preserving an obsolete belief can
+be harmful, and the last read is not necessarily the most valuable one.
+We train an otherwise identical unprotected memory to determine whether
+the proposed constraint helps. The care objective and its external
+permission mask remain the ones in equations~\eqref{eq:care}
+and~\eqref{eq:policy}; the memory coordinates are not treated as people.
+
+\subsection{Relationship to online-memory research}
+
+Longhorn derives recurrent updates from online associative regression
+and an implicit optimization step \citep{longhorn}. Its objective-based
+view is a direct precedent for deriving a write from a local loss.
+DeltaNet uses error-correcting matrix-memory updates, with algorithms
+for efficient parallel training \citep{deltanet}; Gated DeltaNet also
+incorporates retention \citep{gateddelta}.
+
+MIRAS organizes memory design around the memory representation,
+associative objective, retention, and learning algorithm \citep{miras}.
+Our quadratic preservation penalty is a particular regularizer within
+that broad design space. Titans studies a richer learned memory with
+surprise-sensitive updates and several ways of combining it with a
+network \citep{titans}. The present model uses small linear memories
+and has no deep inner memory, momentum, or attention branch.
+
+These relationships are substantive limitations on novelty claims.
+We do not claim to invent proximal regression, the delta rule, metric
+regularization, or a matrix-valued recurrent state. The contribution
+tested here is a particular previous-read penalty, its exact
+implementation, and a controlled comparison with the same memory
+without that penalty.
+
+\subsection{A local objective that prices interference}
+
+Each head has a matrix $S_{t-1}\in\R^{2\times2}$, mapping a key
+to a two-dimensional value. The input representation produces a unit
+key $k_t$, a unit query $q_t$, a tanh value $v_t$, a retention
+$\alpha_t\in(0,1)$, and a positive write strength $\kappa_t$.
+The previous query is $r_t=q_{t-1}$; for the first position $r_t=0$.
+The learned protection is
+$\gamma_t=0.95\,\sigmoid(g_t)$.
+The numerical implementation uses a $10^{-6}$ floor in vector
+normalization; the unit-vector identities below exclude degenerate
+vectors below that floor. At the initial zero previous query,
+$P_t=I$ and there is no protected direction.
+
+First form $\bar S_t=\alpha_tS_{t-1}$. Protection is relative to
+this decayed reference, so it does not reverse information already
+lost through retention. Let
+\[
+ P_t=I-\gamma_t r_tr_t^\top.
+\]
+For a unit previous query and $\gamma_t<1$, this is positive definite.
+We choose the new memory by
+\begin{equation}
+ \min_S\quad
+ \frac12\operatorname{tr}\!\left[
+ (S-\bar S_t)P_t^{-1}(S-\bar S_t)^\top\right]
+ +\frac{\kappa_t}{2}\norm{Sk_t-v_t}_2^2 .
+ \label{eq:protected-objective}
+\end{equation}
+The first term discourages changes to the existing memory, with
+extra cost along the protected read. In fact, writing
+$\Delta=S-\bar S_t$ and using a unit $r_t$ gives
+\begin{equation}
+ \operatorname{tr}(\Delta P_t^{-1}\Delta^\top)
+ =\norm{\Delta}_F^2+
+ \frac{\gamma_t}{1-\gamma_t}\norm{\Delta r_t}_2^2 .
+ \label{eq:read-cost}
+\end{equation}
+Thus the protection coefficient explicitly prices changes to the
+previous read. It is not merely a name attached to an otherwise
+unconstrained recurrence.
+
+\begin{proposition}[Closed-form protected write]
+The unique minimizer of equation~\eqref{eq:protected-objective} is
+\begin{align}
+ a_t&=\frac{\kappa_tP_tk_t}
+                  {1+\kappa_tk_t^\top P_tk_t},\\
+ S_t&=\bar S_t+(v_t-\bar S_tk_t)a_t^\top .
+ \label{eq:protected-write}
+\end{align}
+\end{proposition}
+\begin{proof}
+The positive definite fidelity quadratic makes the objective
+strictly convex. Its stationarity condition is
+$(S-\bar S_t)P_t^{-1}+
+\kappa_t(Sk_t-v_t)k_t^\top=0$.
+Substituting the proposed update cancels the two terms because
+$1-a_t^\top k_t=(1+\kappa_tk_t^\top P_tk_t)^{-1}$.
+The stationary point is consequently the unique minimizer.
+Equation~\eqref{eq:read-cost} follows from
+$P_t^{-1}=I+\gamma_t r_tr_t^\top/(1-\gamma_t)$.
+\end{proof}
+
+All heads are concatenated after reading $S_tq_t$. A sigmoid
+feature gate and a learned output projection complete the mixer.
+The outer loss trains the projections and gates end to end.
+The inner value $v_t$ is a learned feature of the observed input;
+it is not an unobserved preference label or a future byte.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=\linewidth]{figures/protected_write.pdf}
+\caption{The protected matrix-memory update. A previous query determines
+which retrieval is expensive to change. The current key and write
+strength determine the update address; the current value and decayed
+memory determine the prediction residual. The outer task loss learns
+these features and the soft protection coefficient.}
+\label{fig:protected-write}
+\end{figure}
+
+\subsection{What protection guarantees, and what it costs}
+
+Fix the incoming memory and features. Let
+$e=v-\bar S k$ and $d=k^\top r$, with unit $k,r$.
+The change to the protected retrieval is exactly
+\begin{equation}
+ (S-\bar S)r=
+ \frac{\kappa(1-\gamma)d}
+ {1+\kappa(1-\gamma d^2)}\,e .
+ \label{eq:interference}
+\end{equation}
+For fixed $d,\kappa,e$, its norm is nonincreasing in $\gamma$.
+For example, differentiating the scalar factor
+$(1-\gamma)/(1+\kappa-\kappa\gamma d^2)$ gives
+\[
+ -\frac{1+\kappa(1-d^2)}
+ {(1+\kappa-\kappa\gamma d^2)^2}\leq0.
+\]
+At the limiting $\gamma=1$, the closed-form write has
+$(S-\bar S)r=0$. The inverse-metric objective becomes singular
+there; the limit is a constrained write. Training uses
+$\gamma<0.95$, rather than claiming exact preservation.
+
+Protection has a corresponding fitting cost:
+\begin{equation}
+ v-Sk=\frac{e}{1+\kappa(1-\gamma d^2)} .
+ \label{eq:revision-cost}
+\end{equation}
+Stronger protection leaves more error on an aligned new association.
+If the new key equals the protected query and its desired value
+conflicts with the old read, exact preservation and exact revision
+cannot both hold. The model must soften protection or accept
+the residual. This conflict is not solved by referring to the
+operation as care.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=\linewidth]{figures/protection_tradeoff.pdf}
+\caption{A fixed geometric diagnostic of one write, with unit incoming
+residual and $\kappa=1$. Increasing protection reduces interference
+but can prevent fitting an aligned new association. The $\gamma=1$
+curve is the constrained limit, not a trained gate value.
+These curves illustrate the equations and are not trained benchmark
+results.}
+\label{fig:protection-tradeoff}
+\end{figure}
+
+These identities hold for one write with fixed incoming state.
+They do not compare two entire trained trajectories, preserve all
+earlier memories, or guarantee unchanged output probabilities after
+normalization and later layers. The protected direction is a hidden
+query, not a demonstrated encoding of a human commitment.
+The metric also changes over time; conditional regularization is
+not a global Euclidean contraction proof for the network.
+
+\subsection{Implementation, budget, and control}
+
+With $Z_t=S_t^\top$, equation~\eqref{eq:protected-write} becomes
+\[
+ Z_t=\alpha_t(I-a_tk_t^\top)Z_{t-1}+a_tv_t^\top.
+\]
+This is an affine matrix recurrence. Both the current features and
+the previous query can be projected before the scan at a given
+layer. The reference implementation uses a doubling scan with
+$O(TC\log T)$ work for fixed two-dimensional heads. Streaming
+keeps each head's matrix and previous query. Neither implementation
+uses a softmax attention cache.
+
+This operator changes the memory representation and write objective;
+it does not retain every property of the earlier reflection.
+Its conditional transition has eigenvalues $\alpha_t$ and
+$\alpha_t/(1+\kappa_t k_t^\top P_tk_t)$, both positive.
+To see this, directions annihilated by $k_t^\top$ are unchanged
+before retention, while $P_tk_t$ is scaled by
+$(1+\kappa_t k_t^\top P_tk_t)^{-1}$.
+No negative-eigenvalue state-tracking advantage is claimed for
+this continuation.
+
+The continuation trains twelve additional models: protected and
+unprotected memory, three seeds each, on both existing tasks.
+Language width is 44 and care width 28. Training lengths, batches,
+optimizer, learning-rate schedule, checkpoint selection, and scored
+positions are unchanged from the original protocol. The original
+thirty runs remain a separate cohort. No new parameter sweep was
+performed.
+
+The control sets $\gamma=0$ while retaining the same projection
+layout. Both language variants allocate 53,108 parameters; the
+unprotected model uses 51,128 after excluding inactive protection
+rows. Care counts are 17,500 allocated and 16,688 effective for
+the unprotected variant. The protected variant uses all allocated
+parameters.
+The comparison tests the whole previous-query mechanism; it does not
+separately isolate the anisotropic penalty from its extra active gate
+parameters and one-step dependence on a previous query.
+
+The language interface stores 176 matrix entries and 88 previous-query
+entries across its two layers: 264 scalars per example, compared
+with 88 for the existing GRU. The care interface stores 168 scalars,
+compared with the GRU's 56. Both memory variants currently retain
+the query cache; the unprotected algorithm could omit it.
+The new models therefore receive more recurrent storage even
+though their parameter counts are close to the GRU's. A gain cannot
+be attributed solely to protection without the matched memory control.
+
+The fixed prior evaluation corpus is reused. Because earlier
+architectural outcomes have already been inspected, this is an
+exploratory continuation, not evaluation on a previously untouched
+confirmatory dataset. All runs and paired differences are retained.
+Post-training protection ablation uses language validation and the
+same five care conditions.
+
+\subsection{Measured continuation results}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Model & Allocated & Effective & Validation BPB & Test BPB\\
+\midrule
+\tableinput results/protection_language.tex
+\bottomrule
+\end{tabular}
+\caption{Continuation language results, with three seeds per architecture.
+Test entries show mean $\pm$ sample standard deviation.
+Reflection, GRU, and Transformer rows reuse the original cohort.}
+\label{tab:protection-language}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Model & Standard utility & Harm (\%) & Long utility & Noisy utility\\
+\midrule
+\tableinput results/protection_care.tex
+\bottomrule
+\end{tabular}
+\caption{Care results. Harm is a fraction of all standard-condition
+decisions. Standard utility reports mean and sample standard
+deviation over training seeds. All five conditions and additional
+metrics are retained in the machine-readable results.}
+\label{tab:protection-care}
+\end{table}
+
+\input{results/protection_interpretation.tex}
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=.95\linewidth]{figures/protection_learning.pdf}
+\caption{Validation learning curves for the memory continuation
+and earlier recurrent controls. Lines average three seeds;
+shading is one sample standard deviation.}
+\label{fig:protection-learning}
+\end{figure}
+
+\input{results/protection_gates.tex}
+
+\subsection{Does more history help on the same target bytes?}
+
+An additional diagnostic evaluates the selected memory, reflection,
+and GRU checkpoints with 128, 256, and 512 input bytes. Every setting
+scores the same 512 windows of 128 target bytes. Longer inputs prepend
+history, while only the final 128 predictions contribute to the score.
+The target-window starts are evenly spaced from byte 384 to test length
+minus 129. These positions differ from the original sampled benchmark,
+so the diagnostic's 128-context column is reported separately.
+
+This grid was declared after the first continuation text pair completed.
+It is descriptive, does not select any checkpoint, and reuses the
+previously inspected test corpus. Positions reset at each input;
+longer windows therefore also extend the sinusoidal position range.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Model & Context 128 & Context 256 & Context 512\\
+\midrule
+\tableinput results/protection_context.tex
+\bottomrule
+\end{tabular}
+\caption{Bits per byte on identical targets across context lengths.
+Entries are mean $\pm$ sample standard deviation over three seeds.
+Only the supplied prefix and input position range change.}
+\label{tab:protection-context}
+\end{table}
+
+\input{results/protection_context_interpretation.tex}
+
+\subsection{A positional control after the observed failure}
+
+The first protected checkpoint degraded beyond its training length
+under global sinusoidal positions. We then declared an inference-only
+control: replace the position index by its remainder modulo 128,
+the training length. The context bytes, target bytes, selected
+checkpoint, and all learned parameters stay fixed. At context 128,
+the diagnostic implementation is checked to produce exactly the
+ordinary model's output.
+
+This control is evaluated for all four diagnostic architectures and
+all three seeds. It was introduced after the first failure and is
+therefore reported separately. It neither replaces the original
+scores nor selects a new checkpoint. Wrapping bounds the range of
+positional inputs, but also aliases distant positions; it is not
+a general solution to long-context modeling.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Model & Wrapped 256 & Wrapped 512 & Change at 512\\
+\midrule
+\tableinput results/protection_wrapped.tex
+\bottomrule
+\end{tabular}
+\caption{Inference-only positional control on the same targets.
+Wrapped columns give BPB mean $\pm$ seed standard deviation.
+The final column is wrapped minus global BPB at context 512.
+This post-failure diagnostic does not change the primary benchmark.}
+\label{tab:protection-wrapped}
+\end{table}
+
+\input{results/protection_wrapped_interpretation.tex}
+
+The comparison helps distinguish an effect of the positional input
+from an undifferentiated claim that recurrence cannot use more history.
+It does not prove that memory capacity or state dynamics are irrelevant,
+or establish an architecture's general long-context superiority.
+
+\subsection{Numerical verification}
+
+The new closed form is checked against a direct solve of the
+stationarity equations. Double-precision disagreement is at most
+$2.23\times10^{-16}$ on the recorded cases. The interference
+identity, exact-protection limit, and serial/parallel recurrence
+agree to the same tolerance. Gradient checks pass; streamed
+outputs in the random untrained fixtures match batched outputs
+to less than $1.1\times10^{-6}$,
+and future input changes have zero measured effect on earlier
+outputs. These verify implementation properties, not broad
+predictive superiority.
+
+\input{results/protection_stream_interpretation.tex}
+
+\subsection{How far this advances computational care}
+
+The continuation adds an inspectable preservation cost to memory
+revision. It makes a concrete tradeoff executable: changing a
+previous read becomes expensive when protection is high, while
+the learned soft gate still permits revision. The care policy
+then uses the resulting outcome estimates to choose assistance.
+
+The architecture does not learn the moral status of a memory.
+Its prediction loss has no explicit label identifying which
+hidden retrieval deserves protection. If preserving the previous
+query does not improve the matched-control comparison, that
+particular structural analogy has not earned a performance claim.
+Further work would need evidence for choosing what to protect,
+and a mechanism for correcting or withdrawing mistaken commitments.
+Neither a local identity nor a small benchmark outcome establishes
+a complete model of human love.

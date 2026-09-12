@@ -77,6 +77,7 @@ pub fn content_tokens_with(text: &str, stopwords: &BTreeSet<String>) -> BTreeSet
 /// evaluate against a copy and merge accepted answers back in source order.
 #[derive(Clone)]
 pub struct Record {
+    context: crate::ContextTree,
     lines: Vec<BTreeSet<String>>,
     raw: Vec<String>,
     /// Which lines have been superseded, parallel to `lines`.
@@ -126,6 +127,7 @@ impl Record {
         stopwords: I,
     ) -> Record {
         let mut record = Record {
+            context: crate::ContextTree::default(),
             lines: Vec::new(),
             raw: Vec::new(),
             buried: Vec::new(),
@@ -159,6 +161,22 @@ impl Record {
     /// Append text as new evidence lines. Generation grows the record;
     /// nothing is ever silently replaced.
     pub fn append_text(&mut self, text: &str) {
+        self.context.append(crate::ContextOrigin::Input, text);
+        self.append_evidence(text);
+    }
+
+    /// The complete token context, separate from accepted evidence.
+    #[must_use]
+    pub fn context(&self) -> &crate::ContextTree {
+        &self.context
+    }
+
+    /// Let a host append source, retained output, or complete chat turns.
+    pub fn context_mut(&mut self) -> &mut crate::ContextTree {
+        &mut self.context
+    }
+
+    pub(crate) fn append_evidence(&mut self, text: &str) {
         for line in text.lines() {
             let toks = content_tokens_with(line, &self.stopwords);
             if !toks.is_empty() {

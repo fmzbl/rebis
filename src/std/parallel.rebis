@@ -55,7 +55,10 @@
 ; conventionally and costs one call. Read the cost notes below with that in
 ; mind — several macros splice the merge more than once, so a prompt merge is
 ; charged more than once.
+; Context integration: std-context-paired.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-paired merge left-worker left-value right-worker right-value) —
   ; two workers, each on its own input, converged.
   ;
@@ -77,8 +80,8 @@
   ; Example:
   ;   (std-paired one-report audit parser-module benchmark tokenizer-module)
   (_ std-paired
-     ([Paired] (var M) (-> (var A) (var C)) (var A) (-> (var B) (var D)) (var B))
-     (var R))
+     ([Paired] (? M) (-> (? A) (? C)) (? A) (-> (? B) (? D)) (? B))
+     (? R))
   (~ std-paired (merge left-worker left-value right-worker right-value)
     '([,merge] (,left-worker ,left-value) (,right-worker ,right-value)))
 
@@ -140,7 +143,7 @@
   ;
   ; Example:
   ;   (std-reconvened one-account estimate frontend-work backend-work)
-  (_ std-reconvened ([Reconvened] (var M) (-> (var A) (var B)) (var A) (var A)) (var B))
+  (_ std-reconvened ([Reconvened] (? M) (-> (? A) (? B)) (? A) (? A)) (? B))
   (~ std-reconvened (merge worker a b)
     '(-> ([,merge] (,worker ,a) (,worker ,b))
          ([,merge] (,worker ,a) (,worker ,b))))
@@ -165,8 +168,8 @@
   ;   (std-reconvened-three one-account estimate
   ;     frontend-work backend-work migration-work)
   (_ std-reconvened-three
-     ([Reconvened3] (var M) (-> (var A) (var B)) (var A) (var A) (var A))
-     (var B))
+     ([Reconvened3] (? M) (-> (? A) (? B)) (? A) (? A) (? A))
+     (? B))
   (~ std-reconvened-three (merge worker a b c)
     '(-> ([,merge] (,worker ,a) (,worker ,b) (,worker ,c))
          ([,merge] (,worker ,a) (,worker ,b) (,worker ,c))))
@@ -198,8 +201,35 @@
   ;   (std-reduced write-the-release-note audit
   ;     parser-module tokenizer-module evaluator-module)
   (_ std-reduced
-     ([Reduced] (var R) (-> (var A) (var B)) (var A) (var A) (var A))
-     (var R))
+     ([Reduced] (? R) (-> (? A) (? B)) (? A) (? A) (? A))
+     (? R))
   (~ std-reduced (reduce worker a b c)
     '(-> ([(.)] (,worker ,a) (,worker ,b) (,worker ,c)) ,reduce))
+
+  ; (std-context-paired scope first second merge left-worker right-worker) — Give independent workers their own selected trees before the square starts.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   first   pure lexical query text; all its terms must match within one node.
+  ;   second   pure lexical query text; all its terms must match within one node.
+  ;   merge   mediator expression for ordered branch results.
+  ;   left-worker   one-argument macro; receives the tree or the preceding computed value.
+  ;   right-worker   one-argument macro; receives the tree or the preceding computed value.
+  ;
+  ; Example:
+  ;   (std-context-paired scope first second merge left-worker right-worker)
+  ; Cost: One call to each worker, plus merge mediation.
+  (~ std-context-paired (scope first second merge left-worker right-worker)
+    '(= left (
+      std-select
+      ,scope
+      ,first) (= right (
+      std-select
+      ,scope
+      ,second) (
+      std-paired
+      ,merge
+      ,left-worker
+      left
+      ,right-worker
+      right))))
 )

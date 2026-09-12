@@ -58,10 +58,13 @@
 <text x="830" y="706" class="m">&gt;&lt;</text><text x="925" y="706" class="s">generate Rebis and run it</text>
 <text x="830" y="740" class="s">the only forms that leave</text></g>
 
-<rect x="50" y="815" width="1100" height="150" rx="10" class="hd"/>
-<text x="600" y="855" text-anchor="middle" class="t">THE RULE THAT GOVERNS ALL OF THEM</text>
-<text x="600" y="895" text-anchor="middle" class="s">a form holds over its body · an inner one overrides it · closing the body restores what held before</text>
-<text x="600" y="930" text-anchor="middle" class="s">only a quoted prompt fires · structure is free · the runtime writes no prompt text of its own</text>
+<rect x="50" y="790" width="1100" height="65" rx="10" class="box"/>
+<text x="70" y="830" class="m">?&lt; ... &gt;</text><text x="245" y="830" class="s">charged context trees</text>
+<text x="700" y="830" class="m">?~</text><text x="770" y="830" class="s">legacy excerpts</text>
+<rect x="50" y="875" width="1100" height="125" rx="10" class="hd"/>
+<text x="600" y="909" text-anchor="middle" class="t">THE RULE THAT GOVERNS ALL OF THEM</text>
+<text x="600" y="949" text-anchor="middle" class="s">a form holds over its body · an inner one overrides it · closing the body restores what held before</text>
+<text x="600" y="981" text-anchor="middle" class="s">selector strings are data · context selection makes no model calls · local work is bounded</text>
 
 <text x="600" y="1035" text-anchor="middle" class="s">FOUR SHAPES UNDERNEATH</text>
 <text x="600" y="1075" text-anchor="middle" class="s">a prompt is a call · a boundary is an abstraction · an arrow moves an answer · a square mediates</text>

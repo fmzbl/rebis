@@ -1,0 +1,664 @@
+                                  Transformers are RNNs:
+                   Fast Autoregressive Transformers with Linear Attention
+
+
+                 Angelos Katharopoulos 1 2 Apoorv Vyas 1 2 Nikolaos Pappas 3 François Fleuret 2 4 *
+
+
+                         Abstract                                  by the global receptive field of self-attention, which pro-
+     Transformers achieve remarkable performance in                cesses contexts of N inputs
+                                                                                             with a quadratic memory and
+     several tasks but due to their quadratic complex-             time complexity O N 2 . As a result, in practice trans-
+     ity, with respect to the input’s length, they are             formers are slow to train and their context is limited. This
+     prohibitively slow for very long sequences. To ad-            disrupts temporal coherence and hinders the capturing of
+     dress this limitation, we express the self-attention          long-term dependencies. Dai et al. (2019) addressed the lat-
+     as a linear dot-product of kernel feature maps and            ter by attending to memories from previous contexts albeit
+     make use of the associativity property of matrix             at the expense of computational efficiency.
+     products to reduce the complexity from O N 2                  Lately, researchers shifted their attention to approaches that
+     to O (N ), where N is the sequence length. We                 increase the context length without sacrificing efficiency.
+     show that this formulation permits an iterative               Towards this end, Child et al. (2019) introduced sparse
+     implementation that dramatically accelerates au-              factorizations of the attention
+                                                                                               √ matrix
+                                                                                                             to reduce the self-
+     toregressive transformers and reveals their rela-             attention complexity to O N N . Kitaev et al. (2020) fur-
+     tionship to recurrent neural networks. Our lin-
+                                                                   ther reduced the complexity to O (N log N ) using locality-
+     ear transformers achieve similar performance to
+                                                                   sensitive hashing. This made scaling to long sequences
+     vanilla transformers and they are up to 4000x
+                                                                   possible. Even though the aforementioned models can be
+     faster on autoregressive prediction of very long
+                                                                   efficiently trained on large sequences, they do not speed-up
+     sequences.
+                                                                   autoregressive inference.
+                                                                   In this paper, we introduce the linear transformer model
+1. Introduction                                                    that significantly reduces the memory footprint and scales
+                                                                   linearly with respect to the context length. We achieve this
+Transformer models were originally introduced by Vaswani           by using a kernel-based formulation of self-attention and
+et al. (2017) in the context of neural machine translation         the associative property of matrix products to calculate the
+(Sutskever et al., 2014; Bahdanau et al., 2015) and have           self-attention weights (§ 3.2). Using our linear formula-
+demonstrated impressive results on a variety of tasks dealing      tion, we also express causal masking with linear complexity
+with natural language (Devlin et al., 2019), audio (Sperber        and constant memory (§ 3.3). This reveals the relation be-
+et al., 2018), and images (Parmar et al., 2019). Apart from        tween transformers and RNNs, which enables us to perform
+tasks with ample supervision, transformers are also effec-         autoregressive inference orders of magnitude faster (§ 3.4).
+tive in transferring knowledge to tasks with limited or no
+supervision when they are pretrained with autoregressive           Our evaluation on image generation and automatic speech
+(Radford et al., 2018; 2019) or masked language modeling           recognition demonstrates that linear transformer can reach
+objectives (Devlin et al., 2019; Yang et al., 2019; Song et al.,   the performance levels of transformer, while being up to
+2019; Liu et al., 2020).                                           three orders of magnitude faster during inference.
+However, these benefits often come with a very high compu-
+tational and memory cost. The bottleneck is mainly caused          2. Related Work
+   1
+     Idiap Research Institute, Switzerland 2 EPFL, Switzerland     In this section, we provide an overview of the most relevant
+3
+ University of Washington, Seattle, USA 4 University of Geneva,    works that seek to address the large memory and computa-
+Switzerland. * Work done at Idiap. Correspondence to: Angelos      tional requirements of transformers. Furthermore, we dis-
+Katharopoulos <firstname.lastname@idiap.ch>.                       cuss methods that theoretically analyze the core component
+Proceedings of the 37 th International Conference on Machine
+                                                                   of the transformer model, namely self-attention. Finally,
+Learning, Online, PMLR 119, 2020. Copyright 2020 by the au-        we present another line of work that seeks to alleviate the
+thor(s).                                                           softmax bottleneck in the attention computation.
+                                                    Transformers are RNNs
+
+2.1. Efficient Transformers                                       2.2. Understanding Self-Attention
+Existing works seek to improve memory efficiency in               There have been few efforts to better understand self-
+transformers through weight pruning (Michel et al., 2019),        attention from a theoretical perspective. Tsai et al. (2019)
+weight factorization (Lan et al., 2020), weight quantization      proposed a kernel-based formulation of attention in trans-
+(Zafrir et al., 2019) or knowledge distillation. Clark et al.     formers which considers attention as applying a kernel
+(2020) proposed a new pretraining objective called replaced       smoother over the inputs with the kernel scores being the
+token detection that is more sample efficient and reduces the     similarity between inputs. This formulation provides a bet-
+overall computation. Lample et al. (2019) used product-key        ter way to understand attention components and integrate
+attention to increase the capacity of any layer with negligible   the positional embedding. In contrast, we use the kernel
+computational overhead.                                           formulation to speed up the calculation of self-attention and
+                                                                  lower its computational complexity. Also, we observe that
+Reducing the memory or computational requirements with
+                                                                  if a kernel with positive similarity scores is applied on the
+these methods leads to training or inference time speedups,
+                                                                  queries and keys, linear attention converges normally.
+but, fundamentally, the time complexity is still quadratic
+with respect to the sequence length which hinders scaling         More recently, Cordonnier et al. (2020) provided theoret-
+to long sequences. In contrast, we show that our method           ical proofs and empirical evidence that a multi-head self-
+reduces both memory and time complexity of transformers           attention with sufficient number of heads can express any
+both theoretically (§ 3.2) and empirically (§ 4.1).               convolutional layer. Here, we instead show that a self-
+                                                                  attention layer trained with an autoregressive objective can
+Another line of research aims at increasing the “context” of
+                                                                  be seen as a recurrent neural network and this observation
+self-attention in transformers. Context refers to the maxi-
+                                                                  can be used to significantly speed up inference time of au-
+mum part of the sequence that is used for computing self-
+                                                                  toregressive transformer models.
+attention. Dai et al. (2019) introduced Transformer-XL
+which achieves state-of-the-art in language modeling by
+learning dependencies beyond a fixed length context without       2.3. Linearized softmax
+disrupting the temporal coherence. However, maintaining           For many years, softmax has been the bottleneck for train-
+previous contexts in memory introduces significant addi-          ing classification models with a large number of categories
+tional computational cost. In contrast, Sukhbaatar et al.         (Goodman, 2001; Morin & Bengio, 2005; Mnih & Hinton,
+(2019) extended the context length significantly by learning      2009). Recent works (Blanc & Rendle, 2017; Rawat et al.,
+the optimal attention span per attention head, while main-        2019), have approximated softmax with a linear dot product
+taining control over the memory footprint and computation         of feature maps to speed up the training through sampling.
+time. Note that both approaches have the same asymptotic          Inspired from these works, we linearize the softmax atten-
+complexity as the vanilla model. In contrast, we improve the      tion in transformers. Concurrently with this work, Shen
+asymptotic complexity of the self-attention, which allows         et al. (2020) explored the use of linearized attention for the
+us to use significantly larger context.                           task of object detection in images. In comparison, we do not
+More related to our model are the works of Child et al.           only linearize the attention computation, but also develop
+(2019) and Kitaev et al. (2020). The former (Child et al.,        an autoregressive transformer model with linear complex-
+2019) introduced sparse factorizations of the attention ma-       ity and constant memory for both inference and training.
+trix reducing  the overall complexity from quadratic to          Moreover, we show that through the lens of kernels, every
+        √                                                        transformer can be seen as a recurrent neural network.
+O N N for generative modeling of long sequences.
+More recently, Kitaev et al. (2020) proposed Reformer. This
+method further reduces complexity to O (N log N ) by us-          3. Linear Transformers
+ing locality-sensitive hashing (LSH) to perform fewer dot         In this section, we formalize our proposed linear trans-
+products. Note that in order to be able to use LSH, Reformer      former. We present that changing the attention from the tra-
+constrains the keys, for the attention, to be identical to the    ditional softmax attention to a feature map based dot product
+queries. As a result this method cannot be used for decoding      attention results in better time and memory complexity as
+tasks where the keys need to be different from the queries.       well as a causal model that can perform sequence generation
+In comparison, linear transformers impose no constraints          in linear time, similar to a recurrent neural network.
+on the queries and keys and scale linearly with respect to the
+sequence length. Furthermore, they can be used to perform         Initially, in § 3.1, we introduce a formulation for the trans-
+inference in autoregressive tasks three orders of magnitude       former architecture introduced in (Vaswani et al., 2017).
+faster, achieving comparable performance in terms of vali-        Subsequently, in § 3.2 and § 3.3 we present our proposed
+dation perplexity.                                                linear transformer and finally, in § 3.4 we rewrite the trans-
+                                                                  former as a recurrent neural network.
+                                                         Transformers are RNNs
+
+3.1. Transformers                                                    Given such a kernel with a feature representation φ (x) we
+                                                                     can rewrite equation 2 as follows,
+Let x ∈ RN ×F denote a sequence of N feature vectors of
+dimensions F . A transformer is a function T : RN ×F →                                    PN           T
+                                                                                            j=1 φ (Qi ) φ (Kj ) Vj
+RN ×F defined by the composition of L transformer layers                          Vi0 =     PN           T
+                                                                                                                   ,          (4)
+T1 (·), . . . , TL (·) as follows,                                                           j=1 φ (Qi ) φ (Kj )
+
+                  Tl (x) = fl (Al (x) + x).                   (1)    and then further simplify it by making use of the associative
+                                                                     property of matrix multiplication to
+The function fl (·) transforms each feature independently of
+                                                                                                T PN               T
+the others and is usually implemented with a small two-layer                              φ (Qi )    j=1 φ (Kj ) Vj
+feedforward network. Al (·) is the self attention function and                    Vi0 =            T P N
+                                                                                                                     .        (5)
+                                                                                            φ (Qi )    j=1 φ (Kj )
+is the only part of the transformer that acts across sequences.
+The self attention function Al (·) computes, for every posi-         The above equation is simpler to follow when the numerator
+tion, a weighted average of the feature representations of           is written in vectorized form as follows,
+all other positions with a weight proportional to a similar-                  
+                                                                                            T
+                                                                                                          
+                                                                                                                 T
+                                                                                                                     
+ity score between the representations. Formally, the input                      φ (Q) φ (K) V = φ (Q) φ (K) V .             (6)
+sequence x is projected by three matrices WQ ∈ RF ×D ,
+WK ∈ RF ×D and WV ∈ RF ×M to corresponding rep-                      Note that the feature map φ (·) is applied rowwise to the
+resentations Q, K and V . The output for all positions,              matrices Q and K.
+Al (x) = V 0 , is computed as follows,                               From equation 2, it is evident that thecomputational cost of
+                                                                     softmax attention scales with O N 2 , where N represents
+                      Q = xWQ ,
+                                                                     the sequence length. The same is true for the memory re-
+                      K = xWK ,                                      quirements because the full attention matrix must be stored
+                      V = xWV ,                               (2)    to compute the gradients with respect to the queries, keys
+                                     
+                                         QK T
+                                                                    and values. In contrast, our proposed linear transformer
+           Al (x) = V 0 = softmax        √          V.               from equation 5 has time and memory complexity O (N ) be-
+                                           D                                                 PN                     PN
+                                                                     cause we can compute j=1 φ (Kj ) VjT and j=1 φ (Kj )
+Note that in the previous equation, the softmax function is          once and reuse them for every query.
+applied rowwise to QK T . Following common terminology,
+the Q, K and V are referred to as the “queries”, “keys” and          3.2.1. F EATURE M APS AND C OMPUTATIONAL C OST
+“values” respectively.
+                                                                     For softmax attention, the total cost in terms of multiplica-
+                                                                                                                        
+Equation 2 implements a specific form of self-attention              tions and additions scales as O N 2 max (D, M ) , where
+called softmax attention where the similarity score is the           D is the dimensionality of the queries and keys and M is
+exponential of the dot product between a query and a key.            the dimensionality of the values. On the contrary, for linear
+Given that subscripting a matrix with i returns the i-th row         attention, we first compute the feature maps of dimension-
+as a vector, we can write a generalized attention equation           ality C. Subsequently, computing the new values requires
+for any similarity function as follows,                              O (N CM ) additions and multiplications.
+                      PN                                             The previous analysis does not take into account the choice
+                  0     j=1 sim (Qi , Kj ) Vj
+               V i = PN                       .           (3)        of kernel and feature function. Note that the feature func-
+                          j=1 sim (Qi , Kj )                         tion that corresponds to the exponential kernel is infinite
+Equation 3 is equivalent to equation 2 if 
+                                          we substitute the          dimensional, which makes the linearization of exact soft-
+                                            q√T k
+                                                                    max attention infeasible. On the other hand, the polynomial
+similarity function with sim (q, k) = exp      D
+                                                    .                kernel, for example, has an exact finite dimensional feature
+                                                                     map and has been shown to work equally well with the expo-
+3.2. Linearized Attention                                            nential or RBF kernel (Tsai et al., 2019). The computational
+                                                                     cost for a linearized polynomial transformer of degree 2
+The definition of attention in equation 2 is generic and can be                     
+                                                                     is O N D2 M . This makes the computational complexity
+used to define several other attention implementations such
+                                                                     favorable when N > D2 . Note that this is true in practice
+as polynomial attention or RBF kernel attention (Tsai et al.,
+                                                                     since we want to be able to process sequences with tens of
+2019). Note that the only constraint we need to impose
+                                                                     thousands of elements.
+to sim (·), in order for equation 3 to define an attention
+function, is to be non-negative. This includes all kernels           For our experiments, that deal with smaller sequences, we
+k(x, y) : R2×F → R+ .                                                employ a feature map that results in a positive similarity
+                                                     Transformers are RNNs
+
+function as defined below,                                         applicability of causal linear attention to longer sequences
+                                                                   or deeper models. To address this, we derive the gradients
+                    φ (x) = elu(x) + 1,                     (7)    of the numerator in equation 9 as cumulative sums. This
+                                                                   allows us to compute both the forward and backward pass
+where elu(·) denotes the exponential linear unit (Clevert
+                                                                   of causal linear attention in linear time and constant mem-
+et al., 2015) activation function. We prefer elu(·) over relu(·)
+                                                                   ory. A detailed derivation is provided in the supplementary
+to avoid setting the gradients to 0 when x is negative. This
+                                                                   material.
+feature map results in an attention function that requires
+O (N DM ) multiplications and additions. In our experi-            Given the numerator V̄i and the gradient of a scalar loss
+mental section, we show that the feature map of equation 7         function with respect to the numerator ∇V̄i L, we derive
+performs on par to the full transformer, while significantly       ∇φ(Qi ) L, ∇φ(Ki ) L and ∇Vi L as follows,
+reducing the computational and memory requirements.
+                                                                                                       T
+3.3. Causal Masking                                                                      Xi
+                                                                      ∇φ(Qi ) L = ∇V̄ L 
+                                                                                       i
+                                                                                            φ (Kj ) VjT  ,                   (13)
+The transformer architecture can be used to efficiently train                                  j=1
+autoregressive models by masking the attention computa-                                                      
+tion such that the i-th position can only be influenced by                             N
+                                                                                       X                  T
+a position j if and only if j ≤ i, namely a position cannot           ∇φ(Ki ) L =           φ (Qj ) ∇V̄j L  Vi ,            (14)
+be influenced by the subsequent positions. Formally, this                              j=i
+
+causal masking changes equation 3 as follows,                                                                T
+                                                                                       N
+                                                                                       X                  T
+                      Pi                                                 ∇Vi L =            φ (Qj ) ∇V̄j L  φ (Ki ) .       (15)
+                   0    j=1 sim (Qi , Kj ) Vj                                          j=i
+                V i = Pi                      .           (8)
+                          j=1 sim (Qi , Kj )
+
+                                                                   The cumulative sum terms in equations 9, 13-15 are com-
+Following the reasoning of § 3.2, we linearize the masked
+                                                                   puted in linear time and require constant memory with re-
+attention as described below,
+                                                                   spect to the sequence length. This results in an algorithm
+                    φ (Qi )
+                           T Pi              T                     with computational complexity O (N CM ) and memory
+               0               j=1 φ (Kj ) Vj
+             Vi =            T Pi
+                                               .       (9)         O (N max (C, M )) for a given feature map of C dimen-
+                      φ (Qi )    j=1 φ (Kj )                       sions. A pseudocode implementation of the forward and
+                                                                   backward pass of the numerator is given in algorithm 1.
+By introducing Si and Zi as follows,
+                           i
+                           X                                       3.3.2. T RAINING AND I NFERENCE
+                    Si =         φ (Kj ) VjT ,             (10)
+                                                                   When training an autoregressive transformer model the full
+                           j=1
+                                                                   ground truth sequence is available. This makes layerwise
+                           i
+                           X                                       parallelism possible both for fl (·) of equation 1 and the
+                    Zi =         φ (Kj ) ,                 (11)
+                                                                   attention computation. As a result, transformers are more
+                           j=1
+                                                                   efficient to train than recurrent neural networks. On the
+we can simplify equation 9 to                                      other hand, during inference the output for timestep i is the
+                                                                   input for timestep i + 1. This makes autoregressive models
+                                      T
+                             φ (Qi ) Si                            impossible to parallelize. Moreover, the cost per timestep
+                     Vi0 =            T
+                                             .             (12)    for transformers is not constant; instead, it scales with the
+                             φ (Qi ) Zi
+                                                                   square of the current sequence length because attention must
+Note that, Si and Zi can be computed from Si−1 and Zi−1            be computed for all previous timesteps.
+in constant time hence making the computational complex-
+                                                                   Our proposed linear transformer model combines the best
+ity of linear transformers with causal masking linear with
+                                                                   of both worlds. When it comes to training, the computations
+respect to the sequence length.
+                                                                   can be parallelized and take full advantage of GPUs or other
+                                                                   accelerators. When it comes to inference, the cost per time
+3.3.1. G RADIENT C OMPUTATION
+                                                                   and memory for one prediction is constant for our model.
+A naive implementation of equation 12, in any deep learning        This means we can simply store the φ (Kj ) VjT matrix as an
+framework, requires storing all intermediate values Si in          internal state and update it at every time step like a recurrent
+order to compute the gradients. This increases the mem-            neural network. This results in inference thousands of
+ory consumption by max (D, M ) times; thus hindering the           times faster than other transformer models.
+                                                      Transformers are RNNs
+
+3.4. Transformers are RNNs                                        Algorithm 1 Linear transformers with causal masking
+In literature, transformer models are considered to be a fun-     function forward(φ (Q), φ (K), V ):
+damentally different approach to recurrent neural networks.          V 0 ← 0, S ← 0
+However, from the causal masking formulation in § 3.3 and            for i = 1, . . . , N do
+the discussion in the previous section, it becomes evident               S ← S + φ (Ki ) ViT                   equation 10
+that any transformer layer with causal masking can be writ-              V̄i ← φ (Qi ) S
+                                                                     end
+ten as a model that, given an input, modifies an internal state
+                                                                     return V̄
+and then predicts an output, namely a Recurrent Neural            end
+Network (RNN). Note that, in contrast to Universal Trans-
+formers (Dehghani et al., 2018), we consider the recurrence       function backward(φ (Q), φ (K), V , G):
+with respect to time and not depth.                                  /* G is the gradient of the loss
+                                                                          with respect to the output of
+In the following equations, we formalize the transformer                  forward                                       */
+layer of equation 1 as a recurrent neural network. The               S ← 0, ∇φ(Q) L ← 0
+resulting RNN has two hidden states, namely the attention             for i = 1, . . . , N do
+memory s and the normalizer memory z. We use subscripts                  S ← S + φ (Ki ) ViT
+to denote the timestep in the recurrence.                                  ∇φ(Qi ) L ← Gi S T                  equation 13
+            s0 = 0,                                       (16)       end
+            z0 = 0,                                       (17)       S ← 0, ∇φ(K) L ← 0, ∇V L ← 0
+            si = si−1 + φ (xi WK ) (xi WV ) ,
+                                                  T
+                                                          (18)        for i = N, . . . , 1 do
+                                                                         S ← S + φ (Qi ) GTi
+            zi = zi−1 + φ (xi WK ) ,                      (19)            ∇Vi L ← S T φ (Ki )                     equation 15
+                                              !
+                                  T
+                       φ (xi WQ ) si                                      ∇φ(Ki ) L ← SVi                         equation 14
+            yi = fl               T
+                                       + xi       .       (20)       end
+                       φ (xi WQ ) zi
+                                                                     return ∇φ(Q) L, ∇φ(K) L, ∇V L
+In the above equations, xi denotes the i-th input and yi the      end
+i-th output for a specific transformer layer. Note that our
+formulation does not impose any constraint on the feature
+function and it can be used for representing any transformer
+model, in theory even the ones using softmax attention. This      lished code and for the full transformer we use the default
+formulation is a first step towards better understanding the      PyTorch implementation. Note that for Reformer, we do
+relationship between transformers and popular recurrent net-      not use the reversible layers, however, this does not affect
+works (Hochreiter & Schmidhuber, 1997) and the processes          the results as we only measure the memory consumption
+used for storing and retrieving information.                      with respect to the self attention layer. In all experiments,
+                                                                  we use softmax (Vaswani et al., 2017) to refer to the stan-
+                                                                  dard transformer architecture, linear for our proposed linear
+4. Experiments                                                    transformers and lsh-X for Reformer (Kitaev et al., 2020),
+In this section, we analyze experimentally the performance        where X denotes the hashing rounds.
+of the proposed linear transformer. Initially, in § 4.1, we       For training the linear transformers, we use the feature map
+evaluate the linearized attention in terms of computational       of equation 7. Our PyTorch (Paszke et al., 2019) code with
+cost, memory consumption and convergence on synthetic             documentation and examples can be found at https://
+data. To further showcase the effectiveness of linear trans-      linear-transformers.com/. The constant memory
+formers, we evaluate our model on two real-world appli-           gradient computation of equations 13-15 is implemented in
+cations, image generation in § 4.2 and automatic speech           approximately 200 lines of CUDA code.
+recognition in § 4.3. We show that our model achieves
+competitive performance with respect to the state-of-the-art      4.1. Synthetic Tasks
+transformer architectures, while requiring significantly less
+GPU memory and computation.                                       4.1.1. C ONVERGENCE A NALYSIS
+Throughout our experiments, we compare our model with             To examine the convergence properties of linear transform-
+two baselines, the full transformer with softmax attention        ers we train on an artifical copy task with causal masking.
+and the Reformer (Kitaev et al., 2020), the latter being a        Namely, the transformers have to copy a series of symbols
+state-of-the-art accelerated transformer architecture. For the    similar to the sequence duplication task of Kitaev et al.
+Reformer, we use a PyTorch reimplementation of the pub-           (2020). We use a sequence of maximum length 128 with 10
+                                                                                                      Transformers are RNNs
+
+
+                                           102
+                                                                                                                                      103
+
+
+
+
+                                                                                                                    GPU Memory (MB)
+                     Time (milliseconds)
+
+
+
+
+                                           101
+                                                                                                                                                                                     linear(ours)
+                                                                                                                                      102
+                                                                                                                                                                                     softmax
+                                                                                                                                                                                     lsh-1
+                                                                                                                                                                                     lsh-4
+                                           100
+                                                                                                                                                                                     lsh-8
+                                                                                                                                      101
+                                                     29   210    211       212     213     214       215      216                           29   210   211     212     213     214   215      216
+                                                                         Sequence Length                                                                     Sequence Length
+
+
+Figure 1: Comparison of the computational requirements for a forward/backward pass for Reformer (lsh-X), softmax
+attention and linear attention. Linear and Reformer models scale linearly with the sequence length unlike softmax which
+scales with the square of the sequence length both in memory and time. Full details of the experiment can be found in § 4.1.
+
+
+                                                                                                                              Every method is evaluated up to the maximum sequence
+                                                                                                 linear (ours)
+                                 100                                                                                          length that fits the GPU memory. For this benchmark we
+                                                                                                 softmax
+                                                                                                                              use an NVidia GTX 1080 Ti with 11GB of memory. This
+Cross Entropy Loss
+
+
+
+
+                                                                                                 lsh-4
+                     10−1
+                                                                                                                              results in a maximum sequence length of 4,096 elements
+                     10−2
+                                                                                                                              for softmax and 16,384 for lsh-4 and lsh-8. As expected,
+                                                                                                                              softmax scales quadratically with respect to the sequence
+                     10−3                                                                                                     length. Our method is faster and requires less memory than
+                                                                                                                              the baselines for every configuration, as seen in figure 1.
+                     10−4                                                                                                     We observe that both Reformer and linear attention scale
+                                                 0        2000         4000       6000      8000           10000
+                                                                                                                              linearly with the sequence length. Note that although the
+                                                                        Gradient steps                                        asymptotic complexity for Reformer is O (N log N ), log N
+                                                                                                                              is small enough and does not affect the computation time.
+Figure 2: Convergence comparison of softmax, linear and
+reformer attention on a sequence duplication task. linear                                                                      4.2. Image Generation
+converges stably and reaches the same final performance as
+softmax. The details of the experiment are in § 4.1.                                                                          Transformers have shown great results on the task of condi-
+                                                                                                                              tional or unconditional autoregressive generation (Radford
+                                                                                                                              et al., 2019; Child et al., 2019), however, sampling from
+different symbols separated by a dedicated separator symbol.                                                                  transformers is slow due to the task being inherently se-
+For all three methods, we train a 4 layer transformer with                                                                    quential and the memory scaling with the square of the
+8 attention heads using a batch size of 64 and the RAdam                                                                      sequence length. In this section, we train causally masked
+optimizer (Liu et al., 2019) with a learning rate of 10−3                                                                     transformers to predict images pixel by pixel. Our achieved
+which is reduced to 10−4 after 3000 updates. Figure 2 de-                                                                     performance in terms of bits per dimension is on par with
+picts the loss with respect to the number of gradient steps.                                                                  softmax attention while being able to generate images more
+We observe that linear converges smoothly and reaches a                                                                       than 1,000 times faster and with constant memory per
+lower loss than lsh due to the lack of noise introduced by                                                                    image from the first to the last pixel. We refer the reader
+hashing. In particular, it reaches the same loss as softmax.                                                                  to our supplementary for comparisons in terms of training
+                                                                                                                              evolution, quality of generated images and time to generate
+4.1.2. M EMORY AND C OMPUTATIONAL R EQUIREMENTS                                                                               a single image. In addition, we also compare with a faster
+                                                                                                                              softmax transformer that caches the keys and values during
+In this subsection, we compare transformers with respect                                                                      inference, in contrast to the PyTorch implementation.
+to their computational and memory requirements. We com-
+pute the attention and the gradients for a synthetic input                                                                      4.2.1. MNIST
+with varying sequence lengths N ∈ {29 , 210 , . . . , 216 } and
+measure the peak allocated GPU memory and required time                                                                       First, we evaluate our model on image generation with au-
+for each variation of transformer. We scale the batch size                                                                    toregressive transformers on the widely used MNIST dataset
+inversely with the sequence length and report the time and                                                                    (LeCun et al., 2010). The architecture for this experiment
+memory per sample in the batch.                                                                                               comprises 8 attention layers with 8 attention heads each. We
+                                                   Transformers are RNNs
+
+       Method           Bits/dim      Images/sec                       Method           Bits/dim       Images/sec
+       Softmax           0.621       0.45 (1×)                         Softmax            3.47      0.004 (1×)
+       LSH-1             0.745       0.68 (1.5×)                       LSH-1              3.39      0.015 (3.75×)
+       LSH-4             0.676       0.27 (0.6×)                       LSH-4              3.51      0.005 (1.25×)
+       Linear (ours)     0.644      142.8 (317×)                       Linear (ours)      3.40      17.85 (4,462×)
+
+Table 1: Comparison of autoregressive image generation of        Table 2: We train autoregressive transformers for 1 week
+MNIST images. Our linear transformers achieve almost the         on a single GPU to generate CIFAR-10 images. Our linear
+same bits/dim as the full softmax attention but more than        transformer completes 3 times more epochs than softmax,
+300 times higher throughput in image generation. The full        which results in better perplexity. Our model generates
+details of the experiment are in § 4.2.1.                        images 4,000× faster than the baselines. The full details of
+                                                                 the experiment are in § 4.2.2.
+
+set the embedding size to 256 which is 32 dimensions per
+head. Our feed forward dimensions are 4 times larger than        transformers to generate CIFAR-10 images (Krizhevsky
+our embedding size. We model the output with a mixture           et al., 2009). For each layer we use the same configuration
+of 10 logistics as introduced by Salimans et al. (2017). We      as in the previous experiment. For Reformer, we use again
+use the RAdam optimizer with a learning rate of 10−4 and         64 buckets and 83 chunks of 37 elements, which is approx-
+train all models for 250 epochs. For the reformer baseline,      imately 32, as suggested in the paper. Since the sequence
+we use 1 and 4 hashing rounds. Furthermore, as suggested         length is almost 4 times larger than for the previous exper-
+in Kitaev et al. (2020), we use 64 buckets and chunks with       iment, the full transformer can only be used with a batch
+approximately 32 elements. In particular, we divide the          size of 1 in the largest GPU that is available to us, namely
+783 long input sequence to 27 chunks of 29 elements each.        an NVidia P40 with 24GB of memory. For both the linear
+Since the sequence length is realtively small, namely only       transformer and reformer, we use a batch size of 4. All
+784 pixels, to remove differences due to different batch sizes   models are trained for 7 days. We report results in terms of
+we use a batch size of 10 for all methods.                       bits per dimension and image generation throughput in table
+Table 1 summarizes the results. We observe that linear           2. Note that although the main point of this experiment is
+transformers achieve almost the same performance, in terms       not the final perplexity, it is evident that as the sequence
+of final perplexity, as softmax transformers while being         length grows, the fast transformer models become increas-
+able to generate images more than 300 times faster. This is      ingly more efficient per GPU hour, achieving better scores
+achieved due to the low memory requirements of our model,        than their slower counterparts.
+which is able to simultaneously generate 10,000 MNIST            As the memory and time to generate a single pixel scales
+images with a single GPU. In particular, the memory is           quadratically with the number of pixels for both Reformer
+constant with respect to the sequence length because the         and softmax attention, the increase in throughput for our lin-
+only thing that needs to be stored between pixels are the        ear transformer is even more pronounced. In particular, for
+si and zi values as described in equations 18 and 19. On         every image generated by the softmax transformer, our
+the other hand, both softmax and Reformer require memory         method can generate 4,460 images. Image completions
+that increases with the length of the sequence.                  and unconditional samples from our model can be seen in
+Image completions and unconditional samples from our             figure 4. We observe that our model generates images with
+MNIST model can be seen in figure 3. We observe that             spatial consistency and can complete images convincigly
+our linear transformer generates very convincing samples         without significantly hindering the recognition of the image
+with sharp boundaries and no noise. In the case of image         category. For instance, in figure 4b, all images have success-
+completion, we also observe that the transformer learns to       fully completed the dog’s nose (first row) or the windshield
+use the same stroke style and width as the original image        of the truck (last row).
+effectively attending over long temporal distances. Note that
+as the achieved perplexity is more or less the same for all      4.3. Automatic Speech Recognition
+models, we do not observe qualitative differences between
+                                                                 To show that our method can also be used for non-
+the generated samples from different models.
+                                                                 autoregressive tasks, we evaluate the performance of linear
+                                                                 transformers in end-to-end automatic speech recognition
+4.2.2. CIFAR-10
+                                                                 using Connectionist Temporal Classification (CTC) loss
+The benefits of our linear formulation increase as the se-       (Graves et al., 2006). In this setup, we predict a distribu-
+quence length increases. To showcase that, we train 16 layer     tion over phonemes for each input frame in a non autore-
+                                                    Transformers are RNNs
+
+                    Unconditional samples                                           Unconditional samples
+
+
+
+
+                      Image completion                                                Image completion
+
+
+
+
+      (a)                    (b)                     (c)                (a)                   (b)                    (c)
+
+Figure 3: Unconditional samples and image completions             Figure 4: Unconditional samples and image completions
+generated by our method for MNIST. (a) depicts the oc-            generated by our method for CIFAR-10. (a) depicts the
+cluded orignal images, (b) the completions and (c) the orig-      occluded orignal images, (b) the completions and (c) the
+inal. Our model achieves comparable bits/dimension to             original. As the sequence length grows linear transformers
+softmax, while having more than 300 times higher through-         become more efficient compared to softmax attention. Our
+put, generating 142 images/second. For details see § 4.2.1.       model achieves more than 4,000 times higher throughput
+                                                                  and generates 17.85 images/second. For details see § 4.2.2.
+    Method            Validation PER     Time/epoch (s)
+    Bi-LSTM                     10.94             1047
+    Softmax                      5.12             2711            outperforms the recurrent network baseline and Reformer
+                                                                  both in terms of performance and speed by a large margin, as
+    LSH-4                        9.33             2250
+                                                                  seen in table 3. Note that the softmax transformer, achieves
+    Linear (ours)                8.08              824            lower phone error rate in comparison to all baselines, but
+                                                                  is significantly slower. In particular, linear transformer
+Table 3: Performance comparison in automatic speech               is more than 3× faster per epoch. We provide training
+recognition on the WSJ dataset. The results are given in          evolution plots in the supplementary.
+the form of phoneme error rate (PER) and training time per
+epoch. Our model outperforms the LSTM and Reformer
+while being faster to train and evaluate. Details of the exper-
+                                                                  5. Conclusions
+iment can be found in § 4.3.                                      In this work, we presented linear transformer, a model that
+                                                                  significantly reduces the memory and computational cost
+gressive fashion. We use the 80 hour WSJ dataset (Paul            of the original transformers. In particular, by exploiting
+& Baker, 1992) with 40-dimensional mel-scale filterbanks          the associativity property of matrix products we are able to
+without temporal differences as features. The dataset con-        compute the self-attention in time and memory that scales
+tains sequences with 800 frames on average and a maximum          linearly with respect to the sequence length. We show that
+sequence length of 2,400 frames. For this task, we also com-      our model can be used with causal masking and still retain
+pare with a bidirectional LSTM (Hochreiter & Schmidhuber,         its linear asymptotic complexities. Finally, we express the
+1997) with 3 layers of hidden size 320. We use the Adam           transformer model as a recurrent neural network, which
+optimizer (Kingma & Ba, 2014) with a learning rate of 10−3        allows us to perform inference on autoregressive tasks thou-
+which is reduced when the validation error stops decreas-         sands of time faster.
+ing. For the transformer models, we use 9 layers with 6
+                                                                  This property opens a multitude of directions for future
+heads with the same embedding dimensions as for the im-
+                                                                  research regarding the storage and retrieval of information
+age experiments. As an optimizer, we use RAdam with an
+                                                                  in both RNNs and transformers. Another line of research
+initial learning rate of 10−4 that is divided by 2 when the
+                                                                  to be explored is related to the choice of feature map for
+validation error stops decreasing.
+                                                                  linear attention. For instance, approximating the RBF kernel
+All models are evaluated in terms of phoneme error rate           with random Fourier features could allow us to use models
+(PER) and training time per epoch. We observe that linear         pretrained with softmax attention.
+                                                  Transformers are RNNs
+
+Acknowledgements                                                Goodman, J. Classes for fast maximum entropy training.
+                                                                  In 2001 IEEE International Conference on Acoustics,
+Angelos Katharopoulos was supported by the Swiss Na-             Speech, and Signal Processing. Proceedings (Cat. No.
+tional Science Foundation under grant numbers FNS-30209           01CH37221), volume 1, pp. 561–564. IEEE, 2001.
+”ISUL” and FNS-30224 ”CORTI”. Apoorv Vyas was sup-
+ported by the Swiss National Science Foundation under           Graves, A., Fernández, S., Gomez, F., and Schmidhuber,
+grant number FNS-30213 ”SHISSM”. Nikolaos Pappas was              J. Connectionist temporal classification: labelling un-
+supported by the Swiss National Science Foundation under          segmented sequence data with recurrent neural networks.
+grant number P400P2 183911 ”UNISON”.                              In Proceedings of the 23rd international conference on
+                                                                  Machine learning, pp. 369–376, 2006.
+References                                                      Hochreiter, S. and Schmidhuber, J. Long short-term memory.
+Bahdanau, D., Cho, K., and Bengio, Y. Neural machine              Neural computation, 9(8):1735–1780, 1997.
+  translation by jointly learning to align and translate.
+                                                                Kingma, D. P. and Ba, J. Adam: A method for stochastic
+  In Proceedings of the 5th International Conference on
+                                                                  optimization. arXiv preprint arXiv:1412.6980, 2014.
+  Learning Representations, San Diego, CA, USA, 2015.
+Blanc, G. and Rendle, S. Adaptive sampled softmax with          Kitaev, N., Kaiser, Ł., and Levskaya, A. Reformer: The
+  kernel based sampling. arXiv preprint arXiv:1712.00527,         efficient transformer. arXiv preprint arXiv:2001.04451,
+  2017.                                                           2020.
+
+Child, R., Gray, S., Radford, A., and Sutskever, I. Gen-        Krizhevsky, A., Hinton, G., et al. Learning multiple layers
+  erating long sequences with sparse transformers. arXiv          of features from tiny images. 2009.
+  preprint arXiv:1904.10509, 2019.
+                                                                Lample, G., Sablayrolles, A., Ranzato, M. A., Denoyer,
+Clark, K., Luong, M.-T., Le, Q. V., and Manning, C. D.            L., and Jegou, H. Large memory layers with product
+  ELECTRA: Pre-training text encoders as discriminators           keys. In Wallach, H., Larochelle, H., Beygelzimer, A.,
+  rather than generators. In International Conference on          dÁlché-Buc, F., Fox, E., and Garnett, R. (eds.), Advances
+  Learning Representations, 2020.                                 in Neural Information Processing Systems 32, pp. 8546–
+                                                                  8557. Curran Associates, Inc., 2019.
+Clevert, D.-A., Unterthiner, T., and Hochreiter, S. Fast
+  and accurate deep network learning by exponential linear      Lan, Z., Chen, M., Goodman, S., Gimpel, K., Sharma, P.,
+  units (ELUs). arXiv preprint arXiv:1511.07289, 2015.            and Soricut, R. Albert: A lite bert for self-supervised
+                                                                  learning of language representations. In International
+Cordonnier, J.-B., Loukas, A., and Jaggi, M. On the relation-     Conference on Learning Representations, 2020.
+  ship between self-attention and convolutional layers. In
+  International Conference on Learning Representations,         LeCun, Y., Cortes, C., and Burges, C. Mnist handwritten
+  2020.                                                           digit database. 2010.
+Dai, Z., Yang, Z., Yang, Y., Carbonell, J., Le, Q., and         Liu, L., Jiang, H., He, P., Chen, W., Liu, X., Gao, J., and
+  Salakhutdinov, R. Transformer-XL: Attentive language            Han, J. On the variance of the adaptive learning rate and
+  models beyond a fixed-length context. In Proceedings of         beyond. arXiv preprint arXiv:1908.03265, 2019.
+  the 57th Annual Meeting of the Association for Compu-
+  tational Linguistics, pp. 2978–2988, Florence, Italy, July    Liu, Y., Ott, M., Goyal, N., Du, J., Joshi, M., Chen, D.,
+  2019. Association for Computational Linguistics.                Levy, O., Lewis, M., Zettlemoyer, L., and Stoyanov, V.
+                                                                  RoBERTa: A robustly optimized BERT pretraining ap-
+Dehghani, M., Gouws, S., Vinyals, O., Uszkoreit, J., and          proach, 2020.
+  Kaiser, Ł. Universal transformers. arXiv preprint
+  arXiv:1807.03819, 2018.                                       Michel, P., Levy, O., and Neubig, G. Are sixteen heads
+                                                                 really better than one? In Wallach, H., Larochelle, H.,
+Devlin, J., Chang, M.-W., Lee, K., and Toutanova, K. BERT:       Beygelzimer, A., d’ Alché-Buc, F., Fox, E., and Garnett,
+  Pre-training of deep bidirectional transformers for lan-       R. (eds.), Advances in Neural Information Processing
+  guage understanding. In Proceedings of the 2019 Confer-        Systems 32, pp. 14014–14024. Curran Associates, Inc.,
+  ence of the North American Chapter of the Association          2019.
+  for Computational Linguistics: Human Language Tech-
+  nologies, Volume 1 (Long and Short Papers), pp. 4171–         Mnih, A. and Hinton, G. E. A scalable hierarchical dis-
+  4186, Minneapolis, Minnesota, June 2019. Association           tributed language model. In Advances in neural informa-
+  for Computational Linguistics.                                 tion processing systems, pp. 1081–1088, 2009.
+                                                    Transformers are RNNs
+
+Morin, F. and Bengio, Y. Hierarchical probabilistic neural        Sukhbaatar, S., Grave, E., Bojanowski, P., and Joulin, A.
+ network language model. In Aistats, volume 5, pp. 246–             Adaptive attention span in transformers. In Proceedings
+ 252. Citeseer, 2005.                                               of the 57th Annual Meeting of the Association for Com-
+                                                                    putational Linguistics, pp. 331–335, Florence, Italy, July
+Parmar, N., Ramachandran, P., Vaswani, A., Bello, I., Lev-          2019. Association for Computational Linguistics.
+  skaya, A., and Shlens, J. Stand-alone self-attention in
+  vision models. In Wallach, H., Larochelle, H., Beygelz-         Sutskever, I., Vinyals, O., and Le, Q. V. Sequence to se-
+  imer, A., d’ Alché-Buc, F., Fox, E., and Garnett, R. (eds.),     quence learning with neural networks. In Advances in
+  Advances in Neural Information Processing Systems 32,             Neural Information Processing Systems 27, pp. 3104–
+  pp. 68–80. Curran Associates, Inc., 2019.                         3112. Curran Associates, Inc., 2014.
+
+Paszke, A., Gross, S., Massa, F., Lerer, A., Bradbury, J.,        Tsai, Y.-H. H., Bai, S., Yamada, M., Morency, L.-P., and
+  Chanan, G., Killeen, T., Lin, Z., Gimelshein, N., Antiga,         Salakhutdinov, R. Transformer dissection: An unified
+  L., et al. Pytorch: An imperative style, high-performance         understanding for transformer’s attention via the lens of
+  deep learning library. In Advances in Neural Information          kernel. In Proceedings of the 2019 Conference on Empiri-
+  Processing Systems, pp. 8024–8035, 2019.                          cal Methods in Natural Language Processing and the 9th
+                                                                    International Joint Conference on Natural Language Pro-
+Paul, D. B. and Baker, J. M. The design for the wall street         cessing (EMNLP-IJCNLP), pp. 4343–4352, Hong Kong,
+  journal-based csr corpus. In Proceedings of the workshop          China, November 2019. Association for Computational
+  on Speech and Natural Language, pp. 357–362. Associa-             Linguistics.
+  tion for Computational Linguistics, 1992.
+                                                                  Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones,
+Radford, A., Narasimhan, K., Salimans, T., , and Sutskever,         L., Gomez, A. N., Kaiser, L., and Polosukhin, I. Attention
+  I. Improving language understanding by generative pre-            is all you need. In NIPS, 2017.
+  training. In OpenAI report, 2018.
+                                                                  Yang, Z., Dai, Z., Yang, Y., Carbonell, J. G., Salakhut-
+Radford, A., Wu, J., Child, R., Luan, D., Amodei, D., and           dinov, R., and Le, Q. V. Xlnet: Generalized autore-
+  Sutskever, I. Language models are unsupervised multitask          gressive pretraining for language understanding. CoRR,
+  learners. OpenAI Blog, 1(8):9, 2019.                              abs/1906.08237, 2019.
+
+Rawat, A. S., Chen, J., Yu, F. X. X., Suresh, A. T., and          Zafrir, O., Boudoukh, G., Izsak, P., and Wasserblat, M.
+  Kumar, S. Sampled softmax with random fourier features.           Q8BERT: quantized 8bit BERT. CoRR, abs/1910.06188,
+  In Advances in Neural Information Processing Systems,             2019.
+  pp. 13834–13844, 2019.
+
+Salimans, T., Karpathy, A., Chen, X., and Kingma, D. P.
+  Pixelcnn++: Improving the pixelcnn with discretized lo-
+  gistic mixture likelihood and other modifications. arXiv
+  preprint arXiv:1701.05517, 2017.
+
+Shen, Z., Zhang, M., Zhao, H., Yi, S., and Li, H. Effi-
+  cient attention: Attention with linear complexities. arXiv
+  preprint arXiv:1812.01243, 2020.
+
+Song, K., Tan, X., Qin, T., Lu, J., and Liu, T.-Y. MASS:
+  Masked sequence to sequence pre-training for language
+  generation. In Chaudhuri, K. and Salakhutdinov, R. (eds.),
+  Proceedings of the 36th International Conference on Ma-
+  chine Learning, volume 97 of Proceedings of Machine
+  Learning Research, pp. 5926–5936, Long Beach, Califor-
+  nia, USA, 09–15 Jun 2019. PMLR.
+
+Sperber, M., Niehues, J., Neubig, G., Stker, S., and Waibel,
+  A. Self-attentional acoustic models. In 19th Annual Con-
+  ference of the International Speech Communication Asso-
+  ciation (InterSpeech 2018), Hyderabad, India, September
+  2018.
+

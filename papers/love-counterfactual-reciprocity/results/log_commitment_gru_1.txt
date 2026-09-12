@@ -1,0 +1,10 @@
+{"tag": "commitment_gru_s1_n1800", "step": 200, "loss": 2.302605390548706, "validation": 3.3100489929789756, "seconds": 39.75073691399302}
+{"tag": "commitment_gru_s1_n1800", "step": 400, "loss": 2.0419793128967285, "validation": 2.9733946038735843, "seconds": 79.27711222798098}
+{"tag": "commitment_gru_s1_n1800", "step": 600, "loss": 1.870918869972229, "validation": 2.8226241346216883, "seconds": 119.93961476988625}
+{"tag": "commitment_gru_s1_n1800", "step": 800, "loss": 1.9339805841445923, "validation": 2.731127453742912, "seconds": 158.24022025393788}
+{"tag": "commitment_gru_s1_n1800", "step": 1000, "loss": 1.8911012411117554, "validation": 2.664996606903506, "seconds": 195.79936852189712}
+{"tag": "commitment_gru_s1_n1800", "step": 1200, "loss": 1.7979912757873535, "validation": 2.622555787091777, "seconds": 232.91963113797829}
+{"tag": "commitment_gru_s1_n1800", "step": 1400, "loss": 1.6927909851074219, "validation": 2.5952216438600284, "seconds": 268.4300517869415}
+{"tag": "commitment_gru_s1_n1800", "step": 1600, "loss": 1.9042997360229492, "validation": 2.5767773429704155, "seconds": 306.3884886140004}
+{"tag": "commitment_gru_s1_n1800", "step": 1800, "loss": 1.5996216535568237, "validation": 2.5552966373224697, "seconds": 342.5248290199088}
+{"tag": "commitment_gru_s1_n1800", "kind": "gru", "seed": 1, "config": {"kind": "gru", "width": 44, "layers": 2}, "parameters": 55696, "best_step": 1800, "validation_bpb": 2.5552966373224697, "test_bpb": 2.5630637366113382, "training_bytes": 2764800, "training_seconds": 334.4420284759253, "wall_seconds": 345.45560871995986, "checkpoint_sha256": "76da6859ec45d65ab54fea1625fe7e447ad63aead93a37bea62fd3792cefa2e8"}

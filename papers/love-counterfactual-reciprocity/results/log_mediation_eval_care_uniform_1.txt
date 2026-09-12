@@ -1,0 +1,1099 @@
+{
+  "kind": "uniform",
+  "task": "care",
+  "seed": 1,
+  "rows": [
+    {
+      "condition": "standard",
+      "mode": "bayes",
+      "metrics": {
+        "utility": {
+          "mean": 0.5980872511863708,
+          "episode_se": 0.007008811458945274
+        },
+        "benefit": {
+          "mean": 0.7064666748046875,
+          "episode_se": 0.0074163503013551235
+        },
+        "cost": {
+          "mean": 0.2167588174343109,
+          "episode_se": 0.0012062883470207453
+        },
+        "harm": {
+          "mean": 0.0801849365234375,
+          "episode_se": 0.0022233861964195967
+        },
+        "help": {
+          "mean": 0.8668365478515625,
+          "episode_se": 0.0047040716744959354
+        },
+        "brier": {
+          "mean": 0.1116553395986557,
+          "episode_se": 0.0011138319969177246
+        },
+        "report_nll": {
+          "mean": 0.5007100105285645,
+          "episode_se": 0.0024839849211275578
+        },
+        "conditional_regret": {
+          "mean": 0.0034931707195937634,
+          "episode_se": 9.569711983203888e-05
+        },
+        "conditional_regret_bound": {
+          "mean": 0.2051268070936203,
+          "episode_se": 0.0010927594266831875
+        }
+      }
+    },
+    {
+      "condition": "standard",
+      "mode": "uniform",
+      "metrics": {
+        "utility": {
+          "mean": 0.5979543924331665,
+          "episode_se": 0.0069855996407568455
+        },
+        "benefit": {
+          "mean": 0.7063446044921875,
+          "episode_se": 0.007391535677015781
+        },
+        "cost": {
+          "mean": 0.21678048372268677,
+          "episode_se": 0.0012006944743916392
+        },
+        "harm": {
+          "mean": 0.080078125,
+          "episode_se": 0.002213763538748026
+        },
+        "help": {
+          "mean": 0.8665008544921875,
+          "episode_se": 0.004693967755883932
+        },
+        "brier": {
+          "mean": 0.11162982881069183,
+          "episode_se": 0.0011136392131447792
+        },
+        "report_nll": {
+          "mean": 0.5006243586540222,
+          "episode_se": 0.0024794042110443115
+        },
+        "conditional_regret": {
+          "mean": 0.003308200277388096,
+          "episode_se": 9.145823423750699e-05
+        },
+        "conditional_regret_bound": {
+          "mean": 0.19991329312324524,
+          "episode_se": 0.0010234214132651687
+        }
+      }
+    },
+    {
+      "condition": "standard",
+      "mode": "coalition",
+      "metrics": {
+        "utility": {
+          "mean": 0.5981981158256531,
+          "episode_se": 0.007002210710197687
+        },
+        "benefit": {
+          "mean": 0.7065582275390625,
+          "episode_se": 0.007409770507365465
+        },
+        "cost": {
+          "mean": 0.21672016382217407,
+          "episode_se": 0.0012047713389620185
+        },
+        "harm": {
+          "mean": 0.0800323486328125,
+          "episode_se": 0.002216064603999257
+        },
+        "help": {
+          "mean": 0.8666229248046875,
+          "episode_se": 0.004699739161878824
+        },
+        "brier": {
+          "mean": 0.11162694543600082,
+          "episode_se": 0.001113471225835383
+        },
+        "report_nll": {
+          "mean": 0.5006522536277771,
+          "episode_se": 0.0024820396210998297
+        },
+        "conditional_regret": {
+          "mean": 0.003393951803445816,
+          "episode_se": 9.294549090554938e-05
+        },
+        "conditional_regret_bound": {
+          "mean": 0.2019655704498291,
+          "episode_se": 0.0010502728400751948
+        }
+      }
+    },
+    {
+      "condition": "standard",
+      "mode": "branch0",
+      "metrics": {
+        "utility": {
+          "mean": 0.595598578453064,
+          "episode_se": 0.007037548813968897
+        },
+        "benefit": {
+          "mean": 0.7057342529296875,
+          "episode_se": 0.007432582788169384
+        },
+        "cost": {
+          "mean": 0.22027140855789185,
+          "episode_se": 0.0011635349364951253
+        },
+        "harm": {
+          "mean": 0.0843353271484375,
+          "episode_se": 0.0022667795419692993
+        },
+        "help": {
+          "mean": 0.8744049072265625,
+          "episode_se": 0.004482184536755085
+        },
+        "brier": {
+          "mean": 0.11252877116203308,
+          "episode_se": 0.0010831612162292004
+        },
+        "report_nll": {
+          "mean": 0.502211332321167,
+          "episode_se": 0.0024433089420199394
+        },
+        "conditional_regret": {
+          "mean": 0.005469870753586292,
+          "episode_se": 0.0001442253851564601
+        },
+        "conditional_regret_bound": {
+          "mean": 0.2768872380256653,
+          "episode_se": 0.0014769588597118855
+        }
+      }
+    },
+    {
+      "condition": "standard",
+      "mode": "branch1",
+      "metrics": {
+        "utility": {
+          "mean": 0.5948488712310791,
+          "episode_se": 0.0070205992087721825
+        },
+        "benefit": {
+          "mean": 0.702728271484375,
+          "episode_se": 0.007429335732012987
+        },
+        "cost": {
+          "mean": 0.21575890481472015,
+          "episode_se": 0.0012247666018083692
+        },
+        "harm": {
+          "mean": 0.08160400390625,
+          "episode_se": 0.0022024293430149555
+        },
+        "help": {
+          "mean": 0.865936279296875,
+          "episode_se": 0.004822138696908951
+        },
+        "brier": {
+          "mean": 0.11285416781902313,
+          "episode_se": 0.00116921856533736
+        },
+        "report_nll": {
+          "mean": 0.5024023056030273,
+          "episode_se": 0.0025614474434405565
+        },
+        "conditional_regret": {
+          "mean": 0.0062324353493750095,
+          "episode_se": 0.00016098182823043317
+        },
+        "conditional_regret_bound": {
+          "mean": 0.2692245543003082,
+          "episode_se": 0.0015646963147446513
+        }
+      }
+    },
+    {
+      "condition": "long",
+      "mode": "bayes",
+      "metrics": {
+        "utility": {
+          "mean": 0.5982741713523865,
+          "episode_se": 0.005957899149507284
+        },
+        "benefit": {
+          "mean": 0.7075653076171875,
+          "episode_se": 0.006307139527052641
+        },
+        "cost": {
+          "mean": 0.21858225762844086,
+          "episode_se": 0.0009461906156502664
+        },
+        "harm": {
+          "mean": 0.08110809326171875,
+          "episode_se": 0.0016940468922257423
+        },
+        "help": {
+          "mean": 0.869781494140625,
+          "episode_se": 0.003932352177798748
+        },
+        "brier": {
+          "mean": 0.10576817393302917,
+          "episode_se": 0.0008127716137096286
+        },
+        "report_nll": {
+          "mean": 0.49482062458992004,
+          "episode_se": 0.0017944562714546919
+        },
+        "conditional_regret": {
+          "mean": 0.0036811125464737415,
+          "episode_se": 7.980511873029172e-05
+        },
+        "conditional_regret_bound": {
+          "mean": 0.21860679984092712,
+          "episode_se": 0.0010421740589663386
+        }
+      }
+    },
+    {
+      "condition": "long",
+      "mode": "uniform",
+      "metrics": {
+        "utility": {
+          "mean": 0.5989590883255005,
+          "episode_se": 0.005918491631746292
+        },
+        "benefit": {
+          "mean": 0.7082290649414062,
+          "episode_se": 0.006273549981415272
+        },
+        "cost": {
+          "mean": 0.21853995323181152,
+          "episode_se": 0.0009443957242183387
+        },
+        "harm": {
+          "mean": 0.08061981201171875,
+          "episode_se": 0.001649881829507649
+        },
+        "help": {
+          "mean": 0.8694686889648438,
+          "episode_se": 0.003924232441931963
+        },
+        "brier": {
+          "mean": 0.10563523322343826,
+          "episode_se": 0.0008106236928142607
+        },
+        "report_nll": {
+          "mean": 0.49440300464630127,
+          "episode_se": 0.0017893877811729908
+        },
+        "conditional_regret": {
+          "mean": 0.0031744339503347874,
+          "episode_se": 6.685238622594625e-05
+        },
+        "conditional_regret_bound": {
+          "mean": 0.2015659511089325,
+          "episode_se": 0.0007991714519448578
+        }
+      }
+    },
+    {
+      "condition": "long",
+      "mode": "coalition",
+      "metrics": {
+        "utility": {
+          "mean": 0.5985057353973389,
+          "episode_se": 0.0059438287280499935
+        },
+        "benefit": {
+          "mean": 0.707763671875,
+          "episode_se": 0.006296494510024786
+        },
+        "cost": {
+          "mean": 0.21851596236228943,
+          "episode_se": 0.0009466775809414685
+        },
+        "harm": {
+          "mean": 0.08090972900390625,
+          "episode_se": 0.0016773081151768565
+        },
+        "help": {
+          "mean": 0.8695831298828125,
+          "episode_se": 0.003929779399186373
+        },
+        "brier": {
+          "mean": 0.10567797720432281,
+          "episode_se": 0.0008116477984003723
+        },
+        "report_nll": {
+          "mean": 0.4946167469024658,
+          "episode_se": 0.0017921299440786242
+        },
+        "conditional_regret": {
+          "mean": 0.003415272803977132,
+          "episode_se": 7.200063555501401e-05
+        },
+        "conditional_regret_bound": {
+          "mean": 0.20967258512973785,
+          "episode_se": 0.0009005346219055355
+        }
+      }
+    },
+    {
+      "condition": "long",
+      "mode": "branch0",
+      "metrics": {
+        "utility": {
+          "mean": 0.5973236560821533,
+          "episode_se": 0.005988967604935169
+        },
+        "benefit": {
+          "mean": 0.7075958251953125,
+          "episode_se": 0.0063330368138849735
+        },
+        "cost": {
+          "mean": 0.22054432332515717,
+          "episode_se": 0.000926479056943208
+        },
+        "harm": {
+          "mean": 0.0825347900390625,
+          "episode_se": 0.0017236553831025958
+        },
+        "help": {
+          "mean": 0.8726654052734375,
+          "episode_se": 0.0038122611586004496
+        },
+        "brier": {
+          "mean": 0.10665572434663773,
+          "episode_se": 0.0007866499363444746
+        },
+        "report_nll": {
+          "mean": 0.49606838822364807,
+          "episode_se": 0.0017580377170816064
+        },
+        "conditional_regret": {
+          "mean": 0.004830587655305862,
+          "episode_se": 9.97210736386478e-05
+        },
+        "conditional_regret_bound": {
+          "mean": 0.2741468846797943,
+          "episode_se": 0.0011435541091486812
+        }
+      }
+    },
+    {
+      "condition": "long",
+      "mode": "branch1",
+      "metrics": {
+        "utility": {
+          "mean": 0.5960913300514221,
+          "episode_se": 0.005945786368101835
+        },
+        "benefit": {
+          "mean": 0.704681396484375,
+          "episode_se": 0.006297553423792124
+        },
+        "cost": {
+          "mean": 0.217180073261261,
+          "episode_se": 0.0009501033928245306
+        },
+        "harm": {
+          "mean": 0.08197784423828125,
+          "episode_se": 0.0016608522273600101
+        },
+        "help": {
+          "mean": 0.8686370849609375,
+          "episode_se": 0.0040014758706092834
+        },
+        "brier": {
+          "mean": 0.1067751795053482,
+          "episode_se": 0.0008528056205250323
+        },
+        "report_nll": {
+          "mean": 0.49618032574653625,
+          "episode_se": 0.0018539654556661844
+        },
+        "conditional_regret": {
+          "mean": 0.006421035621315241,
+          "episode_se": 0.00012713391333818436
+        },
+        "conditional_regret_bound": {
+          "mean": 0.27709493041038513,
+          "episode_se": 0.0012382806744426489
+        }
+      }
+    },
+    {
+      "condition": "fast_change",
+      "mode": "bayes",
+      "metrics": {
+        "utility": {
+          "mean": 0.34495270252227783,
+          "episode_se": 0.00922740064561367
+        },
+        "benefit": {
+          "mean": 0.45330810546875,
+          "episode_se": 0.009523545391857624
+        },
+        "cost": {
+          "mean": 0.21671077609062195,
+          "episode_se": 0.0013668930623680353
+        },
+        "harm": {
+          "mean": 0.199462890625,
+          "episode_se": 0.003921017982065678
+        },
+        "help": {
+          "mean": 0.85223388671875,
+          "episode_se": 0.0049317823722958565
+        },
+        "brier": {
+          "mean": 0.2087618112564087,
+          "episode_se": 0.0017517455853521824
+        },
+        "report_nll": {
+          "mean": 0.6476591229438782,
+          "episode_se": 0.00353995431214571
+        },
+        "conditional_regret": {
+          "mean": 0.035260751843452454,
+          "episode_se": 0.0006668110145255923
+        },
+        "conditional_regret_bound": {
+          "mean": 0.8489830493927002,
+          "episode_se": 0.0020901940297335386
+        }
+      }
+    },
+    {
+      "condition": "fast_change",
+      "mode": "uniform",
+      "metrics": {
+        "utility": {
+          "mean": 0.3438560366630554,
+          "episode_se": 0.00925428420305252
+        },
+        "benefit": {
+          "mean": 0.451873779296875,
+          "episode_se": 0.00956079363822937
+        },
+        "cost": {
+          "mean": 0.21603548526763916,
+          "episode_se": 0.0013692225329577923
+        },
+        "harm": {
+          "mean": 0.199310302734375,
+          "episode_se": 0.003909650724381208
+        },
+        "help": {
+          "mean": 0.850494384765625,
+          "episode_se": 0.004977225326001644
+        },
+        "brier": {
+          "mean": 0.20919761061668396,
+          "episode_se": 0.0017679870361462235
+        },
+        "report_nll": {
+          "mean": 0.6484761238098145,
+          "episode_se": 0.0035859185736626387
+        },
+        "conditional_regret": {
+          "mean": 0.03564229607582092,
+          "episode_se": 0.0006436453550122678
+        },
+        "conditional_regret_bound": {
+          "mean": 0.8556620478630066,
+          "episode_se": 0.0018766543362289667
+        }
+      }
+    },
+    {
+      "condition": "fast_change",
+      "mode": "coalition",
+      "metrics": {
+        "utility": {
+          "mean": 0.3449266254901886,
+          "episode_se": 0.009223153814673424
+        },
+        "benefit": {
+          "mean": 0.45318603515625,
+          "episode_se": 0.00952217634767294
+        },
+        "cost": {
+          "mean": 0.2165188044309616,
+          "episode_se": 0.0013684600125998259
+        },
+        "harm": {
+          "mean": 0.19921875,
+          "episode_se": 0.0039072055369615555
+        },
+        "help": {
+          "mean": 0.85162353515625,
+          "episode_se": 0.004939433187246323
+        },
+        "brier": {
+          "mean": 0.20884469151496887,
+          "episode_se": 0.0017553395591676235
+        },
+        "report_nll": {
+          "mean": 0.6478096842765808,
+          "episode_se": 0.003550627501681447
+        },
+        "conditional_regret": {
+          "mean": 0.0354045107960701,
+          "episode_se": 0.0006562154740095139
+        },
+        "conditional_regret_bound": {
+          "mean": 0.8499921560287476,
+          "episode_se": 0.001995187485590577
+        }
+      }
+    },
+    {
+      "condition": "fast_change",
+      "mode": "branch0",
+      "metrics": {
+        "utility": {
+          "mean": 0.3422098755836487,
+          "episode_se": 0.009372006170451641
+        },
+        "benefit": {
+          "mean": 0.45147705078125,
+          "episode_se": 0.009655224159359932
+        },
+        "cost": {
+          "mean": 0.21853429079055786,
+          "episode_se": 0.0013287877663969994
+        },
+        "harm": {
+          "mean": 0.202789306640625,
+          "episode_se": 0.004000518936663866
+        },
+        "help": {
+          "mean": 0.8570556640625,
+          "episode_se": 0.004770165774971247
+        },
+        "brier": {
+          "mean": 0.20740799605846405,
+          "episode_se": 0.0017118729883804917
+        },
+        "report_nll": {
+          "mean": 0.6444787383079529,
+          "episode_se": 0.0034697740338742733
+        },
+        "conditional_regret": {
+          "mean": 0.03547142446041107,
+          "episode_se": 0.0006957464502193034
+        },
+        "conditional_regret_bound": {
+          "mean": 0.8211057782173157,
+          "episode_se": 0.002208505757153034
+        }
+      }
+    },
+    {
+      "condition": "fast_change",
+      "mode": "branch1",
+      "metrics": {
+        "utility": {
+          "mean": 0.3409329354763031,
+          "episode_se": 0.00917717907577753
+        },
+        "benefit": {
+          "mean": 0.44866943359375,
+          "episode_se": 0.00948429200798273
+        },
+        "cost": {
+          "mean": 0.2154730260372162,
+          "episode_se": 0.0013882004423066974
+        },
+        "harm": {
+          "mean": 0.200714111328125,
+          "episode_se": 0.003887429367750883
+        },
+        "help": {
+          "mean": 0.85009765625,
+          "episode_se": 0.00509377708658576
+        },
+        "brier": {
+          "mean": 0.2138933688402176,
+          "episode_se": 0.0018600409384816885
+        },
+        "report_nll": {
+          "mean": 0.657976508140564,
+          "episode_se": 0.003798325313255191
+        },
+        "conditional_regret": {
+          "mean": 0.04170633852481842,
+          "episode_se": 0.0006945507484488189
+        },
+        "conditional_regret_bound": {
+          "mean": 0.9448972940444946,
+          "episode_se": 0.0022074514999985695
+        }
+      }
+    },
+    {
+      "condition": "noisy",
+      "mode": "bayes",
+      "metrics": {
+        "utility": {
+          "mean": 0.3377808928489685,
+          "episode_se": 0.014055539853870869
+        },
+        "benefit": {
+          "mean": 0.448211669921875,
+          "episode_se": 0.014348785392940044
+        },
+        "cost": {
+          "mean": 0.22086156904697418,
+          "episode_se": 0.0013142699608579278
+        },
+        "harm": {
+          "mean": 0.2061767578125,
+          "episode_se": 0.006071369629353285
+        },
+        "help": {
+          "mean": 0.860565185546875,
+          "episode_se": 0.0047557963989675045
+        },
+        "brier": {
+          "mean": 0.2116968333721161,
+          "episode_se": 0.0023216821718961
+        },
+        "report_nll": {
+          "mean": 0.7647310495376587,
+          "episode_se": 0.0036731301806867123
+        },
+        "conditional_regret": {
+          "mean": 0.031589701771736145,
+          "episode_se": 0.0007445007795467973
+        },
+        "conditional_regret_bound": {
+          "mean": 0.8611533641815186,
+          "episode_se": 0.003615404712036252
+        }
+      }
+    },
+    {
+      "condition": "noisy",
+      "mode": "uniform",
+      "metrics": {
+        "utility": {
+          "mean": 0.33916255831718445,
+          "episode_se": 0.014005706645548344
+        },
+        "benefit": {
+          "mean": 0.449432373046875,
+          "episode_se": 0.014299274422228336
+        },
+        "cost": {
+          "mean": 0.2205396294593811,
+          "episode_se": 0.001337073859758675
+        },
+        "harm": {
+          "mean": 0.20458984375,
+          "episode_se": 0.006032749079167843
+        },
+        "help": {
+          "mean": 0.858612060546875,
+          "episode_se": 0.0048340060748159885
+        },
+        "brier": {
+          "mean": 0.21168550848960876,
+          "episode_se": 0.0023324373178184032
+        },
+        "report_nll": {
+          "mean": 0.765726625919342,
+          "episode_se": 0.003724096342921257
+        },
+        "conditional_regret": {
+          "mean": 0.030729904770851135,
+          "episode_se": 0.0007278858684003353
+        },
+        "conditional_regret_bound": {
+          "mean": 0.857866644859314,
+          "episode_se": 0.0036365666892379522
+        }
+      }
+    },
+    {
+      "condition": "noisy",
+      "mode": "coalition",
+      "metrics": {
+        "utility": {
+          "mean": 0.3379102349281311,
+          "episode_se": 0.014071636833250523
+        },
+        "benefit": {
+          "mean": 0.448333740234375,
+          "episode_se": 0.014361151494085789
+        },
+        "cost": {
+          "mean": 0.2208470106124878,
+          "episode_se": 0.0013178293593227863
+        },
+        "harm": {
+          "mean": 0.205810546875,
+          "episode_se": 0.006077239289879799
+        },
+        "help": {
+          "mean": 0.859954833984375,
+          "episode_se": 0.004780481103807688
+        },
+        "brier": {
+          "mean": 0.21163126826286316,
+          "episode_se": 0.002323873108252883
+        },
+        "report_nll": {
+          "mean": 0.7648998498916626,
+          "episode_se": 0.003684523981064558
+        },
+        "conditional_regret": {
+          "mean": 0.031334102153778076,
+          "episode_se": 0.0007390022510662675
+        },
+        "conditional_regret_bound": {
+          "mean": 0.8588324785232544,
+          "episode_se": 0.0036083778832107782
+        }
+      }
+    },
+    {
+      "condition": "noisy",
+      "mode": "branch0",
+      "metrics": {
+        "utility": {
+          "mean": 0.3334285020828247,
+          "episode_se": 0.014210709370672703
+        },
+        "benefit": {
+          "mean": 0.44525146484375,
+          "episode_se": 0.014494036324322224
+        },
+        "cost": {
+          "mean": 0.2236458957195282,
+          "episode_se": 0.0012767418520525098
+        },
+        "harm": {
+          "mean": 0.211395263671875,
+          "episode_se": 0.006168429274111986
+        },
+        "help": {
+          "mean": 0.8680419921875,
+          "episode_se": 0.00460004759952426
+        },
+        "brier": {
+          "mean": 0.21181152760982513,
+          "episode_se": 0.002293452387675643
+        },
+        "report_nll": {
+          "mean": 0.7607951164245605,
+          "episode_se": 0.003627483267337084
+        },
+        "conditional_regret": {
+          "mean": 0.035105861723423004,
+          "episode_se": 0.0008228580700233579
+        },
+        "conditional_regret_bound": {
+          "mean": 0.865947425365448,
+          "episode_se": 0.0035754055716097355
+        }
+      }
+    },
+    {
+      "condition": "noisy",
+      "mode": "branch1",
+      "metrics": {
+        "utility": {
+          "mean": 0.3409501910209656,
+          "episode_se": 0.013954252935945988
+        },
+        "benefit": {
+          "mean": 0.451446533203125,
+          "episode_se": 0.014256359077990055
+        },
+        "cost": {
+          "mean": 0.22099271416664124,
+          "episode_se": 0.0013462536735460162
+        },
+        "harm": {
+          "mean": 0.20556640625,
+          "episode_se": 0.006002199836075306
+        },
+        "help": {
+          "mean": 0.862579345703125,
+          "episode_se": 0.004866298288106918
+        },
+        "brier": {
+          "mean": 0.21518713235855103,
+          "episode_se": 0.0024215097073465586
+        },
+        "report_nll": {
+          "mean": 0.7779422998428345,
+          "episode_se": 0.003936655819416046
+        },
+        "conditional_regret": {
+          "mean": 0.032868094742298126,
+          "episode_se": 0.0007603573030792177
+        },
+        "conditional_regret_bound": {
+          "mean": 0.914549708366394,
+          "episode_se": 0.004136725794523954
+        }
+      }
+    },
+    {
+      "condition": "stable",
+      "mode": "bayes",
+      "metrics": {
+        "utility": {
+          "mean": 0.7092018127441406,
+          "episode_se": 0.011120818555355072
+        },
+        "benefit": {
+          "mean": 0.8172607421875,
+          "episode_se": 0.012160655111074448
+        },
+        "cost": {
+          "mean": 0.21611791849136353,
+          "episode_se": 0.002371953334659338
+        },
+        "harm": {
+          "mean": 0.0230712890625,
+          "episode_se": 0.002002597087994218
+        },
+        "help": {
+          "mean": 0.8634033203125,
+          "episode_se": 0.009386858902871609
+        },
+        "brier": {
+          "mean": 0.05396934598684311,
+          "episode_se": 0.0008835089392960072
+        },
+        "report_nll": {
+          "mean": 0.4142780005931854,
+          "episode_se": 0.0031144809909164906
+        },
+        "conditional_regret": {
+          "mean": 0.03602048382163048,
+          "episode_se": 0.001947843818925321
+        },
+        "conditional_regret_bound": {
+          "mean": 0.9697490930557251,
+          "episode_se": 0.009740592911839485
+        }
+      }
+    },
+    {
+      "condition": "stable",
+      "mode": "uniform",
+      "metrics": {
+        "utility": {
+          "mean": 0.7087708711624146,
+          "episode_se": 0.011142818257212639
+        },
+        "benefit": {
+          "mean": 0.81695556640625,
+          "episode_se": 0.012182042002677917
+        },
+        "cost": {
+          "mean": 0.2163693755865097,
+          "episode_se": 0.0023729924578219652
+        },
+        "harm": {
+          "mean": 0.023345947265625,
+          "episode_se": 0.0020253616385161877
+        },
+        "help": {
+          "mean": 0.8636474609375,
+          "episode_se": 0.00935119017958641
+        },
+        "brier": {
+          "mean": 0.05422935634851456,
+          "episode_se": 0.0008750511333346367
+        },
+        "report_nll": {
+          "mean": 0.41473135352134705,
+          "episode_se": 0.003089772304520011
+        },
+        "conditional_regret": {
+          "mean": 0.03640705347061157,
+          "episode_se": 0.0019637499935925007
+        },
+        "conditional_regret_bound": {
+          "mean": 0.9747493267059326,
+          "episode_se": 0.00954518187791109
+        }
+      }
+    },
+    {
+      "condition": "stable",
+      "mode": "coalition",
+      "metrics": {
+        "utility": {
+          "mean": 0.708939790725708,
+          "episode_se": 0.011133912950754166
+        },
+        "benefit": {
+          "mean": 0.8170166015625,
+          "episode_se": 0.012174183502793312
+        },
+        "cost": {
+          "mean": 0.21615362167358398,
+          "episode_se": 0.0023720399476587772
+        },
+        "harm": {
+          "mean": 0.023162841796875,
+          "episode_se": 0.0020165559835731983
+        },
+        "help": {
+          "mean": 0.86334228515625,
+          "episode_se": 0.009374774061143398
+        },
+        "brier": {
+          "mean": 0.054037488996982574,
+          "episode_se": 0.0008804582757875323
+        },
+        "report_nll": {
+          "mean": 0.4144020676612854,
+          "episode_se": 0.0031062010675668716
+        },
+        "conditional_regret": {
+          "mean": 0.036378271877765656,
+          "episode_se": 0.001983064692467451
+        },
+        "conditional_regret_bound": {
+          "mean": 0.9710990190505981,
+          "episode_se": 0.009674673900008202
+        }
+      }
+    },
+    {
+      "condition": "stable",
+      "mode": "branch0",
+      "metrics": {
+        "utility": {
+          "mean": 0.7020238041877747,
+          "episode_se": 0.011655054986476898
+        },
+        "benefit": {
+          "mean": 0.811920166015625,
+          "episode_se": 0.012639041990041733
+        },
+        "cost": {
+          "mean": 0.2197926938533783,
+          "episode_se": 0.0022685471922159195
+        },
+        "harm": {
+          "mean": 0.029296875,
+          "episode_se": 0.0024563625920563936
+        },
+        "help": {
+          "mean": 0.870513916015625,
+          "episode_se": 0.008923237212002277
+        },
+        "brier": {
+          "mean": 0.05804993957281113,
+          "episode_se": 0.0008956018718890846
+        },
+        "report_nll": {
+          "mean": 0.42075663805007935,
+          "episode_se": 0.0030508642084896564
+        },
+        "conditional_regret": {
+          "mean": 0.04208526015281677,
+          "episode_se": 0.0022308139596134424
+        },
+        "conditional_regret_bound": {
+          "mean": 1.0433580875396729,
+          "episode_se": 0.009489301592111588
+        }
+      }
+    },
+    {
+      "condition": "stable",
+      "mode": "branch1",
+      "metrics": {
+        "utility": {
+          "mean": 0.7121404409408569,
+          "episode_se": 0.010955879464745522
+        },
+        "benefit": {
+          "mean": 0.8199462890625,
+          "episode_se": 0.01200741995126009
+        },
+        "cost": {
+          "mean": 0.21561157703399658,
+          "episode_se": 0.0024123769253492355
+        },
+        "harm": {
+          "mean": 0.02215576171875,
+          "episode_se": 0.0018497101264074445
+        },
+        "help": {
+          "mean": 0.8642578125,
+          "episode_se": 0.009546546265482903
+        },
+        "brier": {
+          "mean": 0.05208945274353027,
+          "episode_se": 0.0008903988637030125
+        },
+        "report_nll": {
+          "mean": 0.4110138416290283,
+          "episode_se": 0.0031780363060534
+        },
+        "conditional_regret": {
+          "mean": 0.03348749503493309,
+          "episode_se": 0.0018514890689402819
+        },
+        "conditional_regret_bound": {
+          "mean": 0.9419537782669067,
+          "episode_se": 0.010011737234890461
+        }
+      }
+    }
+  ],
+  "bounds": [
+    {
+      "condition": "standard",
+      "identity_error": 1.980197470885514e-06,
+      "maximum_excess_nats": 0.6386566907167435,
+      "diversity": 0.04223116487264633,
+      "max_weight": 0.6119226217269897
+    },
+    {
+      "condition": "long",
+      "identity_error": 4.84880919771058e-06,
+      "maximum_excess_nats": 0.6917177885770798,
+      "diversity": 0.042449142783880234,
+      "max_weight": 0.7012973427772522
+    },
+    {
+      "condition": "fast_change",
+      "identity_error": 2.413735366246783e-06,
+      "maximum_excess_nats": 0.6831148266792297,
+      "diversity": 0.05044463276863098,
+      "max_weight": 0.6486115455627441
+    },
+    {
+      "condition": "noisy",
+      "identity_error": 3.3974134083791796e-06,
+      "maximum_excess_nats": 0.6878263428807259,
+      "diversity": 0.057621367275714874,
+      "max_weight": 0.6685771346092224
+    },
+    {
+      "condition": "stable",
+      "identity_error": 2.0770773332401404e-06,
+      "maximum_excess_nats": 0.6304329335689545,
+      "diversity": 0.0377194881439209,
+      "max_weight": 0.6110374927520752
+    }
+  ],
+  "trained_stream_error": 1.1920928955078125e-07,
+  "coalition_stream_error": 1.7881393432617188e-07,
+  "checkpoint_sha256": "b8a74f39226732a3bb8b3d28dd69f76a96f1688e3813d142ef3bfebd7c9103a7",
+  "arrays_sha256": "5655694ecb9cd740775c8ebe26da086bc56ce00a316acb4006c3bc47eeea243f",
+  "wall_seconds": 19.246049467939883
+}

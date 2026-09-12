@@ -46,7 +46,10 @@
 ;
 ; Structural module: no prompt text — the transformations, the workings, and
 ; the judges are all caller parameters.
+; Context integration: std-context-orbit.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   (# std/geometry)
 
   ; ── the representation that costs nothing ───────────────────────────────
@@ -150,13 +153,14 @@
   ; the whole content of the abstraction: rotation was never the point, being
   ; able to undo and repeat was.
   ;
-  ; Cost: three firings of `work` under zero, one, and two applications of
-  ; `act`, plus whatever `act` itself costs each time, plus the mediation if
-  ; the judge is a prompt.
+  ; Cost: three readings of work syntax under zero, one and two expansions
+  ; of act, plus mediation. An interpolating act transforms prompt text before
+  ; firing; it does not evaluate intermediate answers. Use std-context-orbit
+  ; for actions on computed tree values.
   ;
   ; Example:
   ;   (std-orbit-three stable-reading rephrase the-question)
-  (_ std-orbit-three ([Orbit] (var J) (-> (var A) (var A)) (var A)) (var A))
+  (_ std-orbit-three ([Orbit] (? J) (-> (? A) (? A)) (? A)) (? A))
   (~ std-orbit-three (judge act work)
     '([,judge] ,work (,act ,work) (,act (,act ,work))))
 
@@ -166,9 +170,8 @@
   ; generator is a quarter turn of the material rather than a rephrasing —
   ; four viewpoints that return to the first.
   ;
-  ; Cost: four firings of `work` under zero to three applications of `act`,
-  ; plus `act`'s own cost, plus the mediation if the judge is a prompt.
-  (_ std-orbit-four ([OrbitFour] (var J) (-> (var A) (var A)) (var A)) (var A))
+  ; Cost: four readings of work syntax, as std-orbit-three, plus mediation.
+  (_ std-orbit-four ([OrbitFour] (? J) (-> (? A) (? A)) (? A)) (? A))
   (~ std-orbit-four (judge act work)
     '([,judge] ,work (,act ,work) (,act (,act ,work))
                (,act (,act (,act ,work)))))
@@ -193,7 +196,7 @@
   ;
   ; Example:
   ;   (std-fixes same-verdict reorder-the-evidence weigh-the-case)
-  (_ std-fixes ([Fixes] (var J) (-> (var A) (var A)) (var A)) (var A))
+  (_ std-fixes ([Fixes] (? J) (-> (? A) (? A)) (? A)) (? A))
   (~ std-fixes (judge act work) '([,judge] ,work (,act ,work)))
 
   ; (std-frame-invariant judge frame work) — does the surrounding sentence
@@ -217,7 +220,7 @@
   ;
   ; Example:
   ;   (std-frame-invariant unchanged-finding as-a-competitor audit-the-patch)
-  (_ std-frame-invariant ([Framing] (var J) (var F) (var A)) (var A))
+  (_ std-frame-invariant ([Framing] (? J) (? F) (? A)) (? A))
   (~ std-frame-invariant (judge frame work)
     '([,judge] ,work (+ ,frame ,work)))
 
@@ -233,7 +236,7 @@
   ;
   ; Cost: two firings plus twice `act`'s cost, plus the mediation if the judge
   ; is a prompt.
-  (_ std-order-two ([OrderTwo] (var J) (-> (var A) (var A)) (var A)) (var A))
+  (_ std-order-two ([OrderTwo] (? J) (-> (? A) (? A)) (? A)) (? A))
   (~ std-order-two (judge act work)
     '([,judge] ,work (,act (,act ,work))))
 
@@ -241,7 +244,7 @@
   ;
   ; Cost: two firings plus three times `act`'s cost, plus the mediation if the
   ; judge is a prompt.
-  (_ std-order-three ([OrderThree] (var J) (-> (var A) (var A)) (var A)) (var A))
+  (_ std-order-three ([OrderThree] (? J) (-> (? A) (? A)) (? A)) (? A))
   (~ std-order-three (judge act work)
     '([,judge] ,work (,act (,act (,act ,work)))))
 
@@ -272,11 +275,11 @@
   ;   (std-commutator same-either-way summarise translate the-report)
   ; `a` and `b` are declared over the SAME variable as `work`, not a
   ; variable of their own. They are spliced into `(-> ,work ,a ,b)`, so
-  ; whatever `work` answers is what `a` is handed — a separate `(var S)`
+  ; whatever `work` answers is what `a` is handed — a separate `(? S)`
   ; claimed the two were unrelated, which the body then contradicted in
   ; both orderings. Every other stage-taking macro in this module and in
   ; std/geometry already reads this way; this declaration was the odd one.
-  (_ std-commutator ([Commutator] (var J) (var A) (var A) (var A)) (var A))
+  (_ std-commutator ([Commutator] (? J) (? A) (? A) (? A)) (? A))
   (~ std-commutator (judge a b work)
     '([,judge] (-> ,work ,a ,b) (-> ,work ,b ,a)))
 
@@ -301,8 +304,24 @@
   ;
   ; Example:
   ;   (std-flat settled state-the-invariant derive-consequences check-the-code)
-  (_ std-flat ([Flat] (var J) (var A) (var A) (var A)) (var A))
+  (_ std-flat ([Flat] (? J) (? A) (? A) (? A)) (? A))
   (~ std-flat (judge origin a b)
     '([,judge] (std-circuit ,origin ,a ,b)
                (-> ,origin ,a ,b)
-               (-> ,origin ,b ,a))))
+               (-> ,origin ,b ,a)))
+  ; (std-context-orbit scope query judge act) — Compare a selected tree with one and two applications of act. Act can be a pure tree transformation.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   judge   mediator expression; a symbol judges locally, an executable mediator may call models.
+  ;   act   one-argument macro; receives the tree or the preceding computed value.
+  ;
+  ; Example:
+  ;   (std-context-orbit scope query judge act)
+  ; Cost: Three invocations of act through structural substitution, plus judge mediation.
+  (~ std-context-orbit (scope query judge act)
+    '(= selected (std-select ,scope ,query)
+        ([,judge] selected
+          (,act selected)
+          (= once (,act selected) (,act once)))))
+)

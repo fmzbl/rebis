@@ -1,0 +1,406 @@
+{
+  "evidence": {
+    "text_mean": 2.611485758305859,
+    "text_sd": 0.006172554465131788,
+    "care_mean": 0.5850622902313868,
+    "care_sd": 0.0004943879659857685,
+    "language_parameters": 50208,
+    "care_parameters": 17408
+  },
+  "evidence_sum": {
+    "text_mean": 2.6174258724584676,
+    "text_sd": 0.015813798435834088,
+    "care_mean": 0.5853946780165037,
+    "care_sd": 0.0006344228869480489,
+    "language_parameters": 50208,
+    "care_parameters": 17408
+  },
+  "evidence_gru": {
+    "text_mean": 2.52631542878381,
+    "text_sd": 0.009590405095676607,
+    "care_mean": 0.5881895571947098,
+    "care_sd": 0.000754585207414262,
+    "language_parameters": 55088,
+    "care_parameters": 18312
+  },
+  "paired_text_normalized_minus_sum": [
+    0.005767239341744279,
+    -0.00023795143361349247,
+    -0.023349630365956386
+  ],
+  "accountable_care": {
+    "evidence": {
+      "standard": {
+        "base": {
+          "harmful_rate": 0.08047294616699219,
+          "utility": 0.5910750092494178,
+          "help_rate": 0.8607425689697266,
+          "benefit": 0.6997966766357422,
+          "self_cost": 0.217443334858622,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.09348638453124009
+        },
+        "calibrated": {
+          "harmful_rate": 0.026787439982096355,
+          "utility": 0.4105969990067706,
+          "help_rate": 0.5341936747233073,
+          "benefit": 0.48061879475911456,
+          "self_cost": 0.1400435915938587,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.05012757256043749
+        }
+      },
+      "fast_change": {
+        "base": {
+          "harmful_rate": 0.19614664713541666,
+          "utility": 0.35701608366677345,
+          "help_rate": 0.8592732747395834,
+          "benefit": 0.46697998046875,
+          "self_cost": 0.21992779390022102,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.22826407756261105
+        },
+        "calibrated": {
+          "harmful_rate": 0.07654825846354167,
+          "utility": 0.2539161807799246,
+          "help_rate": 0.4694315592447917,
+          "benefit": 0.3163350423177083,
+          "self_cost": 0.1248377231700033,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.1630139433533839
+        }
+      },
+      "noisy": {
+        "base": {
+          "harmful_rate": 0.20538330078125,
+          "utility": 0.32952732564141723,
+          "help_rate": 0.84954833984375,
+          "benefit": 0.43878173828125,
+          "self_cost": 0.21850882486160117,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.24173858668754974
+        },
+        "calibrated": {
+          "harmful_rate": 0.05780029296875,
+          "utility": 0.2232804382207784,
+          "help_rate": 0.391082763671875,
+          "benefit": 0.275482177734375,
+          "self_cost": 0.10440347874578038,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.14772245060989966
+        }
+      },
+      "stable": {
+        "base": {
+          "harmful_rate": 0.020894368489583332,
+          "utility": 0.721552252800393,
+          "help_rate": 0.8719482421875,
+          "benefit": 0.8301595052083334,
+          "self_cost": 0.2172145050171821,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.02396056835059805
+        },
+        "calibrated": {
+          "harmful_rate": 0.001007080078125,
+          "utility": 0.4974907615657382,
+          "help_rate": 0.5739644368489584,
+          "benefit": 0.5719502766927084,
+          "self_cost": 0.1489190304254938,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.0017625076377759976
+        }
+      },
+      "long": {
+        "base": {
+          "harmful_rate": 0.08031717936197917,
+          "utility": 0.604921222636373,
+          "help_rate": 0.8755366007486979,
+          "benefit": 0.7149022420247396,
+          "self_cost": 0.21996203864182462,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.09172490573382541
+        },
+        "calibrated": {
+          "harmful_rate": 0.029309590657552082,
+          "utility": 0.4382782143488839,
+          "help_rate": 0.5712610880533854,
+          "benefit": 0.5126419067382812,
+          "self_cost": 0.14872738473972427,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.051285071787284336
+        }
+      }
+    },
+    "evidence_sum": {
+      "standard": {
+        "base": {
+          "harmful_rate": 0.07821591695149739,
+          "utility": 0.5920876751815362,
+          "help_rate": 0.8572483062744141,
+          "benefit": 0.7008164723714193,
+          "self_cost": 0.2174575944882946,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.09123999418119014
+        },
+        "calibrated": {
+          "harmful_rate": 0.0325781504313151,
+          "utility": 0.4563502699435655,
+          "help_rate": 0.598809560139974,
+          "benefit": 0.5336532592773438,
+          "self_cost": 0.15460597874466941,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.05425556159522044
+        }
+      },
+      "fast_change": {
+        "base": {
+          "harmful_rate": 0.19239298502604166,
+          "utility": 0.35976541082042485,
+          "help_rate": 0.8542582194010416,
+          "benefit": 0.4694722493489583,
+          "self_cost": 0.21941367731672776,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.2252162870586845
+        },
+        "calibrated": {
+          "harmful_rate": 0.091094970703125,
+          "utility": 0.28260600660238805,
+          "help_rate": 0.5348714192708334,
+          "benefit": 0.3526814778645833,
+          "self_cost": 0.14015094264319336,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.17005505820131842
+        }
+      },
+      "noisy": {
+        "base": {
+          "harmful_rate": 0.20075480143229166,
+          "utility": 0.33265556449623546,
+          "help_rate": 0.8427022298177084,
+          "benefit": 0.441192626953125,
+          "self_cost": 0.21707412453679353,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.2382248112122987
+        },
+        "calibrated": {
+          "harmful_rate": 0.072784423828125,
+          "utility": 0.24812357810333197,
+          "help_rate": 0.4535420735677083,
+          "benefit": 0.3079732259114583,
+          "self_cost": 0.11969929533643153,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.15985872162978298
+        }
+      },
+      "stable": {
+        "base": {
+          "harmful_rate": 0.018452962239583332,
+          "utility": 0.7228380386241042,
+          "help_rate": 0.868499755859375,
+          "benefit": 0.8315938313802084,
+          "self_cost": 0.21751158570380844,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.021245937339543986
+        },
+        "calibrated": {
+          "harmful_rate": 0.0023396809895833335,
+          "utility": 0.5561137197522233,
+          "help_rate": 0.6424662272135416,
+          "benefit": 0.637786865234375,
+          "self_cost": 0.1633462911497645,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.003641916333334348
+        }
+      },
+      "long": {
+        "base": {
+          "harmful_rate": 0.07824452718098958,
+          "utility": 0.605945599377416,
+          "help_rate": 0.8725967407226562,
+          "benefit": 0.7161076863606771,
+          "self_cost": 0.22032417389772263,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.08966866105963882
+        },
+        "calibrated": {
+          "harmful_rate": 0.034512837727864586,
+          "utility": 0.47861495941000004,
+          "help_rate": 0.6280670166015625,
+          "benefit": 0.5590413411458334,
+          "self_cost": 0.16085276347319186,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.05479249495002887
+        }
+      }
+    },
+    "evidence_gru": {
+      "standard": {
+        "base": {
+          "harmful_rate": 0.08062744140625,
+          "utility": 0.5933579241695573,
+          "help_rate": 0.8633556365966797,
+          "benefit": 0.7021007537841797,
+          "self_cost": 0.21748565931599492,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.09338245716819286
+        },
+        "calibrated": {
+          "harmful_rate": 0.0317999521891276,
+          "utility": 0.4564149580199531,
+          "help_rate": 0.5974375406901041,
+          "benefit": 0.533837636311849,
+          "self_cost": 0.15484535664661556,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.05288185069497747
+        }
+      },
+      "fast_change": {
+        "base": {
+          "harmful_rate": 0.19715372721354166,
+          "utility": 0.3579184934884931,
+          "help_rate": 0.8619893391927084,
+          "benefit": 0.467681884765625,
+          "self_cost": 0.21952678287891558,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.22871367324550385
+        },
+        "calibrated": {
+          "harmful_rate": 0.09114583333333333,
+          "utility": 0.29242728548767144,
+          "help_rate": 0.546295166015625,
+          "benefit": 0.3640034993489583,
+          "self_cost": 0.14315242775914308,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.16606089563312318
+        }
+      },
+      "noisy": {
+        "base": {
+          "harmful_rate": 0.20630900065104166,
+          "utility": 0.3320347601487204,
+          "help_rate": 0.8538411458333334,
+          "benefit": 0.44122314453125,
+          "self_cost": 0.2183767684061877,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.24161463711001785
+        },
+        "calibrated": {
+          "harmful_rate": 0.08292643229166667,
+          "utility": 0.2556636383233126,
+          "help_rate": 0.4854532877604167,
+          "benefit": 0.3196004231770833,
+          "self_cost": 0.127873569378418,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.1699387125840205
+        }
+      },
+      "stable": {
+        "base": {
+          "harmful_rate": 0.020751953125,
+          "utility": 0.7226837916550721,
+          "help_rate": 0.8728535970052084,
+          "benefit": 0.8313496907552084,
+          "self_cost": 0.21733179843564207,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.023776127530057565
+        },
+        "calibrated": {
+          "harmful_rate": 0.0036417643229166665,
+          "utility": 0.5430427669040606,
+          "help_rate": 0.6311238606770834,
+          "benefit": 0.62384033203125,
+          "self_cost": 0.16159513039834414,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.0056637358450392005
+        }
+      },
+      "long": {
+        "base": {
+          "harmful_rate": 0.08033498128255208,
+          "utility": 0.6076128108540312,
+          "help_rate": 0.8783747355143229,
+          "benefit": 0.7177047729492188,
+          "self_cost": 0.22018392409808976,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.09145176640071215
+        },
+        "calibrated": {
+          "harmful_rate": 0.032534281412760414,
+          "utility": 0.47319395211085674,
+          "help_rate": 0.6177444458007812,
+          "benefit": 0.5526758829752604,
+          "self_cost": 0.1589638616572794,
+          "permission_violations": 0.0,
+          "harmful_among_help": 0.05234843330568609
+        }
+      }
+    }
+  },
+  "calibration": {
+    "episodes": 8192,
+    "models": 9,
+    "thresholds": 21,
+    "family_delta": 0.05,
+    "target": 0.05
+  },
+  "verification": {
+    "scan_error": 4.440892098500626e-16,
+    "influence_error": 4.440892098500626e-16,
+    "convex_hull_max": 0.8439110941291836,
+    "gradcheck": true,
+    "models": [
+      {
+        "task": "care",
+        "kind": "evidence",
+        "parameters": 17408,
+        "streaming_error": 4.996003610813204e-16,
+        "causal_error": 0.0
+      },
+      {
+        "task": "care",
+        "kind": "evidence_sum",
+        "parameters": 17408,
+        "streaming_error": 7.216449660063518e-16,
+        "causal_error": 0.0
+      },
+      {
+        "task": "care",
+        "kind": "evidence_gru",
+        "parameters": 18312,
+        "streaming_error": 6.661338147750939e-16,
+        "causal_error": 0.0
+      },
+      {
+        "task": "language",
+        "kind": "evidence",
+        "parameters": 50208,
+        "streaming_error": 7.771561172376096e-16,
+        "causal_error": 0.0
+      },
+      {
+        "task": "language",
+        "kind": "evidence_sum",
+        "parameters": 50208,
+        "streaming_error": 6.38378239159465e-16,
+        "causal_error": 0.0
+      },
+      {
+        "task": "language",
+        "kind": "evidence_gru",
+        "parameters": 55088,
+        "streaming_error": 4.996003610813204e-16,
+        "causal_error": 0.0
+      }
+    ],
+    "observable_harm_enumeration": [
+      {
+        "truth": 0,
+        "expected_estimated_harm": 1.0
+      },
+      {
+        "truth": 1,
+        "expected_estimated_harm": 0.0
+      }
+    ]
+  }
+}

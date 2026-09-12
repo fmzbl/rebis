@@ -1,6 +1,6 @@
 ; std/shape — answer contracts (PHRASAL module).
 ;
-; One of exactly two std modules containing prompt text; the other is std/canon.
+; One of three phrasal modules, alongside std/canon and std/grimoire.
 ; See that module's header for why the exception exists and what changing these
 ; phrasings costs.
 ;
@@ -15,7 +15,10 @@
 ;      tokens that belong to the preamble. Shaping an answer before it reaches a
 ;      symbol judge measurably improves what that judge is deciding on.
 ;
+; Context integration: std-context-report.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-final-only work) — strip preamble; deliver only the result.
   ;
   ;   work   the working whose answer should be reduced to its conclusion.
@@ -27,7 +30,7 @@
   ;
   ; Example:
   ;   (std-gate verified-root-cause (std-final-only explain-the-outage))
-  (_ std-final-only (var A) (var A))
+  (_ std-final-only (? A) (? A))
   (~ std-final-only (work)
     '(-> ,work "Reply with only the final result, nothing else."))
 
@@ -72,7 +75,26 @@
   ;
   ; Example:
   ;   (std-with-evidence summarize-the-incident)
-  (_ std-with-evidence (var A) (var A))
+  (_ std-with-evidence (? A) (? A))
   (~ std-with-evidence (work)
     '(-> ,work "For every claim, quote the evidence it rests on."))
+
+  ; (std-context-report scope query worker) — Run worker on archived context, then apply the existing evidence-report contract.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;
+  ; Example:
+  ;   (std-context-report scope query worker)
+  ; Cost: One worker invocation and one formatting call.
+  (~ std-context-report (scope query worker)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (
+      std-with-evidence
+      (
+        ,worker
+        selected))))
 )

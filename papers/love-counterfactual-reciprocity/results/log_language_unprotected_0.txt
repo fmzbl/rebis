@@ -1,0 +1,10 @@
+{"tag": "language_unprotected_w44_s0_n1800", "step": 200, "loss": 2.4756276607513428, "validation": 3.53905805967367, "seconds": 36.75736773398239}
+{"tag": "language_unprotected_w44_s0_n1800", "step": 400, "loss": 2.2586066722869873, "validation": 3.148931093484906, "seconds": 93.30180420400575}
+{"tag": "language_unprotected_w44_s0_n1800", "step": 600, "loss": 2.0299642086029053, "validation": 2.976836514163133, "seconds": 184.17704023397528}
+{"tag": "language_unprotected_w44_s0_n1800", "step": 800, "loss": 1.920310616493225, "validation": 2.8936745236911934, "seconds": 286.012040312984}
+{"tag": "language_unprotected_w44_s0_n1800", "step": 1000, "loss": 1.894637942314148, "validation": 2.8209916457401802, "seconds": 378.85199031303637}
+{"tag": "language_unprotected_w44_s0_n1800", "step": 1200, "loss": 1.991037368774414, "validation": 2.7729297503421084, "seconds": 478.0787673649611}
+{"tag": "language_unprotected_w44_s0_n1800", "step": 1400, "loss": 1.8232446908950806, "validation": 2.742525534060893, "seconds": 574.7171769179404}
+{"tag": "language_unprotected_w44_s0_n1800", "step": 1600, "loss": 1.8940986394882202, "validation": 2.714347579450518, "seconds": 674.0527954000281}
+{"tag": "language_unprotected_w44_s0_n1800", "step": 1800, "loss": 1.9014519453048706, "validation": 2.699869596199681, "seconds": 771.4990244610235}
+{"tag": "language_unprotected_w44_s0_n1800", "args": {"task": "language", "kind": "unprotected", "width": 44, "seed": 0, "steps": 1800, "batch": 12, "length": 128, "lr": 0.002}, "parameters": 53108, "used_parameters": 51128, "best_step": 1800, "validation": 2.699869596199681, "training_seconds": 743.3250967157073, "wall_seconds": 771.5105205019936, "checkpoint_sha256": "03a6fef6770816397850eaa311e42fc29c15330cb74153f07bec097c497bc6d3", "test_bpb": 2.6960326390738714}

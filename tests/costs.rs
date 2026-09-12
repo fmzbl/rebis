@@ -295,10 +295,7 @@ fn the_floor_never_exceeds_what_actually_fires() {
             1,
         ),
         // The same argument in a position that DOES run it.
-        (
-            r#"((~ stage (x) (-> "first" x)) (stage ($ "a" "b")))"#,
-            2,
-        ),
+        (r#"((~ stage (x) (-> "first" x)) (stage ($ "a" "b")))"#, 2),
         // A coproduct runs exactly one branch; the floor takes the min.
         (
             r#"((~ pick (c y n) (% c y n)) (pick "gate" "yes" ($ "a" "b")))"#,
@@ -318,7 +315,11 @@ fn the_floor_never_exceeds_what_actually_fires() {
         ]);
         let mut record: Record = empty_record();
         let run = orchestrate(&program, &mut record, &oracle);
-        assert!(run.diagnostics.is_empty(), "{source}: {:?}", run.diagnostics);
+        assert!(
+            run.diagnostics.is_empty(),
+            "{source}: {:?}",
+            run.diagnostics
+        );
         let actual = oracle.prompts().len();
         assert_eq!(actual, expected_fires, "{source} fired {actual}");
         assert!(

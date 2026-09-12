@@ -1,0 +1,35 @@
+[
+  {
+    "key": "entnet",
+    "title": "Tracking the World State with Recurrent Entity Networks",
+    "authors": "Mikael Henaff and Jason Weston and Arthur Szlam and Antoine Bordes and Yann LeCun",
+    "year": 2017,
+    "url": "https://arxiv.org/abs/1612.03969v3",
+    "pdf_url": "https://arxiv.org/pdf/1612.03969v3",
+    "version_note": "arXiv v3; ICLR 2017",
+    "sha256": "d934fb73eef62160743831ed12b847aa5610f5943ef3c11ca0d4793d08402ec8",
+    "retrieved": "2026-09-09"
+  },
+  {
+    "key": "rims",
+    "title": "Recurrent Independent Mechanisms",
+    "authors": "Anirudh Goyal and Alex Lamb and Jordan Hoffmann and Shagun Sodhani and Sergey Levine and Yoshua Bengio and Bernhard Sch{\\\"o}lkopf",
+    "year": 2020,
+    "url": "https://arxiv.org/abs/1909.10893v6",
+    "pdf_url": "https://arxiv.org/pdf/1909.10893v6",
+    "version_note": "arXiv v6, 17 November 2020",
+    "sha256": "b17177da1a5e87ca1aeaf618e795641b2d252f85a48fe8cec7ed654db58e898f",
+    "retrieved": "2026-09-09"
+  },
+  {
+    "key": "alphaedit",
+    "title": "{AlphaEdit}: Null-Space Constrained Knowledge Editing for Language Models",
+    "authors": "Junfeng Fang and Houcheng Jiang and Kun Wang and Yunshan Ma and Jie Shi and Xiang Wang and Xiangnan He and Tat-Seng Chua",
+    "year": 2025,
+    "url": "https://proceedings.iclr.cc/paper_files/paper/2025/hash/29c8c615b3187ee995029284702d3f43-Abstract-Conference.html",
+    "pdf_url": "https://proceedings.iclr.cc/paper_files/paper/2025/file/29c8c615b3187ee995029284702d3f43-Paper-Conference.pdf",
+    "version_note": "ICLR 2025 proceedings version",
+    "sha256": "20a32617138b497c7814c3a6a5bc76906e134e6377a5f65b8a778cd8283b0e25",
+    "retrieved": "2026-09-09"
+  }
+]

@@ -1,0 +1,77 @@
+{
+  "method": "transformer",
+  "seed": 1,
+  "steps": 600,
+  "batch": 16,
+  "length": 64,
+  "training_tokens": 614400,
+  "parameters": 99840,
+  "training_seconds": 22.190318315988407,
+  "history": [
+    {
+      "step": 1,
+      "train_nll": 5.825633525848389,
+      "grad_norm": 1.2961591482162476,
+      "seconds": 0.04726761195342988
+    },
+    {
+      "step": 100,
+      "train_nll": 2.497436285018921,
+      "grad_norm": 0.4434778094291687,
+      "seconds": 3.866621337016113
+    },
+    {
+      "step": 200,
+      "train_nll": 2.4093077182769775,
+      "grad_norm": 0.4168620705604553,
+      "seconds": 7.588728322996758
+    },
+    {
+      "step": 300,
+      "train_nll": 2.2865309715270996,
+      "grad_norm": 0.5078318119049072,
+      "seconds": 11.382912900997326
+    },
+    {
+      "step": 400,
+      "train_nll": 2.1929690837860107,
+      "grad_norm": 0.7035064101219177,
+      "seconds": 14.965280171949416
+    },
+    {
+      "step": 500,
+      "train_nll": 2.178239583969116,
+      "grad_norm": 0.6372202634811401,
+      "seconds": 18.569291932042688
+    },
+    {
+      "step": 600,
+      "train_nll": 2.071474075317383,
+      "grad_norm": 0.5847440361976624,
+      "seconds": 22.190249567036517
+    }
+  ],
+  "validation": {
+    "nll": 2.1555993663730906,
+    "bits_per_byte": 3.1098725160098497,
+    "accuracy": 0.3652500717566016,
+    "tokens": 111488
+  },
+  "test": {
+    "nll": 2.18179752249121,
+    "bits_per_byte": 3.147668465921895,
+    "accuracy": 0.3659586681974742,
+    "tokens": 111488
+  },
+  "test_128": {
+    "nll": 2.605878762071086,
+    "bits_per_byte": 3.759488367197827,
+    "accuracy": 0.28481092135476466,
+    "tokens": 111488
+  },
+  "diagnostics": {
+    "causal_max_error": 0.0,
+    "layers": []
+  },
+  "sample": "ROMEO:\nWheve coved min it falll quaie?\nTh om, ind tcring asousese dand frok are this, whars\nAnd githt to that and apotha'd cans eand in hee hir-Sle bad?\n\nMENENIUS:\nWe"
+}

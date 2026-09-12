@@ -1,0 +1,4 @@
+{"kind": "evidence_gru", "seed": 0, "condition": "standard", "mode": "raw", "utility": 0.4861625656438662, "harm": 0.0383758544921875, "query": 0.2113189697265625}
+{"kind": "evidence_gru", "seed": 0, "condition": "standard", "mode": "coherent", "utility": 0.4929779031164685, "harm": 0.03582000732421875, "query": 0.206817626953125}
+{"kind": "evidence_gru", "seed": 0, "condition": "expensive_queries", "mode": "raw", "utility": 0.4118270870858396, "harm": 0.031829833984375, "query": 0.093780517578125}
+{"kind": "evidence_gru", "seed": 0, "condition": "expensive_queries", "mode": "coherent", "utility": 0.38426055779382295, "harm": 0.02960205078125, "query": 0.089599609375}

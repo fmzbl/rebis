@@ -1,0 +1,29 @@
+{
+  "sequential_error_window_0": 2.220446049250313e-15,
+  "sequential_error_window_4": 3.1086244689504383e-15,
+  "ridge": {
+    "causality_error": 0.0,
+    "forward_backward_seconds": 0.07287634594831616,
+    "parameters": 56080
+  },
+  "ridge_window": {
+    "causality_error": 0.0,
+    "forward_backward_seconds": 0.07724038697779179,
+    "parameters": 56080
+  },
+  "delta": {
+    "causality_error": 0.0,
+    "forward_backward_seconds": 0.11072347301524132,
+    "parameters": 56464
+  },
+  "gru": {
+    "causality_error": 0.0,
+    "forward_backward_seconds": 0.040077939978800714,
+    "parameters": 55088
+  },
+  "transformer": {
+    "causality_error": 0.0,
+    "forward_backward_seconds": 0.015414261957630515,
+    "parameters": 57408
+  }
+}

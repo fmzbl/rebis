@@ -33,12 +33,12 @@
 //! able to read one thing.
 //!
 //! A child module rather than a sibling, because it works on [`Engine`]'s own
-//! state — the ports a name is bound in, the record a crossing reads, the trace
+//! state — the ports a name is bound in, the record a crossing reads, the oracle-start events
 //! `[calls]` counts — and a child can see what its parent keeps private.
 
 use std::cmp::Ordering;
 
-use super::{gematria, symbol_text, Engine, Functions};
+use super::{gematria, symbol_text, Engine, ExecutionEvent, Functions};
 use crate::extent::Extent;
 use crate::number::{Number, NumberError};
 use crate::syntax::Expr;
@@ -101,6 +101,7 @@ impl Engine<'_> {
             Expr::Symbol(name) => match self.ports.get(name).cloned() {
                 Some(Value::Text(text)) => Number::parse(&text).map(Extent::One),
                 Some(Value::Syntax(program)) => self.extent_of(&program, functions),
+                Some(Value::Context(_)) => Err("a context tree is not a numeric quantity".into()),
                 None => self
                     .shifted(Number::parse(name).map_err(|_| {
                         format!("`{name}` is neither a quantity nor a name bound to one")
@@ -311,6 +312,51 @@ impl Engine<'_> {
             .try_fold(value, |total, shift| total.add(*shift))
     }
 
+    // Read a tree without invoking the general evaluator: even a malformed
+    // observer operand must not acquire inputs, run a prompt, or mutate evidence.
+    fn context_quantity_operand(
+        &mut self,
+        expr: &Expr,
+        functions: &Functions,
+        budget: &mut crate::ContextBudget,
+    ) -> Result<crate::ContextSelection, NumberError> {
+        if !self.enter() {
+            return Err("context observation nesting limit exceeded".into());
+        }
+        let result = (|| {
+            budget.claim(1)?;
+            match expr {
+                Expr::Symbol(name) => self
+                    .ports
+                    .get(name)
+                    .and_then(Value::as_context)
+                    .cloned()
+                    .ok_or_else(|| format!("`{name}` is not bound to a context tree")),
+                Expr::Identity => self
+                    .flow_value
+                    .as_ref()
+                    .and_then(Value::as_context)
+                    .cloned()
+                    .ok_or_else(|| "no context tree is flowing into this observation".into()),
+                Expr::ContextSelect(items) => {
+                    self.select_context_budgeted(items, functions, budget)
+                }
+                Expr::Call { name, args } => {
+                    let expanded = self
+                        .expand_call(name, args, functions)
+                        .ok_or("context observation operand did not expand")?;
+                    self.context_quantity_operand(&expanded, functions, budget)
+                }
+                _ => Err(
+                    "context observations require a bound tree, selection, or pure selection macro"
+                        .into(),
+                ),
+            }
+        })();
+        self.leave();
+        result
+    }
+
     /// Every branch, evaluated, then joined into one.
     ///
     /// The fold, and the one rule that makes a fold read the same whether the
@@ -397,7 +443,53 @@ impl Engine<'_> {
                 Ok(Extent::integer(found.lines.len() as i128))
             }
             // ── measures of the run itself: the meta pole ──
-            "calls" => Ok(Extent::integer(self.trace.len() as i128)),
+            "calls" => Ok(Extent::integer(
+                self.events
+                    .iter()
+                    .filter(|event| matches!(event, ExecutionEvent::PromptStarted { .. }))
+                    .count() as i128,
+            )),
+            "context-count" | "context-tokens" | "context-charge" | "context-charges"
+            | "context-spans" => {
+                if branches.len() != 1 {
+                    return Err(format!("`{operation}` requires exactly one context value"));
+                }
+                let mut budget = crate::ContextBudget::new(self.context_visits);
+                let selection =
+                    self.context_quantity_operand(&branches[0], functions, &mut budget)?;
+                budget.claim(selection.nodes().len())?;
+                match operation {
+                    "context-count" => Ok(Extent::integer(selection.nodes().len() as i128)),
+                    "context-tokens" => Ok(Extent::integer(
+                        selection
+                            .nodes()
+                            .iter()
+                            .map(|node| node.len() as i128)
+                            .sum(),
+                    )),
+                    "context-charge" => Ok(Extent::integer(
+                        selection
+                            .nodes()
+                            .iter()
+                            .map(|node| i128::from(node.charge()))
+                            .sum(),
+                    )),
+                    "context-charges" => Ok(Extent::Many(
+                        selection
+                            .nodes()
+                            .iter()
+                            .map(|node| Extent::integer(i128::from(node.charge())))
+                            .collect(),
+                    )),
+                    _ => Ok(Extent::Many(
+                        selection
+                            .nodes()
+                            .iter()
+                            .map(|node| Extent::integer(node.len() as i128))
+                            .collect(),
+                    )),
+                }
+            }
             "record" => Ok(Extent::integer(self.record.len() as i128)),
             "atoms" => Ok(Extent::integer(
                 crate::syntax::format(self.root).chars().count() as i128,

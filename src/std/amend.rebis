@@ -21,7 +21,10 @@
 ; std/correspondence already uses for reading a topic until it stops moving.
 ; Two std modules defining one name would shadow silently, and the loader
 ; reports a count that quietly disagrees with the source.)
+; Context integration: std-corrected-from-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   (# std/seam)
 
   ; (std-corrected topic work) — replace what is believed about a subject.
@@ -38,7 +41,7 @@
   ;   (std-corrected the-retry-queue (look-again-at the-retry-queue))
   ;
   ; Cost: exactly what work costs. The burial is a scan, not a call.
-  (_ std-corrected ([Correction] Topic (var A)) (var A))
+  (_ std-corrected ([Correction] Topic (? A)) (? A))
   (~ std-corrected (topic work) '(* ,topic ,work))
 
   ; (std-corrected-if judge topic work) — correct only when something says the
@@ -58,7 +61,7 @@
   ; replace it with the same thing.
   ;
   ; Cost: the work once, the judge once, and the burial only on acceptance.
-  (_ std-corrected-if ([Guarded-Correction] (-> (var A) Verdict) Topic (var A)) (var A))
+  (_ std-corrected-if ([Guarded-Correction] (-> (? A) Verdict) Topic (? A)) (? A))
   (~ std-corrected-if (judge topic work)
     '(= candidate ,work
         (% (,judge candidate) (* ,topic candidate) candidate)))
@@ -71,7 +74,7 @@
   ; The bare operator named, so a caller can pass hold-this-rule around.
   ;
   ; Cost: one check per arrow in the scope, and nothing if it has none.
-  (_ std-holding ([Holding] (var R) (var A)) (var A))
+  (_ std-holding ([Holding] (? R) (? A)) (? A))
   (~ std-holding (rule work) '(@ ,rule ,work))
 
   ; (std-holding-mechanically work) — the same, judged by the host.
@@ -89,7 +92,7 @@
   ;   (std-holding-mechanically (-> subject (transform) (transform-again)))
   ;
   ; Cost: nothing beyond the work. Every check is a port read.
-  (_ std-holding-mechanically (var A) (var A))
+  (_ std-holding-mechanically (? A) (? A))
   (~ std-holding-mechanically (work) '(@ (&) ,work))
 
   ; (std-amended topic rule work) — hold a rule through the work, and record
@@ -111,6 +114,25 @@
   ;   (std-amended the-route balanced (-> subject (step) (step-again)))
   ;
   ; Cost: the work, one check per arrow, and the burial free.
-  (_ std-amended ([Amendment] Topic (var R) (var A)) (var A))
+  (_ std-amended ([Amendment] Topic (? R) (? A)) (? A))
   (~ std-amended (topic rule work)
-    '(* ,topic (@ ,rule ,work))))
+    '(* ,topic (@ ,rule ,work)))
+  ; (std-corrected-from-context scope query topic worker) — Correct accepted evidence under topic using worker over selected archive data. The archive itself remains unchanged.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   topic   caller text or prompt composition; interpolated by the enclosing operation.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;
+  ; Example:
+  ;   (std-corrected-from-context scope query topic worker)
+  ; Cost: One invocation of worker.
+  (~ std-corrected-from-context (scope query topic worker)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (* ,topic
+      (
+        ,worker
+        selected))))
+)

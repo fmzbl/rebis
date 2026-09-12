@@ -55,7 +55,10 @@
 ;
 ; Phrasal module: the drafting instruction is protocol, changelogged as one.
 ; Everything else here is structure.
+; Context integration: std-draft-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   (# std/canon)
   (# std/imaginary)
 
@@ -69,7 +72,7 @@
   ;
   ; Example:
   ;   (std-draft (std-wish))
-  (_ std-wish (var A) Wish)
+  (_ std-wish (? A) Wish)
   (~ std-wish () '(&))
 
   ; (std-lore wish) — what the book already holds for a wish of this kind.
@@ -141,7 +144,7 @@
   ;
   ; Example:
   ;   (std-draft "review a pull request for security problems")
-  (_ std-draft Wish Spell any 1)
+  (_ std-draft Wish Spell * 1)
   (~ std-draft (wish)
     '($ "Write one Rebis MACRO for this, and one call to it:\n\n" ,wish
         "\n\nA spell that already worked for a wish of this kind, if any — "
@@ -155,9 +158,17 @@
         "  (= n a body)    run a once, name its answer, run body\n"
         "  (+ ctx body)    prefix ctx to every prompt inside body\n"
         "  (? topic)       recall the record; fires nothing\n"
+        "  ?< q <r>>       select charged context trees; q/r are pure data\n"
+        "                 nest refinements; (children)/(parent) navigate\n"
+        "                 (origin label), (span a b), (charge a b), (take n) filter\n"
+        "                 (within tree) requires a bound tree; = and -> preserve trees; $ renders bounded excerpts\n"
+        "                 std/archive captures scope; std/retrieve limits matches\n"
+        "                 std/provenance separates roles; std/investigate passes trees to workers\n"
+        "                 std/measure reads exact context-count/tokens/charge, without model calls\n"
+        "  (?~ topic)      legacy context excerpts; fires nothing\n"
         "  (! a)           keep a's answer beyond the run\n"
         "  (&)             ask the person; fires nothing\n"
-        "  { a }           run a, and forget the steps\n"
+        "  { a }           run a; only its result becomes evidence (archive persists)\n"
         "  (# module)      import another module's macros\n"
         "  (~ f (x) body)  define a macro; (f arg) calls it\n"
         "\nReturn exactly three things, source only, no fence and no prose:\n"
@@ -169,7 +180,7 @@
         "with no parameters is a program wearing a name and is worth nothing "
         "tomorrow.\n"
         "  3. one call to that macro that answers the wish above.\n"
-        "\nEvery quoted string is a PROMPT sent to a model: an instruction "
+        "\nA quoted string in executable position is a PROMPT sent to a model: an instruction "
         "that PRODUCES the answer, never the answer itself. For a wish of "
         "\"greet me\" the body is \"Greet the person warmly.\", not "
         "\"Hello!\" — the second fires your greeting AT a model.\n"
@@ -190,7 +201,7 @@
   ;
   ; Example:
   ;   (std-revise the-draft "make the ticket id a parameter")
-  (_ std-revise ([Revision] Spell Note) Spell any 1)
+  (_ std-revise ([Revision] Spell Note) Spell * 1)
   (~ std-revise (draft note)
     '($ "Here is a Rebis spell:\n\n" ,draft
         "\n\nThe person who asked for it says:\n\n" ,note
@@ -258,7 +269,7 @@
   ;
   ; Example:
   ;   (std-cast (std-settle the-wish (std-draft the-wish)))
-  (_ std-cast Spell (var A))
+  (_ std-cast Spell (? A))
   (~ std-cast (draft)
     '(>< "Return exactly this Rebis source, unchanged and with nothing added:"
          "\n\n" ,draft))
@@ -318,7 +329,7 @@
   ; expression into the crossing: nothing is drafted, nobody is asked, and the
   ; generator is handed the text of a macro call to parse. Bound, `std-cast`
   ; receives the settled source, which is the only thing it was ever for.
-  (_ std-spell Wish (var A))
+  (_ std-spell Wish (? A))
   (~ std-spell (wish)
     '(= settled (std-scribe ,wish) (std-cast settled)))
 
@@ -350,4 +361,21 @@
   ; wherever `std-spell` writes it, and the person would be asked twice for one
   ; turn.
   (~ std-session ()
-    '(= wish (std-wish) (-> (std-spell wish) (std-session)))))
+    '(= wish (std-wish) (-> (std-spell wish) (std-session))))
+  ; (std-draft-context scope query wish) — Draft a spell with bounded archived context in its prompt; does not cast it.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   wish   caller text or prompt composition; interpolated by the enclosing operation.
+  ;
+  ; Example:
+  ;   (std-draft-context scope query wish)
+  ; Cost: One drafting call.
+  (~ std-draft-context (scope query wish)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (+ selected (
+      std-draft
+      ,wish))))
+)

@@ -1,0 +1,77 @@
+{
+  "method": "transformer",
+  "seed": 0,
+  "steps": 600,
+  "batch": 16,
+  "length": 64,
+  "training_tokens": 614400,
+  "parameters": 99840,
+  "training_seconds": 15.262738266028464,
+  "history": [
+    {
+      "step": 1,
+      "train_nll": 5.713155269622803,
+      "grad_norm": 1.1631680727005005,
+      "seconds": 0.033880470087751746
+    },
+    {
+      "step": 100,
+      "train_nll": 2.566052198410034,
+      "grad_norm": 0.3830866813659668,
+      "seconds": 2.4468779660528526
+    },
+    {
+      "step": 200,
+      "train_nll": 2.3903913497924805,
+      "grad_norm": 0.44004085659980774,
+      "seconds": 5.043620555079542
+    },
+    {
+      "step": 300,
+      "train_nll": 2.2807962894439697,
+      "grad_norm": 0.561883270740509,
+      "seconds": 7.6190653290832415
+    },
+    {
+      "step": 400,
+      "train_nll": 2.218644618988037,
+      "grad_norm": 0.6017867922782898,
+      "seconds": 10.182103170081973
+    },
+    {
+      "step": 500,
+      "train_nll": 2.238802909851074,
+      "grad_norm": 0.6538966298103333,
+      "seconds": 12.716200590017252
+    },
+    {
+      "step": 600,
+      "train_nll": 2.103419303894043,
+      "grad_norm": 0.6254845857620239,
+      "seconds": 15.26267009798903
+    }
+  ],
+  "validation": {
+    "nll": 2.177861912242307,
+    "bits_per_byte": 3.1419905805329313,
+    "accuracy": 0.3581730769230769,
+    "tokens": 111488
+  },
+  "test": {
+    "nll": 2.196050603408901,
+    "bits_per_byte": 3.1682313150792374,
+    "accuracy": 0.35697115384615385,
+    "tokens": 111488
+  },
+  "test_128": {
+    "nll": 2.61984263878876,
+    "bits_per_byte": 3.77963398289,
+    "accuracy": 0.28554642652123996,
+    "tokens": 111488
+  },
+  "diagnostics": {
+    "causal_max_error": 0.0,
+    "layers": []
+  },
+  "sample": "ROMEO:\nWheve for the with fersur hate? The me ind tcriar asll oveed for theald\nOf thest to tho isitlloug tith and wea pa'd:\nRis thepping pewerr the bad? lond,\n\nkeres "
+}

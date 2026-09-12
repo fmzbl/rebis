@@ -46,6 +46,8 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         | Expr::Imaginary(items)
         | Expr::Concat(items)
         | Expr::Meta(items)
+        | Expr::ContextSelect(items)
+        | Expr::ContextSearch(items)
         | Expr::Flashback(items) => items.iter().collect(),
         Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => vec![inner],
         Expr::Square { mediator, branches } => {

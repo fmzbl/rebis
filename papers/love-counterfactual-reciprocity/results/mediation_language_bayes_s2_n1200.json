@@ -1,0 +1,51 @@
+{
+  "tag": "mediation_language_bayes_s2_n1200",
+  "kind": "bayes",
+  "task": "language",
+  "seed": 2,
+  "parameters": 55682,
+  "used_parameters": 55552,
+  "best_step": 1200,
+  "validation": 2.778888841705348,
+  "training_targets": 1843200,
+  "curve": [
+    {
+      "step": 200,
+      "loss": 2.325469970703125,
+      "validation": 3.4363649938179415,
+      "seconds": 157.83238702302333
+    },
+    {
+      "step": 400,
+      "loss": 2.1344666481018066,
+      "validation": 3.0609147690798335,
+      "seconds": 299.0140527510084
+    },
+    {
+      "step": 600,
+      "loss": 1.992081880569458,
+      "validation": 2.917125134745495,
+      "seconds": 444.18667380406987
+    },
+    {
+      "step": 800,
+      "loss": 2.039827585220337,
+      "validation": 2.843552939881328,
+      "seconds": 579.2583156391047
+    },
+    {
+      "step": 1000,
+      "loss": 1.9237836599349976,
+      "validation": 2.802996289437271,
+      "seconds": 700.4977084120037
+    },
+    {
+      "step": 1200,
+      "loss": 1.9185960292816162,
+      "validation": 2.778888841705348,
+      "seconds": 847.7878926070407
+    }
+  ],
+  "wall_seconds": 847.8151355250739,
+  "checkpoint_sha256": "71cf13ae7714983db015671e7055a17e340a3858b4f19c16cf248f3f7ea9286a"
+}

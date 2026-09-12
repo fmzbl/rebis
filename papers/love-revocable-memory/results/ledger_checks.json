@@ -1,0 +1,10 @@
+{
+  "authorization_rejection": true,
+  "invalid_edit_atomic": true,
+  "replacement_equals_rebuild": true,
+  "withdrawal_denies": true,
+  "dependency_leak_example": {
+    "retained_feature_output": 0.5,
+    "replayed_without_secret_output": 0.0
+  }
+}

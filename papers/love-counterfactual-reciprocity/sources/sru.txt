@@ -1,0 +1,1109 @@
+                                                 Simple Recurrent Units for Highly Parallelizable Recurrence
+
+                                                  Tao Lei1    Yu Zhang2      Sida I. Wang1,3      Hui Dai1 Yoav Artzi1,4
+                                                1              2
+                                                  ASAPP Inc.     Google Brain 3 Princeton University 4 Cornell University
+                                                     1                                         2
+                                                       {tao, hd}@asapp.com                       ngyuzh@google.com
+                                                   3                                         4
+                                                     sidaw@cs.princeton.edu                    yoav@cs.cornell.edu
+
+
+
+
+                                                             Abstract                             The difficulty of scaling recurrent networks
+                                            Common recurrent neural architectures scale        arises from the time dependence of state com-
+                                            poorly due to the intrinsic difficulty in par-     putation. In common architectures, such as
+                                            allelizing their state computations. In this       Long Short-term Memory (LSTM; Hochreiter
+arXiv:1709.02755v5 [cs.CL] 7 Sep 2018
+
+
+
+
+                                            work, we propose the Simple Recurrent Unit         and Schmidhuber, 1997) and Gated Recurrent
+                                            (SRU), a light recurrent unit that balances        Units (GRU; Cho et al., 2014), the computation
+                                            model capacity and scalability. SRU is de-         of each step is suspended until the complete ex-
+                                            signed to provide expressive recurrence, en-
+                                                                                               ecution of the previous step. This sequential de-
+                                            able highly parallelized implementation, and
+                                            comes with careful initialization to facili-       pendency makes recurrent networks significantly
+                                            tate training of deep models. We demon-            slower than other operations, and limits their ap-
+                                            strate the effectiveness of SRU on multiple        plicability. For example, recent translation mod-
+                                            NLP tasks. SRU achieves 5–9x speed-up              els consist of non-recurrent components only, such
+                                            over cuDNN-optimized LSTM on classifica-           as attention and convolution, to scale model train-
+                                            tion and question answering datasets, and de-      ing (Gehring et al., 2017; Vaswani et al., 2017).
+                                            livers stronger results than LSTM and convo-
+                                                                                                  In this work, we introduce the Simple Recurrent
+                                            lutional models. We also obtain an average of
+                                            0.7 BLEU improvement over the Transformer          Unit (SRU), a unit with light recurrence that offers
+                                            model (Vaswani et al., 2017) on translation by     both high parallelization and sequence modeling
+                                            incorporating SRU into the architecture.1          capacity. The design of SRU is inspired by pre-
+                                                                                               vious efforts, such as Quasi-RNN (QRNN; Brad-
+                                        1   Introduction
+                                                                                               bury et al., 2017) and Kernel NN (KNN; Lei et al.,
+                                        Recurrent neural networks (RNN) are at the core        2017), but enjoys additional benefits:
+                                        of state-of-the-art approaches for a large num-
+                                        ber of natural language tasks, including machine         • SRU exhibits the same level of parallelism as
+                                        translation (Cho et al., 2014; Bahdanau et al.,            convolution and feed-forward nets. This is
+                                        2015; Jean et al., 2015; Luong et al., 2015), lan-         achieved by balancing sequential dependence
+                                        guage modeling (Zaremba et al., 2014; Gal and              and independence: while the state compu-
+                                        Ghahramani, 2016; Zoph and Le, 2016), opin-                tation of SRU is time-dependent, each state
+                                        ion mining (Irsoy and Cardie, 2014), and situated          dimension is independent. This simplifica-
+                                        language understanding (Mei et al., 2016; Misra            tion enables CUDA-level optimizations that
+                                        et al., 2017; Suhr et al., 2018; Suhr and Artzi,           parallelize the computation across hidden di-
+                                        2018). Key to many of these advancements are               mensions and time steps, effectively using the
+                                        architectures of increased capacity and computa-           full capacity of modern GPUs. Figure 1 com-
+                                        tion. For instance, the top-performing models for          pares our architecture’s runtimes to common
+                                        semantic role labeling and translation use eight re-       architectures.
+                                        current layers, requiring days to train (He et al.,
+                                        2017; Wu et al., 2016b). The scalability of these        • SRU replaces the use of convolutions (i.e., n-
+                                        models has become an important problem that im-            gram filters), as in QRNN and KNN, with
+                                        pedes NLP research.                                        more recurrent connections. This retains
+                                           1
+                                             Our code is available at https://github.com/          modeling capacity, while using less compu-
+                                        taolei87/sru.                                              tation (and hyper-parameters).
+                                     l = 32, d = 256                          l = 128, d = 512
+            cuDNN LSTM
+           conv2d (k=3)
+           conv2d (k=2)                                                                          forward
+                  SRU                                                                            backward
+                          0      2            4        6         0       10         20           30         40
+Figure 1: Average processing time in milliseconds of a batch of 32 samples using cuDNN LSTM, word-
+level convolution conv2d (with filter width k = 2 and k = 3), and the proposed SRU. We vary the
+number of tokens per sequence (l) and feature dimension (d).
+
+
+    • SRU improves the training of deep recur-             ical characteristics of such computation and pos-
+      rent models by employing highway connec-             sible extensions. Their results suggest that sim-
+      tions (Srivastava et al., 2015) and a parame-        plified recurrence retains strong modeling capac-
+      ter initialization scheme tailored for gradient      ity through layer stacking. This finding motivates
+      propagation in deep architectures.                   the design of SRU for both high parallelization
+                                                           and representational power. SRU also relates to
+   We evaluate SRU on a broad set of problems,             IRNN (Le et al., 2015), which uses an identity di-
+including text classification, question answering,         agonal matrix to initialize hidden-to-hidden con-
+translation and character-level language model-            nections. SRU uses point-wise multiplication for
+ing. Our experiments demonstrate that light re-            hidden connections, which is equivalent to using
+currence is sufficient for various natural language        a diagonal weight matrix. This can be seen as a
+tasks, offering a good trade-off between scala-            constrained version of diagonal initialization.
+bility and representational power. On classifica-             Various strategies have been proposed to scale
+tion and question answering datasets, SRU out-             network training (Goyal et al., 2017) and to
+performs common recurrent and non-recurrent ar-            speed up recurrent networks (Diamos et al., 2016;
+chitectures, while achieving 5–9x speed-up com-            Shazeer et al., 2017; Kuchaiev and Ginsburg,
+pared to cuDNN LSTM. Stacking additional lay-              2017). For instance, Diamos et al. (2016) utilize
+ers further improves performance, while incurring          hardware infrastructures by stashing RNN param-
+relatively small costs owing to the cheap compu-           eters on cache (or fast memory). Shazeer et al.
+tation of a single layer. We also obtain an average        (2017) and Kuchaiev and Ginsburg (2017) im-
+improvement of 0.7 BLEU score on the English               prove the computation via conditional computing
+to German translation task by incorporating SRU            and matrix factorization respectively. Our imple-
+into Transformer (Vaswani et al., 2017).                   mentation for SRU is inspired by the cuDNN-
+                                                           optimized LSTM (Appleyard et al., 2016), but en-
+2    Related Work                                          ables more parallelism – while cuDNN LSTM re-
+Improving on common architectures for sequence             quires six optimization steps, SRU achieves more
+processing has recently received significant atten-        significant speed-up via two optimizations.
+tion (Greff et al., 2017; Balduzzi and Ghifary,               The design of recurrent networks, such as SRU
+2016; Miao et al., 2016; Zoph and Le, 2016; Lee            and related architectures, raises questions about
+et al., 2017). One area of research involves incor-        representational power and interpretability (Chen
+porating word-level convolutions (i.e. n-gram fil-         et al., 2018; Peng et al., 2018). Balduzzi and Ghi-
+ters) into recurrent computation (Lei et al., 2015;        fary (2016) applies type-preserving transforma-
+Bradbury et al., 2017; Lei et al., 2017). For ex-          tions to discuss the capacity of various simplified
+ample, Quasi-RNN (Bradbury et al., 2017) pro-              RNN architectures. Recent work (Anselmi et al.,
+poses to alternate convolutions and a minimal-             2015; Daniely et al., 2016; Zhang et al., 2016; Lei
+ist recurrent pooling function and achieves sig-           et al., 2017) relates the capacity of neural networks
+nificant speed-up over LSTM. While Bradbury                to deep kernels. We empirically demonstrate SRU
+et al. (2017) focus on the speed advantages of             can achieve compelling results by stacking multi-
+the network, Lei et al. (2017) study the theoret-          ple layers.
+3   Simple Recurrent Unit                                  The combination of the two components makes
+                                                         the overall architecture simple yet expressive, and
+We present and explain the design of Simple Re-          easy to scale due to enhanced parallelization and
+current Unit (SRU) in this section. A single layer       gradient propagation.
+of SRU involves the following computation:
+                                                         3.1   Parallelized Implementation
+       ft = σ (Wf xt + vf         ct−1 + bf )     (1)    Despite the parallelization friendly design of SRU,
+       ct = ft     ct−1 + (1 − ft )    (Wxt )     (2)    a naive implementation which computes equations
+                                                         (1)–(4) for each step t sequentially would not
+       rt = σ (Wr xt + vr        ct−1 + br )      (3)
+                                                         achieve SRU’s full potential. We employ two op-
+      ht = rt      ct + (1 − rt )     xt          (4)    timizations to enhance parallelism. The optimiza-
+                                                         tions are performed in the context of GPU / CUDA
+where W, Wf and Wr are parameter matrices                programming, but the general idea can be applied
+and vf , vr , bf and bv are parameter vectors to         to other parallel programming models.
+be learnt during training. The complete architec-           We re-organize the computation of equations
+ture decomposes to two sub-components: a light           (1)–(4) into two major steps. First, given the input
+recurrence (Equation 1 and 2) and a highway net-         sequence {x1 · · · xL }, we batch the matrix multi-
+work (Equation 3 and 4).                                 plications across all time steps. This significantly
+   The light recurrence component successively           improves the computation intensity (e.g. GPU uti-
+reads the input vectors xt and computes the se-          lization). The batched multiplication is:
+quence of states ct capturing sequential informa-                               
+tion. The computation resembles other recurrent                            W
+networks such as LSTM, GRU and RAN (Lee                         U> =  Wf  [x1 , x2 , · · · , xL ] ,
+et al., 2017). Specifically, a forget gate ft controls                     Wr
+the information flow (Equation 1) and the state          where L is the sequence length, U ∈ RL×3d is
+vector ct is determined by adaptively averaging          the computed matrix and d is the hidden state size.
+the previous state ct−1 and the current observation      When the input is a mini-batch of B sequences, U
+Wxt according to ft (Equation 2).                        would be a tensor of size (L, B, 3d).
+   One key design decision that differs from previ-         The second step computes the remaining point-
+ous gated recurrent architectures is the way ct−1        wise operations. Specifically, we compile all
+is used in the sigmoid gate. Typically, ct−1 is          point-wise operations into a single fused CUDA
+multiplied with a parameter matrix to compute ft ,       kernel and parallelize the computation across each
+e.g., ft = σ(Wf xt + Vf ct−1 + bf ). However,            dimension of the hidden state. Algorithm 1 shows
+the inclusion of Vf ct−1 makes it difficult to par-      the pseudo code of the forward function. The com-
+allelize the state computation: each dimension of        plexity of this step is O(L · B · d) per layer, where
+ct and ft depends on all entries of ct−1 , and the       L is the sequence length and B is the batch size. In
+computation has to wait until ct−1 is fully com-         contrast, the complexity of LSTM is O(L · B · d2 )
+puted. To facilitate parallelization, our light recur-   because of the hidden-to-hidden multiplications
+rence component uses a point-wise multiplication         (e.g. Vht−1 ), and each dimension can not be in-
+vf ct−1 instead. With this simplification, each          dependently parallelized. The fused kernel also
+dimension of the state vectors becomes indepen-          reduces overhead. Without it, operations such as
+dent and hence parallelizable.                           sigmoid activation would each invoke a separate
+   The highway network component (Srivastava             function call, adding kernel launching latency and
+et al., 2015) facilitates gradient-based training of     more data moving costs.
+deep networks. It uses the reset gate rt (Equation          The implementation of a bidirectional SRU is
+3) to adaptively combine the input xt and the state      similar: the matrix multiplications of both direc-
+ct produced from the light recurrence (Equation          tions are batched, and the fused kernel handles and
+4), where (1 − rt ) xt is a skip connection that         parallelizes both directions at the same time.
+allows the gradient to directly propagate to the pre-
+vious layer. Such connections have been shown to         3.2   Initialization
+improve scalability (Wu et al., 2016a; Kim et al.,       Proper parameter initialization can reduce gradient
+2016; He et al., 2016; Zilly et al., 2017).              propagation difficulties and hence have a positive
+                      Algorithm 1 Mini-batch version of the forward pass defined in Equations (1)–(4).
+                      Indices: Sequence length L, mini-batch size B , hidden state dimension d.
+                      Input: Input sequences batch x[l, i, j]; grouped matrix multiplication U[l, i, j 0 ];
+                        initial state c0 [i, j]; parameters vf [j], vr [j], bf [j] and br [j].
+                      Output: Output h[·, ·, ·] and internal c[·, ·, ·] states.
+                        Initialize h[·, ·, ·] and c[·, ·, ·] as two L × B × d tensors.
+                        for i = 1, · · · , B; j = 1, · · · , d do                  // Parallelize each example i and dimension j
+                             c = c0 [i, j]
+                             for l = 1, · · · , L do
+                                 f = σ ( U[l, i, j + d] + vf [j] × c + bf [j] )
+                                 c = f × c + (1 − f ) × U[l, i, j]
+                                 r = σ ( U[l, i, j + d × 2] + vr [j] × c + br [j] )
+                                 h = r × c + (1 − r) × x[l, i, j]
+                                 c[l, i, j] = c
+                                 h[l, i, j] = h
+                        return h[·, ·, ·] and c[·, ·, ·]
+                           5 layer
+
+   no scaling         with scaling
+
+1 0.69587987661361    0.69471210241317                                                                         5 layers
+  69                impact
+                    75         on the final performance. We now describe                 0.65
+ 2 0.69360971450805 an   initialization
+                    0.70679479837417      strategy tailored for SRU.
+   66               6                                                                                                      • no scaling
+                        We start by adopting common initializations de-
+ 4 0.69167828559875 0.68963408470153                                                     0.52                              • with scaling
+   49               81
+                    rived    for feed-forward networks (Glorot and Ben-
+ 5 0.69149464368820 0.68712782859802
+   19               gio,
+                    25     2010; He et al., 2015). The weights of param-                 0.38
+ 6 0.69109219312667 0.68311333656311
+   85               eter
+                    04     matrices are drawn with zero mean and 1/d
+ 7 0.69028604030609 variance,      forp
+                    0.68658131361007  instance, via the uniform distribution             0.25
+   13               69 p
+ 8 0.68636518716812 [−      3/d, + 3/d]. This ensures the output vari-
+                    0.67472738027572                                                                           20 layers
+   13               63                                                                   0.75
+                    ance    remains approximately the same as the input
+ 9 0.69153815507888 0.68284726142883
+   79               variance
+                    3             after the matrix multiplication.
+10 0.68511354923248 0.68266063928604                                                     0.58
+   29               13 However, the light recurrence and highway
+11 0.67692613601684 computation
+                    0.66606879234313   would still reduce the variance of
+   57               96                                                                   0.42
+12 0.68502306938171 hidden     representations by a factor of 1/3 to 1/2:
+                    0.67288947105407
+   39                 71
+
+13 0.68517547845840   0.67398208379745                                                   0.25
+   45                 48                 1   Var[ht ]   1                                       0        250     500          750           1000
+14 0.66570037603378   0.63540393114089
+                                           ≤          ≤   ,
+   3                  97
+                                         3   Var[xt ]   2
+15 0.65827196836471   0.63521456718444                                               Figure 2: Training curves of SRU on classification.
+   56               82
+                    and    the factor converges to 1/2 in deeper layers              The x-axis is the number of training steps and the
+16 0.66550070047378 0.65113437175750
+   54               (see
+                    73     Appendix A). This implies the output ht and               y-axis is the training loss. Scaling correction im-
+17 0.66228967905044 the
+                    0.65273129940032
+                          gradient   would vanish in deep models. To off-
+   56               96                                                               proves the training progress, especially for deeper
+                    set  the   problem,
+18 0.59680402278900 0.57722926139831    we introduce a scaling correction            models with many stacked layers.
+   15               54
+                    constant α in the highway connection
+19 0.66552460193634 0.66869622468948
+   03                 36
+20 0.58357143402099   0.57429039478302
+   61
+                                ht = rt     ct + (1 − rt )      xt · α ,             4     Experiments
+21 0.66341418027877   0.69616597890853
+   81                 88                    √                                        We evaluate SRU on several natural language pro-
+                    where     α   is
+22 0.59275627136230 0.61363184452056
+                                     set to   3 such that Var[ht ] ≈ Var[xt ]
+   47               88
+                    at  initialization. When the highway network is ini-             cessing tasks and perform additional analyses of
+23 0.57578068971633 0.57446819543838
+   91               tialized
+                    5           with a non-zero bias br = b, the scaling             the model. The set of tasks includes text classifica-
+24 0.56586354970932 0.61302137374877
+                    constant      α can be accordingly set as:                       tion, question answering, machine translation, and
+   01               93
+25 0.58144080638885 0.61606216430664
+                                                                                     character-level language modeling. Training time
+   5                06
+                                            p
+                                     α =       1 + exp(b) × 2 .                      on these benchmarks ranges from minutes (classi-
+26 0.62346082925796   0.61466139554977
+   51                 42                                                             fication) to days (translation), providing a variety
+27 0.71355241537094
+   12
+                    0.65056872367858
+                    Figure
+                    89
+                               2 compares the training progress with and             of computation challenges.
+28 0.58123964071273 without      the scaling correction. See Appendix A
+                    0.62549662590026                                                    The main question we study is the performance-
+   8                86
+                    for   the  derivation
+30 0.68998241424560 0.63613635301589
+                                           and more discussion.                      speed trade-off SRU provides in comparison to
+   55                 97
+
+31 0.62475991249084   0.65779834985733
+   47                 03
+
+32 0.61295872926712   0.61878007650375
+   04                 37
+
+33 0.55482220649719   0.62934297323226
+   24                 93
+
+34 0.57439488172531   0.57176047563552
+Model                             Size       CR        SUBJ        MR         TREC       MPQA        SST      Time
+Best reported results:
+Wang and Manning (2013)                      82.1       93.6       79.1        -          86.3        -           -
+Kalchbrenner et al. (2014)                    -          -          -         93.0         -         86.8         -
+Kim (2014)                                   85.0       93.4       81.5       93.6        89.6       88.1         -
+Zhang and Wallace (2017)                     84.7       93.7       81.7       91.6        89.6       85.5         -
+Zhao et al. (2015)                           86.3       95.5       83.1       92.4        93.3        -           -
+Our setup (default Adam, fixed word embeddings):
+CNN                              360k     83.1±1.6    92.7±0.9   78.9±1.3   93.2±0.8    89.2±0.8   85.1±0.6     417
+LSTM                             352k     82.7±1.9    92.6±0.8   79.8±1.3   93.4±0.9    89.4±0.7   88.1±0.8    2409
+QRNN (k=1)                       165k     83.5±1.9    93.4±0.6   82.0±1.0   92.5±0.5    90.2±0.7   88.2±0.4     345
+QRNN (k=1) + highway             204k     84.0±1.9    93.4±0.8   82.1±1.2   93.2±0.6    89.6±1.2   88.9±0.2     371
+SRU (2 layers)                   204k     84.9±1.6    93.5±0.6   82.3±1.2   94.0±0.5    90.1±0.7   89.2±0.3     320
+SRU (4 layers)                   303k     85.9±1.5    93.8±0.6   82.9±1.0   94.8±0.5    90.1±0.6   89.6±0.5     510
+SRU (8 layers)                   502k     86.4±1.7    93.7±0.6   83.1±1.0   94.7±0.5    90.2±0.8   88.9±0.6     879
+
+Table 1: Test accuracies on classification benchmarks (Section 4.1). The first block presents best reported
+results of various methods. The second block compares SRU and other baselines given the same setup.
+For the SST dataset, we report average results of 5 runs. For other datasets, we perform 3 independent
+trials of 10-fold cross validation (3×10 runs). The last column compares the wall clock time (in seconds)
+to finish 100 epochs on the SST dataset.
+
+
+other architectures. We stack multiple layers of                 cross validation for datasets that do not have a
+SRU to directly substitute other recurrent, convo-               standard train-evaluation split. The result on SST
+lutional or feed-forward modules. We minimize                    is averaged over five independent trials. We use
+hyper-parameter tuning and architecture engineer-                Adam (Kingma and Ba, 2014) with the default
+ing for a fair comparison. Such efforts have a non-              learning rate 0.001, a weight decay 0 and a hid-
+trivial impact on the results, which are beyond the              den dimension of 128.
+scope of our experiments. Unless noted otherwise,                   We compare SRU with a wide range of meth-
+the hyperparameters are set identical to prior work.             ods on these datasets, including various convo-
+                                                                 lutional models (Kalchbrenner et al., 2014; Kim,
+4.1        Text Classification
+                                                                 2014; Zhang and Wallace, 2017) and a hierarchical
+Dataset We use six sentence classification                       sentence model (Zhao et al., 2015) reported as the
+benchmarks: movie review sentiment (MR; Pang                     state of the art on these datasets (Conneau et al.,
+and Lee, 2005), sentence subjectivity (SUBJ;                     2017). Their setups are not exactly the same as
+Pang and Lee, 2004), customer reviews polar-                     ours, and may involve more tuning on word em-
+ity (CR; Hu and Liu, 2004), question type (TREC;                 beddings and other regularizations. We use the
+Li and Roth, 2002), opinion polarity (MPQA;                      setup of Kim (2014) but do not fine-tune word
+Wiebe et al., 2005), and the Stanford sentiment                  embeddings and the learning method for simplic-
+treebank (SST; Socher et al., 2013).2                            ity. In addition, we directly compare against
+   Following Kim (2014), we use word2vec em-                     three baselines trained using our code base: a re-
+beddings trained on 100 billion Google News to-                  implementation of the CNN model of Kim (2014),
+kens. For simplicity, all word vectors are normal-               a two-layer LSTM model and Quasi-RNN (Brad-
+ized to unit vectors and are fixed during training.              bury et al., 2017). We use the official implemen-
+                                                                 tation of Quasi-RNN and also implement a ver-
+Setup We stack multiple SRU layers and use
+                                                                 sion with highway connection for a fair compar-
+the last output state to predict the class label for
+                                                                 ison. These baselines are trained using the same
+a given sentence. We train for 100 epochs and
+                                                                 hyper-parameter configuration as SRU.
+use the validation (i.e., development) set to se-
+lect the best training epoch. We perform 10-fold
+                                                                 Results Table 1 compares the test results on the
+      2
+          We use the binary version of SST dataset.              six benchmarks. We select the best number re-
+                         CR                                     SUBJ                                 MR
+      90
+                                             98                                    86
+      85                                     96                                    84
+                                             94                                    82
+      80                                                                           80
+                                             92                                    78
+                                             90                                    76
+      75
+                                             88                                    74
+           0   20 40 60 80 100 120                0   50 100 150 200 250 300            0   50 100 150 200 250 300
+                         TREC                                   MPQA                                SST
+                                             94                                    94
+      95                                                                           92
+                                             92
+      90                                                                           90
+                                             90                                    88
+      85
+                                             88                                    86
+      80                                                                           84                 cuDNN LSTM
+                                             86                                                       SRU
+      75                                                                           82                 CNN
+                                             84                                    80
+           0   20   40    60    80 100 120        0   25   50    75 100 125 150         0   500 1000 1500 2000
+
+Figure 3: Mean validation accuracies (y-axis) and standard deviations of the CNN, 2-layer LSTM and
+2-layer SRU models. We plot the curves of the first 100 epochs. X-axis is the training time used (in
+seconds). Timings are performed on NVIDIA GeForce GTX 1070 GPU, Intel Core i7-7700K Processor
+and cuDNN 7003.
+
+
+ported in previous methods when multiple model                        We use the open source implementation of Doc-
+variants were explored in their experiments. De-                   ument Reader in our experiments.4 We train mod-
+spite our simple setup, SRU outperforms most pre-                  els for up to 100 epochs, with a batch size of
+vious methods and achieves comparable results                      32 and a hidden dimension of 128. Following
+compared to the state-of-the-art but more sophisti-                the author suggestions, we use the Adamax op-
+cated model of Zhao et al. (2015). Figure 3 shows                  timizer (Kingma and Ba, 2014) and variational
+validation performance relative to training time for               dropout (Gal and Ghahramani, 2016) during train-
+SRU, cuDNN LSTM and the CNN model. Our                             ing. We compare with two alternative recurrent
+SRU implementation runs 5–9 times faster than                      components: the bidirectional LSTM adopted in
+cuDNN LSTM, and 6–40% faster than the CNN                          the original implementation of Chen et al. (2017)
+model of Kim (2014). On the movie review (MR)                      and Quasi-RNN with highway connections for im-
+dataset for instance, SRU completes 100 training                   proved performance.
+epochs within 40 seconds, while LSTM takes over
+320 seconds.                                                       Results Table 2 summarizes the results on
+                                                                   SQuAD. SRU achieves 71.4% exact match and
+4.2    Question Answering                                          80.2% F1 score, outperforming the bidirectional
+Dataset We use the Stanford Question Answer-                       LSTM model by 1.9% (EM) and 1.4% (F1) re-
+ing Dataset (SQuAD; Rajpurkar et al., 2016).                       spectively. SRU also exhibits over 5x speed-up
+SQuAD is a large machine comprehension dataset                     over LSTM and 53–63% reduction in total train-
+that includes over 100K question-answer pairs ex-                  ing time. In comparison with QRNN, SRU ob-
+tracted from Wikipedia articles. We use the stan-                  tains 0.8% improvement on exact match and 0.6%
+dard train and development sets.                                   on F1 score, and runs 60% faster. This speed im-
+                                                                   provement highlights the impact of the fused ker-
+Setup We use the Document Reader model of
+                                                                   nel (Algorithm 1). While the QRNN baseline in-
+Chen et al. (2017) as our base architecture for
+                                                                   volves a similar amount of computation, assem-
+this task. The model is a combination of word-
+                                                                   bling all element-wise operations of both direc-
+level bidirectional RNNs and attentions, providing
+a good testbed to compare our bidirectional SRU                    as character-level embeddings, which are not directly com-
+implementation with other RNN components.3                         parable to the setup of Chen et al. (2017). However, these
+                                                                   models can potentially benefit from SRU since RNNs are in-
+   3                                                               corporated in the model architecture.
+     The current state-of-the-art models (Seo et al., 2016;
+                                                                       4
+Wang et al., 2017) make use of additional components such                https://github.com/hitvoice/DrQA
+                                                           Dev            Dev       Time per epoch
+      Model                       # layers      Size
+                                                           EM             F1        RNN      Total
+      LSTM
+                                     3          4.1m       69.5           78.8       316s      431s
+      (Chen et al., 2017)
+                                     4          2.4m    70.1 ± 0.1     79.4 ± 0.1    113s      214s
+      QRNN (k=1) + highway
+                                     6          3.2m    70.6 ± 0.1     79.6 ± 0.2    161s      262s
+      SRU                            3          2.0m    70.2 ± 0.3     79.3 ± 0.1     58s      159s
+      SRU                            4          2.4m    70.7 ± 0.1     79.7 ± 0.1     72s      173s
+      SRU                            6          3.2m    71.4 ± 0.1     80.2 ± 0.1    100s      201s
+
+Table 2: Exact match (EM) and F1 scores of various models on SQuAD (Section 4.2). We also report
+the total processing time per epoch and the time spent in RNN computations. SRU outperforms other
+models, and is more than five times faster than cuDNN LSTM.
+
+
+tions in SRU achieves better GPU utilization.          the input word embeddings. The base model with-
+                                                       out SRU has 6 layers, while we set the number of
+4.3   Machine Translation                              layers to 4 and 5 when SRU is added. Following
+Dataset We train translation models on the             the original setup, we use a dropout probability 0.1
+WMT English→German dataset, a standard                 for all components, except the SRU in the 5-layer
+benchmark for translation systems (Peitz et al.,       model, for which we use a dropout of 0.2 as we
+2014; Li et al., 2014; Jean et al., 2015). The         observe stronger over-fitting in training.
+dataset consists of 4.5 million sentence pairs. We        We use a single NVIDIA Tesla V100 GPU for
+obtain the pre-tokenized dataset from the Open-        each model. The published results were obtained
+NMT project (Klein et al., 2017). The sentences        using 8 GPUs in parallel, which provide a large ef-
+were tokenized using the word-piece model (Wu          fective batch size during training. To approximate
+et al., 2016b), which generates a shared vocabu-       the setup, we update the model parameters ev-
+lary of about 32,000 tokens. Newstest-2014 and         ery 5×5120 tokens and use 16,000 warm-up steps
+newstest-2017 are provided and used as the vali-       following OpenNMT suggestions. We train each
+dation and test sets.5                                 model for 40 epochs (250,000 steps), and perform
+Setup We use the state-of-the-art Transformer          3 independent trials for each model configuration.
+model of Vaswani et al. (2017) as our base archi-      A single run takes about 3.5 days with a Tesla
+tecture. In the base model, a single Transformer       V100 GPU.
+consists of a multi-head attention layer and a bot-
+                                                       Results Table 3 shows the translation results.
+tleneck feed-forward layer. We substitute the feed-
+                                                       When SRU is incorporated into the architecture,
+forward network using our SRU implementation:
+                                                       both the 4-layer and 5-layer model outperform the
+        base: W · ReLU_layer(x) + b                    Transformer base model. For instance, our 5-
+        ours: W · SRU_layer(x) + b .                   layer model obtains an average improvement of
+                                                       0.7 test BLEU score and an improvement of 0.5
+The intuition is that SRU can better capture se-       BLEU score by comparing the best results of each
+quential information as a recurrent network, and       model achieved across three runs. SRU also ex-
+potentially achieve better performance while re-       hibits more stable performance, with smaller vari-
+quiring fewer layers.                                  ance over 3 runs. Figure 4 further compares the
+   We keep the model configuration the same as         validation accuracy of different models. These re-
+Vaswani et al. (2017): the model dimension is          sults confirm that SRU is better at sequence mod-
+dmodel = 512, the feed-forward and SRU layer has       eling compared to the original feed-forward net-
+inner dimensionality dff = dsru = 2048, and posi-      work (FFN), requiring fewer layers to achieve sim-
+tional encoding (Gehring et al., 2017) is applied on   ilar accuracy. Finally, adding SRU does not affect
+   5
+     https://github.com/OpenNMT/                       the parallelization or speed of Transformer – the
+OpenNMT-tf/tree/master/scripts/wmt                     4-layer model exhibits 10% speed improvement,
+                                                                                                    BLEU score                Speed        Hours
+                  Model
+                   Train-valid perplexity           # layers          Size
+                                                                         Valid accuracy
+        4.3                                                  72%
+                                                                                          Valid                  Test       (toks/sec)   per epoch
+                  Transformer (base)                     6            76m         26.6±0.2 (26.9)         27.6±0.2 (27.9)      20k          2.0
+        4.2                                                  71%
+                  Transformer (+SRU)                     4            79m         26.7±0.1 (26.8)         27.8±0.1 (28.3)     22k           1.8
+Valid
+
+
+
+
+        4.1       Transformer (+SRU)                     570%         90m         27.1±0.0 (27.2)         28.3±0.1 (28.4)     19k           2.1
+                                                                              Base model (6)
+        3.9                             68%
+               Table 3: English→German translation    w/ SRU (Section
+                                                   results   (4, 0.1) 4.3). We perform 3 independent runs for each
+                                                                              w/ SRU (5, 0.2)
+        3.8
+                 configuration. We select the67%best epoch based on the valid BLEU score for each run, and report the
+              4.0average
+                     4.3    4.5
+                          results  4.8  5.0 standard 1deviation
+                                   and the                10    20
+                                                                over 330runs.40In addition, we experiment with averaging model
+                         Train PPL                             Epoch
+                 checkpoints and use the averaged version for evaluation, following (Vaswani et al., 2017). We show the
+                 best BLEU results achieved in brackets.
+
+                                               Valid accuracy                                      We compare various recurrent models and use
+                 72%
+                                                                                                a parameter budget similar to previous methods.
+                 71%                                                                            In addition, we experiment with the factorization
+                                                                                                trick (Kuchaiev and Ginsburg, 2017) to reduce the
+                 70%
+                                                              Base model
+                                                                                                total number of parameters without decreasing the
+                 68%                                          w/ SRU (4 layer)                  performance. See details in Appendix B.
+                                                              w/ SRU (5 layer)
+                                                                                                Results Table 4 presents the results of SRU
+                 67%
+                            1       10              20               30           40            and other recurrent models. The 8-layer SRU
+                                                   Epoch                                        model achieves validation and test bits per char-
+               Figure 4: Mean validation accuracy (y-axis) of dif-
+                                                                                                acter (BPC) of 1.21, outperforming previous best
+               ferent translation models after each training epoch
+                                                                                                reported results of LSTM, QRNN and recurrent
+               (x-axis).
+                                                                                                highway networks (RHN). Increasing the layer of
+                                            Train-valid perplexity                              SRU to 12 and using a longer context of 256 char-
+                      4.3
+               while the 5-layer model is only 5% slower com-                                   acters in training further improves the BPC to 1.19
+               pared
+                 4.2 to the base model. We present more results
+                                                                                                4.5    Ablation Analysis
+               and discussion in Appendix B.3.
+              Valid
+
+
+
+
+                      4.1                                                                       We perform ablation analyses on SRU by succes-
+               4.4          Character-level Language
+                                                  BaseModeling
+                                                       model                                    sively disabling different components:
+                      3.9                                      w/ SRU (5 layer)
+               Dataset We use Enwik8, aw/large             dataset for
+                                                    SRU (4 layer)                               (1) Remove the point-wise multiplication term
+               character-level
+                 3.8            language modeling. Following                                        v ct−1 in the forget and reset gates. The
+                     4.0       4.3
+               standard  practice, we use4.5the first 90M
+                                                       4.8        5.0
+                                                            characters                              resulting variant involves less recurrence and
+                                      Train PPL
+               for training and the remaining 10M split evenly for                                  has less representational capacity.
+               validation and test.
+                                                                                                (2) Disable the scaling correction by setting the
+               Setup Similar to previous work, we use a batch                                       constant α = 1.
+               size of 128 and an unroll size of 100 for trun-
+               cated backpropagation during training. We also                                   (3) Remove the skip connections.
+               experiment with an unroll size of 256 and a batch
+               size of 64 such that each training instance has                                  We train model variants on the classification and
+               longer context. We use a non-zero highway bias                                   question answering datasets. Table 5 and Figure 5
+               br = −3 that is shown useful for training lan-                                   confirm the impact of our design decisions – re-
+               guage model (Zilly et al., 2017). Previous meth-                                 moving these components result in worse classifi-
+               ods employ different optimizers and learning rate                                cation accuracies and exact match scores.
+               schedulers for training. For simplicity and consis-
+                                                                                                5     Discussion
+               tency, we use the Adam optimizer and the same
+               learning rate scheduling (i.e., Noam scheduling)                                 This work presents Simple Recurrent Unit (SRU),
+               as the translation experiments. We train a maxi-                                 a scalable recurrent architecture that operates as
+               mum of 100 epochs (about 700,000 steps).                                         fast as feed-forward and convolutional units. We
+1
+                              Model                                                                                                  Size                 # layers   Unroll size   Valid   Test   Time
+                                        95.4
+                                               94.8 94.8
+                              Best reported results:       93.5 93.5 93.5
+                                                                                                                                           94.0 93.8
+                                                                                                                                                       93.1
+                                                                                                                      92.8
+                              MI-LSTM (Wu et al., 2016c)                                                                     92.3    17m                       1         100         -     1.44     -
+                              HM-LSTM (Chung et al., 2016)                                                                           35m
+                                                                                                                                    91.2
+                                                                                                                                                               3         100         -     1.32     -
+                              LSTM (Melis et al., 2017)                                                                              46m                       4          50       1.28    1.30     -
+                              RHN (Zilly et al., 2017)                                                                               46m                      10          50         -     1.27     -
+       86.8
+              85.9            FS-LSTM (Mujika et al., 2017)                                                                          47m                       4         100         -     1.25     -
+85.3
+                     84.9
+                              QRNN (Merity et al., 2018)
+                            84.1 84.1
+                                                                                                                                     26m                       4         200         -     1.33     -
+                              LSTM (Merity et al., 2018)                    83.3
+
+                                                                                   82.2
+                                                                                          82.8
+                                                                                                 82.3          82.3
+                                                                                                                                     47m                       3         200         -     1.23     -
+                                                                                                        82.1
+
+
+                             Our setup:
+       CR                   CR   SUBJ    SUBJ     MR                                                    MR               Trec                 Trec
+                             LSTM                                                                                             37m                              3         100       1.37    1.39   42min
+                             LSTM                                                                                             37m                              6         100       1.35    1.38   48min
+                                95.4
+                             QRNN94.8(k=1)                                                                                    37m
+                                                                                                                                94.0 93.8
+                                                                                                                                                               6         100       1.36    1.38   30min
+                                        93.5 93.5
+                             SRU                                                                                      92.8    37m
+                                                                                                                           92.3
+                                                                                                                                                               6         100       1.29    1.30   28min
+                             SRU                                                                                              37m                             10         100       1.26    1.27   29min
+                             SRU (with projection)                                                                            37m                              6         100       1.25    1.26   29min
+                             SRU (with projection)                                                                            47m                              8         100       1.21    1.21   39min
+         86.8
+                             SRU (with projection)                                                                            49m                             12         256       1.19    1.19   41min
+ 85.3
+                     84.9
+                              84.1
+                          83.3
+Table 4: Validation and test   BPCs of different recurrent models on Enwik8 dataset. The last column
+                               82.2 82.3                                                                  82.1
+presents the training time per epoch. For SRU with projection, we set the projection dimension to 512.
+       CR                   CR            SUBJ               SUBJ                  MR                   MR               Trec                 Trec
+
+
+
+        Model                                                                  4 layers                               6 layers                                 confirm the effectiveness of SRU on multiple nat-
+                                        95.495.3
+                                                   94.8                                                                                                        ural language tasks ranging from classification to
+        SRU (full)                                         93.593.5 93.5              70.7                               71.4              94.093.9
+
+                                                                                                                      92.8
+                                                                                                                                                       93.1    translation. We open source our implementation to
+         − remove v ct−1                                                              70.6                               71.1
+                                                                                                                          92.2
+                                                                                                                                    91.2                       facilitate future NLP and deep learning research.
+         − remove α-scaling                                                           70.3                               71.0
+         − remove highway                                                             69.4                               69.1                                  Trading capacity with layers SRU achieves
+              85.9
+                                                                                                                                                               high parallelization by simplifying the hidden-to-
+85.3
+Table
+    84.9  : Ablation
+         584.9 84.1
+                     analysis on SQuAD. Compo-                                                                                                                 hidden dependency. This simplification is likely to
+                            83.6
+nents are successively removed and the EM scores                            83.383.1
+                                                                                          82.8
+                                                                                                 82.3     82.3
+                                                                                                                                                               reduce the representational power of a single layer
+                                                                                                     81.8
+are averaged over 4 runs.                                                                                                                                      and hence should be balanced to avoid perfor-
+   CR                   CR               SUBJ               SUBJ               MR                   MR                  Trec                 Trec              mance loss. However, unlike previous work that
+                                                                                                                                                               suggests additional computation (e.g., n-gram fil-
+                                         95.4 95.3
+                                                               94.8                                                                                            ters) within the layer (Balduzzi and Ghifary, 2016;
+                                                                                                                       92.8                                    Bradbury et al., 2017), we argue that increasing
+                                                                                                                                    92.2
+                                                                                                                                               91.2            the depth of the model suffices to retain modeling
+                                                                                                                                                               capacity. Our empirical results on various tasks
+                                                                                                                                                               confirm this hypothesis.
+                            85.9
+ 85.3 84.9
+                                                                                                                                                               Acknowledgement
+                                                                             83.3 83.1 82.8
+
+                                                                                                                                                               We thank Alexander Rush and Yoon Kim for
+               CR                                  SUBJ                                    MR                                       Trec                       help with machine translation experiments, and
+                                                                                                                                                               Danqi Chen for help with SQuAD experiments.
+Figure 5: Ablation analysis on the classification                                                                                                              We thank Adam Yala, Howard Chen, Jeremy
+datasets. Average validation results are presented.                                                                                                            Wohlwend, Lili Yu, Kyle Swanson and Kevin
+We compare the full SRU implementation (left                                                                                                                   Yang for providing useful feedback on the paper
+blue), the variant without v ct−1 multiplication                                                                                                               and the SRU implementation. A special thanks to
+(middle green) and the variant without highway                                                                                                                 Hugh Perkins for his support on the experimental
+connection (right yellow).                                                                                                                                     environment setup and Runqi Yang for answering
+                                                                                                                                                               questions about his code.
+References                                               Greg Diamos, Shubho Sengupta, Bryan Catanzaro,
+                                                           Mike Chrzanowski, Adam Coates, Erich Elsen,
+Fabio Anselmi, Lorenzo Rosasco, Cheston Tan, and           Jesse Engel, Awni Hannun, and Sanjeev Satheesh.
+  Tomaso A. Poggio. 2015. Deep convolutional net-          2016. Persistent rnns: Stashing recurrent weights
+  works are hierarchical kernel machines. CoRR,            on-chip. In International Conference on Machine
+  abs/1508.01084.                                          Learning.
+
+Jeremy Appleyard, Tomás Kociský, and Phil Blunsom.       Yarin Gal and Zoubin Ghahramani. 2016. A theoret-
+   2016. Optimizing performance of recurrent neural        ically grounded application of dropout in recurrent
+   networks on gpus. CoRR, abs/1604.01946.                 neural networks. In Advances in Neural Information
+                                                           Processing Systems.
+Dzmitry Bahdanau, Kyunghyun Cho, and Yoshua Ben-
+  gio. 2015. Neural machine translation by jointly       Jonas Gehring, Michael Auli, David Grangier, Denis
+  learning to align and translate. In Proceedings of       Yarats, and Yann Dauphin. 2017. Convolutional se-
+  the International Conference on Learning Represen-       quence to sequence learning. In International Con-
+  tations.                                                 ference on Machine Learning.
+
+David Balduzzi and Muhammad Ghifary. 2016.               Xavier Glorot and Yoshua Bengio. 2010. Understand-
+  Strongly-typed recurrent neural networks. In Inter-      ing the difficulty of training deep feedforward neural
+  national Conference on Machine Learning.                 networks. In Proceedings of the international con-
+                                                           ference on artificial intelligence and statistics.
+James Bradbury, Stephen Merity, Caiming Xiong, and
+  Richard Socher. 2017. Quasi-recurrent neural net-      Priya Goyal, Piotr Dollár, Ross B. Girshick, Pieter No-
+  works. In Proceedings of the International Confer-        ordhuis, Lukasz Wesolowski, Aapo Kyrola, Andrew
+  ence on Learning Representations.                         Tulloch, Yangqing Jia, and Kaiming He. 2017. Ac-
+                                                            curate, large minibatch SGD: Training imagenet in
+Danqi Chen, Adam Fisch, Jason Weston, and Antoine           1 hour. CoRR, abs/1706.02677.
+  Bordes. 2017. Reading wikipedia to answer open-
+  domain questions. In Proceedings of the Annual         Klaus Greff, Rupesh Kumar Srivastava, Jan
+  Meeting of the Association for Computational Lin-        Koutnx00EDk,      Bas R. Steunebrink,        and
+  guistics.                                                Jx00FCrgen Schmidhuber. 2017.         Lstm: A
+                                                           search space odyssey. IEEE Transactions on Neural
+Yining Chen, Sorcha Gilroy, Kevin Knight, and              Networks and Learning Systems, 28.
+  Jonathan May. 2018. Recurrent neural networks as
+  weighted language recognizers. In Proceedings of       Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian
+  the Conference of the North American Chapter of          Sun. 2015. Delving deep into rectifiers: Surpass-
+  the Association for Computational Linguistics: Hu-       ing human-level performance on imagenet classifi-
+  man Language Technologies.                               cation. In Proceedings of the IEEE international
+                                                           conference on computer vision.
+Kyunghyun Cho, Bart van Merrienboer, ÃĞaglar
+  GülÃğehre, Dzmitry Bahdanau, Fethi Bougares,          Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian
+  Holger Schwenk, and Yoshua Bengio. 2014. Learn-          Sun. 2016. Deep residual learning for image recog-
+  ing phrase representations using rnn encoder–            nition. In Proceedings of the IEEE conference on
+  decoder for statistical machine translation. In Pro-     computer vision and pattern recognition.
+  ceedings of the Conference on Empirical Methods in
+  Natural Language Processing.                           Luheng He, Kenton Lee, Mike Lewis, and Luke Zettle-
+                                                           moyer. 2017. Deep semantic role labeling: What
+Junyoung Chung, Sungjin Ahn, and Yoshua Bengio.            works and what’s next. In Proceedings of the An-
+  2016. Hierarchical multiscale recurrent neural net-      nual Meeting of the Association for Computational
+  works. CoRR, abs/1609.01704.                             Linguistics.
+
+Alexis Conneau, Douwe Kiela, Holger Schwenk, Loïc        Sepp Hochreiter and Jürgen Schmidhuber. 1997. Long
+  Barrault, and Antoine Bordes. 2017. Supervised           short-term memory. Neural computation, 9.
+  learning of universal sentence representations from
+  natural language inference data. In Proceedings of     Minqing Hu and Bing Liu. 2004. Mining and summa-
+  the Conference on Empirical Methods in Natural           rizing customer reviews. In Proceedings of the tenth
+  Language Processing.                                     ACM SIGKDD international conference on Knowl-
+                                                           edge discovery and data mining.
+Amit Daniely, Roy Frostig, and Yoram Singer. 2016.
+ Toward deeper understanding of neural networks:         Ozan Irsoy and Claire Cardie. 2014. Opinion mining
+ The power of initialization and a dual view on ex-        with deep recurrent neural networks. In Proceedings
+ pressivity. In Advances In Neural Information Pro-        of the Conference on Empirical Methods in Natural
+ cessing Systems.                                          Language Processing.
+Sébastien Jean, Kyunghyun Cho, Roland Memisevic,          Minh-Thang Luong, Hieu Pham, and Christopher D.
+  and Yoshua Bengio. 2015. On using very large tar-         Manning. 2015. Effective approaches to attention-
+  get vocabulary for neural machine translation. In         based neural machine translation. In Empirical
+  Proceedings of the Annual Meeting of the Associa-         Methods in Natural Language Processing. Associ-
+  tion for Computational Linguistics and the Interna-       ation for Computational Linguistics.
+  tional Joint Conference on Natural Language Pro-
+  cessing.                                                Hongyuan Mei, Mohit Bansal, and R. Matthew Walter.
+                                                            2016. What to talk about and how? selective gener-
+Nal Kalchbrenner, Edward Grefenstette, and Phil Blun-       ation using lstms with coarse-to-fine alignment. In
+  som. 2014. A convolutional neural network for             Proceedings of the Conference of the North Amer-
+  modelling sentences. In Proceedings of the Annual         ican Chapter of the Association for Computational
+  Meeting of the Association for Computational Lin-         Linguistics: Human Language Technologies.
+  guistics.
+Yoon Kim. 2014. Convolutional neural networks for         Gábor Melis, Chris Dyer, and Phil Blunsom. 2017. On
+  sentence classification. In Proceedings of the Em-        the state of the art of evaluation in neural language
+  pirical Methods in Natural Language Processing.           models. CoRR, abs/1707.05589.
+
+Yoon Kim, Yacine Jernite, David A Sontag, and             Stephen Merity, Nitish Shirish Keskar, and Richard
+  Alexander M. Rush. 2016. Character-aware neural            Socher. 2018. An analysis of neural language mod-
+  language models. In Proceedings of the AAAI Con-           eling at multiple scales. CoRR, abs/1803.08240.
+  ference on Artificial Intelligence.
+                                                          Yajie Miao, Jinyu Li, Yongqiang Wang, Shi-Xiong
+Diederik Kingma and Jimmy Ba. 2014. Adam: A                 Zhang, and Yifan Gong. 2016. Simplifying long
+  method for stochastic optimization. In Proceedings        short-term memory acoustic models for fast training
+  of the International Conference on Learning Repre-        and decoding. In IEEE International Conference on
+  sentations.                                               Acoustics, Speech and Signal Processing.
+Guillaume Klein, Yoon Kim, Yuntian Deng, Jean
+  Senellart, and Alexander Rush. 2017. Opennmt:           Dipendra Misra, John Langford, and Yoav Artzi. 2017.
+  Open-source toolkit for neural machine translation.       Mapping instructions and visual observations to ac-
+  In Proceedings of ACL 2017, System Demonstra-             tions with reinforcement learning. In Proceedings
+  tions.                                                    of the Conference on Empirical Methods in Natural
+                                                            Language Processing.
+Oleksii Kuchaiev and Boris Ginsburg. 2017. Fac-
+  torization tricks for lstm networks.    CoRR,           Asier Mujika, Florian Meier, and Angelika Steger.
+  abs/1703.10722.                                           2017. Fast-slow recurrent neural networks. In Ad-
+                                                            vances in Neural Information Processing Systems.
+Quoc V. Le, Navdeep Jaitly, and Geoffrey E. Hinton.
+  2015. A simple way to initialize recurrent networks     Bo Pang and Lillian Lee. 2004. A sentimental edu-
+  of rectified linear units. CoRR, abs/1504.00941.          cation: Sentiment analysis using subjectivity sum-
+Kenton Lee, Omer Levy, and Luke S. Zettlemoyer.             marization based on minimum cuts. In Proceedings
+  2017.    Recurrent additive networks.  CoRR,              of the annual meeting on Association for Computa-
+  abs/1705.07393.                                           tional Linguistics.
+
+Tao Lei, Regina Barzilay, and Tommi Jaakkola. 2015.       Bo Pang and Lillian Lee. 2005. Seeing stars: Ex-
+  Molding cnns for text: non-linear, non-consecutive        ploiting class relationships for sentiment categoriza-
+  convolutions. In Proceedings of the Conference on         tion with respect to rating scales. In Proceedings of
+  Empirical Methods in Natural Language Process-            the annual meeting on association for computational
+  ing. Association for Computational Linguistics.           linguistics.
+Tao Lei, Wengong Jin, Regina Barzilay, and Tommi          Stephan Peitz, Joern Wuebker, Markus Freitag, and
+  Jaakkola. 2017. Deriving neural architectures from         Hermann Ney. 2014. The RWTH aachen german-
+  sequence and graph kernels. International Confer-          english machine translation system for wmt 2014.
+  ence on Machine Learning.                                  In Proceedings of the Ninth Workshop on Statistical
+Liangyou Li, Xiaofeng Wu, Santiago Cortes Vaillo, Jun        Machine Translation.
+  Xie, Andy Way, and Qun Liu. 2014. The DCU-
+  ICTCAS MT system at WMT 2014 on german-                 Hao Peng, Roy Schwartz, Sam Thomson, and Noah A.
+  english translation task. In Proceedings of the Ninth     Smith. 2018. Rational recurrences. In Empirical
+  Workshop on Statistical Machine Translation.              Methods in Natural Language Processing.
+
+Xin Li and Dan Roth. 2002. Learning question classi-      P. Rajpurkar, J. Zhang, K. Lopyrev, and P. Liang. 2016.
+  fiers. In Proceedings of the international conference      Squad: 100,000+ questions for machine comprehen-
+  on Computational linguistics-Volume 1. Association         sion of text. In Empirical Methods in Natural Lan-
+  for Computational Linguistics.                             guage Processing.
+Min Joon Seo, Aniruddha Kembhavi, Ali Farhadi,               Gouws, Yoshikiyo Kato, Taku Kudo, Hideto
+  and Hannaneh Hajishirzi. 2016. Bidirectional at-           Kazawa, Keith Stevens, George Kurian, Nishant
+  tention flow for machine comprehension. CoRR,              Patil, Wei Wang, Cliff Young, Jason Smith, Ja-
+  abs/1611.01603.                                            son Riesa, Alex Rudnick, Oriol Vinyals, Greg Cor-
+                                                             rado, Macduff Hughes, and Jeffrey Dean. 2016b.
+Noam Shazeer, Azalia Mirhoseini, Krzysztof Maziarz,          Google’s neural machine translation system: Bridg-
+  Andy Davis, Quoc Le, Geoffrey Hinton, and Jeff             ing the gap between human and machine translation.
+  Dean. 2017. Outrageously large neural networks:            CoRR, abs/1609.08144.
+  The sparsely-gated mixture-of-experts layer. arXiv
+  preprint arXiv:1701.06538.                               Yuhuai Wu, Saizheng Zhang, Ying Zhang, Yoshua
+                                                             Bengio, and Ruslan R Salakhutdinov. 2016c. On
+Richard Socher, Alex Perelygin, Jean Wu, Jason               multiplicative integration with recurrent neural net-
+  Chuang, Christopher D. Manning, Andrew Y. Ng,              works. In Advances in Neural Information Process-
+  and Christopher Potts. 2013. Recursive deep mod-           ing Systems.
+  els for semantic compositionality over a sentiment
+  treebank. In Proceedings of the Conference on Em-        Wojciech Zaremba, Ilya Sutskever, and Oriol Vinyals.
+  pirical Methods in Natural Language Processing.           2014. Recurrent neural network regularization.
+                                                            CoRR, abs/1409.2329.
+Rupesh K Srivastava, Klaus Greff, and Jürgen Schmid-
+  huber. 2015. Training very deep networks. In Ad-         Yingjie Zhang and Byron C. Wallace. 2017. A sensi-
+  vances in neural information processing systems.           tivity analysis of (and practitioners’ guide to) convo-
+                                                             lutional neural networks for sentence classification.
+Alane Suhr and Yoav Artzi. 2018. Situated mapping            In Proceedings of the International Joint Conference
+  of sequential instructions to actions with single-step     on Natural Language Processing.
+  reward observation. In Proceedings of the Annual
+  Meeting of the Association for Computational Lin-        Yuchen Zhang, Jason D. Lee, and Michael I. Jordan.
+  guistics.                                                  2016. `1 -regularized neural networks are improp-
+                                                             erly learnable in polynomial time. In International
+Alane Suhr, Srinivasan Iyer, and Yoav Artzi. 2018.           Conference on Machine Learning.
+  Learning to map context-dependent sentences to ex-
+  ecutable formal queries. In Proceedings of the Con-      Han Zhao, Zhengdong Lu, and Pascal Poupart. 2015.
+  ference of the North American Chapter of the Asso-         Self-adaptive hierarchical sentence model. In Pro-
+  ciation for Computational Linguistics: Human Lan-          ceedings of the International Joint Conference on
+  guage Technologies.                                        Artificial Intelligence.
+Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob           Julian Georg Zilly, Rupesh Kumar Srivastava, Jan
+  Uszkoreit, Llion Jones, Aidan N. Gomez, Lukasz              Koutník, and Jürgen Schmidhuber. 2017. Recurrent
+  Kaiser, and Illia Polosukhin. 2017. Attention is all        highway networks. In International Conference on
+  you need. In Advances in Neural Information Pro-            Machine Learning.
+  cessing Systems.
+                                                           Barret Zoph and Quoc V. Le. 2016. Neural archi-
+Sida Wang and Christopher Manning. 2013. Fast                tecture search with reinforcement learning. CoRR,
+   dropout training. In International Conference on          abs/1611.01578.
+   Machine Learning.
+Wenhui Wang, Nan Yang, Furu Wei, Baobao Chang,
+  and Ming Zhou. 2017. Gated self-matching net-
+  works for reading comprehension and question an-
+  swering. In Proceedings of the Annual Meeting of
+  the Association for Computational Linguistics.
+Janyce Wiebe, Theresa Wilson, and Claire Cardie.
+   2005. Annotating expressions of opinions and emo-
+   tions in language. Language resources and evalua-
+   tion.
+Huijia Wu, Jiajun Zhang, and Chengqing Zong. 2016a.
+  An empirical exploration of skip connections for se-
+  quential tagging. In Proceedings of the Interna-
+  tional Conference on Computational Linguisticss.
+Yonghui Wu, Mike Schuster, Zhifeng Chen, Quoc V.
+  Le, Mohammad Norouzi, Wolfgang Macherey,
+  Maxim Krikun, Yuan Cao, Qin Gao, Klaus
+  Macherey, Jeff Klingner, Apurva Shah, Melvin
+  Johnson, Xiaobing Liu, ÅAukasz
+                           ˛      Kaiser, Stephan
+                                             10                1
+
+
+
+
+A     Parameter Initialization Derivation                                                              Var[c]/Var[x]                        1.00
+                                                                   1.00                                                              0.94
+Following the derivation of Glorot and Kaiming                                                                         0.85
+                                                                                                                              0.89
+                                                                                                                0.80
+initialization (Glorot and Bengio, 2010; He et al.,                                                      0.74
+                                                                   0.78
+2015), we assume the values of each input vector                                                0.65
+xt are i.i.d with zero mean and a small variance:                                        0.57
+                                                                   0.55          0.48
+
+    E[xt,i ] = 0,    Var[xt,i ]  1     ∀1 ≤ i ≤ d .                      0.40
+
+                                                                   0.33
+We initialize each weight matrix with zero mean                            1      2       3      4        5      6      7      8      9     10
+and a variance of 1/d. After a matrix multiplica-
+tion y = Wxt , each value yi would have                        Figure 6: Empirical estimation of the variance ra-
+              X                                                tio Var[ct ]/Var[xt ] at each layer in a randomly
+   E[yi ] = E[   wi,j xt,j ] = 0                               initialized SRU model. We use the pre-trained
+                 j                                             word2vec embeddings as input, resulting an ini-
+                 X                                             tial ratio slightly higher than 1/3. As expected,
+    Var[yi ] =       Var[wi,j ] · Var[xt,j ] = Var[x] ,
+                 j
+                                                               the ratio increases to 1 in deep layers.
+                                                                                                           layer number
+which means the scale of the values after matrix
+multiplication remains the same.                               sentence are often correlated. When the input vec-
+                                                               tors are perfectly correlated xt = xt−1 = · · · = x,
+A.1     Computing Var[ct ]                                     on the other hand,
+Let ft,i be the i-th entry of the forget gate ft :
+                                                                                   1 t,i ] = Var[wi> x] = Var[x] .
+                                                                                 Var[c
+                  >
+        ft,i = σ(wf,i xt + vf,i ct−1,i + bf,i ) .
+                                                                  In practice, multiple SRU layers are stacked to
+The pre-activation value will be sufficiently close            construct a deep network. The internal state ct
+to 0 because the parameters are initialized with               and ht would be a weighted combination of inputs
+zero mean and small variance and the bias value                {x1 · · · xt }, which will increase the correlation of
+is initially 0. As a result,                                   the state vectors at different steps. These state vec-
+                                                               tors are again fed into the next layer, and keep in-
+                 E[ft,i ] = σ(0) = 0.5 .                       creasing the correlation. As a result, we expect the
+                                                               actual ratio between the variance of ct and that of
+The state value ct,i is computed according to
+                                                               the input of the current layer xt lies between the
+      ct,i = ft,i · ct−1,i + (1 − ft,i ) · (wi> xt ) .         two derived values,
+
+Substituting the expectation of ft,i in, we get:6                                         1   Var[c]
+                                                                                            ≤        ≤ 1 ,                                  (5)
+                                                                                          3   Var[x]
+             > xt     xt−1 xt−2
+                                           
+   ct,i = wi        +       +         + ··· .
+                 2      4        8                             and would finally converge to the upper bound
+                                                               value of 1. Figure 6 confirms our expectation by
+Therefore, E[ct,i ] = 0 as E[w> x] = 0. The vari-              computing the empirical value of Var[c]/Var[x] in
+ance of ct,i however depends on the correlation be-            deep SRU networks.
+tween input vectors. When the input vectors are
+independent:                                                   A.2             Computing Var[ht ]
+                          
+                            1   1     1
+                                                              Given the result in Equation (5), we proceed to
+                     >
+  Var[ct,i ] = Var[wi x]      +    +     + ···                 compute Var[ht ]. The i-th entry of ht is similarly
+                            22 42 82
+                           1                                   computed as
+             ≈ Var[wi> x] · = Var[x]/3 .
+                           3                                                          ht,i = rt,i · ct,i + (1 − rt,i ) · xt,i
+However, the two vectors in the input sequence,                                      >
+                                                                     where rt,i = σ(wr,i xt + vr,i ct−1,i + br,i ) .
+for instance xt and x0t , are not necessarily indepen-
+dent, for example because two words in an input                The highway reset gate is not necessarily initial-
+    6
+      We are ignoring the correlation between ft,i and ft,i0   ized with a zero bias. Let the initial bias be b and
+                                                               u = wr,i>x + v c
+here because their variance is small.                                     t     r,i t−1,i denote the rest of terms
+in the sigmoid function. We have E[u] = 0 and                 B     Experimental Details
+Var[u]  1 because xt and ct−1 have small vari-
+ance.                                                         We include additional experimental setup and re-
+   We approximate the value of rt,i using its Taylor          sults in this section.
+expansion at u = 0:
+                                                              B.1     Classification
+           rt,i = σ(u + b)
+                                                              The data and pre-processing code are obtained
+                     eb     eb · u                            from the code repository of Harvard NLP.7
+                 ≈ b      + b
+                   e + 1 (e + 1)2                                We use a batch size of 32 and a dropout proba-
+           2          e2b     e2b · u2                        bility of 0.5 for all models. In addition, we incre-
+        E[rt,i ] ≈ b       +           .                      ment the dropout to 0.55 or 0.6 for the 8-layer SRU
+                   (e + 1)2 (eb + 1)4
+                                                              model. Following the implementation of (Kim,
+We can ignore the term with u2 since Var[u]  1,              2014), out-of-vocabulary words that are not in the
+which gives us                                                pre-trained embeddings are initialized with ran-
+                                e2b                           dom vectors with values from [−0.25, 0.25].
+                   2
+                E[rt,i ] ≈             .
+                             (eb + 1)2
+                                                              B.2     Question Answering
+Substituting this result in Var[ht,i ],                       We use a word embedding dropout of 0.5 and a re-
+                      2 2
+    Var[ht,i ] = E rt,i   ct,i + (1 − rt,i )2 x2t,i
+                                                             current dropout of 0.2. In the setup of Chen et al.
+                                                              (2017), the bi-LSTM models concatenates the out-
+                     e2b · Var[c]    Var[x]                   put of each layer and feed it to subsequent layers.
+                =       b      2
+                                  + b                   (6)   This helps the gradient propagation and improves
+                      (e + 1)      (e + 1)2
+                                                              the final performance. With highway connection,
+Since from (5) we have Var[x]/3 ≤ Var[c] ≤                    this is no longer necessary. In SRU and Q-RNN
+Var[x], we get the bound of Var[ht,i ]                        (with highway), only the output of the last layer is
+        e2b + 3     Var[h]    e2b + 1                         given to subsequent layers.
+                  ≤        ≤
+       3(eb + 1)2   Var[x]   (eb + 1)2
+                                                              B.3     Machine Translation
+which is equivalent to
+                                                              We use the OpenNMT PyTorch implementation
+                  1   Var[h]   1                              for the translation experiments.Table 6 shows the
+                    ≤        ≤                                list of configuration options used for training. For
+                  3   Var[x]   2
+                                                              evaluation, we use beam size 5 and length penalty
+when b = 0.                                                   0.6.
+A.3    Computing the Scaling Constant α
+                                                               -layers              4 to 6    -share_embedding
+Finally, we compute the scaling constant α (Sec-               -rnn_size            512       -position_encoding
+tion 3.2). Using the result in Equation (6), when α            -word_vec_size       512       -param_init 0
+is introduced we get:                                          -batch_type          tokens    -max_grad_norm 0
+                                                               -normalization       tokens    -dropout 0.1
+                      e2b · Var[c] α2 · Var[x]
+      Var[ht,i ] =                + b                          -batch_size          5120      -label_smoothing 0.1
+                       (eb + 1)2   (e + 1)2
+                                                               -accum_count         5         -epoch 40
+                      e2b + α2                                 -optim               adam      -param_init_glorot
+                 ≈              · Var[x] ,                     -learning_rate       2
+                      (eb + 1)2
+                                                               -adam_beta2          0.998
+as Var[c] → Var[x] according to Equation (5) and               -decay_method        noam
+the empirical evaluation (Figure 6). This implies              -warmup_steps        16000
+e2b + α = (1 + eb )2 if we want Var[h] ≈ Var[x].
+By solving for α we have                                            Table 6: Translation training configuration.
+                     p
+               α =     1 + 2 · eb ,
+                                                                 7
+          √                                                        https://github.com/harvardnlp/
+and α = 3 when b = 0.                                         sent-conv-torch
+                        Train-valid perplexity                                  Valid accuracy
+        4.3                                              Transformer
+                                                             72%     base                       w/ SRU (4 layer)      w/ SRU (5 layer)
+                                       Epoch
+                                                        Valid      Test                        Valid     Test        Valid     Test
+        4.2                                                      71%
+                                  20                     26.1         27.3              26.2              27.6        26.6       27.9
+                                  21                     26.270%      27.3              26.3              27.7        26.6       28.1
+Valid
+
+
+
+
+        4.1
+                                  22                     26.1         27.4              26.3              27.8        26.7       28.0
+        3.9                       23                     26.268%      27.4 Base    model (6)
+                                                                                        26.4
+                                                                              w/ SRU (4, 0.1)
+                                                                                                          27.7        26.8       28.1
+                                  24                     26.2         27.4 w/ SRU (5,26.40.2)             27.8        26.7       28.0
+        3.8                       25                     26.367%      27.4              26.4              27.7        26.6       28.1
+            4.0    4.3    4.5     4.8               5.0           1    10      20      30     40
+                       Train PPL
+                                  26                     26.5         27.5 Epoch 26.5                     27.7        26.7       28.1
+                                  27                     26.4         27.6              26.4              27.6        26.8       28.1
+                                  28                     26.4         27.6              26.4              27.7        26.7       28.2
+                                  29                     26.4         27.5              26.4              27.8        26.8       28.2
+                                  30                     26.5         27.7              26.4              27.8        26.9       28.1
+                                                    Valid accuracy
+                72%               31                     26.4         27.6              26.6              27.7        26.9       28.3
+                                  32                     26.5         27.5              26.5              27.8        26.9       28.3
+                71%               33                     26.5         27.5              26.5              27.8        27.1       28.3
+                                  34                     26.4         27.6              26.5              27.9        26.9       28.2
+                70%               35                     26.4         27.6              26.5              27.9        26.9       28.2
+                                  36                     26.5 Base model
+                                                                      27.6              26.5              27.8        26.9       28.3
+                68%                                            w/ SRU (4 layer)
+                                  37                     26.5 w/ SRU27.5
+                                                                      (5 layer)
+                                                                                        26.5              27.8        26.9       28.2
+                                  38                     26.5         27.6              26.5              28.0        27.0       28.2
+                67%
+                     1
+                                  39
+                                 10
+                                                         26.5
+                                                          20
+                                                                      27.6
+                                                                     30           40
+                                                                                        26.7              27.8        27.0       28.2
+                                  40                     26.6
+                                                        Epoch
+                                                                      27.6              26.6              27.9        27.0       28.2
+
+                                                                Table 7: Average BLEU scores after each epoch.
+
+
+                                                 Train-valid perplexity                             B.4   Character-level Language Modeling
+                      4.3
+                                                                                                    We train all models using a weight decay of 10−7
+                      4.2                                                                           and a gradient clipping of 0.3. We set the learn-
+                                                                                                    ing rate factor of Noam scheduling to 3 and the
+              Valid
+
+
+
+
+                      4.1
+                                                                                                    warmup steps to 32, 000. We tune the dropout
+                                                                   Base model
+                      3.9                                          w/ SRU (5 layer)
+                                                                                                    probability from {0.2, 0.3}.
+                                                                   w/ SRU (4 layer)                    The projection (bottleneck) trick is imple-
+                      3.8                                                                           mented as follows. Recall that the batched mul-
+                            4.0           4.3             4.5             4.8            5.0
+                                                      Train PPL                                     tiplication of SRU is computed as
+                                                                                                                      
+              Figure 7: Training and validation perplexity curves                                                  W
+              of the base model and two SRU models.                                                             Wf  [x1 , x2 , · · · , xL ] .
+                                                                                                                   Wr
+
+                 Table 7 shows the averaged BLEU score of each                                      The stacked parameter matrices on the left is re-
+              model from 20th to 40th epoch. The improve-                                           parameterized by a low-rank factorization,
+              ment over the Transformer base model is consis-                                                            
+                                                                                                                    W
+              tent across different epochs.                                                                       Wf  = P> Q ,
+                 Figure 7 plots the training and validation per-                                                    Wr
+              plexity of three models. With a higher dropout
+              (0.2) used for the SRU, the 5-layer model gets con-                                                       0                    0
+                                                                                                    where Q ∈ Rdin ×d and P ∈ R3dout ×d are two
+              sistent lower validation perplexity over the base                                     new parameter matrices to be learned, and d0 is the
+              model and the 4-layer model. We also see that                                         projection dimension that is much smaller than the
+              models with SRU exhibit much faster training                                          input and output dimension of the SRU.
+              progress with much lower training perplexity, sug-
+              gesting the models could be tuned better with fur-
+1             ther training regularization.
+

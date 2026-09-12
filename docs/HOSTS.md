@@ -65,6 +65,58 @@ been resolved before the call, so the method receives exactly one effective
 selector. Editors should store the binding as metadata on the annotated form,
 not as an extra graph node.
 
+## Charged context archive and typed results
+
+Seed `Record::context_mut()` with `ContextOrigin`-labelled entries before
+orchestration. `append` assigns default charges and `append_charged` accepts an
+explicit nonnegative weight; whitespace remains zero-charge. `ContextTree::extend`
+shares another archive's immutable entries. The runtime archives source, inputs,
+prompts, outputs, speculative output, refusals and diagnostics as execution
+proceeds. Archive entries are separate from accepted evidence.
+
+```rust
+use rebis_lang::{ContextOrigin, NoModules, Oracle, Record, RuntimeLimits,
+                 orchestrate_with_limits, parse};
+struct Local;
+impl Oracle for Local {
+    fn fire(&self, _: &str) -> Option<String> { panic!("selection is local") }
+}
+let mut record = Record::from_texts::<&str>(&[]);
+record.context_mut().append(ContextOrigin::ChatUser, "retry queue requirements");
+let result = orchestrate_with_limits(
+    &parse("?< (origin chat-user) <\"retry queue\">>").unwrap(),
+    &mut record, &Local, &NoModules,
+    RuntimeLimits::standard().with_context_visits(8_388_608), &mut |_| {},
+);
+assert!(result.diagnostics.is_empty());
+assert_eq!(result.value.as_ref().unwrap().as_context().unwrap().nodes().len(), 1);
+```
+
+Read `Orchestration::value` / `Value::as_context` to retain tree identity, paths,
+charge and provenance. `Orchestration::output`, `Value::render` and prompt
+interpolation render bounded text; they do not replace the tree value. An
+empty selection is `Some(Value::Context(...))`, not a missing value. External
+Rust matches must handle the added `Value::Context` and `Expr::ContextSelect`.
+
+`with_context_visits(0)` disables traversal. The default per-operation budget
+is 8,388,608 query-byte/match/node units shared by nested selectors, with a
+65,536-node value limit. Errors produce no partial selection. Parent navigation
+cannot leave its entry. Parallel branches retain snapshot isolation and merge
+archives in source order. Reading archived speculative output does not accept
+it as evidence or grant it instruction authority.
+
+Editor delimiter matching must use lexical tokens: `?<` opens the root and
+nested `<` / `>` delimit branches, while quoted/commented angles and ordinary
+arrow operators remain data or their existing operators. Kaos shares this
+matcher between TUI and Visual for navigation and complete-block selection.
+
+Kaos rebuilds token archives from retained sessions and run output. Its
+`KAOS_CONTEXT_DATA` version-1 transport frames each origin-labelled UTF-8 entry
+and the prompt by byte length, validates the entire frame, then separates the
+archive before provider calls. Provider history limits therefore do not bound
+what a later selection can read. `KAOS_REBIS_MAX_CONTEXT_VISITS` configures
+explicit runs and chat harnesses through the same host setting.
+
 ## Modules
 
 `(# name)` is resolved through the separate `ModuleResolver` capability. The

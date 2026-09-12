@@ -1,0 +1,528 @@
+\section{From a relation to an attention-free language model}
+
+\subsection{A differentiable regression layer}
+For each token representation $x_t$, each head produces learned vectors
+$q_t,k_t,v_t$ and a write weight $\beta_t\in(0,1)$. Matrix-memory variants
+use a learned depthwise causal convolution of width three after the
+query/key/value projection, SiLU activation, and Euclidean normalization
+of queries and keys. The ridge regularizer is
+$\lambda_h=\operatorname{softplus}(\rho_h)+0.05$.
+
+For the full-prefix model the active index set is $\{1,\ldots,t\}$.
+For the finite-window model it is
+$\{\max(1,t-L+1),\ldots,t\}$ with $L=24$. Let
+$A_t=\sum_{i\leq t}\beta_i k_ik_i^\top$ and
+$B_t=\sum_{i\leq t}\beta_i k_iv_i^\top$. The finite-window read is
+\begin{equation}
+ y_t=(B_t-B_{t-L})^\top
+       [\lambda I+A_t-A_{t-L}]^{-1}q_t,\label{eq:window}
+\end{equation}
+where prefixes at nonpositive indices are zero. Prefix sums and
+subtraction expose all training-time systems without a Python loop
+over token positions. The implementation uses batched direct solves.
+
+Because the expired contribution is known, a sequential equivalent can
+maintain $G,C$ and the last $L$ key/value/weight tuples. This is exact
+contribution expiry, not learned consent. In byte prediction the oldest
+atom expires because a numerical window says so. Ethical meaning does
+not emerge from the text objective.
+
+Readouts are normalized per head, multiplied by a learned SiLU output
+gate, projected back to the residual stream, and followed by a
+feedforward block. There are two residual blocks. Every model has a
+tied 256-way embedding and output matrix, layer normalization, a GELU
+feedforward expansion of two, and fixed sinusoidal input positions
+scaled by $0.1$. Every learned parameter is trained end to end by
+next-byte cross-entropy.
+
+\subsection{Comparison models}
+Full-prefix and finite-window ridge differ only in their active-set
+window. Parameter counts and initialization are identical for a given
+seed. This is the cleanest ablation. Both use width 48 and four heads
+of dimension 12.
+
+The gated-delta control shares the projected, convolved, normalized
+query/key/value construction and output gate. It uses
+\begin{align}
+ S^-_t&=\alpha_tS_{t-1},\\
+ S_t&=S^-_t+\beta_t(v_t-S^-_tk_t)k_t^\top,\qquad y_t=S_tq_t .
+\end{align}
+Both scalar gates are learned per head; the forget-gate bias starts
+at three. This implements the published recurrence in a simplified
+scaffold, not the published optimized kernels.
+
+The GRU control uses width 44 and an output projection within the same
+two-block residual scaffold. The Transformer uses width 52, four heads,
+causal scaled dot-product attention, and no short convolution or memory
+output gate. Width adjustments put the five models near 55,000 parameters.
+Exact block equality and parameter equality cannot both be achieved
+across these alternatives; differences are disclosed rather than
+hidden behind the phrase matched models.
+
+\subsection{Complexity and the price of reversibility}
+For equal key and value head dimension $d$, reference training materializes
+$T$ Gram and cross matrices: $O(Td^2)$ activation storage and $O(Td^3)$
+direct-solve work, before batch/head multipliers and projections.
+Sequential inference with a direct solve uses $O(d^3)$ work per token.
+Recursive inverse updates could reduce algebraic cost, but are not the
+measured implementation and need attention to repeated downdates.
+
+A bounded-window implementation needs $O(Ld)$ additional state to retain
+the contributions that will expire. State therefore does not grow with
+elapsed sequence length at fixed $L$, but does grow with the retention
+horizon. Dense attention has a different cost profile and highly
+optimized kernels. An asymptotic distinction cannot establish practical
+speed superiority on this small CPU experiment. MesaNet's efficient
+implementation is a separate, substantially more mature contribution.
+
+\subsection{The guarantee does not propagate automatically through depth}
+The ledger theorem assumes fixed stored features. In a multilayer
+causal network, a later key or value may already depend on an earlier
+token. Removing the earlier token's direct outer product does not remove
+that indirect effect. A later atom can still carry its information.
+
+For a scalar counterexample, an earlier token contains a secret $z=1$.
+A later value copies it, producing $(k,v)=(1,z)$. Remove the earlier
+atom but retain the later one. With $\lambda=1$, the read at $q=1$
+is $1/2$. Re-encoding the later token in a history where the secret
+never appeared could instead give $v=0$ and read zero. Both computations
+correctly solve ridge regression on their stored features; they still
+give different answers.
+
+The byte model is consequently not an exact neural-unlearning system.
+Equivalence to a history with an event removed requires replaying its
+dependent features or restricting encoders so retained features are
+independent of that event. Recipient-local encoders followed by editable
+aggregation are one possible restriction. This study does not train
+such a language system. Across two layers, an input can influence
+outputs beyond the finite window of one layer.
+
+\section{Independent experimental protocol}
+
+\subsection{Corpus and prediction target}
+The corpus is Tiny Shakespeare from Karpathy's \texttt{char-rnn}
+repository, pinned to this commit:
+\begin{quote}\small
+\texttt{6f9487a6fe5b420b7ca9afb0d7c078e37c1d1b4e}
+\end{quote}
+It contains 1,115,394 bytes; \texttt{data/manifest.json} records the
+exact URL and SHA-256. Raw byte IDs eliminate tokenizer fitting.
+
+The first 80\% of bytes are training data, the next 10\% validation,
+and the last 10\% test. Splits precede window formation, and no window
+crosses a split boundary. The contiguous split tests later sections
+of one corpus, not generalization across independent domains.
+
+Models receive 96 bytes and predict their 96 successors. The current
+byte can affect its next-byte prediction, as in ordinary autoregression.
+Evaluation windows do not overlap and states reset between them.
+The first byte supplies context and is not itself scored. Every model
+scores the same targets; incomplete trailing windows are omitted.
+
+\subsection{Optimization and selection}
+Seeds 0, 1, and 2 each run 1,200 updates, batch size eight, context
+96: \TokensPerRun{} predicted training bytes per run. AdamW uses
+learning-rate scale $0.002$, weight decay $0.01$, a 50-step warmup,
+and cosine decay to one fifth of the scale. Gradient norm is clipped
+to one. There is no neural hyperparameter search. The token budget is
+approximately one corpus pass, with randomly sampled windows; it
+does not establish convergence.
+
+A separate random generator supplies batch positions, so parameter
+count cannot change the minibatch sequence. Validation occurs every
+200 steps on 128 evenly spaced nonoverlapping windows. Each run saves
+its minimum-validation checkpoint, then evaluates it once on all
+complete nonoverlapping test windows. Checkpoints retain configuration,
+selected step, and learned weights. Raw results include hashes, counts,
+curves, and timings.
+
+The uncertainty unit is initialization seed. We report means and
+sample standard deviations over three seeds. This does not capture
+uncertainty across corpora, scales, implementations, or hyperparameters,
+and the experiment is too small for broad superiority claims.
+
+\subsection{A classical diagnostic}
+After the early neural runs, we added interpolated byte n-grams to
+assess task difficulty. Counts fit only the training split. Order
+$\{3,4,5\}$ and interpolation strength $\{1,5,20\}$ are selected on
+the same validation windows, followed by one evaluation on the neural
+models' test targets. Context is restricted to the current window.
+
+For context count $n$ and successor count $n_y$, interpolation is
+$p(y)=(n_y+a p_{\rm lower}(y))/(n+a)$, with a smoothed unigram base.
+The count model is not parameter matched, has a variable-sized table,
+and receives a small validation search. It is a diagnostic rather
+than an efficiency comparison. Its inclusion matters because beating
+an undertrained Transformer alone is weak evidence when a simple
+count model remains competitive.
+
+\subsection{Relational simulation}
+Each recipient has a fixed normalized Gaussian key in $\R^{16}$ and
+one of three true preferences. The reported target is one-hot. After
+initialization, 80 events pick recipients uniformly. With probability
+$0.2$, a currently active recipient withdraws; otherwise the recipient
+becomes or remains active and changes to one of the other two
+preferences. Inactive recipients can return.
+
+After every event we query all active recipients, measuring mean
+squared prediction error, incorrect action argmaxes, and error on the
+just-set or revised recipient. The last metric exposes a tension
+between immediate adaptation and retaining the collective active set.
+
+Controls are the exact ledger, append-only ridge with the same
+regularizer $0.01$, sequential delta memory, and the latest report
+table. All receive the same IDs, events, and permission mask.
+Append-only ridge retains obsolete reports deliberately: it is an
+ablation of replacement, not a competitive database design.
+Delta step size is chosen from $\{0.1,0.3,0.5,0.7,1.0\}$ on eight
+disjoint tuning seeds with 24 recipients; selection gives $\beta=0.5$.
+
+Evaluation uses 32 new paired seeds per condition: eight, sixteen,
+or thirty-two recipients; sixteen recipients with identical keys in
+pairs; and sixteen recipients with a 20\% independent chance of
+reporting a wrong action. In the last condition, true preferences
+are known only to the evaluator. No learner can infer an isolated
+incorrect report's true value without additional evidence.
+
+Periodically an explicitly unauthorized write is attempted.
+Rejection tests the permission boundary, not resistance to successful
+authentication forgery. Queries to withdrawn IDs are denied.
+Every baseline receives the same permission mask, so refusal is
+not counted as a learned ridge advantage.
+
+\section{Results}
+
+\subsection{Whole-model language prediction}
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Model & Parameters & Val.\ BPB & Test BPB, mean $\pm$ SD & Train s\\
+\midrule
+\tableinput results/lm_table.tex
+\bottomrule
+\end{tabular}
+\caption{Fresh language runs: three seeds per row, equal training tokens,
+lower BPB is better. Train seconds are mean optimizer-loop times on
+this CPU implementation under concurrent jobs, not controlled
+hardware-efficiency measurements.}
+\label{tab:lm}
+\end{table}
+
+\begin{figure}[ht]
+\centering\includegraphics[width=.95\linewidth]{figures/learning.pdf}
+\caption{Validation learning curves; shading is one sample standard
+deviation across three seeds. Every checkpoint considered for
+selection is shown.}
+\label{fig:learning}
+\end{figure}
+
+Table~\ref{tab:lm} demonstrates that the ridge layer trains within a
+complete autoregressive model. It does not establish that revocation
+causes predictive quality. Full-prefix versus finite-window ridge
+directly measures expiring contributions. GRU and gated-delta controls
+prevent a favorable Transformer comparison from being mistaken for
+superiority over recurrent alternatives.
+
+The finite window is worse on average: \WindowBPB{} versus
+\RidgeBPB{} BPB. Only one of its three paired seeds improves over
+full-prefix ridge. Both GRU and the gated-delta control beat full-prefix
+ridge in every paired seed. Thus this iteration does not establish
+a predictive benefit from expiry, even though its state-editing
+operation works as specified.
+
+The selected n-gram has order \NgramOrder{}, interpolation strength
+\NgramAlpha{}, and test score \NgramBPB{} BPB. This strong diagnostic
+further limits any claim based on the small Transformer baseline.
+The experiment tests small models trained briefly on a narrow corpus.
+It supplies no evidence about instruction following, reasoning, broad
+knowledge, long-context retrieval, or downstream human assistance.
+
+A reproducible sample from the finite-window seed-zero checkpoint,
+sampling seed 11 and temperature $0.8$, is saved in
+\texttt{results/sample.txt}. It contains recognizable word fragments
+but incoherent sentences. A complete model here means that the
+whole byte-prediction pipeline was trained; it does not mean a
+fluent conversational assistant was obtained.
+
+No preference labels transfer into the byte models. The language
+model never sees the recipient simulator, and the simulator does
+not ask a trained language model to infer wishes. The connection is
+the shared quadratic memory algebra, with different features and
+different semantics for the active set.
+
+\subsection{Revision, capacity, and incorrect reports}
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Condition & Ledger & Append-only & Delta & Latest table\\
+\midrule
+\tableinput results/care_table.tex
+\bottomrule
+\end{tabular}
+\caption{Incorrect active preference predictions, percent, over 32
+paired seeds per condition. These are abstract action errors, not
+observed human harms. All methods use the same permission mask.}
+\label{tab:care}
+\end{table}
+
+At low load, replacing an association is substantially better than
+counting obsolete reports as current evidence. Near capacity, ledger
+error is about 0.04\%, versus about 20.7\% for tuned delta. Exact
+latest-value lookup has zero error under truthful, correctly addressed
+reports. Thus lookup matches or beats the ledger on the task that
+motivates addressability.
+
+The associative result is still informative: a compressed feature
+readout benefits from exact updates. But the study has not shown a
+task where regression is preferable to using the provided address
+directly. Such a task would require uncertain or compositional
+queries that benefit from shared features while retaining a separate
+authority for edits.
+
+With thirty-two recipients, ledger error rises to about 13.9\%.
+Colliding recipient pairs yield about 27.9\%. Erroneous reports
+yield about 18.9\%, nearly matching the latest-value table. The
+ledger faithfully replaces reports without establishing truth.
+Care therefore requires a further theory of evidence and action;
+exact replacement alone cannot supply it.
+
+\begin{figure}[ht]
+\centering\includegraphics[width=\linewidth]{figures/capacity.pdf}
+\caption{Aggregate retention and immediate edit response are different
+objectives. Delta can fit the just-revised target while disturbing
+others. The ledger optimizes the active-set objective, which can
+compromise a new target when the feature space is overloaded.}
+\label{fig:capacity}
+\end{figure}
+
+At high load, delta often predicts the just-revised target correctly
+despite substantially worse error over all active recipients.
+The ledger grants no absolute priority to recency. Calling the
+collective objective automatically more loving would silently
+choose a rule for trading one participant's interests against
+another's. We expose both measurements instead.
+
+\subsection{Numerical and behavioral verification}
+For tested double-precision random inputs, parallel ridge and an
+independently written sequential active-set solve agree within
+$3.2\times10^{-15}$ maximum absolute error. Finite-difference gradient
+checks pass for both full-prefix and expiring reads. Changing future
+tokens leaves earlier logits unchanged in every tested model.
+
+Across 160 evaluation episodes, incremental ledger coefficients
+agree with complete active-record reconstruction within approximately
+$1.6\times10^{-13}$. The exact value is in
+\path{results/summary.json}. Unauthorized writes and malformed
+replacements leave the tested state unchanged. Withdrawn IDs
+return no authorized action. These verify implementation contracts,
+not untested guarantees about security, neural deletion, or concern.
+
+\section{What failed, and what would constitute progress}
+
+\subsection{The strong hypothesis remains unsupported}
+This experiment does not show a revolutionary Transformer replacement.
+The finite-window variant tests a narrow intervention on an existing
+memory family. A favorable language score would not establish love
+in a full human sense. A poorer score would not invalidate consent
+or revision; it would reject the proposed link between those
+requirements and this language design.
+
+The strongest objection is concrete: with known recipient IDs and
+truthful reports, a latest-value table solves the task exactly and
+more simply. The neural objection is also concrete: competent
+recurrent controls are included, and avoiding attention does not
+establish broad superiority. These outcomes should shape a successor
+rather than be omitted from a positive narrative.
+
+\subsection{Four requirements for a stronger successor}
+First, a useful task must require generalization across relations
+while retaining authoritative edit control. Otherwise memory
+compression introduces errors without an offsetting benefit.
+Queries might compose several attributes, but strong baselines
+must receive those attributes too.
+
+Second, uncertainty about a report must influence action.
+A quantity such as $q^\top G^{-1}q$ has a statistical interpretation
+only under specified feature and noise assumptions. It is not moral
+confidence or permission to intervene. Repeated observations,
+clarification, and abstention require an explicit cost model and
+controls with the same information.
+
+Third, revision must account for feature dependencies. Full replay
+after an edit is a useful correctness reference. Efficient
+alternatives should preserve it or quantify their deviation.
+Removing a visible state atom while leaving copies in later
+atoms does not solve the stronger problem.
+
+Fourth, sequence-model claims need scale: efficient kernels,
+matched token and compute budgets, broader corpora, long-context
+retrieval, and generalization across independent distributions.
+The engineering question is whether useful editability has an
+acceptable cost in state size, throughput, and accuracy.
+The outcomes cannot be announced before the experiments.
+
+\subsection{A feasible direction, not an announced result}
+One possible successor combines recipient-local encoders,
+editable cross-recipient aggregation for compositional queries,
+and a decision layer handling action costs and permission.
+If each local encoder sees only its current authorized record,
+replacement does not require claiming that a shared recurrent
+history has been erased. Collisions and capacity still matter.
+
+This could be useful within an assistant without replacing all
+language modeling. It is a consequence of the counterexamples,
+not an implemented or measured successor. The present artifact
+implements the fixed-feature ledger and the complete byte models
+described in this paper.
+
+\section{Reproducibility and artifact boundaries}
+The artifact contains implementations, a pinned corpus, fourteen
+primary research PDFs with extracted text and metadata, the protocol,
+all fifteen neural checkpoints, learning curves, per-seed relational
+results, generated tables and figures, bibliography, and manuscript
+source. No external model API is needed. Computation uses CPU
+PyTorch and NumPy; the platform and code hashes are recorded in
+\texttt{results/provenance.json}.
+
+This is readable reference code, not a fused GPU kernel or a
+production consent service. The ledger is a trusted in-process
+structure; authentication and real action execution are external.
+The checkpoints contain weights learned from public text.
+Relational experiments contain generated preferences only.
+
+Neural variants use fixed hyperparameters. The later n-gram
+diagnostic receives a small validation search. Test data select
+neither neural configuration, retention window, nor checkpoint.
+Every scheduled seed is reported, including unfavorable outcomes.
+The paper is a research draft; no peer-review acceptance or external
+validation is implied.
+
+\section{Conclusion}
+A computational fragment of love can be attempted by making
+another participant's current relation identifiable, revisable,
+and withdrawable. A ridge ledger implements this fragment for
+fixed features and permits exact statements about what an edit
+changes. Its regression operation is differentiable and trainable
+inside a complete attention-free byte model.
+
+The measured results do not support a revolutionary architecture
+claim. Established algorithms supply the regression mechanism;
+exact lookup wins the addressed preference task; feature collisions
+cause failures; and removing a contribution does not erase its
+indirect neural descendants. The useful scientific object is the
+explicit connection between a care requirement, a mathematical
+state transition, and a falsifiable experiment.
+
+\appendix
+\section{Complete seed-level language results}
+\begin{longtable}{lrrrr}
+\toprule
+Model & Seed & Selected step & Validation BPB & Test BPB\\
+\midrule
+\endhead
+\tableinput results/lm_runs.tex
+\bottomrule
+\end{longtable}
+
+\section{Executable algorithm descriptions}
+\subsection{An authorized relation edit}
+\begin{enumerate}
+\item Receive the recipient ID and authorization result. Reject
+an unauthorized event without changing statistics.
+\item Validate a proposed replacement's key, value, and weight.
+\item If an old active record exists, subtract its contributions.
+\item For withdrawal, remove its address and deny later reads.
+For a set, store the new tuple and add its contributions.
+\item Solve $GW=C$ for an authorized query and return $W^\top q$.
+An inactive address receives no authorized prediction.
+\end{enumerate}
+Records are retained so their contributions can actually be
+subtracted. An implementation that omitted them and accepted only
+an ID could not perform every required deletion.
+
+\subsection{A training-time finite-window ridge read}
+\begin{enumerate}
+\item Project representations to queries, keys, values, write
+weights, and an output gate.
+\item Apply the short causal convolution and normalize head
+queries and keys.
+\item Form weighted outer products and prefix sums.
+\item Subtract the prefix $L$ positions earlier.
+\item Add a strictly positive regularizer and solve each query
+with a batched direct solver.
+\item Apply cross statistics, normalize, gate, and project back
+to the residual stream.
+\end{enumerate}
+Backpropagation differentiates through all projections, prefix
+operations, and solves. The outer text objective trains parameters;
+the inner solution is recomputed from activations.
+
+\section{Source-by-source research audit}
+\begin{longtable}{p{.21\linewidth}p{.35\linewidth}p{.36\linewidth}}
+\toprule
+Primary source & Role here & Claim boundary\\
+\midrule
+\endhead
+\citet{attention} & Historical attention architecture. &
+Our byte decoder does not replicate the translation benchmark.\\[4pt]
+\citet{gru} & Gated recurrent control. &
+We use a library GRU in a different residual scaffold.\\[4pt]
+\citet{linear} & Recurrent linear-attention formulation. &
+Sequence compression does not imply addressed deletion.\\[4pt]
+\citet{mesa} & Closest least-squares memory precedent. &
+The ridge solve is prior art.\\[4pt]
+\citet{mesanet} & Scalable regression-memory context. &
+We reproduce neither its kernels nor its large-scale results.\\[4pt]
+\citet{longhorn} & Derivation from online objectives. &
+Our active-set objective is not Longhorn.\\[4pt]
+\citet{delta} & Error-correcting associative memory. &
+We do not implement its parallel training kernel.\\[4pt]
+\citet{gated_delta} & Gated-delta recurrence. &
+Our surrounding architecture and scale differ.\\[4pt]
+\citet{mamba2} & Structured sequence operators. &
+Discussed, not experimentally evaluated here.\\[4pt]
+\citet{titans} & Learned test-time memory. &
+No Titans model is trained or score borrowed.\\[4pt]
+\citet{cirl} & Assistance relative to another's objective. &
+Direct reports do not implement CIRL.\\[4pt]
+\citet{offswitch} & Intervention and deference. &
+A permission mask is not learned off-switch behavior.\\[4pt]
+\citet{deletion} & Limits of deletion/privacy equivalence. &
+Our theorem concerns fixed records.\\[4pt]
+\citet{deletion_attacks} & Leakage through before/after releases. &
+We claim no protection from prior outputs.\\
+\bottomrule
+\end{longtable}
+
+\section{Failure cases as specification tests}
+\paragraph{Different people at one key.}
+Two active recipients share $k$ and prefer different actions.
+Regression cannot give distinct answers to the same feature query;
+ID lookup can. Better optimization cannot fix the missing distinction.
+
+\paragraph{An authorized but incorrect report.}
+The ledger correctly replaces a target that happens to be wrong.
+Authorization establishes who may edit, not whether a report is true.
+
+\paragraph{Overloaded shared memory.}
+The active targets exceed what the chosen feature dimension
+represents well. Least squares distributes error. Scoring only
+the newest recipient would hide losses to others.
+
+\paragraph{Withdrawal after an output was observed.}
+An observer remembers a prior prediction even after the current
+memory excludes the record. Recomputing a state does not remove
+the observer's information.
+
+\paragraph{A later feature copied a withdrawn secret.}
+Direct removal leaves the scalar example's output at $0.5$,
+while replay without the secret yields zero. Deletion from a
+stored-feature ledger and deletion from the causal computation
+are different properties.
+
+\paragraph{False external authentication.}
+If a caller falsely labels a write authorized, the ledger cannot
+recover the real identity from a Boolean. Tests cover rejection
+of explicitly unauthorized events, not a complete security system.

@@ -1,0 +1,6 @@
+{"tag": "mediation_care_uniform_s1_n1000", "step": 200, "loss": 0.5040870904922485, "validation": 0.5001443661749363, "seconds": 48.16245766496286}
+{"tag": "mediation_care_uniform_s1_n1000", "step": 400, "loss": 0.490027517080307, "validation": 0.4980124393478036, "seconds": 101.70378956699278}
+{"tag": "mediation_care_uniform_s1_n1000", "step": 600, "loss": 0.5160257816314697, "validation": 0.49577802885323763, "seconds": 151.733358243946}
+{"tag": "mediation_care_uniform_s1_n1000", "step": 800, "loss": 0.49281954765319824, "validation": 0.4960063574835658, "seconds": 197.12114213197492}
+{"tag": "mediation_care_uniform_s1_n1000", "step": 1000, "loss": 0.4780593812465668, "validation": 0.4948320332914591, "seconds": 238.74544708500616}
+{"tag": "mediation_care_uniform_s1_n1000", "kind": "uniform", "task": "care", "seed": 1, "parameters": 47434, "used_parameters": 47304, "best_step": 1000, "validation": 0.4948320332914591, "training_targets": 1536000, "wall_seconds": 238.76066435000394, "checkpoint_sha256": "b8a74f39226732a3bb8b3d28dd69f76a96f1688e3813d142ef3bfebd7c9103a7"}

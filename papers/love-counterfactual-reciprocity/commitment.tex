@@ -1,0 +1,334 @@
+\section{Independent continuation: mediation with owned evidence}
+\label{sec:commitment}
+
+This investigation begins with two requirements, rather than with the
+earlier response-projection result. First, an update should account for
+all retained associations, including correlations between their keys.
+Second, a participant should be able to replace or withdraw a particular
+contribution without requiring an unexplained global forgetting gate.
+The two requirements lead to related algebra but different storage and
+authority requirements. Keeping that distinction explicit is the main
+purpose of this continuation.
+
+\subsection{A novelty audit changes the interpretation}
+
+The independently derived sequence recurrence below matches the central
+MesaNet construction: retain key--key and key--value statistics and
+solve a regularized linear system at readout \citep{mesanet}.
+We therefore call it a \emph{Mesa-style ridge mixer}; it is not a new
+invention of optimal associative memory. Our small reference uses dense
+four-dimensional solves and an affine doubling scan, rather than its
+chunked conjugate-gradient implementation and large-scale experiments.
+This source overlap is a finding of the investigation, not something
+to conceal behind the paper's title.
+
+Kalman Linear Attention independently establishes a probabilistic,
+scan-compatible route to recurrent sequence mixing \citep{kla}.
+Our recurrence has no learned process-noise law or corresponding claim
+of exact latent-state filtering. Classical linear attention establishes
+the broader recurrent key--value aggregation precedent
+\citep{linearattention}. Longhorn and MIRAS, discussed earlier, further
+limit any claim that an optimization interpretation alone constitutes
+architectural novelty.
+
+For deletion, \citet{exactdelete} formalize comparison with learning from
+the retained data. \citet{truedelete} explain why such comparisons do
+not automatically guarantee privacy, especially when records and deletion
+requests depend on earlier releases. Our guarantee is narrower still:
+equality of specified sufficient statistics for fixed records. It covers
+neither trained encoder parameters nor already released outputs.
+
+\subsection{Mediation as a retained-association objective}
+
+For one head, let $k_i\in\R^d$ be a key, $v_i\in\R^m$ a value,
+$w_i>0$ an input weight, and $0<a_i<1$ a retention factor.
+The weight of record $i$ at step $t$ is
+$\omega_{ti}=w_i\prod_{j=i+1}^{t}a_j$.
+Define the quadratic objective
+\begin{equation}
+ J_t(M)=\lambda\norm{M}_F^2+
+ \sum_{i=1}^{t}\omega_{ti}\norm{v_i-M^\top k_i}^2,
+ \qquad M\in\R^{d\times m},\quad\lambda>0.
+ \label{eq:owned-objective}
+\end{equation}
+The word mediation has a precise meaning here: choose one map by
+minimizing the total weighted disagreement with retained associations.
+It does not imply that incompatible human interests have an objectively
+correct least-squares compromise.
+
+Maintain
+\begin{align}
+ A_t&=a_tA_{t-1}+w_tk_tk_t^\top, & A_0&=0,\\
+ B_t&=a_tB_{t-1}+w_tk_tv_t^\top, & B_0&=0.
+ \label{eq:owned-state}
+\end{align}
+For current query $q_t$, read
+\begin{equation}
+ y_t=q_t^\top(\lambda I+A_t)^{-1}B_t.
+ \label{eq:owned-read}
+\end{equation}
+The implementation solves $(\lambda I+A_t)z_t=q_t$ and evaluates
+$z_t^\top B_t$, avoiding a separate solve for every value coordinate.
+The ridge prior is not discounted; only accumulated data statistics are.
+
+\begin{proposition}[Unique quadratic mediator]
+The objective in Equation~\eqref{eq:owned-objective} has the unique
+minimizer $M_t=(\lambda I+A_t)^{-1}B_t$.
+\end{proposition}
+\begin{proof}
+Expanding the objective and differentiating gives
+$\nabla_M J_t=2(\lambda I+A_t)M-2B_t$.
+Every weighted outer product in $A_t$ is positive semidefinite, so
+$\lambda I+A_t\succeq\lambda I\succ0$. The stationary point is
+therefore the unique minimum. Induction on the recurrence identifies
+$A_t$ and $B_t$ with their weighted sums.
+\end{proof}
+
+The effective coefficient of an earlier value is
+$\omega_{ti}q_t^\top(\lambda I+A_t)^{-1}k_i$.
+It can be negative. This read is not a convex weighted average and
+does not assign probabilities to past tokens. Although the inverse
+matrix resembles a Gaussian parameter covariance under an assumed
+regression model, neural keys and weights trained on byte loss do
+not make it calibrated uncertainty about human preferences.
+
+Two geometry controls preserve the trainable projections and replace
+the read matrix by
+\[
+ D_t=\lambda I+\diag(A_t),\qquad
+ S_t=\left(\lambda+\operatorname{tr}(A_t)/d\right)I.
+\]
+The diagonal control retains coordinate-specific mass; the scalar control
+retains only average mass. Their raw values can have different scales,
+which motivates reporting both original and gain-adjusted errors in the
+fixed-feature diagnostic below. In the language experiment all three
+variants can instead learn their common output projections end to end.
+
+\subsection{Replacing a contribution requires its identity}
+
+For a finite active set $R$ of independent records, set retention to one
+and assign each record a stable identifier and owner. A record contributes
+$wkk^\top$ and $wkv^\top$ to the two statistics. Replacing it subtracts
+the old pair and adds the new one. Withdrawing an owner subtracts all
+of that owner's active contributions.
+
+\begin{proposition}[Equality after factor withdrawal]
+Suppose each retained record's key, value, and weight are fixed independently
+of withdrawn records, and encoder parameters do not change. Removing the
+withdrawn factors produces the same $A,B$ and all query readouts as rebuilding
+the ledger solely from the retained records, in exact arithmetic.
+\end{proposition}
+\begin{proof}
+Subtraction cancels the withdrawn terms from both sums, leaving exactly
+the retained sums. The ridge term is unchanged. The positive-definite
+linear system therefore has the same solution for every query.
+\end{proof}
+
+This is not a theorem about deleting a token from the stacked language
+model. Later layers, the local convolution, and subsequent token features
+can depend on that token. Consider two scalar records with unit keys,
+where $x_1=2$ and $x_2=3$, and a contextual value encoder produces
+$v_1=x_1$ and $v_2=x_2+x_1$. Removing the first factor leaves
+$v_2=5$, whereas independently encoding the retained record gives $3$.
+With ridge $0.1$, the readouts are $5/1.1$ and $3/1.1$ respectively.
+The implementation reproduces this disagreement. Exact factor subtraction
+cannot erase influence that was copied into another factor.
+
+Nor do aggregate statistics alone identify which factor to remove.
+With identical keys, assigning values $+1,-1$ to owners A and B, or
+swapping those assignments, gives the same aggregate $A,B$.
+Withdrawing A must yield different retained readouts in the two cases.
+Thus no deterministic removal operation using only those identical
+aggregates and the owner label can implement both correctly.
+The ledger stores the owner-to-factor association explicitly.
+
+There are also two distinct noninterference claims. Deleting a factor
+from a shared associative model can change predictions for other records
+because they share geometry. Separating each owner's ledger prevents
+such changes across owners. Within an owner's ledger, mediation still
+couples that owner's associations. The demonstration uses separate
+branches for this reason; it does not claim the shared byte-model state
+has person-level isolation.
+
+\subsection{The Rebis connection and an executable care fragment}
+
+The current Rebis documentation states that square branches receive
+isolated input snapshots and that their actual answers enter a mediator
+in source order. Its cost account also charges for the branches that run.
+These observations motivate separate owner branches, explicit returned
+evidence, and a visible cost for acting. They do not imply that an LLM
+mediator is commutative, nor prove any new categorical property of this
+neural implementation. The inspected revision and document hashes are
+recorded with this cohort.
+
+The typed demonstration accepts an owner's positive or negative report,
+replaces a report with the same identifier, and withdraws all active
+contributions on request. A query for another owner's branch uses that
+branch's statistics. Assistance is offered only for an active permitted
+record with positive predicted benefit after half the supplied helper
+cost. After withdrawal, the branch abstains. No owner is authenticated
+by this code; identifiers and authority are supplied inputs.
+
+A literal key--value dictionary with the same owner separation is a
+strong reference for this demonstration and makes the same decisions.
+The demonstration therefore establishes executable semantics, not a
+neural advantage. Its six events are not a welfare benchmark or evidence
+of learned empathy. The nontrivial predictive question lies in unseen
+associations and byte prediction, which are evaluated separately.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/commitment_architecture.pdf}
+\caption{Shared algebra, different guarantees. The sequence model
+compresses contextual evidence into two recurrent statistics. The owned
+ledger additionally stores independent identified factors, enabling
+their exact subtraction. The withdrawal theorem applies to the ledger,
+not to the contextual language-model path.}
+\end{figure}
+
+\subsection{Independent language-model protocol}
+
+Fifteen fresh fits compare full, diagonal, and scalar ridge mixers,
+GRU, and a causal Transformer, with three seeds each. All have two
+residual blocks, pre-normalization, a causal depthwise convolution of
+width three before the mixer, width-$2D$ GELU feedforwards, and tied
+byte embeddings/output weights. The three ridge variants have six heads,
+four key dimensions and eight value dimensions per head at width 48.
+GRU has width 44. Transformer has width 48 and four attention heads with
+rotary positions. Recurrent variants have no absolute positional input.
+
+Keys and queries are normalized to unit norm, values use $\tanh$, read
+gates use sigmoid, and positive write weights use softplus plus $10^{-4}$.
+Retention is sigmoid with initial bias 3. The ridge is fixed at 0.1.
+The local convolution and tied embeddings differ from earlier cohorts,
+so improvements across cohorts cannot be attributed to the mixer alone.
+The current matched comparisons are the relevant ones.
+
+Each run receives 1800 updates of batch 12 and length 128: 2,764,800
+predicted training bytes. AdamW uses scale 0.002, a 50-step warmup, cosine
+decay to 20\% of scale, weight decay 0.01 and gradient clipping at 1.
+Training positions are identical across variants within a seed.
+Validation every 200 updates uses 256 windows and selects one checkpoint;
+512 test windows are evaluated after selection. Corpus hashes are checked
+against the recorded official WikiText-2-raw transformation.
+
+These are sampled-window bits per byte, not official word perplexity.
+Earlier cohorts have already exposed this corpus to architecture
+development, so the study remains exploratory rather than an externally
+blinded confirmation. No model in this cohort is selected by its test
+score, and all fifteen trained candidates are retained.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Mixer & Parameters & Validation BPB & Test BPB & Seed SD\\
+\midrule
+\tableinput results/commitment_language.tex
+\bottomrule
+\end{tabular}
+\caption{Fresh language-model comparison, three-seed means. Every
+variant includes the same local-convolution and tied-output design
+choices. Parameter counts differ as reported. Lower BPB is better.}
+\end{table}
+
+\input{results/commitment_language_interpretation.tex}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/commitment_language.pdf}
+\caption{Validation learning curves and final test scores. Each small
+point is one training seed. This comparison tests learned prediction;
+the exact-withdrawal identity alone predicts none of these rankings.}
+\end{figure}
+
+\subsection{What full geometry buys with fixed features}
+
+For each of 200 seeds, generate 32 noisy linear key--value observations
+with key dimension 8 and value dimension 16, then predict 128 independent
+query outputs. All keys are normalized correlated Gaussian vectors;
+the generating covariance is $(1-c)I+c\mathbf{1}\mathbf{1}^\top$ for
+$c\in\{0,0.8,0.98\}$. The true coefficient matrix has independent
+standard-normal entries, and observed values receive Gaussian noise
+with standard deviation 0.05. No feature encoder is trained in this
+diagnostic. A zero predictor measures the scale of the target signal.
+
+After the initial diagonal and scalar controls showed large errors,
+we declared an additional scale control. For each method, fit a single
+nonnegative gain to its original 32 observed training pairs:
+$g=\max(0,\langle\hat V,V\rangle/\norm{\hat V}_F^2)$.
+Evaluation query targets never fit this gain. Both raw and rescaled
+results remain visible. This is an exploratory diagnostic refinement,
+not a language-model hyperparameter change.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+ & \multicolumn{3}{c}{Raw MSE} & \multicolumn{3}{c}{Rescaled MSE} & \\
+Correlation & Full & Diag. & Scalar & Full & Diag. & Scalar & Zero\\
+\midrule
+\tableinput results/commitment_geometry.tex
+\bottomrule
+\end{tabular}
+\caption{Independent-query prediction from fixed observations. Each
+row averages 200 seeds; seeds are shared across correlation conditions.
+This deliberately linear task suits ridge regression and is not a
+general-language or human-assistance benchmark.}
+\end{table}
+
+\input{results/commitment_geometry_interpretation.tex}
+
+A rough scale check follows directly from the generator. Since every
+query has unit norm and each coefficient column has identity covariance,
+$\E[(q^\top M_{:,j})^2]=1$. The zero predictor should therefore have
+MSE near one, as observed. For isotropic keys, the approximation
+$A\approx(32/8)I=4I$ gives ridge bias plus observation-noise error
+\[
+ \left(\frac{0.1}{4.1}\right)^2+
+ \frac{0.05^2\,4}{4.1^2}\approx1.2\times10^{-3}.
+\]
+The measured raw full-ridge error is $1.9\times10^{-3}$, on that scale.
+This approximation ignores finite-sample variability of the Gram matrix;
+it is a rough expectation, not an exact predicted benchmark score.
+
+\subsection{Storage, computation, and verification}
+
+The reference doubles affine prefixes in $O(\log T)$ stages, with
+$O(T\log T)$ work, then solves every read independently. Its dense solve
+cost per head is $O(d^3+dm)$ and recurrent storage is $d^2+dm$ scalars.
+An optimized associative scan could reduce prefix work; this implementation
+does not supply such a kernel or claim a measured speed advantage.
+
+Including the convolution history, the two-layer ridge implementation
+stores 768 state scalars per example. All three geometry variants retain
+the full statistics in this reference for direct comparison. Their
+minimal diagonal/scalar states could be smaller, but that optimization
+is not implemented. The GRU stores 264 state scalars. Transformer cached
+inference stores $192+192T$ scalars, excluding weights and temporary
+workspace. These state counts do not equate training memory or FLOPs.
+
+The ledger additionally stores $O(|R|(d+m))$ factor data and owner
+identifiers. Its exact removal capability therefore does not come from
+constant storage independent of the number of active records. The model's
+fixed recurrent-state claim and the ledger's removal claim must not be
+combined into a nonexistent free-unlearning result.
+
+Independent checks compare the quadratic solution with augmented
+least squares, automatic derivatives with numerical derivatives,
+parallel updates with serial ones, and full-sequence predictions with
+streaming execution for all five architectures. A future-token perturbation
+must leave earlier predictions unchanged. Replacement and withdrawal are
+compared with rebuilding the retained records. The contextual counterexample
+is retained as a passing test of the guarantee's boundary.
+For all five selected seed-zero checkpoints, an additional float32 test
+compares complete and incremental evaluation on the first 128 validation
+bytes. The largest logit difference is $8.6\times10^{-6}$ or less;
+the measured cache sizes match the counts above.
+
+The new experiment can establish a local language-model or geometric
+benefit if measured, and it supplies a concrete implementation of
+revisable computational commitments. Existing MesaNet work prevents
+claiming the core memory recurrence as novel. Human love, whole-model
+unlearning, and a state-of-the-art Transformer replacement remain
+separate, unestablished claims.

@@ -1,0 +1,88 @@
+{
+  "tag": "closed_evidence_s0_n1200",
+  "kind": "evidence",
+  "seed": 0,
+  "config": {
+    "kind": "evidence",
+    "task": "care",
+    "width": 32,
+    "layers": 2
+  },
+  "parameters": 17408,
+  "steps": 1200,
+  "best_step": 1200,
+  "validation": 0.5430075383958711,
+  "observed_training_targets": 1890317,
+  "curve": [
+    {
+      "step": 200,
+      "loss": 0.5394775867462158,
+      "validation": 0.5438578430809424,
+      "seconds": 24.3175705029862
+    },
+    {
+      "step": 400,
+      "loss": 0.5078465342521667,
+      "validation": 0.5462406433173677,
+      "seconds": 45.121794630074874
+    },
+    {
+      "step": 600,
+      "loss": 0.4781379699707031,
+      "validation": 0.5440156316753992,
+      "seconds": 65.42946677503642
+    },
+    {
+      "step": 800,
+      "loss": 0.5110982060432434,
+      "validation": 0.5441348903961274,
+      "seconds": 84.75736481905915
+    },
+    {
+      "step": 1000,
+      "loss": 0.48610377311706543,
+      "validation": 0.543805468123614,
+      "seconds": 106.19016474206
+    },
+    {
+      "step": 1200,
+      "loss": 0.4854598343372345,
+      "validation": 0.5430075383958711,
+      "seconds": 129.11945489305072
+    }
+  ],
+  "collections": [
+    {
+      "step": 200,
+      "observations": 14560,
+      "utility": 0.3396881094093942,
+      "query_rate": 0.34356689453125
+    },
+    {
+      "step": 400,
+      "observations": 14580,
+      "utility": 0.32765350202168975,
+      "query_rate": 0.35357666015625
+    },
+    {
+      "step": 600,
+      "observations": 14938,
+      "utility": 0.36523437312780516,
+      "query_rate": 0.347900390625
+    },
+    {
+      "step": 800,
+      "observations": 14757,
+      "utility": 0.3571136451711254,
+      "query_rate": 0.34979248046875
+    },
+    {
+      "step": 1000,
+      "observations": 14644,
+      "utility": 0.35221557419720284,
+      "query_rate": 0.35345458984375
+    }
+  ],
+  "wall_seconds": 129.1315626570722,
+  "checkpoint_sha256": "cbe91184a6bd0bd288bd4ebeda5b82a8d324ae181029ba62b71c5655abe53134"
+}

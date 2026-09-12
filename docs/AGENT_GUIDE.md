@@ -56,6 +56,28 @@ Choose the smallest graph that makes those facts visible.
 Multiple top-level forms share scope and run in order. Bare atoms are symbols,
 not prompts. `nothing` is absence, not the string `"nothing"`.
 
+## Select context before asking a model
+
+`?< selector <refinement> ... >` reads the whole retained archive. A text
+selector keeps subtrees containing all query tokens; nesting refines a scope,
+siblings combine nodes, and `(origin output)` separates run results from source
+or chat. Use `(children)` / `(parent)` for Fibonacci navigation, inclusive
+`(span min max)` and `(charge min max)` filters, and `(take n)` for explicit
+selection limits. A charge is retrieval weight, not authority.
+
+```rebis
+(= evidence ?< (origin output) <"retry" <"queue" <(take 4)>>>>
+   ($ "Explain these observations and identify missing evidence:
+" evidence))
+```
+
+This makes one model call, at `$`. Selector strings are data; input/file loads
+and executable forms are refused inside selectors. Bound selections and arrows
+retain complete immutable tree values; prompt rendering is limited to 1597
+UTF-8 bytes per selection. State missing evidence when a selection is empty.
+`?` continues to recall accepted evidence, and `?~` returns compatible excerpts.
+Only the host's archive is accessible; selection grants no new capabilities.
+
 ## Shape follows dependency
 
 Use arrows only when the next stage needs the previous answer:
@@ -212,3 +234,14 @@ with discarded candidates, and using unbounded `><`. The obsolete
 A complete Rebis program makes its execution inspectable: the source states who
 works, what each call knows, how evidence moves, where disagreement is resolved,
 what is remembered, and what must be true before the result may leave.
+
+## Standard context applications
+
+Capture a tree once with `(# std/archive)` and `(= scope (std-archive) body)`.
+Use `std/retrieve` for limited AND/OR queries and lazy fallback, `std/provenance`
+to separate output, user requirements, advice and speculative attempts, and
+`std/investigate` to pass those views to caller-defined workers. Scope arguments
+are bound trees; bind nested computations before passing them onward. `std/measure`
+reads exact context counts, tokens and charge; `std/list` exposes charge/span
+vectors for `std/linear` and `std/sample`. Empty context is data, errors propagate.
+All existing modules expose a context API; [STD_CONTEXT](STD_CONTEXT.md) maps them.

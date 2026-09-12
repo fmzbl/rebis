@@ -13,7 +13,10 @@
 ; Judge convention, as everywhere in std: a SYMBOL judge mediates
 ; deterministically and fires no model; a prompt or program judge mediates
 ; conventionally and costs one call.
+; Context integration: std-context-apply.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-apply worker value) — the higher-order seam: call `worker` on `value`.
   ;
   ;   worker   a one-argument caller macro, or any expression valid in call-head
@@ -29,7 +32,7 @@
   ;
   ; Example:
   ;   (std-apply summarize incident-report)
-  (_ std-apply ([Apply] (-> (var A) (var B)) (var A)) (var B))
+  (_ std-apply ([Apply] (-> (? A) (? B)) (? A)) (? B))
   (~ std-apply (worker value) '(,worker ,value))
 
   ; (std-compose outer inner value) — `outer` over `inner`'s result.
@@ -47,7 +50,7 @@
   ;
   ; Example:
   ;   (std-compose shorten summarize incident-report)
-  (_ std-compose ([Compose] (-> (var B) (var C)) (-> (var A) (var B)) (var A)) (var C))
+  (_ std-compose ([Compose] (-> (? B) (? C)) (-> (? A) (? B)) (? A)) (? C))
   (~ std-compose (outer inner value) '(,outer (,inner ,value)))
 
   ; (std-flip worker a b) — `worker` with its two arguments swapped.
@@ -64,7 +67,7 @@
   ;
   ; Example:
   ;   (std-flip case-against defence prosecution)
-  (_ std-flip ([Flip] (-> (var D) (var C)) (var A) (var B)) (var C))
+  (_ std-flip ([Flip] (-> ([Pair] (? B) (? A)) (? C)) (? A) (? B)) (? C))
   (~ std-flip (worker a b) '(,worker ,b ,a))
 
   ; (std-twice work) — sequential re-application: the answer feeds the same
@@ -82,7 +85,7 @@
   ;
   ; Example:
   ;   (std-twice tighten-the-argument)
-  (_ std-twice (var A) (var A))
+  (_ std-twice (? A) (? A))
   (~ std-twice (work) '(-> ,work ,work))
 
   ; (std-fan judge left right) — two different branches converged by a judge.
@@ -99,7 +102,7 @@
   ;
   ; Example:
   ;   (std-fan best-account read-the-logs read-the-diff)
-  (_ std-fan ([Fan] (var J) (var A) (var A)) (var A))
+  (_ std-fan ([Fan] (? J) (? A) (? A)) (? A))
   (~ std-fan (judge left right) '([,judge] ,left ,right))
 
   ; (std-fan-three judge a b c) — three-way std-fan, same judge semantics.
@@ -117,6 +120,23 @@
   ;
   ; Example:
   ;   (std-fan-three best-account read-the-logs read-the-diff read-the-tests)
-  (_ std-fan-three ([FanThree] (var J) (var A) (var A) (var A)) (var A))
+  (_ std-fan-three ([FanThree] (? J) (? A) (? A) (? A)) (? A))
   (~ std-fan-three (judge a b c) '([,judge] ,a ,b ,c))
+
+  ; (std-context-apply scope query worker) — Pass a selected tree as an explicit worker argument, independent of nested arrow input.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;
+  ; Example:
+  ;   (std-context-apply scope query worker)
+  ; Cost: One invocation of worker.
+  (~ std-context-apply (scope query worker)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (
+      ,worker
+      selected)))
 )

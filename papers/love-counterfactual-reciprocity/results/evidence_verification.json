@@ -1,0 +1,60 @@
+{
+  "scan_error": 4.440892098500626e-16,
+  "influence_error": 4.440892098500626e-16,
+  "convex_hull_max": 0.8439110941291836,
+  "gradcheck": true,
+  "models": [
+    {
+      "task": "care",
+      "kind": "evidence",
+      "parameters": 17408,
+      "streaming_error": 4.996003610813204e-16,
+      "causal_error": 0.0
+    },
+    {
+      "task": "care",
+      "kind": "evidence_sum",
+      "parameters": 17408,
+      "streaming_error": 7.216449660063518e-16,
+      "causal_error": 0.0
+    },
+    {
+      "task": "care",
+      "kind": "evidence_gru",
+      "parameters": 18312,
+      "streaming_error": 6.661338147750939e-16,
+      "causal_error": 0.0
+    },
+    {
+      "task": "language",
+      "kind": "evidence",
+      "parameters": 50208,
+      "streaming_error": 7.771561172376096e-16,
+      "causal_error": 0.0
+    },
+    {
+      "task": "language",
+      "kind": "evidence_sum",
+      "parameters": 50208,
+      "streaming_error": 6.38378239159465e-16,
+      "causal_error": 0.0
+    },
+    {
+      "task": "language",
+      "kind": "evidence_gru",
+      "parameters": 55088,
+      "streaming_error": 4.996003610813204e-16,
+      "causal_error": 0.0
+    }
+  ],
+  "observable_harm_enumeration": [
+    {
+      "truth": 0,
+      "expected_estimated_harm": 1.0
+    },
+    {
+      "truth": 1,
+      "expected_estimated_harm": 0.0
+    }
+  ]
+}

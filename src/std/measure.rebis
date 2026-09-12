@@ -18,6 +18,8 @@
 ; nothing qualitative — whether a plan is testable, whether a claim forbids an
 ; observation, whether a cause is the right one. Those still cost a call, and
 ; should.
+; Context integration: std-context-count, std-context-tokens, std-context-charge.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
   ; ── the objects ─────────────────────────────────────────────────────────
   ;
@@ -248,7 +250,7 @@
   ; compare its own price to anything.
   ;
   ; Cost: nothing.
-  (_ std-spent (var A) Number)
+  (_ std-spent (? A) Number)
   (~ std-spent () '|([calls] <>)|)
 
   ; (std-known topic) — how many lines the record holds on a subject.
@@ -260,13 +262,13 @@
   ; able to express a threshold rather than only a yes.
   ;
   ; Cost: nothing. The recall underneath was always free; only the judging cost.
-  (_ std-known (var T) Number)
+  (_ std-known (? T) Number)
   (~ std-known (topic) '|([lines] (? ,topic))|)
 
   ; (std-size) — how long this program is.
   ;
   ; Cost: nothing.
-  (_ std-size (var A) Number)
+  (_ std-size (? A) Number)
   (~ std-size () '|([atoms] <>)|)
 
   ; (std-weight text) — the numeric reading of text.
@@ -279,7 +281,7 @@
   ; deterministic shard, a fixed selection that survives a re-run.
   ;
   ; Cost: nothing.
-  (_ std-weight (var T) Number)
+  (_ std-weight (? T) Number)
   (~ std-weight (text) '|([gematria] ,text)|)
 
   ; ── the gate the counting is for ────────────────────────────────────────
@@ -298,7 +300,7 @@
   ;   (std-enough the-retry-queue 3 (build-on-it) (investigate-it))
   ;
   ; Cost: exactly one branch. The counting and the gate are both free.
-  (_ std-enough ([Enough] (var T) Number (var A) (var A)) (var A))
+  (_ std-enough ([Enough] (? T) Number (? A) (? A)) (? A))
   (~ std-enough (topic floor known unknown)
     '(% (std-at-least (std-known ,topic) ,floor) ,known ,unknown))
 
@@ -320,8 +322,44 @@
   ;   (std-cheaper-than baseline (a-rewrite-of <>) (adopt) (keep))
   ;
   ; Cost: whatever `work` costs, plus one branch. Every measurement is free.
-  (_ std-cheaper-than ([Cheaper] Number (var W) (var A) (var A)) (var A))
+  (_ std-cheaper-than ([Cheaper] Number (? W) (? A) (? A)) (? A))
   (~ std-cheaper-than (old work accepted rejected)
     '(= before (std-spent)
         (= spent {,work (std-add (std-spent) |(^ before)|)}
-           (% (std-under spent ,old) ,accepted ,rejected)))))
+           (% (std-under spent ,old) ,accepted ,rejected))))
+  ; (std-context-count scope) — Read exact selected-node cardinality, including zero for an empty tree.
+  ;
+  ;   scope   bound tree, pure selection expression, or pure selection macro.
+  ;
+  ; Example:
+  ;   (std-context-count scope)
+  ; Cost: nothing; zero model calls.
+  (_ std-context-count ContextTree Number * 0)
+  (~ std-context-count (scope)
+    '|([context-count]
+      ,scope)|)
+
+  ; (std-context-tokens scope) — Sum occupied lexical tokens, including whitespace, over selected nodes. Overlapping nodes count their shared tokens twice.
+  ;
+  ;   scope   bound tree, pure selection expression, or pure selection macro.
+  ;
+  ; Example:
+  ;   (std-context-tokens scope)
+  ; Cost: nothing; zero model calls.
+  (_ std-context-tokens ContextTree Number * 0)
+  (~ std-context-tokens (scope)
+    '|([context-tokens]
+      ,scope)|)
+
+  ; (std-context-charge scope) — Sum stored charge over selected nodes. Overlap is counted per node; charge is not truth.
+  ;
+  ;   scope   bound tree, pure selection expression, or pure selection macro.
+  ;
+  ; Example:
+  ;   (std-context-charge scope)
+  ; Cost: nothing; zero model calls.
+  (_ std-context-charge ContextTree Number * 0)
+  (~ std-context-charge (scope)
+    '|([context-charge]
+      ,scope)|)
+)

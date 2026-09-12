@@ -77,7 +77,9 @@
   <section id="language">
     <h2>2. Language</h2>
     <pre><code>program := expr EOF
-expr    := prompt | symbol | '\'' expr | ',' expr | '(' form ')'
+expr    := context | prompt | symbol | '\'' expr | ',' expr | '(' form ')'
+context := '?&lt;' expr branch* '&gt;'
+branch  := '&lt;' expr branch* '&gt;'
 form    := '~' symbol '(' symbol* ')' expr
          | '#' module | '[' expr ']' expr+
          | '$' expr+ | '^' expr
@@ -85,7 +87,8 @@ form    := '~' symbol '(' symbol* ')' expr
 op      := '-&gt;' | '&lt;-'</code></pre>
     <p>Operators occur first and chains associate left. Thus
       <code>([M] A B ...)</code> contains one mediator and one or more branches.
-      Only quoted strings fire models. Bare atoms name macros and lexical
+      Quoted strings in executable position fire models; selector strings are
+      data. Bare atoms name macros and lexical
       parameters. Parentheses and square brackets are structural boundaries.</p>
     <table>
       <thead><tr><th>Form</th><th>Pure meaning</th><th>Agent meaning</th></tr></thead>
@@ -96,6 +99,7 @@ op      := '-&gt;' | '&lt;-'</code></pre>
         <tr><td><code>(# module)</code></td><td>lexical module import</td><td>load definition-only host-resolved hypersigil exports</td></tr>
         <tr><td><code>'tree</code> / <code>,x</code></td><td>syntax template / splice</td><td>construct Rebis code without firing a model</td></tr>
         <tr><td><code>($ a b)</code></td><td>pure text composition</td><td>assemble one prompt without running operands</td></tr>
+        <tr><td><code>?&lt; selector &lt;refinement&gt; ... &gt;</code></td><td>structural context selection</td><td>return charged tree values without a model call</td></tr>
         <tr><td><code>(^ E)</code></td><td>involutive orientation dual</td><td>exchange <code>-&gt;</code>/<code>&lt;-</code>; expand calls before dualizing</td></tr>
         <tr><td><code>([M] A B)</code></td><td>explicit convergence</td><td>run branches, then execute mediator program M over their answers</td></tr>
         <tr><td><code>(&lt;- a b)</code></td><td>reverse value flow</td><td>run b, supply its answers to a</td></tr>
@@ -154,6 +158,27 @@ op      := '-&gt;' | '&lt;-'</code></pre>
     <p>The formatter preserves singleton grouping, flattens like-operator
       chains, preserves operand order, and breaks forms wider than sixty columns.
       Parsing errors carry a UTF-8 byte offset for editor diagnostics.</p>
+  </section>
+
+  <section id="structural-context">
+    <h3>2.6 Structural context</h3>
+    <p><code>?&lt; "asd" &lt;"fgh"&gt;&gt;</code> selects retained entries containing
+      both lexical tokens. A nested branch refines its incoming nodes; sibling
+      branches form an ordered union with duplicate nodes removed. Explicit
+      <code>(children)</code> and <code>(parent)</code> navigate within an entry.
+      Origin, token-span and charge filters expose the same structure.</p>
+    <p>The retained archive covers program source, inputs, outputs and host-supplied
+      chat. Its tokens preserve text, UTF-8 byte spans and nonnegative charge in
+      Fibonacci-sized trees. Results stay typed through bindings and arrows.
+      Model prompts receive bounded excerpts, while the full selection remains
+      available internally. Archive access does not promote text into accepted
+      evidence; charge is a retrieval weight, not a truth score.</p>
+    <p>Selection makes no model calls. A default 8,388,608-unit work budget is
+      shared by nested selectors, with a 65,536-node result limit. Exhaustion
+      produces a diagnostic. Host configuration can lower the work limit to zero.
+      Excerpts are bounded to 1,597 UTF-8 bytes overall and 55 tokens per node.
+      Fibonacci partitioning has no claimed retrieval advantage without measurement.</p>
+    <img src="assets/58_structural_context.svg" alt="Charged context tree, explicit subtree navigation, and bounded rendering at the model boundary">
   </section>
 
   <section id="record">
@@ -312,6 +337,7 @@ evidence 0 line(s)</code></pre>
         <tr><td>arrows never generate</td><td>implemented</td><td>oracle call-count tests</td></tr>
         <tr><td>call count bounded by nodes</td><td>implemented</td><td>orchestration tests</td></tr>
         <tr><td>bounded cached module graph</td><td>implemented</td><td>import, cycle, validation, and resolver tests</td></tr>
+        <tr><td>typed context selection and host archives</td><td>implemented</td><td>navigation, provenance, budget, transport and composition tests</td></tr>
         <tr><td>typed runtime observability</td><td>implemented</td><td>diagnostic and live-event conformance tests</td></tr>
         <tr><td>pizza outputs</td><td>measured</td><td>CLI run and pinned unit test</td></tr>
         <tr><td>LLM answer quality</td><td>not claimed</td><td>provider- and task-dependent</td></tr>

@@ -1,0 +1,7 @@
+{"tag": "mediation_language_bayes_s0_n1200", "step": 200, "loss": 2.4449124336242676, "validation": 3.383143323298804, "seconds": 52.90557629999239}
+{"tag": "mediation_language_bayes_s0_n1200", "step": 400, "loss": 2.111072063446045, "validation": 3.030326988191111, "seconds": 125.45744228397962}
+{"tag": "mediation_language_bayes_s0_n1200", "step": 600, "loss": 1.9717435836791992, "validation": 2.9053814955990394, "seconds": 201.66596822498832}
+{"tag": "mediation_language_bayes_s0_n1200", "step": 800, "loss": 1.948655605316162, "validation": 2.836662347485353, "seconds": 373.5712349660462}
+{"tag": "mediation_language_bayes_s0_n1200", "step": 1000, "loss": 1.9475109577178955, "validation": 2.793250322833599, "seconds": 516.3407271059696}
+{"tag": "mediation_language_bayes_s0_n1200", "step": 1200, "loss": 1.9536418914794922, "validation": 2.7646948448067485, "seconds": 652.5955844670534}
+{"tag": "mediation_language_bayes_s0_n1200", "kind": "bayes", "task": "language", "seed": 0, "parameters": 55682, "used_parameters": 55552, "best_step": 1200, "validation": 2.7646948448067485, "training_targets": 1843200, "wall_seconds": 652.6223515790189, "checkpoint_sha256": "0d6760fa702fb20205d0e33dfae3e88657693d4043b4f4e6ab4160d44ef622e9"}

@@ -1,0 +1,22 @@
+{
+  "kind": "reflection",
+  "seed": 1,
+  "checkpoint_sha256": "9eb4663b63e50ab2dfa5764e9b6b378b3286eb04c2125d0b0975703a1d7dd1ef",
+  "rows": [
+    {
+      "context": 128,
+      "bpb": 2.687558951751162,
+      "target_bytes": 65536
+    },
+    {
+      "context": 256,
+      "bpb": 3.059740385548417,
+      "target_bytes": 65536
+    },
+    {
+      "context": 512,
+      "bpb": 3.3117233623231974,
+      "target_bytes": 65536
+    }
+  ]
+}

@@ -7,8 +7,8 @@
 //! Everything outside `std/` remains host policy, unchanged.
 //!
 //! The sources are ordinary Rebis (see `docs/STD.md` for the design):
-//! structural modules carry no prompt text; exactly two phrasal modules
-//! (`std/canon`, `std/shape`) carry canonical protocol phrasings.
+//! structural modules carry no prompt text; three phrasal modules
+//! (`std/canon`, `std/shape`, `std/grimoire`) carry canonical protocol phrasings.
 
 use crate::agents::ModuleResolver;
 use crate::syntax::ModuleName;
@@ -16,16 +16,17 @@ use crate::syntax::ModuleName;
 /// Name → source for every embedded module, in stable alphabetical order.
 const STD_MODULES: &[(&str, &str)] = &[
     ("std/amend", include_str!("std/amend.rebis")),
+    ("std/archive", include_str!("std/archive.rebis")),
     ("std/assurance", include_str!("std/assurance.rebis")),
     ("std/canon", include_str!("std/canon.rebis")),
     ("std/category", include_str!("std/category.rebis")),
     ("std/committee", include_str!("std/committee.rebis")),
+    ("std/context", include_str!("std/context.rebis")),
+    ("std/control", include_str!("std/control.rebis")),
     (
         "std/correspondence",
         include_str!("std/correspondence.rebis"),
     ),
-    ("std/control", include_str!("std/control.rebis")),
-    ("std/context", include_str!("std/context.rebis")),
     ("std/debate", include_str!("std/debate.rebis")),
     ("std/dialectic", include_str!("std/dialectic.rebis")),
     (
@@ -41,6 +42,7 @@ const STD_MODULES: &[(&str, &str)] = &[
     ("std/group", include_str!("std/group.rebis")),
     ("std/harness", include_str!("std/harness.rebis")),
     ("std/imaginary", include_str!("std/imaginary.rebis")),
+    ("std/investigate", include_str!("std/investigate.rebis")),
     ("std/linear", include_str!("std/linear.rebis")),
     ("std/list", include_str!("std/list.rebis")),
     ("std/loops", include_str!("std/loops.rebis")),
@@ -50,14 +52,16 @@ const STD_MODULES: &[(&str, &str)] = &[
     ("std/meta", include_str!("std/meta.rebis")),
     ("std/mirror", include_str!("std/mirror.rebis")),
     ("std/parallel", include_str!("std/parallel.rebis")),
+    ("std/provenance", include_str!("std/provenance.rebis")),
     ("std/reflexion", include_str!("std/reflexion.rebis")),
+    ("std/retrieve", include_str!("std/retrieve.rebis")),
     ("std/sample", include_str!("std/sample.rebis")),
     ("std/seam", include_str!("std/seam.rebis")),
     ("std/search", include_str!("std/search.rebis")),
     ("std/shape", include_str!("std/shape.rebis")),
     ("std/sieve", include_str!("std/sieve.rebis")),
-    ("std/spiral", include_str!("std/spiral.rebis")),
     ("std/source", include_str!("std/source.rebis")),
+    ("std/spiral", include_str!("std/spiral.rebis")),
     ("std/spread", include_str!("std/spread.rebis")),
     ("std/thought", include_str!("std/thought.rebis")),
     ("std/tournament", include_str!("std/tournament.rebis")),

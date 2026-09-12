@@ -15,7 +15,10 @@
 ; Judge convention, as everywhere in std: a SYMBOL judge mediates
 ; deterministically and fires no model; a prompt or program judge mediates
 ; conventionally and costs one call.
+; Context integration: std-reflexion-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-reflexion worker critic task) — attempt, critique the attempt, then
   ; retry the task with the critique as input.
   ;
@@ -34,8 +37,8 @@
   ; Example:
   ;   (std-reflexion draft-the-answer find-the-gaps the-question)
   (_ std-reflexion
-     ([Reflexion] (-> (var T) (var A)) (-> (var A) (var C)) (var T))
-     (var A))
+     ([Reflexion] (-> (? T) (? A)) (-> (? A) (? C)) (? T))
+     (? A))
   (~ std-reflexion (worker critic task)
     '(-> (,critic (,worker ,task)) (,worker ,task)))
 
@@ -55,8 +58,8 @@
   ; Example:
   ;   (std-exchange argue-for argue-against ship-on-friday)
   (_ std-exchange
-     ([Exchange] (-> (var C) (var A)) (-> (var C) (var B)) (var C))
-     (var A))
+     ([Exchange] (-> (? C) (? A)) (-> (? C) (? B)) (? C))
+     (? A))
   (~ std-exchange (advocate critic claim)
     '(-> (,advocate ,claim) (,critic ,claim) (,advocate ,claim)))
 
@@ -79,10 +82,34 @@
   ; Example:
   ;   (std-duel strongest-case argue-for argue-against ship-on-friday)
   (_ std-duel
-     ([Duel] (var J) (-> (var C) (var A)) (-> (var C) (var A)) (var C))
-     (var A))
+     ([Duel] (? J) (-> (? C) (? A)) (-> (? C) (? A)) (? C))
+     (? A))
   (~ std-duel (judge advocate critic claim)
     '([,judge]
       (std-exchange ,advocate ,critic ,claim)
       (std-exchange ,critic ,advocate ,claim)))
+
+  ; (std-reflexion-context scope query worker critic) — Bind draft before criticism and deliver the critique to the second worker attempt.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;   critic   one-argument macro; receives the subject or previous result as specified by the strategy.
+  ;
+  ; Example:
+  ;   (std-reflexion-context scope query worker critic)
+  ; Cost: Two worker invocations and one critic invocation.
+  (~ std-reflexion-context (scope query worker critic)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (= draft (
+      ,worker
+      selected) (= critique (
+      ,critic
+      draft) (->
+      critique
+      (
+        ,worker
+        selected))))))
 )

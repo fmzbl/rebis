@@ -116,7 +116,10 @@ fn budget_agnostic(event: &str) -> String {
         return event.to_string();
     };
     let digits = start + "remaining: ".len();
-    let end = digits + event[digits..].find(|c: char| !c.is_ascii_digit()).unwrap_or(0);
+    let end = digits
+        + event[digits..]
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(0);
     format!("{}remaining: _{}", &event[..digits], &event[end..])
 }
 

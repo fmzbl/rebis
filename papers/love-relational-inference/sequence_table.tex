@@ -1,0 +1,9 @@
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lrrr}\toprule
+Model & Parameters & Validation BPB & Test BPB\\\midrule
+Positive evidence & 69,036 & $2.375\pm0.051$ & $2.393\pm0.062$\\
+Matched average & 69,036 & $2.398\pm0.092$ & $2.416\pm0.108$\\
+GRU & 72,384 & $2.285\pm0.048$ & $2.293\pm0.043$\\
+Transformer & 62,976 & $2.717\pm0.058$ & $2.746\pm0.065$\\
+\bottomrule\end{tabular}
+\caption{Whole-model byte prediction on disjoint Rebis files. BPB is bits per byte; lower is better. Uncertainty is the 95\% Student-$t$ interval half-width across three training seeds. All models train for 800 updates on identical windows per seed.}\label{tab:sequence}\end{table}

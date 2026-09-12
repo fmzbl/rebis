@@ -1,0 +1,45 @@
+{
+  "tag": "mediation_care_learned_s1_n1000",
+  "kind": "learned",
+  "task": "care",
+  "seed": 1,
+  "parameters": 47434,
+  "used_parameters": 47434,
+  "best_step": 1000,
+  "validation": 0.4947411669418216,
+  "training_targets": 1536000,
+  "curve": [
+    {
+      "step": 200,
+      "loss": 0.504525899887085,
+      "validation": 0.4996795179322362,
+      "seconds": 49.861363356933
+    },
+    {
+      "step": 400,
+      "loss": 0.49032434821128845,
+      "validation": 0.49770610593259335,
+      "seconds": 96.31195114692673
+    },
+    {
+      "step": 600,
+      "loss": 0.5159699320793152,
+      "validation": 0.49585829116404057,
+      "seconds": 138.10153376800008
+    },
+    {
+      "step": 800,
+      "loss": 0.4918234944343567,
+      "validation": 0.49585399590432644,
+      "seconds": 188.60959934303537
+    },
+    {
+      "step": 1000,
+      "loss": 0.4788300395011902,
+      "validation": 0.4947411669418216,
+      "seconds": 225.35656998795457
+    }
+  ],
+  "wall_seconds": 225.37526078498922,
+  "checkpoint_sha256": "b8d5a575c558b121ddc8cd020be052c00c70706704115cd58f4d9dbaf0eaeaa8"
+}

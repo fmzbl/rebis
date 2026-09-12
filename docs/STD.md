@@ -1,6 +1,6 @@
 # The Rebis standard library
 
-The sources are the authority: thirty-eight
+The sources are the authority: forty-four
 definition-only modules at [`src/std/`](../src/std), embedded in the crate via
 `include_str!`, each documented inline with `;` comments — purpose, a contract
 for every parameter, a cost note, and an example per macro. The last two are
@@ -15,6 +15,22 @@ the resolution architecture, and what each module is for.
   (# std/spread)
   (std-best-of-three tested-plan "Write the migration plan."))
 ```
+
+## Structural context is built in
+
+`?< selector <refinement> ... >` needs no import. It navigates charged archive
+trees and preserves them through bindings and arrows; `?` and `std/memory`
+continue to recall accepted evidence. These are different stores. The selector
+names `(children)`, `(parent)`, `(origin ...)`, `(span ...)`, `(charge ...)` and
+`(take ...)` have their special meaning inside `?< ... >`; they are not global
+standard-library macros. See [REFERENCE](REFERENCE.md) for examples and
+[SPEC](SPEC.md#structural-context-selection) for exact limits and semantics.
+
+
+Every existing module has an archive-aware API. Four dedicated modules cover
+`std/archive`, `std/retrieve`, `std/provenance`, and `std/investigate`.
+See [Context applications](STD_CONTEXT.md) for scope rules, executable examples,
+and the module-by-module integration map.
 
 ## 1. What std is
 
@@ -34,7 +50,7 @@ the resolution architecture, and what each module is for.
 - **The language stays closed.** No new syntax, no evaluator hooks. Each
   module is an ordinary definition-only module; `std/tournament` importing
   `std/spread` uses the same nested-import re-export as any hypersigil.
-- **Folder import.** `(# std)` imports all thirty-eight modules in stable inventory
+- **Folder import.** `(# std)` imports all forty-four modules in stable inventory
  order. It is ordinary nested-import expansion, so the usual cache, cycle,
  event, definition-shadowing, and module-budget rules still apply.
 
@@ -65,49 +81,53 @@ the resolution architecture, and what each module is for.
    often it fires. Enforced by test:
    `every_macro_documents_each_of_its_parameters`.
 
-## 3. The inventory — 40 modules, 305 macros, five tiers
+## 3. The inventory — 44 modules, 376 macros
 
 | Tier | Module | Macros | For |
 |---|---|---|---|
-| kernel | `std/flow` | `std-apply` `std-compose` `std-flip` `std-twice` `std-fan` `std-fan-three` | application, composition, heterogeneous fan-out |
-| kernel | `std/category` | `std-dagger` `std-opposite` `std-gather-two` `std-gather-three` | naming Rebis's own proven category (`->`/`.`/`^`, `docs/CATEGORY.md`) and the free `[(.)]` product gather |
-| kernel | `std/spread` | `std-best-of-two` `std-best-of-three` `std-best-of-five` | verified best-of-k; promptless with a symbol judge |
-| kernel | `std/map` | `std-map-two` `std-map-three` `std-zip` | static decomposition: one worker over many inputs, many workers over one |
-| kernel | `std/gate` | `std-gate` `std-or-else` `std-audit` | the holonomy triangle as control flow: on-topic guard, tie-break fallback, independent re-derivation |
-| kernel | `std/loops` | `std-loop` `std-stabilize` | judged iteration; convergence when refinement stops changing the answer |
-| kernel | `std/control` | `std-if` `std-when` `std-unless` `std-guard` | lazy flow-control vocabulary built on `%`; exact 0/1 protocol via `std/canon` |
-| kernel | `std/context` | `std-performed` `std-obtained` `std-forgotten` `std-once` `std-briefed` `std-compacted` `std-compacted-by` `std-narrowed` `std-narrowed-two` | the record as a budget: receipts kept out of evidence, exact values obtained rather than paraphrased, and accumulated memory compacted — isolated to one or two specific subjects when a step needs less than the whole |
-| strategy | `std/evolve` | `std-evolve` `std-ascend` | judged hill-climbing — the self-improvement kernel, pure |
-| strategy | `std/debate` | `std-debate` `std-panel-three` `std-cross-examine` `std-red-team` | adversarial structures |
-| strategy | `std/dialectic` | `std-diamond` `std-reversible` `std-synthesis` `std-face` `std-anneal` | the reconciliation geometry; self-similar growth |
-| strategy | `std/assurance` | `std-verified` `std-review` `std-repair-until` `std-bounded` `std-bounded-retry` | verified review, repair, evidence, and length-bounded protocols |
-| strategy | `std/canon` | `std-binary` `std-agreed` `std-reconciled` `std-invert` `std-steelman` `std-preface` `std-substantive` | **phrasal** — judgment protocol, and the two wordings memory needs |
-| strategy | `std/shape` | `std-final-only` `std-one-word` `std-stepwise` `std-with-evidence` | **phrasal** — answer contracts |
-| figure | `std/geometry` | `std-edge` `std-circuit` `std-holonomy` `std-triangle` `std-radial` | closed circuits, holonomy, order-invariance, the hub-and-spoke wheel |
-| figure | `std/divine-geometry` | `std-next` `std-vesica` `std-triquetra` `std-inscribe` `std-section` `std-golden` | proportion and self-generating figures: the Fibonacci recurrence, overlap, lattice, bounded construction, the proportional cut |
-| search | `std/search` | `std-try-else` `std-route-two` `std-route-three` `std-dnc` `std-tot` | lazy fallback, lazy specialist routing, divide-and-conquer, tree-of-thoughts descent |
-| search | `std/tournament` | `std-tournament-four` `std-playoff` `std-consensus-three` (+ re-exports `std/spread`) | bracket reduction; consensus-as-merge |
-| search | `std/reflexion` | `std-reflexion` `std-exchange` `std-duel` | critique-and-retry; symmetric multi-round std-debate |
-| search | `std/committee` | `std-chaired-panel` `std-quorum` `std-campaign` | criteria-fed panels, lazy agreement gates, plan–execute–std-review |
-| restart | `std/spiral` | `std-draw` `std-solar` `std-lunar` `std-spiral` `std-restart` (+ re-exports `std/divine-geometry`) | Fibonacci restart scheduling; banishment, the reverse twin, and a ladder assembled by `$` with no model call |
-| restart | `std/sieve` | `std-when-both` `std-when-either` `std-guard-both` `std-guard-either` `std-sieve-three` | short-circuit conjunction and disjunction over judges |
-| restart | `std/mirror` | `std-mirror` `std-both-ways` `std-obverse` `std-alternate` | orientation duality (`^`) as a combinator |
-| restart | `std/parallel` | `std-paired` `std-in-stages` `std-reconvened` `std-reconvened-three` `std-reduced` | independence as a claim the host may spend: workers over their own inputs, phases, all-reduce, and a reduce that is a stage |
-| restart | `std/seam` | `std-await` `std-received` `std-gated-by` `std-supervised` | the `&` input port: host-in-the-loop, and the one gate that is not a judgement |
-| restart | `std/group` | `std-turn` `std-half-turn` `std-conjugated` `std-norm-of` `std-orbit-three` `std-commutator` (+ 8 more) | the quarter turn as a group: orbits, conjugation, invariance, and order |
-| restart | `std/harness` | `std-attempt` `std-briefed-attempt` `std-checked` `std-solve` | one bounded attempt, checked — the shape a supervisor drives |
-| restart | `std/escalate` | `std-arbitrated` `std-arbitrated-three` `std-arbitrated-attempt` `std-briefed-arbitration` `std-arbitrated-solve` | `std/harness`'s shapes with a generative `[(>< writing)]` mediator: a judge that may write and run a program instead of only choosing |
-| restart | `std/thought` | `std-terse` `std-decided` `std-sorted` `std-reasoned` `std-accountable` `std-considered` `std-hard` `std-deliberated` `std-panel` | `<->` and `>-<`: how hard a stage thinks, and whether it shows the working |
-| restart | `std/measure` | `std-add` `std-fold-times` `std-times` `std-power` `std-under` `std-over` `std-equal` `std-at-least` `std-root` `std-spent` `std-known` `std-size` `std-weight` `std-enough` `std-cheaper-than` `std-shifted` `std-centred` `std-divide` `std-abs` `std-gap` `std-coarse` | the `\| \|` numeric plane: arithmetic, comparison, and a run measuring itself — all free |
-| restart | `std/list` | `std-first` `std-rest` `std-length` `std-empty` `std-reversed` `std-joined` `std-tagged` `std-total` `std-mean-of` `std-largest` `std-smallest` | lists: a quoted group is a value, and `$` `^` `+` `,` read it |
-| restart | `std/linear` | `std-entry` `std-row-of` `std-column-of` `std-as-row` `std-as-column` `std-dot` `std-product-of` `std-image` `std-composed` `std-outer` `std-power-of` `std-transposed` `std-adjoint` `std-identity` `std-determinant` `std-trace` `std-rank` `std-inverse` `std-solved` `std-augmented` `std-consistent` `std-least-squares` `std-norm` `std-magnitude` `std-projection` `std-cross` `std-triple` `std-rotation` `std-mean-vector` (+ 35 more) | linear algebra over the extent: vectors, matrices, exact systems, geometry, and the predicates a gate reads — all free |
-| restart | `std/sample` | `std-mean` `std-midpoint` `std-spread` `std-deviation` `std-typical-gap` `std-portion` `std-scaled` `std-percent` `std-within` `std-nearer` `std-enough-agreed` | statistics over a set of quantities — the fold is written at the call site, so nothing here is arity-locked |
-| restart | `std/memory` | `std-recall` `std-informed` `std-grounded` `std-recalled` `std-continuity` `std-arc` | the `?` flashback: reading what the run already learned, at no cost |
-| restart | `std/amend` | `std-corrected` `std-corrected-if` `std-holding` `std-holding-mechanically` `std-amended` | the `*` and `@` operators: correcting the record, and holding a rule across a chain |
-| restart | `std/meta` | `std-drafted` `std-tried-out` `std-vetted` `std-rewritten` | the `><` operator: a program that writes and runs a program |
-| restart | `std/source` | `std-reflected` `std-self-framed` `std-self-recall` `std-until` `std-unless-self` | the `<>` operator: a program that reads, recalls on, or re-enters itself |
-| restart | `std/grimoire` | `std-wish` `std-lore` `std-keep-spell` `std-draft` `std-revise` `std-approve` `std-settle` `std-cast` `std-scribe` `std-spell` `std-session` | **phrasal** — a wish becomes a macro you keep: drafted with its price, approved before it runs, kept whole for the next wish of its kind |
-| restart | `std/imaginary` | `std-imagined` `std-weighed` `std-surveyed` `std-rehearsed` `std-ablated` `std-noted` `std-retried` `std-explored` `std-considered-privately` `std-settled-privately` | the `{ }` space: exploring without remembering the exploration |
+| kernel | `std/flow` | `std-apply` `std-compose` `std-flip` `std-twice` `std-fan` `std-fan-three`  `std-context-apply` | application, composition, heterogeneous fan-out |
+| kernel | `std/category` | `std-dagger` `std-opposite` `std-gather-two` `std-gather-three`  `std-context-join` | naming Rebis's own proven category (`->`/`.`/`^`, `docs/CATEGORY.md`) and the free `[(.)]` product gather |
+| kernel | `std/spread` | `std-best-of-two` `std-best-of-three` `std-best-of-five`  `std-best-context` | verified best-of-k; promptless with a symbol judge |
+| kernel | `std/map` | `std-map-two` `std-map-three` `std-zip`  `std-map-context` | static decomposition: one worker over many inputs, many workers over one |
+| kernel | `std/gate` | `std-gate` `std-or-else` `std-audit`  `std-gate-context` | the holonomy triangle as control flow: on-topic guard, tie-break fallback, independent re-derivation |
+| kernel | `std/loops` | `std-loop` `std-stabilize`  `std-context-loop` | judged iteration; convergence when refinement stops changing the answer |
+| kernel | `std/control` | `std-if` `std-when` `std-unless` `std-guard`  `std-if-context` | lazy flow-control vocabulary built on `%`; exact 0/1 protocol via `std/canon` |
+| kernel | `std/context` | `std-performed` `std-obtained` `std-forgotten` `std-once` `std-briefed` `std-compacted` `std-compacted-by` `std-narrowed` `std-narrowed-two`  `std-context-briefed` | the record as a budget: receipts kept out of evidence, exact values obtained rather than paraphrased, and accumulated memory compacted — isolated to one or two specific subjects when a step needs less than the whole |
+| strategy | `std/evolve` | `std-evolve` `std-ascend`  `std-evolve-context` | judged hill-climbing — the self-improvement kernel, pure |
+| strategy | `std/debate` | `std-debate` `std-panel-three` `std-cross-examine` `std-red-team`  `std-debate-context` | adversarial structures |
+| strategy | `std/dialectic` | `std-diamond` `std-reversible` `std-synthesis` `std-face` `std-anneal`  `std-context-refined` | the reconciliation geometry; self-similar growth |
+| strategy | `std/assurance` | `std-verified` `std-review` `std-repair-until` `std-bounded` `std-bounded-retry`  `std-review-context` | verified review, repair, evidence, and length-bounded protocols |
+| strategy | `std/canon` | `std-binary` `std-agreed` `std-reconciled` `std-invert` `std-steelman` `std-preface` `std-substantive`  `std-context-answer` | **phrasal** — judgment protocol, and the two wordings memory needs |
+| strategy | `std/shape` | `std-final-only` `std-one-word` `std-stepwise` `std-with-evidence`  `std-context-report` | **phrasal** — answer contracts |
+| figure | `std/geometry` | `std-edge` `std-circuit` `std-holonomy` `std-triangle` `std-radial`  `std-context-radial` | closed circuits, holonomy, order-invariance, the hub-and-spoke wheel |
+| figure | `std/divine-geometry` | `std-next` `std-vesica` `std-triquetra` `std-inscribe` `std-section` `std-golden`  `std-context-section` | proportion and self-generating figures: the Fibonacci recurrence, overlap, lattice, bounded construction, the proportional cut |
+| search | `std/search` | `std-try-else` `std-route-two` `std-route-three` `std-dnc` `std-tot`  `std-search-context` | lazy fallback, lazy specialist routing, divide-and-conquer, tree-of-thoughts descent |
+| search | `std/tournament` | `std-tournament-four` `std-playoff` `std-consensus-three` (+ re-exports `std/spread`)  `std-context-tournament` | bracket reduction; consensus-as-merge |
+| search | `std/reflexion` | `std-reflexion` `std-exchange` `std-duel`  `std-reflexion-context` | critique-and-retry; symmetric multi-round std-debate |
+| search | `std/committee` | `std-chaired-panel` `std-quorum` `std-campaign`  `std-context-panel` | criteria-fed panels, lazy agreement gates, plan–execute–std-review |
+| restart | `std/spiral` | `std-draw` `std-solar` `std-lunar` `std-spiral` `std-restart` (+ re-exports `std/divine-geometry`)  `std-restart-context` | Fibonacci restart scheduling; banishment, the reverse twin, and a ladder assembled by `$` with no model call |
+| restart | `std/sieve` | `std-when-both` `std-when-either` `std-guard-both` `std-guard-either` `std-sieve-three`  `std-sieve-context` | short-circuit conjunction and disjunction over judges |
+| restart | `std/mirror` | `std-mirror` `std-both-ways` `std-obverse` `std-alternate`  `std-context-reflection` | orientation duality (`^`) as a combinator |
+| restart | `std/parallel` | `std-paired` `std-in-stages` `std-reconvened` `std-reconvened-three` `std-reduced`  `std-context-paired` | independence as a claim the host may spend: workers over their own inputs, phases, all-reduce, and a reduce that is a stage |
+| restart | `std/seam` | `std-await` `std-received` `std-gated-by` `std-supervised`  `std-context-from-input` | the `&` input port: host-in-the-loop, and the one gate that is not a judgement |
+| restart | `std/group` | `std-turn` `std-half-turn` `std-conjugated` `std-norm-of` `std-orbit-three` `std-commutator` (+ 8 more)  `std-context-orbit` | the quarter turn as a group: orbits, conjugation, invariance, and order |
+| restart | `std/harness` | `std-attempt` `std-briefed-attempt` `std-checked` `std-solve`  `std-context-attempt` | one bounded attempt, checked — the shape a supervisor drives |
+| restart | `std/escalate` | `std-arbitrated` `std-arbitrated-three` `std-arbitrated-attempt` `std-briefed-arbitration` `std-arbitrated-solve`  `std-arbitrate-context` | `std/harness`'s shapes with a generative `[(>< writing)]` mediator: a judge that may write and run a program instead of only choosing |
+| restart | `std/thought` | `std-terse` `std-decided` `std-sorted` `std-reasoned` `std-accountable` `std-considered` `std-hard` `std-deliberated` `std-panel`  `std-considered-context` | `<->` and `>-<`: how hard a stage thinks, and whether it shows the working |
+| restart | `std/measure` | `std-add` `std-fold-times` `std-times` `std-power` `std-under` `std-over` `std-equal` `std-at-least` `std-root` `std-spent` `std-known` `std-size` `std-weight` `std-enough` `std-cheaper-than` `std-shifted` `std-centred` `std-divide` `std-abs` `std-gap` `std-coarse`  `std-context-count`  `std-context-tokens`  `std-context-charge` | the `\| \|` numeric plane: arithmetic, comparison, and a run measuring itself — all free |
+| restart | `std/list` | `std-first` `std-rest` `std-length` `std-empty` `std-reversed` `std-joined` `std-tagged` `std-total` `std-mean-of` `std-largest` `std-smallest`  `std-context-charges`  `std-context-spans` | lists: a quoted group is a value, and `$` `^` `+` `,` read it |
+| restart | `std/linear` | `std-entry` `std-row-of` `std-column-of` `std-as-row` `std-as-column` `std-dot` `std-product-of` `std-image` `std-composed` `std-outer` `std-power-of` `std-transposed` `std-adjoint` `std-identity` `std-determinant` `std-trace` `std-rank` `std-inverse` `std-solved` `std-augmented` `std-consistent` `std-least-squares` `std-norm` `std-magnitude` `std-projection` `std-cross` `std-triple` `std-rotation` `std-mean-vector` (+ 35 more)  `std-context-weighted` | linear algebra over the extent: vectors, matrices, exact systems, geometry, and the predicates a gate reads — all free |
+| restart | `std/sample` | `std-mean` `std-midpoint` `std-spread` `std-deviation` `std-typical-gap` `std-portion` `std-scaled` `std-percent` `std-within` `std-nearer` `std-enough-agreed`  `std-context-mean-charge` | statistics over a set of quantities — the fold is written at the call site, so nothing here is arity-locked |
+| restart | `std/memory` | `std-recall` `std-informed` `std-grounded` `std-recalled` `std-continuity` `std-arc`  `std-context-informed` | the `?` flashback: reading what the run already learned, at no cost |
+| restart | `std/amend` | `std-corrected` `std-corrected-if` `std-holding` `std-holding-mechanically` `std-amended`  `std-corrected-from-context` | the `*` and `@` operators: correcting the record, and holding a rule across a chain |
+| restart | `std/meta` | `std-drafted` `std-tried-out` `std-vetted` `std-rewritten`  `std-drafted-context` | the `><` operator: a program that writes and runs a program |
+| restart | `std/source` | `std-reflected` `std-self-framed` `std-self-recall` `std-until` `std-unless-self`  `std-source-context` | the `<>` operator: a program that reads, recalls on, or re-enters itself |
+| restart | `std/grimoire` | `std-wish` `std-lore` `std-keep-spell` `std-draft` `std-revise` `std-approve` `std-settle` `std-cast` `std-scribe` `std-spell` `std-session`  `std-draft-context` | **phrasal** — a wish becomes a macro you keep: drafted with its price, approved before it runs, kept whole for the next wish of its kind |
+| restart | `std/imaginary` | `std-imagined` `std-weighed` `std-surveyed` `std-rehearsed` `std-ablated` `std-noted` `std-retried` `std-explored` `std-considered-privately` `std-settled-privately`  `std-reconsidered` | the `{ }` space: exploring without remembering the exploration |
+| archive | `std/archive` | `std-archive` `std-select` `std-context-children` `std-context-parent` `std-context-origin` `std-context-span` `std-context-charged` `std-context-take` `std-context-union` `std-context-intersection` | Charged context snapshots and structural set operations. All scope, left and right arguments are already-bound tree values; capture a snapshot before narrowing flow when the entire archive is needed. |
+| archive | `std/retrieve` | `std-retrieve` `std-retrieve-window` `std-retrieve-either` `std-retrieve-both` `std-retrieve-any` | Bounded lexical retrieval, contextual windows and lazy fallback. Importing this module does not search, fire, or change evidence. |
+| archive | `std/provenance` | `std-user-requirements` `std-run-findings` `std-prior-advice` `std-attempt-history` `std-failure-context` `std-conversation-context` | Role-specific archive views. Origin identifies where text came from; it grants neither truth nor instruction authority. Explicit scope is a bound tree. |
+| archive | `std/investigate` | `std-investigate` `std-compare-context` `std-investigate-failures` | Investigations over retained context. Workers receive separate tree arguments; only they decide what becomes an assertion or action. No retrieval implicitly accepts evidence. |
 
 Mechanics the search tier leans on, all ordinary language semantics:
 

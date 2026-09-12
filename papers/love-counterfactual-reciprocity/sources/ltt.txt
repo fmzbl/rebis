@@ -1,0 +1,2299 @@
+                                                                        Learn then Test:
+                                                   Calibrating Predictive Algorithms to Achieve Risk Control
+                                          Anastasios N. Angelopoulos, Stephen Bates, Emmanuel J. Candès, Michael I. Jordan, Lihua Lei
+
+                                                                                            October 3, 2022
+
+                                                                                                 Abstract
+                                                  We introduce a framework for calibrating machine learning models so that their predictions satisfy explicit,
+                                              finite-sample statistical guarantees. Our calibration algorithms work with any underlying model and (un-
+arXiv:2110.01052v5 [cs.LG] 29 Sep 2022
+
+
+
+
+                                              known) data-generating distribution and do not require model refitting. The framework addresses, among other
+                                              examples, false discovery rate control in multi-label classification, intersection-over-union control in instance
+                                              segmentation, and the simultaneous control of the type-1 error of outlier detection and confidence set coverage
+                                              in classification or regression. Our main insight is to reframe the risk-control problem as multiple hypothesis
+                                              testing, enabling techniques and mathematical arguments different from those in the previous literature. We
+                                              use the framework to provide new calibration methods for several core machine learning tasks, with detailed
+                                              worked examples in computer vision and tabular medical data.
+
+
+
+                                         1    Introduction
+                                         Deep neural networks and other complex machine learning models are increasingly used in real-world systems.
+                                         Their use is motivated by the fact that (a) they often give the best prediction accuracy and (b) they extend to
+                                         prediction tasks with structured outputs, such as image segmentation, predicting 3D volumes, sentence completion,
+                                         and so on. However, the standard statistical toolbox does not apply to these models, so users seeking assurances
+                                         about the reliability of predictions, such as bounds on the false discovery rate across multiple decisions, are left
+                                         without recourse. For example, the Facebook object detector we used to produce Figure 1 is currently deployed
+                                         without any rigorous notion of uncertainty. Knowing when and how badly a model is likely to fail is critical for
+                                         safe deployment; we urgently need new statistical tools for this task.
+                                             We develop a tool to endow complex prediction models with statistical guarantees. Our proposed Learn then
+                                         Test (LTT) framework and bestows finite-sample guarantees on any predictive model, without assumptions on
+                                         the inner workings of the model or the true distribution underlying the dataset. Our approach is modular in this
+                                         sense, allowing it to keep pace with the ever-evolving ecosystem of neural network architectures, fitting schemes,
+                                         and data types.
+                                             In LTT, we begin with a learned model fˆ. We then post-process the model using calibration data in order to
+                                         make our final predictions. The post-processing is controlled by a low-dimensional parameter λ. We test multiple
+                                         values of the parameter using the calibration data in order to find settings that control a user-chosen statistical
+                                         error rate. Thus, we link the problem of distribution-free predictive inference with the well-developed ideas in
+                                         multiple hypothesis testing in order to ensure the reliability of machine learning models.
+                                             As an example, a multi-label classification model fˆ : X → [0, 1]K generally outputs the estimated probability
+                                         that each of K classes is in an image. The parameter λ is the binarization threshold that determines which classes
+                                         we include in the prediction Tλ (x) = {k : fˆ(x)k ≥ λ}. Using fixed sequence testing, we can certify a choice of
+                                         threshold λ̂ such that the resulting prediction Tλ̂ (X) has a false discovery rate (FDR) of no more than 10% with the
+                                         true set of classes in the image Y . We apply our technique to this problem in Section 3.1, and also to four other core
+                                         problems in machine learning: selective classification, selective regression, out-of-distribution (OOD) detection, and
+                                         instance segmentation. The resulting guarantees are the first of their kind; all previous work in distribution-free
+                                         uncertainty quantification, such as conformal prediction [1] and risk-controlling prediction sets [2], have required
+                                         that λ is one-dimensional and that the risk function be monotonic in λ. We do not make these assumptions, and
+                                         can thus control many possibly non-monotone risks. Code available at https://github.com/aangelopoulos/ltt,
+                                         allows reproduction of our experiments.
+
+
+
+
+                                                                                                     1
+Figure 1: Object detection with simultaneous distribution-free guarantees on the expected intersection-
+over-union, recall, and coverage rate is possible with our methods; see Section 4 for details.
+
+
+1.1    Formalizing our goal
+Let (Xi , Yi )i=1,...,n be the calibration set, an independent and identically distributed (i.i.d.) set of variables, where
+the feature vectors Xi take values in X and the responses Yi take values in Y. We will use the calibration set to place
+guarantees on the predictions of a pretrained machine learning model fˆ mapping from X to some space Z. In the
+tumor segmentation example above, fˆ outputs an estimate of the probability that each of the M × N pixels comes
+from a tumor; thus, Z = [0, 1]M ×N . We post-process the raw model outputs in Z to generate predictions Tλ (x)
+indexed by a low-dimensional parameter λ. Then, by carefully setting the parameter λ̂, we control a user-chosen
+error rate, regardless of the quality of fˆ or the data distribution.
+    In the general framework, we allow the post-processing Tλ : X → Y 0 to take values in any space Y 0 . We often
+choose Y 0 = Y, corresponding to predictions, or Y 0 = 2Y , corresponding to prediction sets. For such a function Tλ ,
+we define a risk R(Tλ ) ∈ R that captures a problem-specific notion of the statistical error rate—like one minus the
+intersection-over-union (IOU) in our running example. For convenience, we often use the shorthand R(λ) to stand
+for R (Tλ (X)). Our goal in this work is to train a function Tλ̂ based on fˆ and the calibration data in such a way
+that it achieves the following error-control property:
+Definition 1 (Risk-controlling prediction). Let λ̂ ∈ Λ be a random variable. We say that Tλ̂ is an (α, δ)-risk-
+controlling prediction (RCP) if P(R(Tλ̂ ) ≤ α) ≥ 1 − δ.
+
+The risk tolerance α and error level δ are chosen in advance by the user. The reader can think of 10% as a
+representative value of δ; the choice of α will vary depending on the risk function. In our work, λ̂ will be a function
+of the calibration data, so the probability in the above definition will be over the randomness in the sampling
+of (X1 , Y1 ), . . . , (Xn , Yn ). Note that some risks cannot be controlled at every level α for every data-generating
+distribution; in such cases, we abstain from returning an RCP.
+
+
+1.2    Related work
+Predictions with statistical guarantees have been heavily explored in the context of set-valued predictions. This
+approach dates back at least to tolerance regions (sets that cover a pre-specified fraction of the population distri-
+bution) in the 1940s [3–6]. See [7] for a review of this topic. Recently, tolerance regions have been used to form
+prediction sets with deep learning models [8, 9]. In parallel, conformal prediction [1, 10, 11] has been developed
+as a way to produce prediction sets with finite-sample statistical guarantees. One convenient, widely-used form of
+conformal prediction, known as split conformal prediction [12, 13], uses data splitting to generate prediction sets
+in a computationally efficient way; see also [14, 15] for generalizations that re-use data for improved statistical
+efficiency. Conformal prediction is a generic approach, and much recent work has focused on designing specific
+conformal procedures to have good performance according to additional desiderata such as small set sizes [16],
+coverage that is approximately balanced across regions of feature space [17–23], and errors balanced across classes
+[16, 24–26]. Recent extensions also address topics such as distribution estimation [27], causal inference [28], sur-
+
+
+                                                            2
+vival analysis [29], differential privacy [30], outlier detection [31], speeding up the test-time evaluation of complex
+models [32, 33], the few-shot setting [34], handling dependent data [35, 36], and handling of testing distribution
+shift [31, 37–41].
+    Most closely related to the present work is the technique of Risk-Controlling Prediction Sets [2] which extends
+tolerance regions and conformal prediction to give prediction sets that control other notions of statistical error.
+The present work goes beyond that work to consider prediction with risk control more generally, without restricting
+the scope to confidence sets. This is possible because we solve a key technical limitation of that earlier work—the
+restriction to monotonic risks—so that the techniques herein apply to any notion of statistical error. The present
+work moves in the direction of decision-making, which has been only lightly explored in the context of conformal
+prediction [42, 43], with the existing literature taking a very different approach.
+
+
+2     Risk Control in Prediction
+This section introduces our proposed method for controlling the risk of a prediction. We begin by grounding our
+discussion with a preview of the LTT procedure.
+
+
+2.1     Overview of the Learn then Test procedure
+Recalling Definition 1, our goal is to find a function Tλ̂ whose risk is less than some user-specified threshold α.
+To do this, we search across the collection of functions {Tλ }λ∈Λ and estimate their risk on the calibration data
+                                                                                       b ⊆ Λ which are all guaranteed to
+(X1 , Y1 ), . . . , (Xn , Yn ). The output of the procedure will be a set of λ values, Λ
+control the risk, abbreviated as R(λ) = R(Tλ ). The Learn then Test procedure is outlined below.
+
+    1. For each λj in a discrete set Λ = {λ1 , ..., λN }, associate the null hypothesis Hj : R(λj ) > α. Notice that
+       rejecting Hj corresponds to selecting λj as a point where the risk is controlled.
+    2. For each null hypothesis, compute a finite-sample valid p-value using a concentration inequality. We discuss
+       how to pick good p-values in Section 2.2.
+
+
+                    1.0                                           1.0
+             R( )
+
+
+
+
+                    0.5                                           0.5
+                                                              p
+
+
+
+
+                               10 : R(0.38) >
+                                                                                   10 : R(0.38) >
+                                                                                                     /N
+                    0.0                                           0.0
+                       0.0           0.5                1.0          0.0             0.5              1.0
+
+
+                                        
+    3. Return Λ b = A {pj }j∈{1,...,|Λ|} ⊂ Λ, where A is an algorithm that controls the family-wise error rate (FWER).
+                                                         b = λj : pj ≤ δ . In the image, this is all λ values that
+                                                              
+       For example, the Bonferroni correction yields Λ                   |Λ|
+       fall below the red line. We formally define the FWER and show how to design good FWER-controlling
+       procedures for machine learning settings in Section 2.3.
+
+    Except with probability δ, each λ̂ ∈ Λ
+                                         b yields an RCP T —this is our main result.
+                                                          λ̂
+Theorem 1. Suppose pj has a distribution stochastically dominating the uniform distribution for all j under Hj .
+Let A be an FWER-controlling algorithm at level δ. Then Λ̂ = A(p1 , . . . , pN ) satisfies the following:
+                                                           !
+                                                P sup{R(λ)} ≤ α         ≥ 1 − δ,
+                                                  λ∈Λ
+                                                    b
+
+where the supremum over an empty set is defined as −∞. Thus, selecting any λ ∈ Λ,
+                                                                               b Tλ is an (α, δ)-RCP.
+
+
+                                                              3
+    All proofs are presented in Appendix C. This result is straightforward but can be used to great effect: the user
+can use any FWER-controlling procedure to find Λ, b and then may pick any λ ∈ Λ    b as their chosen RCP (even in
+a data-driven way). For example, we can choose the one that maximizes another performance metric estimated
+using the same data without concern about double-dipping. Most commonly, as in the FDR case, we would want
+to choose λ̂ = min Λ,
+                    b which yields the most discoveries and hence the lowest false negative rate (FNR).
+    Theorem 1 reduces the problem of risk control into two subproblems: first, generating a p-value for each
+hypothesis, and second, combining the hypotheses to discover the least conservative prediction that controls the
+risk at level α. We will next formally develop solutions to each subproblem.
+
+
+2.2    Calculating valid p-values
+The first step is to calculate a valid p-value pj for each null hypothesis Hj , i.e., one satisfying u ∈ [0, 1], P(pj ≤ u) ≤ u
+under Hj . The general idea is to calculate the empirical risk of Tλj for each j then use an appropriate assumption-
+light concentration inequality to get the p-value for Hj : R(λj ) > α. A small p-value will indicate disagreement
+with Hj , implying the risk is controlled.
+    Though our framework is more general, we consider the case where the risk function is the expectation of a
+loss function L: R(T ) = E[L(T (X), Y )]. For example, the false discovery rate is the expectation of the false
+discovery proportion. However, there are many other cases for which p-values are available, and our framework
+would automatically apply there as well.
+    Beginning with the bounded case where L(T (X), Y ) ∈ [0, 1], we apply the hybridized Hoeffding-Bentkus
+(HB) inequality from Bates, Angelopoulos, Lei, Malik, and Jordan [2] which combines the results from Ho-
+effdingP[44] and Bentkus [45]. The HB inequality will use the empirical risk on the calibration set, R
+                                                                                                     bj =
+         n
+(1/n) i=1 L(Tλj (Xi ), Yi ), as the test statistic.
+Proposition 1 (Hoeffding-Bentkus inequality p-values). The following is a valid p-value for Hj :
+                                                                            l      m 
+                       pHB
+                        j  =  min   exp{−nh 1 (Rb j ∧ α, α)}, eP Bin(n, α) ≤  n R
+                                                                                b j      ,                                (1)
+
+where h1 (a, b) = a log(a/b) + (1 − a) log((1 − a)/(1 − b)).
+
+    The Hoeffding-Bentkus inequality provides finite-sample statistical results with surprising empirical effective-
+ness, as we will see later. In the unbounded case, the HB inequality no longer applies, but one can get asymptotically-
+valid p-values from the central limit theorem; see Appendix B for details.
+
+
+2.3    Multiple Hypothesis Testing
+
+We next show how to combine p-values in order to form the rejection set Λ         b using multiple hypothesis testing.
+Our techniques will build on FWER control, which we formalize next. Consider a list of null hypotheses, Hj ,
+j = 1, ..., N , with associated p-values pj that stochastically dominate the uniform distribution on [0, 1] under the
+null. Let the indices of the true nulls be J0 ⊂ {1, . . . , N } and those of the non-nulls be J1 = {1, ..., N } \ J0 . The
+goal of FWER control is to use the p-values to reject a subset of the Hj while limiting the probability of making
+any false rejections at a level δ.
+Definition 2 (FWER-controlling algorithm). An algorithm A : [0, 1]N → 2{1,...,N } is an FWER-controlling algo-
+rithm at level δ if P (A (p1 , . . . , pN ) ⊆ J1 ) ≥ 1 − δ.
+
+Note that the p-values in the above definition may be dependent; we require that the algorithm works even in
+this case. As a first step, we consider forming Λ
+                                                b with the Bonferroni correction. It is well-known that Bonferroni
+satisfies Definition 2.
+Proposition 2 (Bonferroni controls FWER). Let A(Bf) (p1 , . . . , pN ) = {λj : pj ≤ δ/|Λ|}. Then, A(Bf) is an
+FWER-controlling algorithm.
+
+   Bonferroni correction is simple, which makes it attractive. However, for large N the multiplicity correction
+degrades performance. The remainder of the section is devoted to multiple testing methods that take advantage of
+
+
+                                                              4
+problem structure to more intelligently search the hypothesis space, mitigating this issue. This is possible because
+in our machine learning problems, adjacent p-values will be highly dependent for nearby λ, and non-nulls will
+generally cluster together. Furthermore, we eventually only need one value λ̂ with reasonably good performance
+that guarantees the error control, while much of the multiple testing literature focuses on rejecting as many
+hypotheses as possible.
+
+
+2.3.1   Fixed sequence testing
+
+The multiple testing method herein is designed for settings where we know a-priori which hypotheses are more or
+less likely to control the risk. For example, as in the case of the FDR, the risk function may be nearly monotone-
+decreasing in λ, making large λ much more promising than small ones. In such settings we can dispense with
+multiplicity correction altogether if we sequentially test the hypotheses—e.g. from large λ to small λ—as long as
+we stop upon the first acceptance. This procedure, called fixed sequence testing [46], controls the family-wise error
+rate.
+   More generally, we can initialize the fixed sequence test at several different points along the ordering, provided
+we adjust the significance level accordingly. It is good to perform the multi-start variant when nearby p-values are
+highly correlated, but the location of the minimum is not clear a-priori. This general procedure, stated formally in
+Algorithm 1, is also guaranteed to control the type-1 error, as recorded in Proposition 3.
+
+Algorithm 1 Fixed sequence testing
+ 1: Input:       error level δ ∈ (0, 1), parameter grid Λ = {λ1 , . . . , λN }, p-values (p1 , . . . , pN ), initializations J ⊂
+    {1, . . . , N } (e.g., a coarse equi-spaced grid, with, say, 20 elements)
+    b←∅
+ 2: Λ
+ 3: for j ∈ J do
+ 4:     if λj ∈  /Λ b then                                                                   . Avoid repeating values of j.
+ 5:            while pj ≤ δ/|J | do
+ 6:                b←Λ
+                   Λ     b ∪ {λj }
+ 7:                j ←j+1
+ 8: Return: rejection set Λ      b
+
+
+Proposition 3 (Fixed sequence testing controls FWER). Algorithm 1 is an FWER-controlling algorithm; i.e., it
+satisfies Definition 2.
+
+    Like Bonferroni, fixed sequence testing is simple to implement. In our experiments, we find that it offers large
+power improvements over Bonferroni, both in the multi-start variant when |J | > 1 and in the standard setting
+where |J | = 1. However, it involves an extra design-choice: selecting the ordering without looking at the calibration
+data. Any ordering leads to valid error control, but some orderings will lead to better power than others. When
+Λ ⊂ R and the loss function is nearly monotone, we can often take the natural ordering, as stated earlier. When
+Λ is higher dimensional, we discuss a general approach in Appendix D that learns an ordering using data splitting;
+we apply this new method to the instance segmentation detailed in Section 4. These choices matter to achieve
+tight risk. Still, we note that fixed sequence testing is yields exactly the desired FWER level:
+Proposition 4. Let j ∗ be the index of the first null in the sequence. Then, for Algorithm 1 with |J | = 1,
+FWER = P(pj ∗ ≤ δ). As a result, if the null p-values are (asymptotically) uniform, the FWER is (asymptotically)
+δ as well.
+
+   By contrast, Bonferroni typically yields a FWER much smaller than δ.
+
+
+2.3.2   A general recipe for FWER control
+
+Lastly, we introduce a general, more powerful framework for FWER control due to Bretz, Maurer, Brannath, and
+Posch [47], which we call sequential graphical testing (SGT). The SGT approach encodes information about the
+space of hypotheses Λ via a directed graph, where the null hypotheses indexed by λ ∈ Λ are the nodes, and the
+edges determine the way the error budget percolates through the graph. The procedure then sequentially tests
+
+
+                                                               5
+the hypotheses indexed by λ ∈ Λ at iteratively updated significance levels, while guaranteeing that the final Λb
+controls the FWER. The basic idea is simple: when a hypothesis is rejected, its error budget gets distributed
+among adjacent hypotheses in the graph, which allows them to be rejected more easily. The fixed sequence testing
+procedure (Algorithm 1) is a special case of SGT.
+    Formally, the SGT procedure is parameterized by aPdirected graph G comprising a node set Λ, and edge weights
+                                                          n
+gi,j ∈ [0, 1] for each pair i, P
+                               j ∈ Λ obeying gi,i = 0 and j=1 gi,j ≤ 1. In addition, each node i is allocated an initial
+error budget δi such that i δi = δ. From here, the algorithm tests each hypothesis i ∈ Λ at level δi (i.e., checks
+if pi ≤ δi ). If any i is rejected, the procedure reallocates the error budget from node i to the rest of the nodes
+according to the edge weights; see Algorithm 2 for details. This procedure, outlined in Algorithm 2, controls the
+family-wise error rate.
+
+Algorithm 2 Sequential graphical testing [47]
+ 1: Input:  error level δP∈ (0, 1), parameter grid Λ = {λ1 , . . . , λN }, p-values (p1 , . . . , pN ), graph G, initial error
+    budget δi such that i δi = δ
+    b←∅
+ 2: Λ
+ 3: while ∃i : pi ≤ δi do
+ 4:    Choose any i such that pi ≤ δi
+ 5:    b←Λ
+       Λ    b ∪ {λi }                                                                                   . Reject hypothesis i
+ 6:    Update the error levels and the graph:
+                         (                                      ( g +g g
+                                                                      k,j  k,i i,j
+                          δj + δi gi,j λj ∈ Λ \ Λ
+                                                b
+                                                                      1−gk,i gi,k  λk , λj ∈ Λ \ Λ, b k 6= j
+                   δj ←                            and gk,j ←
+                          0             otherwise                   0               otherwise
+
+ 7: Return: rejection set Λ
+                          b
+
+
+Proposition 5 (SGT controls FWER [47]). Algorithm 2 is an FWER-controlling algorithm; i.e., it satisfies
+Definition 2.
+
+   The choices of the graph G and initial error budget {δi }i∈Λ are critical for the power of the procedure. The
+general principle is to concentrate the initial error budget on hypotheses likely to reject. If these promising
+hypotheses are indeed rejected, then the error budget should accrue to adjacent hypotheses, giving them a higher
+chance of rejected. This allows the user to leverage structural information about the hypothesis space, as we do in
+Sections 3.4 and 4.
+
+
+2.4    Multiple risks and multi-dimensional λ
+In this section, we show that our techniques apply to multiple risks and set constructions with multi-dimensional
+λ.
+    The formal modifications are straightforward. We allow Λ with multiple dimensions and seek to control m risks
+R1 , ..., Rm at levels α1 , ..., αm simultaneously. Thus, we define the null hypothesis
+
+                                        Hj : Rl (λj ) > αl , for some l ∈ 1, . . . , m.
+
+To test this null hypothesis, we examine the finer null hypotheses, Hj,l : Rl (λj ) > αl . Specifically, Hj holds if and
+only if there exists a l ∈ 1, ..., m such that Hj,l holds, which allows us to apply an FWER-controlling procedure to
+test Hj , as we now summarize.
+Proposition 6. Let pj,l be a p-value for Hj,l , for each l = 1, . . . , m. Define pj := max pj,l . Then, for all j such
+                                                                                              l
+that Hj holds and for all u ∈ [0, 1], we have P (pj ≤ u) ≤ u.
+
+    Having calculated valid p-values for each λj , we can now directly use the techniques from the previous section
+to select a set Λ
+                b that controls the FWER.
+
+
+
+
+                                                              6
+2.5        An alternative approach: uniform concentration
+An alternative approach is to use a uniform concentration bound to control the risk. If the upper bound lies above
+the true risk for all λ at once with high probability, we can produce Λ
+                                                                      b by including all λ where the bound falls
+below α.
+Proposition 7 (Uniform bounds give risk control). Let R+ be a 1 − δ uniform upper confidence        bound. i.e.,
+P (R(Tλ ) ≤ R+ (Tλ ) for any λ ∈ Λ) ≥ 1 − δ. For any risk level α, consider any λ̂ such that R+ Tλ̂ ≤ α. Then Tλ̂
+is an RCP.
+
+    We develop a novel and carefully optimized concentration bound in Appendix F and test its numerical behavior
+in Appendix A.1. The practical performance of uniform concentration is quite poor (see Figures 3- 5), which should
+be expected, as it solves a more difficult problem than is needed for risk control.
+
+
+3       Examples
+Next, we consider five large-scale machine learning tasks in computer vision and medicine, using LTT to provide
+new and useful finite-sample statistical guarantees.
+
+
+3.1        FDR Control for Multi-Label Classification
+
+ person
+ backpack                     zebra             car                      bicycle                   person
+ suitcase
+ handbag                                        parking meter            car                       bicycle
+                                                                                                   car
+ suitcase
+ chair
+ chair
+ handbag                                                                 bench                     skateboard
+                                                                                                   car
+ dining table                                                            dog                       skateboard
+                                                                                                   bicycle
+ potted plant                                                            dining table              bench
+
+
+
+
+ potted plant
+ cup                          train             person                   giraffe                   potted
+                                                                                                   vase plant
+ dining table
+ potted plant                 clock             horse                                              vase
+                                                                                                   potted plant
+ dining
+ vase table                                     carrot
+ cup
+ vase                                           car
+
+
+
+
+Figure 2: Multi-label prediction set examples on MS COCO using fixed-sequence testing. Black classes are
+correct, blues are spurious, and reds are missed.
+
+            Uniform
+      Bonferroni                                    Method                          50%     75%   90%   99%       99.9%
+
+ Fixed Sequence                                     Uniform                             3    4     6     11        13
+     (Multi-Start)                                  Bonferroni                          3    4     7     11        14
+                                                    Fixed Sequence (Multi-Start)        3    4     7     11        14
+ Fixed Sequence                                     Fixed Sequence                      3    5     7     12        14
+                      0.150    0.175    0.200
+                                  FDR
+
+Figure 3: Numerical results of our multi-label classification procedure. The risk is plotted as a violin plot
+over 100 random splits of MS COCO, with parameters α = 0.2, shown as the gray dotted line, and δ = 0.1. The
+table shows quantiles of set sizes for each method (larger is better). For details see Section 3.1.
+
+
+
+
+                                                           7
+   We first consider multi-label classification, where each input X (in our case, an image) may have multiple
+corresponding correct labels; i.e., the response Y is a subset of {1, ..., K}. We seek to return predictions that
+control the FDR at level α,                                            
+                                                            |Y ∩ T (X)|
+                                          FDR(T ) = 1 − E                  ,
+                                                              |T (X)|
+where Y is the ground truth label set and T is the prediction set function. That is, we want to predict sets that
+contain no more than α proportion of false labels on average. In this case, we take our prediction to be the following
+set of classes:
+                                      Tλ (x) = z ∈ {1, ..., K} : fˆz (x) ≥ λ ,
+                                                
+
+where fˆ : X → [0, 1]K is a base classifier that outputs estimated probabilities that each class is present in the
+image. The set-valued prediction Tλ (X) contains all sufficiently probable classes (as judged by our base model).
+LTT then chooses λ in such a way that guarantees FDR control at level (α, δ).
+    We use n = 4000 data points from the 80-class Microsoft Common Objects in Context (MS COCO) computer
+vision dataset [48] and 1000 for validation. We plot visual and numerical results of several methods from Section 2
+for α = 0.2, δ = 0.1, and Λ = {0, 0.001, . . . , 1} in Figures 2 and 3. See Appendix A for more results and details.
+
+
+3.2     Selective Classification with Accuracy Control
+We now consider the selective classification problem, sometimes called classification with a reject option or classifi-
+cation with abstention. Here, Y = {1, . . . , K} for some K, and fˆ : X → ∆K (the simplex on K entries, since there
+can only be one true class). For each test point, the classifier can either return the top-1 prediction or abstain by
+returning the empty set ∅, i.e., taking ymax = arg maxy fˆy (x), we predict
+                                                    (
+                                                        ymax   fˆymax (x) > λ
+                                           Tλ (x) =
+                                                      ∅        else.
+
+The risk is the error conditionally on predicting,
+                                                                             
+                                              E(T ) := P T (X) 6= Y T (X) 6= ∅ .
+
+Due to the conditioning, we must calculate the empirical risk only among the subsample of data points that pass
+the threshold,
+                                   n                                                       n
+                              1 X
+                                      1 {T (Xi ) 6= Yi and |T (Xi )| > 0} , where n(T ) =     1 {|T (Xi )| > 0} .
+                                                                                          X
+                     E(T
+                     b )=
+                            n(T ) i=1                                                     i=1
+
+Because selective classification involves control of a binary loss, we use the exact binomial tail bound (the HB
+bound without the extra factor e) to calculate the p-value.
+
+
+                                                                       1.0         pFDP
+         Uniform
+                                                                       0.8         Fraction
+                                                                                   Abstentions
+      Bonferroni                                                       0.6
+                                                                                   Uniform
+ Fixed Sequence                                                        0.4         Fixed Sequence
+     (Multi-Start)
+                                                                       0.2
+ Fixed Sequence
+                                                                       0.0
+                               0.100         0.125         0.150             0.0        0.2         0.4   0.6       0.8   1.0
+                                          pFDP
+
+Figure 4: Numerical results of selective classification on Imagenet. The violins plot the selective error over
+100 data splits at levels α = 0.15 and δ = 0.1. The line plot shows the empirical risk and fraction of abstentions
+when sweeping across values of λ.
+
+
+                                                                   8
+   We now demonstrate selective classification on the Imagenet [49] computer vision dataset using the model
+from He, Zhang, Ren, and Sun [50]. We report numerical results in Figure 4, using 5K calibration points and
+45K validation points with α = 0.15, δ = 0.1, and Λ = {0, 0.001, . . . , 1}. To avoid degeneracy, we clip all λ with
+n(Tλ ) < 25.
+
+
+3.3               Selective Regression with MSE Control
+
+                                                                                                     1.0     MSE
+                      Uniform
+                                                                                                     0.8     Fraction Abstentions
+Region Name
+
+
+
+
+                   Bonferroni                                                                        0.6
+              Fixed Sequence                                                                         0.4
+                  (Multi-Start)
+                                                                                                     0.2
+              Fixed Sequence
+                                                                                                     0.0
+                                  0.07   0.08     0.09   0.10          0.50       0.55        0.60         1.0    1.5     2.0       2.5
+                                            MSE                        Fraction Abstentions
+
+Figure 5: Numerical results of selective regression on the MEPS dataset. The MSE is plotted as a violin
+plot over 100 random splits of the MEPS data, with parameters α = 0.1, shown as the gray dotted line, and δ = 0.1.
+The fraction of abstentions is plotted similarly. The line plot shows the tradeoff. For details, see Section 3.3.
+
+   In the next example, we perform a selective regression task, abstaining when the model is least confident to
+control the mean-squared error (MSE).
+   Formally, each input X is a vector in X = Rd , where each of the d dimensions signifies a covariate (a column
+index in the tabular dataset). The response Y ∈ R+ is in this case a medical expenditure. The goal is to predict
+when we can be assured a low MSE and to abstain otherwise; that is, we control the conditional risk
+                                                            2          
+                                    MSE(T ) = E T (X) − Y T (X) 6= ∅ ,
+
+where T takes values in R or the value ∅ signifying abstention. We can obtain finite-sample valid p-values by
+calculating the empirical MSE on the subset of data points that pass the selection, as in Section 3.2.
+     For the set construction, we will use a model fˆ : X → R+ estimating the conditional mean and a second model
+r̂ : X → R+ estimating the magnitude of the residual of fˆ. We abstain when the estimated residual magnitude is
+large,                                                  (
+                                                          fˆ(x) r̂(x) ≤ λ
+                                              Tλ (x) =                    .
+                                                          ∅     else
+We demonstrate results on the 2019 Medical Expenditure Prediction Survey (MEPS) dataset [51] in Figure 5 for
+α = δ = 0.1. The MEPS dataset contains 15784 data points consisting of covariates about households paired with
+their yearly medical expenditures; we seek to predict the latter from the former. We used 7892 data points to train
+fˆ and r̂, n = 3946 calibration data points, and 3946 validation data points. For fˆ and r̂ we use gradient boosting
+trees [52].
+
+
+3.4               Prediction Sets with OOD Detection
+Next, we seek to make predictions that either declare an input to be out-of-distribution (OOD) or return a prediction
+set with a coverage guarantee. In this setting, we want to detect as many out-of-distribution inputs as possible
+while only falsely rejecting some pre-specified fraction (e.g., 1%) of in-distribution inputs. Furthermore, within the
+subset of inputs deemed in-distribution, we ask for prediction sets with coverage 1 − α2 (e.g., 99%). This results in
+a two-dimensional risk function with coordinates
+
+                                    R1 (T ) = P (|T (X)| = 0)   and   R2 (T ) = P (Y ∈
+                                                                                     / T (X) | |T (X)| > 0) .
+
+
+                                                                       9
+                                                                                                       0.06
+ Bonferroni                                    0
+
+
+
+
+                                                                                    CIFAR Marked OOD
+   2D Fixed                                    1                                                       0.04
+  Sequence
+                                                                                                                  Bonferroni
+   Fallback                                    2                                                                  2D Fixed
+                                                                                                       0.02       Sequence
+                                                                                                                  Fallback
+  Hamming                                      3                                                                  Hamming
+                                                                                                       0.00
+                0.990      0.995   1.000           0.02          0.04        0.06                         0.000        0.005         0.010
+                        Coverage                          CIFAR marked OOD                                             Miscoverage
+
+Figure 6: Numerical performance of methods for simultaneous OOD type-1 error and coverage control
+on CIFAR-10 with α1 = 0.05, α2 = 0.01, and δ = 0.1. The violins quantify coverage, type-1 error, and the power
+of the OOD procedure against Imagenet images over 1000 random data splits. The gray dotted lines show α1 and
+α2 .
+
+
+We apply LTT as in Section 2.4 such that both R1 (T ) ≤ α1 and R2 (T ) ≤ α2 hold with probability at least 1 − δ.
+    We will abstain by outputing ∅ when the example is likely to be OOD based on an OOD detector OOD(x) and
+otherwise output prediction sets. If OOD(x) ≥ λ1 , we output ∅. Otherwise, as in conformal prediction, we use a
+score function s(x, y) that controls which classes are in the prediction set, and threshold it at λ2 . Concretely, the
+set construction procedure is:
+                                   
+                                   ∅,                                       OOD(X) ≥ λ1 ,
+                         Tλ (X) = {y : s(X, y) ≤ λ } ∪ arg min s(X, y), OOD(X) < λ .
+                                                    2                                    1
+                                                                 y
+
+
+The output of LTT will be all pairs of (λ1 , λ2 ) that simultaneously control both the type-1 error of OOD detection,
+and the coverage conditional on prediction.
+    We design a specialized multiple-testing method to take advantage of the coordinate-wise monotonicity of the
+                                                                                            (1)    (2)       (1)    
+risk. Notice that the risks are coordinate-wise monotonic, meaning if λ2 is fixed, λ1 ≤ λ1 =⇒ R1 (λ1 , λ2 ) ≤
+       (2)     
+R1 (λ1 , λ2 ) and vice-versa when λ1 is fixed. Furthermore, for a fixed λ1 , we are most interested in the smallest λ2 ,
+and vice versa; this essentially defines a Pareto frontier between R1 and R2 . We will use SGT as described in 2.3.2
+to efficiently identify values of (λ1 , λ2 ) that control the risk in order to try to maximize power. We describe these
+testing methods, dubbed 2D fixed sequence testing, fallback SGT, and hamming-equalized SGT, in Appendix E.
+    We evaluate these methods on the 10-class CIFAR-10 dataset [53]. We take a DenseNet classifier fˆ as our base
+model. As our OOD score, we use the ODIN method [54]; see Appendix A.3 for details. As our classification score
+function s(x, y), we use the conformal score from the Adaptive Prediction Sets procedure [20]. Formally, the score
+function is
+                                         k−1
+                                         X
+                             s(x, y) =        fˆπj (x) + U fˆπk (x) where y = πk , U ∼ Unif(0, 1),                   (2)
+                                      j=1
+
+and π is the permutation of {1, ..., K} that sorts fˆ(X) from most to least likely.
+                                                                                            1      2
+    The numerical performance of our method is reported in Figure 6. Here, we used Λ = {0, 1000 , 1000 , ..., 1}2 with
+8000 calibration points and 2000 validation points. As expected, we see that we control both risks at the desired
+level. To evaluate the power of the OOD detection substep, we also tested it on 10,000 downsampled images from
+Imagenet; it correctly identifies > 99% of Imagenet images as OOD. Thus, our strategy leads to reasonable results
+which are not conservative in coverage or OOD Type-1 error and easily distinguish against Imagenet. Indeed, the
+SGT procedure violates the desired risks 10% of the time when we set δ = 10%; the procedure hits exactly the
+target level.
+
+
+
+
+                                                            10
+                                                           softmax scores                                        prediction sets
+                                                    (1)
+                                                                                                         1
+                                                                                                             { Human, Skateboard {
+
+
+
+
+                                      Object Rank
+                                                    (2)
+                                                                                                         2
+                                                                                                             { Skateboard {
+                                                                                                             { Bike, Scooter, Tricycle {
+                                                                                                                      ...
+                                                                                                         3
+                   input                            (3)
+                                                     ...
+
+
+                                                            ke     an         rd     ...
+                                                           Bi um boa
+                                                             H       e
+                                                                  at
+                                                               Sk
+                                                           mask activations                                      object masks
+
+
+
+                                                                                    (1)
+
+
+
+                                                             (3)                   (1)
+                                                                        (2)
+
+
+
+
+      Figure 7: Our detection pipeline annotated with the formal mathematical notation to aid the reader.
+
+
+4     Example: Instance Segmentation with mIOU, Coverage, and Recall
+      Guarantees
+We finish with our flagship example: object detection. We will focus on a variant of object detection called instance
+segmentation, in which we are given an image and asked to (1) identify all distinct objects within the image, (2)
+segment them from their background, and (3) classify them. See Figure 8 for several examples of our procedure.
+These three goals can be formally encoded by evaluating a detector’s recall, the Intersection-over-Union (IOU) of
+the segmentation masks with the ground truth mask, and the misclassification rate, respectively. Traditionally,
+these measures are combined into a single metric called average precision to heuristically evaluate the performance
+of a detector [55]. Although the average precision can also be handled by our methods, here we will take the
+stronger stance of controlling all three error rates at the same time.
+    In more detail, we will use recall, IOU, and coverage as the error rates corresponding to the three subtasks
+of detection. (These error rates will be formally defined soon.) We set up our experiments such that the detector
+has three final tuning parameters, λ1 , λ2 and λ3 , that each controls the detector’s performance on one of the three
+tasks. In particular, λ1 tunes the number of objects that are selected, λ2 tunes the size of the bounding regions,
+and λ3 tunes the certainty level for classification. The setup can be summarized as follows:
+
+             Goal                                                                          Quantity to Control     Parameter
+             (1) Locate distinct objects                                                         recall                λ1
+             (2) Find the precise set of pixels for each object                                    IOU                 λ2
+             (3) Assign the right class to each object                                          coverage               λ3
+
+In truth, this is a simplification, in that the parameters λ1 , λ2 and λ3 are not entirely disentangled: changing any
+one parameter can change all three error rates. Nonetheless, λ1 primarily corresponds to the recall error rate,
+and so on. This will be made precise in the next section. Lastly, before launching into the formal details, we note
+that state-of-the-art object detectors like detectron2 [56] have many substeps, and for the sake of brevity we will
+only explain the relevant ones.
+
+
+4.1     Formal specification of object detection
+Now we begin a formal treatment of the instance segmentation problem. Our inputs are images Xi ∈ RH×W ×D ,
+i = 1, ..., n where H, W , and D are the height and width and channel depth respectively (in practice each
+image is a different size, but we ignore this for notational convenience). Along with each input, we receive a set
+of tuples containing a mask and a class for each of the O(Xi ) number of objects in image Xi . The response
+
+
+                                                                                   11
+  (j)
+Mi ∈ {0, 1}H×W , j = 1, ..., O(Xi ) represents a binary segmentation mask for the jth object in image i and the
+          (j)
+response Ci ∈ {1, ..., K} represents the class of that object. Thus, for a given Xi , the response Yi is the sequence
+of masks and classes                              n           o         O(Xi )
+                                                             (j)    (j)
+                                               Yi =        Mi , Ci                 .
+                                                                          j=1
+
+For our purposes, an object detector comprises three functions: Ô(Xi ), which gives the number of predicted
+                                                        (j)
+objects, fˆ(Xi ) ∈ [0, 1]Ô(Xi )×K (with elements fˆk (Xi ) where j ∈ {1, . . . , Ô(Xi )} and k ∈ {1, . . . , K}), a set of
+                                                                                                                          (j)
+estimated class probabilities for each of the predicted objects, and ĝ(Xi ) ∈ [0, 1]Ô(Xi )×H×W (with elements ĝh,w
+where j ∈ {1, . . . , Ô(Xi )}, h ∈ {1, . . . , H}, and w ∈ {1, . . . , W }), representing the probability that a pixel comes
+from each predicted object. In our eventual pipeline, the job of fˆ will be to classify each predicted object, and
+the job of ĝ will be to form binary segmentation masks for each. It will soon become relevant that the number of
+predicted objects is not equal to the number of ground truth objects, i.e., Ô(Xi ) 6= O(Xi ). Now, we must tackle the
+task of turning the raw outputs fˆ(X) and ĝ(X) into binary masks and classes, while filtering out those predictions
+deemed unreliable.
+   First, we select only the most confident detections for eventual display to the user. In words, we will only
+output objects with a sufficiently high softmax score, since lower scores suggest that the object is more likely to be
+spurious. We will call the indexes of those objects
+                                                     (j)
+                                J˜λ (X) = {j : max fˆk (X) ≥ 1 − λ1 } ⊆ {1, . . . , Ô(X)}.
+                                                   k
+
+
+We will use J˜λ (X) to ignore objects with top scores lower than the threshold 1 − λ1 in later risk computations.
+   Second, we explain the construction of binary masks. We set the (h, w) coordinate of the estimated masks for
+the jth object as                               n                                o
+                               M̂λ,(h,w) (X) = 1 ĝh,w (X) ≥ 1 − λ2 , j ∈ J˜λ (X) .
+                                 (j)               (j)
+
+
+                                                                                                   (j)
+Let us reflect on the construction of the mask. If the pixel truly comes from the object, ĝh,w (X) should be large,
+which motivates us to threshold these values at 1 − λ2 . Also note that if the model is not sufficiently confident
+                                 / J˜λ (X), causing the procedure to give up and output a mask of all zeros.
+about the object’s class, then j ∈
+   Third, we discuss the formation of the prediction sets for the class of the object. We set
+
+                                                                                    / J˜λ (X)
+                                 
+                                 ∅                                            j∈
+                       (j)                                 
+                      Tλ (X) = 
+                                  k : s(j) (X, k) ≤ λ3 ∪ arg max fˆk(j) (X)      j ∈ J˜λ (X),
+                                                                          k
+
+where s(j) (X, k) is the score from (2) of class k on predicted object j from image X, which is lower for more likely
+classes (see (2)). Holding λ1 fixed, the prediction set grows when λ3 grows. Also, as in the example of the mask
+construction, if the detector is not sufficiently confident about the top class, the procedure gives up and outputs
+the null set.
+   Having described both ingredients of our final output, we can now bring them together. Given an input image
+X, our final prediction is a sequence of Ô(X) masks and prediction sets for the object class,
+                                                   n                   oÔ(X)
+                                                          (j)      (j)
+                                           Ŷλ =        M̂λ (X), T̂λ (X)        .
+                                                                                j=1
+
+
+  Now we will formally define the risk functions. Before doing so, we begin by defining the IOU for two binary
+masks:                                      n                                   o
+                                          # (h, w) : M(h,w) = 1 and M̂(h,w) = 1
+                          IOU(M, M̂ ) =      n                                 o .
+                                           # (h, w) : M(h,w) = 1 or M̂(h,w) = 1
+
+   The IOU is an FDR-like quantity for segmentation masks. Importantly, the IOU function gets used to determine
+the correspondence between the predicted objects and the ground truth objects—recall that we do not know which
+
+
+
+                                                               12
+Figure 8: Instance segmentation examples on MS COCO. The input images are on the left, and the output
+segmentations are on the right. The segmentation masks are shown in random colors over their respective objects,
+and the prediction sets are included as color-coded lists of classes adjacent to the bounding box for each object.
+We produced these images by running the fixed-testing procedure with α1 = 0.5, α2 = 0.5, α3 = 0.25, and δ = 0.1.
+
+
+
+
+                                                       13
+ Bonferroni                                         0                                               0
+
+
+
+ Split Fixed                                        1
+ Sequence                                                                                           1
+
+               0.50   0.55      0.60       0.65         0.500     0.525         0.550       0.575          0.750       0.775       0.800
+                             Recall                                   Mean IOU                                     Mean Coverage
+
+Figure 9: Numerical results for our instance segmentation algorithm. In order from left to right, we plot
+the mean coverage, mean IOU, and recall over 1000 random splits of the MS-COCO dataset. The gray dotted
+lines represent the coordinates of α. We chose α1 = 0.5, α2 = 0.5, α3 = 0.25, and δ = 0.1. We define the split fixed
+sequence testing procedure in Appendix D. Here, we have chosen λ̂ in such a way as to make coverage as tight as
+possible for both procedures. This leads to the conservativeness of recall and IOU; see the discussion at the end
+of Section 4.
+
+
+predicted objects, if any, correspond to each ground truth object. To match the predictions with the ground truth,
+we set π̃ and π̃ 0 to be the permutation maximizing
+
+                                      min(O(X),Ô(X))
+                                                                          π̃ 0 (j)
+                                                                                          n           o
+                                                                                     (X))1 j ∈ J˜λ (X) .
+                                           X
+                                                        IOU(M π̃(j) , M̂λ
+                                           j=1
+
+From now on, assume without loss of generality that π̃(j) = π̃ 0 (j) = j. Finally, we define our three risks, beginning
+with the negative of the recall,
+                                                                                                
+                                     min(O(X),Ô(X))                                          
+                                  1
+                                                     1 C (j) = arg maxfˆk(j) (X), j ∈ J˜λ (X) 
+                                           X
+                   R1 = E 1 −                                                                   ,
+                           
+                                O(X)       j=1                        k
+
+
+continuing with the negative of the average IOU,
+                                                                                           
+                                          min(O(X),Ô(X))
+                                     1                                         n           o
+                                                          IOU(M (j) , M̂λ (X))1 j ∈ J˜λ (X)  ,
+                                                                        (j)
+                                               X
+                   R2 = E 1 −
+                                                                                           
+                                  ˜
+                                 |Jλ (X)|      j=1
+
+
+and ending with the negative of the image-wise average coverage,
+                                                                                              
+                                             min(O(X),Ô(X))
+                                        1                     n                               o
+                                                             1 C (j) ∈ T̂λ(j) (X), j ∈ J˜λ (X) 
+                                                  X
+                     R3 = E 1 −                                                               .
+                             
+                                   |J˜λ (X)|      j=1
+
+
+The reader should notice that in R2 and R3 , the term |J˜λ (X)| penalizes spurious detections.
+   As with our FWER-controlling procedure, we developed a new method called split fixed sequence testing,
+described in detail in Appendix D. The basic inspiration for split fixed sequence testing is that when it is unclear
+how to construct the underlying graph for SGT, we can learn it from an extra split of data. As a final remark on
+the theory, once we select a set Λ
+                                 b with a FWER-controlling procedure as in Proposition 6, we still have to select
+the specific element λ̂ ∈ Λ to report our results. Because we use FWER control to pick Λ,
+                          b                                                                b we can optimize over
+the parameters however we wish. Accordingly, we follow the following procedure (note that all coordinates of λ
+
+
+
+
+                                                                    14
+depend on each other, and must be chosen jointly):
+                                         n                           o
+                               λ̂3 = min λ3 : ∃λ1 ∈ Λ,
+                                                     b 1 − λ1 < λ3
+                                     λ∈Λ
+                                       b
+                                         n              o
+                               λ̂1 = max λ1 : λ3 = λ̂3
+                                     λ∈Λ
+                                       b
+                                         (                                    )
+                                                h           i
+                               λ̂2 = max λ2 : λ̂1 , λ2 , λ̂3 ∈ arg min R̂2 (λ) ,
+                                         λ∈Λ
+                                           b
+                                                                                λ∈Λ
+                                                                                  b
+
+
+which optimizes over Λ
+                     b to get meaningful prediction sets, many detections, and a high IOU.
+    We again used the MS-COCO dataset for experiments, this time using Facebook AI Research’s detectron2
+library to provide a pretrained detector. We modified the detector to give raw softmax outputs for each object’s
+class and raw sigmoid outputs for the binary masks. These became the functions fˆ and ĝ we described earlier. We
+discretized the space, picking
+
+                          Λ=     {0.2, ..., 0.5}      ×     {0.3, ..., 0.7}     ×       {0.99, ..., 1}        .
+                                 |     {z      }            |     {z      }             |    {z      }
+                               linspace(0.2,0.5,50)       linspace(0.3,0.7,5)       logspace(-0.00436,0,25)
+
+Over 1000 random splits of the 5000 point validation set into a calibration set of 3000 points and a validation set
+of 2000 points, we produced violin plots of the three risks using the Bonferroni version of our method, with the
+target levels α = [0.5, 0.5, 0.75] and δ = 0.1. Although the levels α are nominally higher than they were in previous
+examples, they are quite stringent in this context. For example, note that R3 almost looks like coverage, but in
+practice is much more difficult to achieve because of the average over all predicted objects; if an object is predicted
+that does not match with a ground truth object, it counts as a miscoverage event. So, the level 0.75 is challenging.
+    Lastly, the reader may notice that the recall and IOU violin plots in Figure 9 are conservative. This is due
+to the algorithm for choosing λ̂; we choose λ3 first, λ1 second, and λ2 last. By choosing λ3 first, we told the
+algorithm to choose small prediction sets, then to optimize recall and IOU to be both controlled and as far from
+the nominal level as possible, provided the constraint on coverage holds. This is why the coverage is controlled
+tightly, while the other risks are farther away from the constraint (as shown in Figure 9). Importantly, all risks are
+always controlled, so the calibrated detector can be used with confidence.
+
+
+5    Discussion
+Our examples showcase useful statistical guarantees for complicated, modern machine learning systems without
+directly analyzing the fitting procedure. Statistical procedures like LTT or conformal prediction, which wrap around
+machine learning deployments, are likely to increase in popularity—and even to become standard—since machine
+learning engineers will continue to build new models faster than case-by-case theoretical analyses can be completed.
+Indeed, in the face of neural network engineering, statistics itself has become decoupled from how engineers train
+models; meanwhile, statistical ideas are all-the-more important for interpreting these non-parametric predictors.
+We believe this tension will be a critical point of discussion for statisticians.
+   On the technical side, hypothesis testing combined with SGT allows for very tight control of risks while uniform
+concentration does not. This is surprising; SGT was developed within the medical statistics community for very
+small hypothesis spaces, such as two major and two minor endpoints of a clinical trial. Meanwhile, uniform
+concentration has a long history of use for the analysis of machine learning algorithms, and we derived sharp
+constants for the bound we tested using advanced uniform concentration inequalities [e.g. 57]. Despite this, in our
+work the testing framework is more useful, perhaps because it solves the easier discretized problem.
+    Turning to open questions, we first mention what has become a standard surgeon-general’s warning in the field
+of distribution-free statistics: all the guarantees in this paper are marginal. The reader should internalize what this
+means: we cannot guarantee that the errors are balanced over different strata of X- and Y -space, even meaningful
+ones such as object class, race, sex, illumination, et cetera. All the errors may occur in one pathological bin—
+although it is possible to guard against such behaviors by designing a good score and evaluating the algorithms
+over relevant strata. Extending the proposed techniques to have errors exactly or approximately balanced across
+strata is an open direction of great importance.
+
+
+                                                                 15
+    The work presented herein opens many other questions for future work. We have not explored the question of
+optimal testing procedures—neither when they exist, nor what they would be, nor when they are SGTs. Addition-
+ally, the SGTs used above are relatively simple and somewhat hand-designed heuristic procedures. One could hope
+to do better by learning the graph from another data split. We are not aware of work addressing this topic—such
+methods would not have been relevant in the medical statistics community that originated SGTs. On a differ-
+ent note, the capability to tightly control non-monotonic risks should enable computer scientists and statisticians
+in many applied areas to more carefully audit and certify their algorithmic predictions. We hope our examples
+demonstrate to this community that, even in complex setups with sophisticated algorithms, pragmatic and explicit
+statistical guarantees are possible.
+
+
+References
+ [1]   V. Vovk, A. Gammerman, and G. Shafer, Algorithmic Learning in a Random World. New York, NY, USA:
+       Springer, 2005.
+ [2]   S. Bates, A. Angelopoulos, L. Lei, J. Malik, and M. I. Jordan, “Distribution-free, risk-controlling prediction
+       sets,” Journal of the ACM, vol. 68, no. 6, Sep. 2021.
+ [3]   S. S. Wilks, “Determination of sample sizes for setting tolerance limits,” Annals of Mathematical Statistics,
+       vol. 12, no. 1, pp. 91–96, 1941.
+ [4]   ——, “Statistical prediction with special reference to the problem of tolerance limits,” Annals of Mathematical
+       Statistics, vol. 13, no. 4, pp. 400–409, 1942.
+ [5]   A. Wald, “An extension of Wilks’ method for setting tolerance limits,” Annals of Mathematical Statistics,
+       vol. 14, no. 1, pp. 45–55, 1943.
+ [6]   J. W. Tukey, “Non-parametric estimation II. Statistically equivalent blocks and tolerance regions–the con-
+       tinuous case,” Annals of Mathematical Statistics, vol. 18, no. 4, pp. 529–539, 1947.
+ [7]   K. Krishnamoorthy and T. Mathew, Statistical Tolerance Regions: Theory, Applications, and Computation.
+       Wiley, 2009.
+ [8]   S. Park, O. Bastani, N. Matni, and I. Lee, “PAC confidence sets for deep neural networks via calibrated
+       prediction,” in International Conference on Learning Representations (ICLR), 2020.
+ [9]   S. Park, E. Dobriban, I. Lee, and O. Bastani, “PAC prediction sets under covariate shift,” arXiv preprint
+       arXiv:2106.09848, 2021.
+[10]   V. Vovk, A. Gammerman, and C. Saunders, “Machine-learning applications of algorithmic randomness,” in
+       International Conference on Machine Learning, 1999, pp. 444–453.
+[11]   A. N. Angelopoulos and S. Bates, “A gentle introduction to conformal prediction and distribution-free un-
+       certainty quantification,” arXiv preprint arXiv:2107.07511, 2021.
+[12]   H. Papadopoulos, K. Proedrou, V. Vovk, and A. Gammerman, “Inductive confidence machines for regression,”
+       in Machine Learning: European Conference on Machine Learning, 2002, pp. 345–356.
+[13]   J. Lei, A. Rinaldo, and L. Wasserman, “A conformal prediction approach to explore functional data,” Annals
+       of Mathematics and Artificial Intelligence, vol. 74, pp. 29–43, 2015.
+[14]   V. Vovk, “Cross-conformal predictors,” Annals of Mathematics and Artificial Intelligence, vol. 74, no. 1-2,
+       pp. 9–28, 2015.
+[15]   R. F. Barber, E. J. Candès, A. Ramdas, and R. J. Tibshirani, “Predictive inference with the jackknife+,”
+       The Annals of Statistics, vol. 49, no. 1, pp. 486–507, 2021.
+[16]   M. Sadinle, J. Lei, and L. Wasserman, “Least ambiguous set-valued classifiers with bounded error levels,”
+       Journal of the American Statistical Association, vol. 114, pp. 223–234, 2019.
+[17]   R. Barber, E. Candès, A. Ramdas, and R. Tibshirani, “The limits of distribution-free conditional predictive
+       inference,” Information and Inference, vol. 10, no. 2, pp. 455–482, Aug. 2021.
+[18]   Y. Romano, E. Patterson, and E. Candès, “Conformalized quantile regression,” in Advances in Neural Infor-
+       mation Processing Systems, vol. 32, 2019, pp. 3543–3553.
+[19]   R. Izbicki, G. Shimizu, and R. Stern, “Flexible distribution-free conditional predictive bands using density
+       estimators,” in International Conference on Artificial Intelligence and Statistics, PMLR, 2020, pp. 3068–3077.
+
+
+                                                         16
+[20]   Y. Romano, M. Sesia, and E. Candès, “Classification with valid and adaptive coverage,” in Advances in
+       Neural Information Processing Systems, vol. 33, 2020, pp. 3581–3591.
+[21]   M. Cauchois, S. Gupta, and J. C. Duchi, “Knowing what you know: Valid and validated confidence sets in
+       multiclass and multilabel prediction,” Journal of Machine Learning Research, vol. 22, no. 81, pp. 1–42, 2021.
+[22]   L. Guan, “Conformal prediction with localization,” arXiv preprint arXiv:1908.08558, 2019.
+[23]   A. N. Angelopoulos, S. Bates, J. Malik, and M. I. Jordan, “Uncertainty sets for image classifiers using
+       conformal prediction,” in International Conference on Learning Representations (ICLR), 2021.
+[24]   J. Lei, “Classification with confidence,” Biometrika, vol. 101, no. 4, pp. 755–769, Oct. 2014.
+[25]   Y. Hechtlinger, B. Póczos, and L. Wasserman, “Cautious deep learning,” arXiv preprint arXiv:1805.09460,
+       2018.
+[26]   L. Guan and R. Tibshirani, “Prediction and outlier detection in classification problems,” arXiv preprint
+       arXiv:1905.04396, 2019.
+[27]   V. Vovk, I. Petej, P. Toccaceli, A. Gammerman, E. Ahlberg, and L. Carlsson, “Conformal calibrators,” in
+       Proceedings of the Ninth Symposium on Conformal and Probabilistic Prediction and Applications, vol. 128,
+       2020, pp. 84–99.
+[28]   L. Lei and E. J. Candès, “Conformal inference of counterfactuals and individual treatment effects,” arXiv
+       preprint arXiv:2006.06138, 2020.
+[29]   E. J. Candès, L. Lei, and Z. Ren, “Conformalized survival analysis,” arXiv preprint arXiv:2103.09763, 2021.
+[30]   A. N. Angelopoulos, S. Bates, T. Zrnic, and M. I. Jordan, “Private prediction sets,” arXiv preprint
+       arXiv:2102.06202, 2021.
+[31]   S. Bates, E. Candès, L. Lei, Y. Romano, and M. Sesia, “Testing for outliers with conformal p-values,” arXiv
+       preprint arXiv:2104.08279, 2021.
+[32]   A. Fisch, T. Schuster, T. Jaakkola, and R. Barzilay, “Efficient conformal prediction via cascaded inference
+       with expanded admission,” arXiv preprint arXiv:2007.03114, 2020.
+[33]   T. Schuster, A. Fisch, T. Jaakkola, and R. Barzilay, “Consistent accelerated inference via confident adaptive
+       transformers,” arXiv preprint arXiv:2104.08803, 2021.
+[34]   A. Fisch, T. Schuster, T. Jaakkola, and R. Barzilay, “Few-shot conformal prediction with auxiliary tasks,”
+       arXiv preprint arXiv:2102.08898, 2021.
+[35]   V. Chernozhukov, K. Wüthrich, and Z. Yinchu, “Exact and robust conformal inference methods for pre-
+       dictive machine learning with dependent data,” in Proceedings of the 31st Conference On Learning Theory,
+       ser. PMLR, vol. 75, Jul. 2018, pp. 732–749.
+[36]   R. Dunn, L. Wasserman, and A. Ramdas, “Distribution-free prediction sets with random effects,” arXiv
+       preprint arXiv:1809.07441, 2020.
+[37]   R. J. Tibshirani, R. Foygel Barber, E. Candes, and A. Ramdas, “Conformal prediction under covariate shift,”
+       in Advances in Neural Information Processing Systems, vol. 32, 2019, pp. 2530–2540.
+[38]   M. Cauchois, S. Gupta, A. Ali, and J. C. Duchi, “Robust validation: Confident predictions even when distri-
+       butions shift,” arXiv preprint arXiv:2008.04267, 2020.
+[39]   X. Hu and J. Lei, “A distribution-free test of covariate shift using conformal prediction,” arXiv preprint
+       arXiv:2010.07147, 2020.
+[40]   I. Gibbs and E. Candès, “Adaptive conformal inference under distribution shift,” arXiv preprint
+       arXiv:2106.00170, 2021.
+[41]   V. Vovk, “Testing Randomness Online,” Statistical Science, vol. 36, no. 4, pp. 595–611, 2021.
+[42]   V. Vovk and C. Bendtsen, “Conformal predictive decision making,” in Proceedings of the Seventh Workshop
+       on Conformal and Probabilistic Prediction and Applications, ser. Proceedings of Machine Learning Research,
+       vol. 91, 2018, pp. 52–62.
+[43]   V. Vovk, “Universally consistent conformal predictive distributions,” in Proceedings of the Eighth Symposium
+       on Conformal and Probabilistic Prediction and Applications, ser. PMLR, vol. 105, Sep. 2019, pp. 105–122.
+[44]   W. Hoeffding, “Probability inequalities for sums of bounded random variables,” Journal of the American
+       Statistical Association, vol. 58, no. 301, pp. 13–30, 1963.
+
+
+                                                          17
+[45]   V. Bentkus, “On Hoeffding’s inequalities,” The Annals of Probability, vol. 32, no. 2, pp. 1650–1673, 2004.
+[46]   P. Bauer, “Multiple testing in clinical trials,” Statistics in Medicine, vol. 10, no. 6, pp. 871–890, 1991.
+[47]   F. Bretz, W. Maurer, W. Brannath, and M. Posch, “A graphical approach to sequentially rejective multiple
+       test procedures,” Statistics in Medicine, vol. 28, no. 4, pp. 586–604, 2009.
+[48]   T.-Y. Lin, M. Maire, S. Belongie, J. Hays, P. Perona, D. Ramanan, P. Dollár, and C. L. Zitnick, “Microsoft
+       COCO: Common objects in context,” in European Conference on Computer Vision, Springer, 2014, pp. 740–
+       755.
+[49]   J. Deng, W. Dong, R. Socher, L.-J. Li, K. Li, and L. Fei-Fei, “Imagenet: A large-scale hierarchical image
+       database,” in Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR),
+       2009, pp. 248–255.
+[50]   K. He, X. Zhang, S. Ren, and J. Sun, “Deep residual learning for image recognition,” in Proceedings of the
+       IEEE Conference on Computer Vision and Pattern Recognition (CVPR), 2016, pp. 770–778.
+[51]   J. W. Cohen, S. B. Cohen, and J. S. Banthin, “The medical expenditure panel survey: A national information
+       resource to support healthcare cost research and inform policy and practice,” Medical Care, S44–S50, 2009.
+[52]   J. H. Friedman, “Greedy function approximation: A gradient boosting machine,” Annals of Statistics, pp. 1189–
+       1232, 2001.
+[53]   A. Krizhevsky, G. Hinton, et al., Learning multiple layers of features from tiny images, https://www.cs.toronto.
+       edu/kriz/learning-features-2009-TR.pdf, 2009.
+[54]   S. Liang, Y. Li, and R. Srikant, “Enhancing the reliability of out-of-distribution image detection in neural
+       networks,” arXiv preprint arXiv:1706.02690, 2017.
+[55]   K. He, G. Gkioxari, P. Dollár, and R. Girshick, “Mask R-CNN,” in Proceedings of the IEEE international
+       conference on computer vision, 2017, pp. 2961–2969.
+[56]   Y. Wu, A. Kirillov, F. Massa, W.-Y. Lo, and R. Girshick, Detectron2, https://github.com/facebookresearch/
+       detectron2, 2019.
+[57]   M. Anthony and J. Shawe-Taylor, “A result of Vapnik with applications,” Discrete Applied Mathematics,
+       vol. 47, no. 3, pp. 207–217, 1993.
+[58]   J. Platt, “Probabilistic outputs for support vector machines and comparisons to regularized likelihood meth-
+       ods,” Advances in Large Margin Classifiers, vol. 10, no. 3, pp. 61–74, 1999.
+[59]   S. Holm, “A simple sequentially rejective multiple test procedure,” Scandinavian Journal of Statistics, vol. 6,
+       no. 2, pp. 65–70, 1979.
+[60]   E. Sonnemann, H. Finner, and T. J. Kunert, “Analyse von verlaufskurven,” Biometriekurs, 1986.
+[61]   B. L. Wiens, “A fixed sequence bonferroni procedure for testing multiple endpoints,” Pharmaceutical Statis-
+       tics: The Journal of Applied Statistics in the Pharmaceutical Industry, vol. 2, no. 3, pp. 211–215, 2003.
+[62]   B. L. Wiens and A. Dmitrienko, “The fallback procedure for evaluating a single family of hypotheses,” Journal
+       of Biopharmaceutical Statistics, vol. 15, no. 6, pp. 929–942, 2005.
+[63]   A. Hole, “Some variants on a theorem of Vapnik,” Preprint series: Pure mathematics, 1995.
+[64]   P. Bartlett and G. Lugosi, “An inequality for uniform deviations of sample averages from their means,”
+       Statistics & Probability Letters, vol. 44, no. 1, pp. 55–62, 1999.
+[65]   B. Bercu, E. Gassiat, and E. Rio, “Concentration inequalities, large and moderate deviations for self-
+       normalized empirical processes,” The Annals of Probability, vol. 30, no. 4, pp. 1576–1604, 2002.
+[66]   E. Giné, V. Koltchinskii, and J. A. Wellner, “Ratio limit theorems for empirical processes,” in Stochastic
+       inequalities and applications, Springer, 2003, pp. 249–278.
+[67]   J. Parrondo and C. Van den Broeck, “Vapnik-Chervonenkis bounds for generalization,” Journal of Physics
+       A: Mathematical and General, vol. 26, no. 9, p. 2211, 1993.
+[68]   V. Vapnik and A. Y. Chervonenkis, “On the uniform convergence of relative frequencies of events to their
+       probabilities,” Theory of Probability & Its Applications, vol. 16, no. 2, pp. 264–280, 1971.
+[69]   R. Bardenet, O.-A. Maillard, et al., “Concentration inequalities for sampling without replacement,” Bernoulli,
+       vol. 21, no. 3, pp. 1361–1385, 2015.
+
+
+                                                           18
+[70]   I. Pinelis, “An asymptotically Gaussian bound on the Rademacher tails,” Electronic Journal of Probability,
+       vol. 17, 2012.
+[71]   V. K. Bentkus and D. Dzindzalieta, “A tight Gaussian bound for weighted sums of Rademacher random
+       variables,” Bernoulli, vol. 21, no. 2, pp. 1231–1237, 2015.
+[72]   V. Vapnik, The Nature of Statistical Learning Theory. Springer Science & Business Media, 1995.
+[73]   S. Boucheron, G. Lugosi, and P. Massart, Concentration Inequalities. Oxford University Press, 2013.
+
+
+
+
+                                                        19
+A         Experimental Details and Additional Results
+
+A.1           Numerical comparisons
+We directly compare the numerical performance of the methods that we have presented in a synthetic first-order
+autoregressive (AR) process. An AR process is a sequence of random variables where the elements in the sequence
+depend on the previous value plus a noise term. Although the elements in the sequence are correlated, the mean
+of the process can be designed to have any shape. Loosely, we model the loss of example i ∈ {1, ..., n} as an
+independently drawn AR process indexed by a one dimensional ordered set of Λ, with a “V”-shaped mean. In
+other words, the risk is “V”-shaped, with the tip falling below α. We will make this description mathematically
+concrete in a moment.
+   In addition to the multiple testing strategies presented in the main text, we consider an alternative approach
+outlined in Appendix F, using uniform concentration results to guarantee risk control. Unfortunately, this approach
+was seen to be more conservative than the multiple testing approach in the main-text examples.
+   Now, we turn to the concrete definition of our AR process. We consider a case where Λ = {0.001, 0.002, . . . , 1}
+and the true risk R(λ) is “V”-shaped, falling below the desired level α in the center of the interval; see Figure 10.
+For each observation i = 1, . . . , n, we simulate losses for Tλj from the following first-order autoregressive model:
+
+                                               Li,j = Φ(uj + µj )
+                                                                     p
+                                                uj = corr · uj−1 +       1 − corr2 · N (0, 1).
+
+Here, the µj are chosen in such a way as to create the “V”-shaped risk curve; note that there is no dependence
+on i anywhere, because an independent random process gets generated for each sample i ∈ {1, ..., n}. From this
+simulated data, we form p-values for each hypothesis using the Hoeffding-Bentkus bound in (1). Then, we apply
+the Bonferroni test and the fixed sequence test to these p-values.
+    Before turning to the results, we pause to think about the meaning of our setting. Here, we wish to find a value
+of λ such that the risk is below α, but do not know in advance where this may happen. Therefore, we use the data
+to test whether the risk is below α for each value of λ using the calibration data. Note that because in practice
+all tests are based on the same calibration data, the results will be dependent, which is why our simulated setting
+includes the autoregressive correlation term.
+   The results are recorded in Figure 10, which we parse next. Firstly, the uniform concentration bound, perhaps
+predictably, performs badly in practice; see our discussion of this topic in Section 5. Secondly, the fixed sequence
+method is less conservative than the Bonferroni method, as expected; fixed sequence testing is designed to make
+the rejection set as wide as possible on the right side.
+
+                  1.00
+
+                  0.75
+      True Risk
+
+
+
+
+                                                                         Method                  α=0.1   α=0.15   α=0.2
+                  0.50                                                   Empirical risk < α      0.61     0.67    0.73
+                                                                         Fixed Sequence           ∅       0.53    0.56
+                  0.25                                                   Bonferroni               ∅         ∅     0.56
+                                                                         Uniform                  ∅         ∅       ∅
+                  0.00
+                         0
+
+
+                              5
+
+
+                                    0
+
+
+                                          5
+
+
+                                                0
+                     0.0
+
+
+                             0.2
+
+
+                                   0.5
+
+
+                                         0.7
+
+
+                                               1.0
+
+
+
+
+Figure 10: Numerical comparison of FWER-controlling algorithms on a synthetic AR process. On the
+left-hand side, we plot a representative of the “V”-shaped risk used to generate the AR process, along with the
+desired risk level α = 0.1 as a gray dotted line. In the right table, we report the rightmost endpoint of the set Λb
+for different FWER-controlling procedures (higher is less conservative). The subplots show different levels α and
+correlation parameters for the AR process, as in Section A.1. An entry of ∅ means that the procedure failed to
+reject anywhere: Λ b = ∅. We used n = 5000 data points, N = 1000 evenly spaced grid points of λ between 0 and 1,
+corr = 0.9, and δ = 0.1. The entry titled ‘Empirical risk < α’ in the table is a baseline procedure that selects the
+largest λ such that the empirical risk is below α. This baseline does not control the risk, and represents an upper
+bound on what we can hope to achieve with a risk-controlling procedure.
+
+
+                                                                    20
+A.2       Additional experimental results for FDR control
+In Figure 11, we report additional results from the experiment from Section 3.1, this time with desired FDR level
+α = 0.5.
+
+
+         Uniform
+                                                      Method                         50%   75%   90%    99%   99.9%
+      Bonferroni                                      Uniform                         5     9     12     20     24
+ Fixed Sequence                                       Bonferroni                      5     9     13     21     24
+     (Multi-Start)                                    Fixed Sequence (Multi-Start)    6     9     13     21     25
+ Fixed Sequence                                       Fixed Sequence                  6     9     13     21     26
+
+                       0.45          0.50
+                              FDR
+
+Figure 11: Numerical results of our multi-label classification procedure on MS COCO. This plot is the
+same figure as Figure 3 in the main text, but with α = 0.5.
+
+
+A.3       Details about the ODIN score
+Next, we precisely define the ODIN function, which we use for as an OOD score. Let fˆy (x) be the output of the
+DenseNet’s final, temperature-scaled [58] softmax layer, meant to estimate P (Y | X). Additionally, let fˆ(i) (x) be
+the softmax output of the i-th most likely class. The key step in ODIN is to add a small perturbation to the
+input image designed to help distinguish between in-distribution and out-of-distribution images. In particular, the
+perturbation                                                             
+                                     w(X) = X −  sign −∇X log fˆ(1) (X)
+
+encourages the top softmax output to be more confident on the perturbed input w(X). The tuning parameter  is
+the magnitude of the perturbation—we took it to be 0.0014, the default value from the ODIN GitHub repository.
+Then, the OOD function is taken to be
+
+                                              OOD(X) = 1 − fˆ(w(X))(1) .
+
+The reader can view ODIN as an improvement upon the obvious OOD function, 1− fˆ(X)(1) ; the improvement relies
+on the empirical observation that the top softmax output grows more for in-distribution images when perturbed
+than it does for out-of-distribution images.
+    We make one final note here about the scaling of the ODIN function. With this particular model on the
+CIFAR-10 dataset, all values of OOD(X) were between the numbers 0.890 and 0.899. In other words, this score is
+extremely poorly scaled; when choosing 1000 equally spaced points between 0 and 1000, only 9 of them will land
+in this interval. We re-scaled ODIN manually to fix this problem, although it could be fixed using the training
+dataset.
+
+
+B      CLT p-value
+                                                            bj )2 + . . . + (Ln,j − R
+Defining the empirical standard deviation as σ̂j = ((L1,j − R                       bj )2 )1/2 /(n − 1), the p-value is
+
+Proposition B.1 (CLT p-values). Suppose L(Tλj (Xi ), Yi ) has a finite mean and variance. Then
+                                                                    !
+                                         CLT               α−R   bj
+                                        pj   =1−Φ               √
+                                                           σ̂j / n
+
+is an asymptotically valid p-value: for all u ∈ [0, 1], lim supn→∞ P(pCLT
+                                                                      j   ≤ u) ≤ u.
+
+    The standard finite-sample Berry-Essen correction can be made, though we do not state it here.
+
+
+
+                                                           21
+C      Proofs
+Proof of Theorem 1. The result is immediate.
+
+Proof of Proposition 1. This is a combination of the results from [44] and [45]. See [2] for details on how to hybridize
+the two inequalities.
+
+Proof of Proposition B.1. This is a straightforward consequence of the central limit theorem.
+
+Proof of Proposition 2. This is a classical result in multiple testing. For example, see [59] for discussion.
+
+Proof of Proposition 3. Fixed sequence testing has existed in the literature for some time; see, e.g., [60] and [46].
+We include a proof of the version we use for completeness.
+    Consider first the case where |J | = 1. Then there will be a first index at which you encounter a null. The
+probability of making a false discovery at that index is bounded by δ. Thus, the probability of making any false
+discoveries is bounded by δ.
+   Turning to the |J | > 1 case, the procedure is equivalent to running many instances of the |J | = 1 procedure in
+parallel, at level δ/|J |. By the union bound, the probability of any false rejections is then bounded by δ.
+
+Proof of Proposition 4. Since the procedure is sequential, it rejects a null iff it rejects Hj ∗ , in which case pj ∗ ≤ δ.
+
+Proof of Proposition 6. The result is immediate.
+
+Proof of Proposition 7. By the definition of a uniform bound, R+ fails with probability at most α at λ̂.
+
+
+D      Split Fixed Sequence Testing
+In Section 2.3.2, we showed how any pre-specified SGT can control the FWER. The technique is flexible and
+powerful, especially for situations where it is straighforward to hand-design a graph, such as Figure 12 in the OOD
+detection example. However, for the large-scale machine learning systems we use, designing the graph is not always
+scaleable. For example, consider the object detection example in Section 4. Because all three coordinates of λ
+affect all three risks, and we do not know a-priori which values of λ control the risks, there is no graph that is
+obviously best. In such situations, we might desire an automated procedure that defines the graph by looking at
+promising hypotheses in our data; in other words, we seek to learn the graph.
+   The procedure we define here, which we call split fixed sequence testing, is a very simple way of learning the
+graph from an extra data split. The idea is inspired by the following fact: in many settings, we hope to identify
+points that violate several risk functions equally often. Therefore, we pick a sequence of λ that have nearly the
+same p-value using the first split of data. Then, we simply use fixed sequence testing on this selected sequence
+using the fresh data. This allows us to decide our path through Λ using data while still providing rigorous FWER
+control.
+   Concretely, the algorithm begins by partitioning the calibration data points Ical into a graph selection set Igraph
+and a multiple testing set Itesting . We will learn our path through Λ only by looking at Igraph ; we will reserve the
+other split of data simply for running SGT. Following the notation from Section 2.4, and calculating the p-values
+only on the graph selection set Igraph , we define the function
+
+                              λ̃(β) = λj , where j = arg min [pj,1 , ..., pj,m ] − [β, ..., β]       ,
+                                                           j0                                    ∞
+
+
+where β ranges from 0 to 1. The function λ̃(β) picks a point where the p-values for all risks are nearly equal to β.
+We parameterize our path by discretizing this function. For some positive integer D, we set
+                                                 
+                                                  d
+                                       λ̃d = λ̃       , for d = 0, 1, ..., D.
+                                                 D
+
+
+                                                                22
+                                         Fallback                                                          Hamming
+                       2
+                  1        0.00   1e-3               .999   1.00           1
+                                                                                2
+                                                                                     0.00         1e-3               .999           1.00
+                0.00        0      0                  0     δ
+                                                                N        0.00         0            0                     0               0
+                                                                                                                               N-1
+                                                                                                                                N
+                1e-3        0      0                  0     δ
+                                                                N        1e-3         0            0                     0               0
+                                                                                                                              1
+                                                                                                                              N
+
+
+
+
+                                                                                                                   1/2             2/3
+                                                            δ                                                   1/2          1/3
+                .999        0      0                  0                  .999         0            0                     0               0
+                                                                N
+                                                                                                       1
+                                                                                            N-1        N           1/3          1/2
+                                                            δ                                N                   2/3         1/2
+                1.00        0      0                  0         N
+                                                                         1.00         0            0                     0           δ
+Figure 12: The SGT graphs for the two multiple testing procedures used in Section 3.4. Each node corresponds
+to the null hypothesis Hi,j : R1 ((λi , λj )) > α1 or R2 ((λi , λj )) > α2 . The initial allocations of the error budget
+are shown within the nodes, and the edges define the transition matrix of the graph. Edges without a label have
+weight 1. The left graph describes a form of SGT called a fallback procedure, wherein the hypotheses are chained
+together, with the initial error budget distributed throughout the chain. The right graph is the Hamming graph,
+which allocates the entire error budget to the bottom right node and then propagates the error budget outwards;
+see Appendix E.
+
+
+Note that in practice, this sequence can have repeated values, usually adjacent to one another; we remove them in
+practice, and ignore them for notational convenience.
+    Once we have the sequence {λ̃d }D   d=0 , we do fixed sequence testing directly on the sequence as it is naturally
+ordered using the multiple testing set Itesting . Figure 9 shows the result of this procedure in our object detection
+example.
+    As a remark on the theory of this example, once we select a set Λ b using split fixed sequence testing, we still have
+to select the specific element λ̂ ∈ Λ to report our results. Because we use FWER control to pick Λ,
+                                    b                                                                b we can optimize
+over the parameters however we wish. Accordingly, we follow the following procedure (note that all coordinates of
+λ depend on each other, and must be chosen jointly):
+                                                n                         o
+                                    λ̂3 = min λ3 : ∃λ1 ∈ Λ,b 1 − λ1 < λ3
+                                          λ∈Λ b
+                                                n            o
+                                    λ̂1 = max λ1 : λ3 = λ̂3
+                                          λ∈Λ b
+                                                (                                  )
+                                                      h          i
+                                    λ̂2 = max λ2 : λ̂1 , λ2 , λ̂3 ∈ arg min R̂2 (λ) ,
+                                                    λ∈Λ
+                                                      b
+                                                                                    λ∈Λ
+                                                                                      b
+
+which optimizes over Λ
+                     b to get meaningful prediction sets, many detections, and a high IOU.
+
+
+E     SGT methods used in Section 3.4
+Recall that the SGT procedure from Section 2.3.2 allows us to design any graph to propagate our error budget while
+still controlling type-I error. We now turn to the details of the multiple testing methods used in Section 3.4. First,
+we consider the SGT with graph shown in the left panel of Figure 12, which is known as the fallback procedure [61,
+62]. Here, we start with the error budget spread equally across levels of λ1 , and then propagate the error budget
+towards the aforementioned Pareto frontier, starting from the safe points where λ2 is large. This is nearly the same
+as the fixed sequence test that splits the error budget between each λ1 and then running a fixed sequence test on
+each to find the smallest λ2 for each λ1 , but it is more powerful due to the edges connecting adjacent rows.
+    Next, we consider SGT with the Hamming graph in the right panel of Figure 12. Here, the initial error budget
+is all allocated to the bottom-right node, and then it cascades outward. The weights are chosen to yield a balanced
+
+
+                                                                    23
+procedure, in the sense that the maximum possible error budget a node can be allocated (which happens if there
+are rejections at all ancestor nodes) is δ divided by the Hamming distance to the bottom right. Concretely, we
+associate the index (i, j) to the node in the ith row from the bottom and the jth row from the right of the graph.
+Then we set the weights of our graph to
+                                                      j
+                                                      i+j i + j ≤ N
+                                                     
+                                    W(i,j)→(i,j+1) = 1      i + j > N and i = N
+                                                     
+                                                       0     else,
+                                                     
+
+and                                                      
+                                                             i
+                                                          i+j
+                                                                              i+j ≤N
+                                         W(i,j)→(i+1,j) = 1                    i + j > N and i < N
+                                                         
+                                                           0                    else,
+                                                         
+
+with all other edge weights equaling zero. Setting these edge weights creates a graph where all nodes in the
+bottom-right triangle have balanced inflow, i.e.,
+Definition 3 (Balanced Inflow). Let i + j = L and consider the set of incoming paths to node (i, j) as
+                  n                                                                                                          o
+         P(i, j) = (i1 , j1 ), (i2 , j2 ), ..., (iL−1 , jL−1 ), (iL , jL ), where (i1 , j1 ) = (1, 1) and (iL , jL ) = (i, j) .
+
+A graph has balanced inflow if
+                                                            L−1
+                                                X           Y                                     1
+                                                                    W(il ,jl )→(il+1 ,jl+1 ) =       .
+                                                                                                 L−1
+                                           {(ii0 ,ji0 )}L
+                                                        i0 =1
+                                                              l=1
+                                              ∈P(i,j)
+
+
+    In English, this property encodes the idea of balanced inflow we discussed earlier—nodes that are equally far
+away from the root can all potentially receive the same error budget (although in practice, rejections in the lower-
+right triangle may thwart this effort). Proving that the Hamming SGT has balanced inflow is simple by induction
+on L. This graph structure plays well with coordinatewise monotonicity and other such settings where the goal is
+to push from one corner to another in the space of hypotheses.
+    At a high level, the Hamming SGT improves on the fallback procedure when there are many rejections in the
+lower-right triangle. Indeed, the Hamming SGT is much more powerful in this region, since the error budget is
+more concentrated. In the best-case scenario, where all of the lower-right triangle is rejected, each node along the
+main diagonal gets a budget of N δ−1 , and a fallback procedure is performed on the upper-left triangle. However,
+the graph’s structure can also hurt us; if a large fraction of nulls fail to be rejected in the lower-right triangle, the
+procedure could be less effective in rejecting an extreme setting of λ. Thus, we suggest the use of the Hamming
+SGT if there is reason to believe that the lower-right triangle will contain many rejections. We repeat that balanced
+inflow is not a necessary condition for a SGT graph to perform well, and in Section 3.4 we find that other approaches
+are more powerful.
+    As a final attempt on the multiple testing design, we designed a cascaded 2D fixed sequence test. First, a budget
+of δ/2 gets allocated to picking λ1 via fixed sequence testing. After finding the smallest λ̂1 that controls R1 , we do
+a second fixed sequence test to find the smallest λ2 such that the pair (λ̂1 , λ2 ) controls both risks. We considered
+two hand-designed graphs in the main text: the fallback procedure and the so-called Hamming graph presented
+in Figure 12. Now, we return to the Hamming graph, which improves upon the fallback procedure under certain
+conditions, and discuss its properties here. In the Hamming graph, all of the error budget starts in the bottom-right
+corner, and propagates through two subparts of the graph. In the lower-right triangle, the graph perfuses the error
+budget such that nodes with equal Hamming distance from the bottom-right node are designed to receive the same
+error budget if all previous nodes reject. We will call this property balanced inflow ; see Definition 3 below. In the
+upper-left triangle, the graph propagates the error leftwards.
+
+
+F      Alternative Approach: Uniform Concentration
+Rather than use multiple testing, one can consider creating risk-controlling predictions using uniform concentration
+results. We outline this strategy below. Unfortunately, this approach is typically much more conservative than the
+
+
+                                                                          24
+multiple testing approach, even when using state-of-the-art concentration results. This is evidenced in our many
+simulations. Nonetheless, since this is a seemingly natural alternative, we record this approach in detail here.
+
+
+F.1    Framework
+We stated how uniform bounds lead to risk control in Proposition 7.
+    The main challenge is to come up with a valid uniform confidence bound R+ . We have developed such bounds,
+stating the technical details in Appendix F.2. In the experiments presented in the main text, we find that this is
+less powerful than the multiple-testing approach.
+
+
+F.2    A new class of concentration inequalities for self-normalized empirical processes
+We next develop a state-of-the art set of uniform concentration results for our setting. Recalling that
+                                                                       n
+                                                                   1X
+                                                   R̂(Tλ ) =             L(Tλ (Xi ), Yi ),
+                                                                   n i=1
+
+we can view {R̂(Tλ ) : λ ∈ Λ} as an empirical process indexed by λ. The simplest empirical process is the empirical
+CDF. The celebrated Dvoretzky-Kiefer-Wolfowitz-Massart (DKWM) inequality bounds the absolute difference
+|F̂n (w) − F (w)|. Although the constant is tight, the sup-difference metric ignores the non-constant variance of
+F̂n (w). Specifically, nF̂n (w) ∼ Binom(n, F (w)) and thus Var[F̂n (w)] = F (w)(1 − F (w))/n. As a result, when F (w)
+is close to 0 or 1, F̂n (w) is more concentrated around F (w).
+    To improve the DKWM bounds for tail events, a line of work has established concentration inequalities for
+self-normalized empirical processes [e.g. 57, 63–66]. In particular, they derived upper tail bounds for
+
+                                             F̂n (w) − F (w)         F (w) − F̂n (w)
+                                         sup     q           and sup    p            ,
+                                         w∈R
+                                                   F̂n (w)       w∈R       F (w)
+
+where F̂n (w) denotes the empirical CDF of n i.i.d. samples W1 , . . . , Wn drawn from the distribution F . For
+instance, [57] prove that, with probability 1 − δ,
+                                                   s                      r       !
+                                 F (w) − F̂n (w)     4       8(n + 1)         log n
+                            sup     p            ≤     log              =O            .
+                            w∈R        F (w)         n          α               n
+
+When F̂n (w) = O(log n/n), the Anthony–Shaw-Taylor inequality yields an upper confidence bound of F (w) of order
+                                                                                                           √
+O(log n/n) as well, while the DKWM inequality implies an upper confidence bound of F (w) of order O(1/ n).
+Thus, the former yields tighter results for rare events for large n.
+    In our context, R̂(Tλ ) is more complicated than the empirical CDF because the summands are no longer binary.
+We adapt the proofs of [57], [67], and [68] to the general case and further improve their constants using the recently
+developed tools for sampling without replacement [69] and weighted sums of Rademacher variables [70, 71]. To
+state the general results, we consider a generic empirical process
+                         n
+                      1X
+          ŝn (λ) =         S(λ; Zi ),    s(λ) = E[S(λ; Zi )],             S(λ; Zi ) ∈ [0, 1] almost surely for every λ ∈ Λ.   (3)
+                      n i=1
+
+Note that S(λ; Zi ) = L(Tλ (Xi ), Yi ) in our context. Furthermore, we define ∆(n) as the
+                                                            
+                                    ∆(n) = sup                  {S(λ; z1 ), . . . , S(λ; zn )} : λ ∈ Λ .
+                                               z1 ,...,zn
+
+In the literature, log ∆(n) is often referred to as the growth function [72, Section 2].
+
+
+
+
+                                                                        25
+Theorem F.1. Under the setting (3), for any η ≥ 0,
+                                         !
+                       ŝn (λ) − s(λ)                     ∆(n + n0 ) exp{−g2 (t; n, n0 , γ, η)}
+               P sup p                 ≥t ≤       inf 0 +                                       ,                 (4)
+                  λ∈Λ      ŝn (λ) + η       γ∈(0,1),n ∈Z    1 − exp{−g1 (t; n0 , γ, κ+ )}
+
+and                                       !
+                         s(λ) − ŝn (λ)                   ∆(n + n0 ) exp{−g2 (t; n, n0 , γ, κ− )}
+                   P sup p              ≥t ≤      inf 0 +                                         ,               (5)
+                     λ∈Λ    s(λ) + η         γ∈(0,1),n ∈Z     1 − exp{−g1 (t; n0 , γ, η)}
+where
+                                                   n0 t2     γ2                     n0 t2 γ 2
+                                                                                             
+                         g1 (t; n0 , γ, κ) = max                       , log    √            √    ,
+                                                     2 1 + γ 2 t2 /36κ         ( 1 + κ − κ)2
+                                                          2
+                                             nt2     n0             (1 − γ)2
+                                                 
+                                  0
+                       g2 (t; n, n , γ, κ) =                                      ,
+                                              2    n + n0    1 + (1 − γ)2 t2 /36κ
+and
+                                                                                     n + γn0 √ +
+                                                       r
+                                       t2                  t2
+                                  +
+                                  κ =η+ +t                    + η,      κ− = η +              κ
+                                       2                   4                         n + n0
+Theorem F.2. Under the setting (3), for any η ≥ 0,
+                                                                                    q                  
+                                                                                         n(1+η)
+                                                       !                  ∆(2n)g̃           2   (1 − γ)t
+                               ŝn (λ) − s(λ)
+                         P sup p               ≥t           ≤     inf                                       ,
+                           λ∈Λ     ŝn (λ) + η                  γ∈(0,1)    1 − exp{−g1 (t; n, γ, κ+ )}
+
+and                                                                                 q                  
+                                                                                         n(1+η)
+                                                       !                  ∆(2n)g̃           2   (1 − γ)t
+                               s(λ) − ŝn (λ)
+                         P sup p              ≥t            ≤     inf                                       ,     (6)
+                           λ∈Λ    s(λ) + η                      γ∈(0,1)     1 − exp{−g1 (t; n, γ, η)}
+where g1 is defined in Theorem F.1, g̃(x) = min{g̃1 (x), g̃2 (x), g̃3 (x)},
+                                                                 √
+                      g̃1 (x) = c1 (1 − Φ(x)), c1 = 1/4(1 − Φ( 2)) ≈ 3.178,
+                                                       2
+                                               c2         x                 √
+                      g̃2 (x) = 1 − Φ(x) +         exp −        , c2 = 5 e(2Φ(1) − 1) ≈ 5.628,
+                                            9 + x2         2
+                                      2
+                                        x
+                      g̃3 (x) = exp −        .
+                                         2
+
+   The proofs of both theorems are lengthy and relegated to Section F.5.
+
+
+F.3     Uniform upper confidence bound for RCP
+From these general results, we obtain the following corollary, which will result in a practical algorithm momentarily.
+Corollary F.1. Let                                            r
+                              +                                                     t(η; δ)2   t(η; δ)2
+                            R (Tλ ) := R̂(Tλ ) + t(η; δ) R̂(Tλ ) + η +                       +          .
+                                                                                       4          2
+where t(η; δ) is defined as the t that solves
+                                                                                    q                 
+                                                                                        n(1+η)
+                                  
+                                   ∆(n + n0 ) exp − g (t; n, n0 , γ, κ− )
+                                                                           ∆(2n)g̃       2   (1 −  γ)t 
+                                                                                                         
+                                                                                                         
+                                                        2
+            δ=        inf 0 + min                           0
+                                                                           ,                               ,
+                 γ∈(0,1),n ∈Z     
+                                          1 − exp{−g1 (t; n , γ, η)}         1 − exp{−g1 (t; n, γ, η)} 
+                                                                                                        
+
+where the functions and quantities are defined in Theorem F.1 and F.2. Then
+
+                                      P(R(Tλ ) ≤ R+ (Tλ ) for all λ ∈ Λ) ≥ 1 − δ.
+
+
+                                                                  26
+                                                  delta = 0.001    delta = 0.01      delta = 0.1       delta = 0.2
+                                         0.10
+
+
+
+
+                          Required FDP
+
+
+
+
+                                                                                                                     alpha = 0.1
+                                         0.05
+
+                                         0.00
+                                          0.2
+
+                             Required FDP
+
+
+
+
+                                                                                                                     alpha = 0.2
+                                            0.1
+
+                                            0.0
+                             Required FDP
+
+
+
+
+                                                                                                                     alpha = 0.5
+                                            0.4
+
+                                            0.2
+                             Required FDP
+
+
+
+
+                                            0.6
+
+
+
+
+                                                                                                                     alpha = 0.7
+                                            0.4
+
+                                                    103      105      103     105      103       105     103      105
+                                                       n                 n                n                  n
+Figure 13: Empirical FDP needed to achieve FDR control. We plot several desired FDR levels and high-
+probability choices δ. The gray horizontal line indicates the target FDR level α.
+
+
+An optimal choice of η
+
+The parameter η needs to be chosen in advance. For a given level (α, δ), however, there is an optimal choice. Let
+                                                               √
+                                         x(η; δ) := α − t(η; δ) α + η,
+
+which is the largest solution x of
+                                                                        r
+                                                                                     t(η; δ)2   t(η; δ)2
+                                                      α = x + t(η; δ) x + η +                 +          .
+                                                                                        4          2
+This is the largest value for which FDP(T ) ≤ x implies that FDR+ (T ) ≤ α. In other words, with η fixed, our
+procedure will find the largest λ such that FDP(Tλ ) ≤ x(η; δ), and select this value as λ̂. Thus, we should select
+the value of η that makes x(η; δ) as small as possible;
+
+                                                                   η ∗ (δ) := arg min x(η; δ)
+                                                                               η≥0
+
+is the best value of η.
+
+
+F.4    Concrete instantiation for FDR control
+To apply Corollary F.1 for FDR control, we need to derive the growth function. Let Zi = (Xi , Yi ), {1, . . . , K} be
+the set of labels, and
+                                        Λij := inf{λ ∈ R : j 6∈ Tλ (Xi )}
+In our example, Tλ is decreasing in λ. Thus,
+                                                                                         Pm
+                                                                                              j=1 I(Λij ≤ λ, j 6∈ Yi )
+                                FDR = E[S(λ; Zi )],                 where S(λ; Zi ) =          Pm                      .
+                                                                                                  j=1 I(Λij ≤ λ)
+
+
+                                                                              27
+Here, 0/0 is defined as 0. Note that (S(λ; Z1 ), . . . , S(λ; Zn )) changes value only when λ = Λij for some i and j,
+and thus
+                                                   ∆(n) ≤ nm + 1.
+
+    In Algorithm 3 below, we present the full algorithm corresponding to Corollary 7, specialized to the FDR control
+setting from Section 3.1 for concreteness. In addition, in Figure 13, we report numerical information about the size
+of the bound. In particular, we show the empirical FDR that must be achieved in order to conclude that the true
+FDR is below α with probability at least 1 − δ; that is, x(η ∗ ; δ) in our notation above. When this curve is farther
+below the nominal rate α, it means that the procedure is quite conservative. We find that the procedure is heavily
+conservative until n is of order 105 . This provides further evidence that the uniform concentration approach is
+looser than the multiple testing approach, so it requires a much larger amount of calibration data.
+
+Algorithm 3 FDR Calibration via Uniform Concentration
+Input: Nested-set-valued function Tλ , desired FDR α, calibration set (X1 , Y1 ), ..., (Xn , Yn ), step size ζ.
+ 1: procedure LargestSet(Tλ , α, (X1 , Y1 ), ..., (Xn , Yn ))
+ 2:    λ←1                                      q
+                           [ Tλ + t(η ∗ ; δ) FDR    [ Tλ + η ∗ + t(η ∗ ; δ)2 /4 + t(η ∗ ; δ)/2 do
+                                                             
+ 3:    while λ > 0 & α ≥ FDR
+ 4:     λ←λ−ζ
+ 5:  return λ
+Output: A parameter λ̂ that controls the FDR at level α with probability δ.
+
+
+
+F.5    Technical proofs
+Proof of Corollary F.1. Let S(λ; Zi ) = L(Tλ (Xi ), Yi ). By the second inequalities in Theorem F.1 and F.2,
+                                                                       !
+                                            R(Tλ ) − R̂(Tλ )
+                                     P sup p                  ≤ t(η; δ) ≥ 1 − δ.
+                                        λ∈Λ    R(Tλ ) + η
+
+On this event, for any λ ∈ Λ,
+                                           p
+                           R(Tλ ) − t(η; δ) R(Tλ ) + η ≤ R̂(Tλ )
+                                                          2
+                                                                               t(η; δ)2
+                                
+                                  p               t(η; δ)
+                           ⇐⇒        R(Tλ ) + η −            ≤ R̂(Tλ ) + η +
+                                                     2                             4
+                                                r
+                                p                                t(η; δ)2    t(η; δ)
+                           ⇐⇒ R(Tλ ) + η ≤ R̂(Tλ ) + η +                  +
+                                                                    4            2
+                                                          r
+                                                                          t(η; δ)2     t(η; δ)2
+                           =⇒ R(Tλ ) ≤ R̂(Tλ ) + t(η; δ) R̂(Tλ ) + η +               +          .
+                                                                              4           2
+
+
+Proposition F.1. [Section 2.7 of [73]] Pn Let Z1 , . . . , Zn ∈ [0, 1] be i.i.d. random variables with E[Z1 ] = µ and
+Var[Z1 ] = σ 2 . Further let µ̂ = (1/n) i=1 Zi . Then for any x > 0,
+
+                                                                      nx2 /2
+                                                                              
+                                        P (µ̂ − µ ≥ x) ≤ exp − 2                 .
+                                                                    σ + x/3
+
+Proposition F.2. [ [69], Theorem 2.4] Let x1 , . . . , xN be a fixed finite population of N > 1 real points with
+                           PN
+xi ∈ [0, 1] and x̄ = (1/N ) i=1 xi . Further let Π be a random permutation of {1, . . . , N }. Then for any  > 0,
+                                     n
+                                                     !
+                                                                       2n2
+                                                                                     
+                                 1X
+                            P          xπ(k) − x̄ ≥  ≤ exp −                             .
+                                 n                              (1 − n/N )(1 + 1/n)
+                                    k=1
+
+
+
+
+                                                            28
+Proposition F.3. [ [69], Proposition 1.4] With the same setting as Proposition F.2, for any  > 0,
+                                       n
+                                                        !
+                                                                    n2 /2
+                                                                           
+                                    1X
+                                P         xπ(k) − x̄ ≥  ≤ exp − 2            ,
+                                    n                              σ + /3
+                                             k=1
+
+where
+                                                                  n
+                                                              1X
+                                                       σ2 =      (xk − x̄)2 .
+                                                              n
+                                                               k=1
+
+Proposition F.4. [ [71], Theorem 1.1] Let 1 , . . . , n be i.i.d. Rademacher random variables and a = (a1 , . . . , an )
+be a vector with kak2 ≤ 1. Then                             !
+                                          Xn
+                                      P         ai i ≥ x ≤ c1 (1 − Φ(x))
+                                                   i=1
+                                                                             √
+where Φ(x) is the CDF of the standard normal distribution and c1 = 1/4(1 − Φ( 2)) ≈ 3.178.
+Proposition F.5. [ [70], Theorem 1.1] With the same assumptions and notation as in Proposition F.4,
+                                 n
+                                             !                        2
+                                X                           c2          x
+                             P      ai i ≥ x ≤ 1 − Φ(x) +     2
+                                                                 exp  −      ,
+                                i=1
+                                                           9+x          2
+            √
+where c2 = 5 e(2Φ(1) − 1) ≈ 5.628.
+
+Proof of Theorem F.1. Let Zn+1 , . . . , Zn+n0 be i.i.d. fresh samples drawn from the same distribution as Z1 and
+                                                                        0
+                                                                n+n
+                                                              1 X
+                                                   ŝn0 (λ) = 0      S(λ; Zi ).
+                                                             n i=n+1
+
+Since the proof is quite involved, we decompose it into four steps.
+
+Step 1 for (4): we shall prove that
+                                                   !                                      !                                   !
+                ŝn (λ) − ŝn0 (λ)                             ŝn (λ) − s(λ)                             ŝn0 (λ) − s(λ)
+          P sup p                  ≥ (1 − γ)t          ≥ P sup p               ≥t             inf P         p             ≤ γt .    (7)
+            λ∈R    ŝn+n0 (λ) + η                          λ∈R     ŝn (λ) + η                λ∈R               s(λ) + η
+
+Consider the event that there exists λ∗ ∈ R such that
+                                        ŝn (λ∗ ) − s(λ∗ )            ŝn0 (λ∗ ) − s(λ∗ )
+                                          p                ≥ t,         p                 ≤ γt.                                     (8)
+                                             ŝn (λ∗ ) + η                 s(λ∗ ) + κ+
+
+The first inequality of (8) implies that
+                                                                                                     2
+                                                                                                              t2
+                                                                            
+                                  p                                          p                   t
+               (ŝn (λ∗ ) + η) − t ŝn (λ∗ ) + η ≥ η + s(λ∗ ) =⇒                 ŝn (λ) + η −            ≥      + η + s(λ∗ ).
+                                                                                                 2            4
+                            p
+Since ŝn (λ) + η > 0 and       t2 /4 + η > t/2, we have
+                                             r         !2                       r
+                        ∗              t t2          ∗
+                                                             t2           ∗       t2
+                   ŝn (λ ) + η ≥        +  + η + s(λ )    =     + η + s(λ ) + t     + η + s(λ∗ )
+                                       2 4                    2                   4
+                                               r
+                                  ∗      t2       t2
+                             ≥s(λ ) + η + + t        + η = s(λ∗ ) + κ+ .                                                            (9)
+                                          2       4
+The second inequality of (8) and (9) imply that
+
+                ŝn0 (λ∗ ) − s(λ∗ )            ŝn (λ∗ ) − s(λ∗ )   ŝn (λ∗ ) − s(λ∗ )
+                  p                 ≤ γt ≤ t ≤ p                  ≤ p                  =⇒ ŝn (λ∗ ) ≥ ŝn0 (λ∗ ).                  (10)
+                     s(λ∗ ) + κ+                    ŝn (λ∗ ) + η        s(λ∗ ) + κ+
+
+                                                                  29
+As a result,
+                                                        n0               n
+                                       ŝn+n0 (λ) =          ŝn (λ) +        ŝn0 (λ) ≤ ŝn (λ)                   (11)
+                                                      n + n0           n + n0
+By (8) - (11),
+
+                                  ŝn (λ∗ ) − ŝn0 (λ∗ ) (10) and (11) ŝn (λ∗ ) − ŝn0 (λ∗ )
+                                  p                            ≥          p
+                                      ŝn+n0 (λ∗ ) + η                        ŝn (λ∗ ) + η
+                                                              p
+                                                         (8) t ŝ (λ∗ ) + η − (ŝ 0 (λ∗ ) − s(λ∗ ))
+                                                                  n                    n
+                                                         ≥                p
+                                                                                     ∗
+                                                                              ŝn (λ ) + η
+                                                              p                        p
+                                                         (8) t ŝ (λ∗ ) + η − γt s(λ∗ ) + κ+
+                                                                  n
+                                                         ≥               p
+                                                                            ŝn (λ∗ ) + η
+                                                              p                        p
+                                                         (9) t ŝ (λ∗ ) + η − γt ŝ (λ∗ ) + η
+                                                                  n                       n
+                                                         ≥               p
+                                                                                   ∗
+                                                                            ŝn (λ ) + η
+                                                        = (1 − γ)t.
+
+Given (Z1 , . . . , Zn ), if λ 7→ ŝ√
+                                    n (λ)−s(λ)
+                                               achieves the supremum, we take λ∗ as the maximizer. Then λ∗ is measurable
+                                  ŝn (λ)+η
+with respect to {Z1 , . . . , Zn } and independent of ŝn0 . As a result,
+                                                                    !
+                                    ŝn (λ) − ŝn0 (λ)
+                        P sup p                          ≥ (1 − γ)t
+                              λ∈R      ŝn+n0 (λ) + η
+                                                                    !
+                                  ŝn (λ∗ ) − ŝn0 (λ∗ )
+                         ≥P p                            ≥ (1 − γ)t
+                                      ŝn+n0 (λ∗ ) + η
+                                                                                 !
+                                 ŝn (λ∗ ) − s(λ∗ )      ŝn0 (λ∗ ) − s(λ∗ )
+                        ≥P         p                ≥ t, p                   ≤ γt
+                                      ŝn (λ∗ ) + η           s(λ∗ ) + κ+
+                             "                                                      !                   #
+                                 ŝn (λ∗ ) − s(λ∗ )       ŝn0 (λ∗ ) − s(λ∗ )
+                        =E P p                       ≥ t, p                     ≤ γt | Z1 , . . . , Zn
+                                      ŝn (λ∗ ) + η            s(λ∗ ) + κ+
+                           " (                          )                                                  !#
+                                 ŝn (λ∗ ) − s(λ∗ )             ŝn0 (λ∗ ) − s(λ∗ )
+                        =E 1 p                       ≥t P         p                 ≤ γt | Z1 , . . . , Zn
+                                      ŝn (λ∗ ) + η                   s(λ∗ ) + κ+
+                                                     !                                !
+                            ŝn (λ∗ ) − s(λ∗ )                   ŝn0 (λ) − s(λ)
+                        ≥P p                      ≥ t inf P p                     ≤ γt
+                                 ŝn (λ∗ ) + η         λ∈R            s(λ) + κ+
+                                                       !                                !
+                                  ŝn (λ) − s(λ)                    ŝn0 (λ) − s(λ)
+                        = P sup p                   ≥ t inf P p                     ≤ γt .
+                            λ∈R       ŝn (λ) + η        λ∈R            s(λ) + κ+
+
+This concludes (7). If the supremum of λ 7→ ŝ√
+                                              n (λ)−s(λ)
+                                                         cannot be achieved, we can find a sequence of events
+                                                            ŝn (λ)+η
+{λ` : ` = 1, 2, . . .} at which the values converge to the supremum. For each λ` , we can prove the above inequality
+and (7) can be proved by taking ` → ∞.
+
+Step 2 for (4): we shall prove that
+                                                              !
+                                          ŝn0 (λ) − s(λ)
+                                 inf P     p              ≤ γt ≥ 1 − exp{−g1 (t; n0 , γ, κ+ )}.                    (12)
+                                 λ∈R          s(λ) + κ+
+
+Given any subset λ ∈ R,
+                                                                        0
+                                                                  n+n
+                                                              1 X
+                                          ŝn0 (λ) − s(λ) =            (S(λ; Zi ) − s(λ)) ,
+                                                              n0 i=n+1
+and
+                 E[S(λ; Zi ) − s(λ)] = 0,      E[(S(λ; Zi ) − s(λ))2 ] ≤ E[S(λ; Zi )2 ] ≤ E[S(λ; Zi )] = s(λ).
+
+
+                                                                   30
+By the Bernstein inequality (Proposition F.1),
+                                                            (                                 )
+                                         p
+                                                   +
+                                                              n0 t2 2        s(λ) + κ+
+                    P ŝn0 (λ) − s(λ) ≥ γt s(λ) + κ    ≤ exp −      γ           p               .
+                                                                2      s(λ) + γt s(λ) + κ+ /3
+
+It remains to prove that
+                                                                                         −1
+                                                  s(λ) + κ+                       γ 2 t2
+                                                                              
+                                                                  ≥            1+            .                     (13)
+                                                                                  36κ+
+                                                    p
+                                           s(λ) + γt s(λ) + κ+ /3
+                      √
+Using the fact that       a ≤ (ba + 1/b)/2, we have
+                                            p                     γt                 3κ+
+                                             s(λ) + κ+ ≤            +
+                                                                      (s(λ) + κ+ ) +     .
+                                                                 12κ                  γt
+This entails that                                              !
+                                           ŝn0 (λ) − s(λ)
+                                 inf P      p              ≤ γt ≥ 1 − exp{−g11 (t; n0 , γ, κ+ )},
+                                 λ∈R           s(λ) + κ +
+
+
+where
+                                                                        n0 t2    γ2
+                                               g11 (t; n0 , γ, κ+ ) =                      .
+                                                                         2 1 + γ 2 t2 /36κ
+On the other hand, since E[ŝn0 (λ)] = s(λ), by Chebyshev’s inequality,
+                                          !                             !
+                     ŝn0 (λ) − s(λ)             1      ŝn0 (λ) − s(λ)      1 s(λ)(1 − s(λ))
+                P p                  ≥ γt ≤ 2 2 Var p                     = 0 2 2             .
+                         s(λ) + κ +            γ  t         s(λ) + κ +     n γ t  s(λ) + κ+
+
+Let m(x) = x(1 − x)/(x + κ+ ). Then
+
+                                  d            1   1      1     κ+ − 2κ+ x − x2
+                                    log[m(x)] = −     −       =                   .
+                                 dx            x 1 − x x + κ+   x(x + κ+ )(1 − x)
+                                                                                                         √
+Since η ≥ 0, κ+ ≥ 0. Via some tedious algebra, we can show that m(x) achieves its maximum at x∗ =            κ+ + κ+2 −
+κ+ at which                                         √          √
+                                          m(x∗ ) = ( 1 + κ+ − κ+ )2 .
+Therefore,                                                   !
+                                         ŝn0 (λ) − s(λ)
+                                   P      p              ≤ γt ≥ 1 − exp{−g12 (t; n0 , γ, κ+ )},
+                                             s(λ) + κ +
+
+
+where                                                                        √        √     
+                                       g12 (t; n0 , γ, κ+ ) = log n0 γ 2 t2 /( 1 + κ+ − κ+ )2 .
+
+Putting two pieces together, (12) is proved by noting that g1 = g11 ∧ g12 .
+
+Step 3 for (4): we shall prove that
+                                                             !
+                                ŝn (λ) − ŝn0 (λ)
+                          P sup p                  ≥ (1 − γ)t ≤ ∆(n + n0 ) exp{−g2 (t; n, n0 , γ, η)}.             (14)
+                            λ∈R    ŝn+n0 (λ) + η
+
+Let Π be any given permutation over {1, . . . , n + n0 }. Since Z1 , . . . , Zn+n0 are i.i.d.,
+                                                                  d
+                                             (Z1 , . . . , Zn+n0 ) = (ZΠ(1) , . . . , ZΠ(n+n0 ) ).
+
+As a result, for any Π,
+                                                       !                                           !
+                          ŝn (λ) − ŝn0 (λ)                    ŝn,Π (λ) − ŝn0 ,Π (λ)
+                    P sup p                  ≥ (1 − γ)t = P sup p                       ≥ (1 − γ)t
+                      λ∈R    ŝn+n0 (λ) + η                 λ∈R      ŝn+n0 (λ) + η
+
+
+                                                                      31
+where ŝn,Π (λ) is the empirical CDF of ZΠ(1) , . . . , ZΠ(n) and ŝn0 ,Π (λ) is the empirical CDF of ZΠ(n+1) , . . . , ZΠ(n+n0 ) .
+Note that ŝn+n0 (λ) is invariant with respect to Π. With a slight abuse of notation, we take Π as a uniform
+permutation over {1, . . . , n + n0 }. Then
+                                                !            "                                                         !#
+                   ŝn (λ) − ŝn0 (λ)                                      ŝn,Π (λ) − ŝn0 ,Π (λ)
+         P sup p                      ≥ (1 − γ)t = Eŝn+n0 PΠ sup p                                ≥ (1 − γ)t | ŝn+n0    .
+             λ∈R      ŝn+n0 (λ) + η                                λ∈R         ŝn+n0 (λ) + η
+
+Let Γ(n + n0 ) be the collection of distinct sets in the form of
+
+                                               {S(λ; Z1 ), . . . , S(λ; Zn+n0 ) : λ ∈ R}
+
+It is easy to see that |Γ(n + n0 )| ≤ ∆(n + n0 ). Then
+                                                                                             !
+                                            ŝn,Π (λ) − ŝn0 ,Π (λ)
+                                 PΠ     sup p                       ≥ (1 − γ)t | ŝn+n0
+                                        λ∈R      ŝn+n0 (λ) + η
+                                                                                                       !
+                                         X               ŝn,Π (λ) − ŝn0 ,Π (λ)
+                                  ≤                PΠ      p                     ≥ (1 − γ)t | ŝn+n0       .
+                                      λ∈Γ(n+n0 )
+                                                              ŝn+n0 (λ) + η
+
+It remains to prove that
+                                                                           !
+                             ŝn,Π (λ) − ŝn0 ,Π (λ)
+                      PΠ       p                     ≥ (1 − γ)t | ŝn+n0       ≤ exp{−g2 (t; n, n0 , γ, η)}        a.s..        (15)
+                                  ŝn+n0 (λ) + η
+
+By definition,
+                                                   1          0                              n + n0
+           ŝn,Π (λ) − ŝn0 ,Π (λ) = ŝn,Π (λ) −      ((n + n   )ŝn+n 0 (λ) − nŝn,Π (λ)) =        (ŝn,Π (λ) − ŝn+n0 (λ)).
+                                                   n0                                          n0
+Note that nŝn (λ) is the sum of n elements from the unordered set {S(λ; Z1 ), . . . , S(λ; Zn+n0 )} sampled without
+replacement. By Proposition F.3,
+                                               n0
+                                                                                        
+                                                              p
+                   P ŝn (λ) − ŝn+n0 (λ) ≥         (1 − γ)t ŝn+n0 (λ) + η | ŝn+n0
+                                            n + n0
+                          (                 2                                                             )
+                              nt2       n0
+                                   
+                                                        2                  ŝn+n0 (λ) + η
+                   ≤ exp −                      (1 − γ)                            n0
+                                     n + n0
+                                                                                        p
+                               2                          ŝn+n0 (λ) + (1 − γ)t n+n   0   ŝn+n0 (λ) + η/3
+                          (                                                                           )
+                                              2
+                              nt2       n0
+                                           
+                                                        2               ŝn+n0 (λ) + η
+                   ≤ exp −                      (1 − γ)
+                                     n + n0
+                                                                                 p
+                               2                          ŝn+n0 (λ) + (1 − γ)t ŝn+n0 (λ) + η/3
+
+
+Using the same argument as (13), we can prove that
+                                                                                                       −1
+                                                                                         (1 − γ)2 t2
+                                                                                  
+                                             ŝn+n0 (λ) + η
+                                                      p               ≥               1+                       .
+                               ŝn+n0 (λ) + (1 − γ)t ŝn+n0 (λ) + η/3                       36η
+
+Therefore,
+                                                 n0 p
+                                                                                      
+                   P ŝn (λ) − ŝn+n0 (λ) ≥           t ŝn+n0 (λ) + η | ŝn+n0            ≤ exp{−g2 (t; n, n0 , γ, η)}.
+                                               n + n0
+Since the bound is independent of ŝn+n0 , (15) is proved and thus step 3.
+
+Step 4 for (4): putting (7), (12) and (14) together, we prove that for any γ ∈ (0, 1) and n0 ∈ Z+ ,
+                                                       !
+                             ŝn (λ) − s(λ)               ∆(n + n0 ) exp{−g2 (t; n, n0 , γ, η)}
+                     P sup p                 ≥ (1 − γ)t ≤                                       .
+                         λ∈R     ŝn (λ) + η                 1 − exp{−g1 (t; n0 , γ, κ+ )}
+
+Since the right-handed side is deterministic, we can take infimum over γ and n0 , which yields (4).
+
+
+                                                                    32
+To prove (5), we follow the same steps as above.
+
+Step 1 for (5): we shall prove that
+                                            !                          !                                           !
+               ŝn0 (λ) − ŝn (λ)                    s(λ) − ŝn (λ)                            s(λ) − ŝn0 (λ)
+         P sup p                  ≥ (1 − γ)t ≥ P sup p              ≥ t inf P                   p              ≤ γt .   (16)
+           λ∈R   ŝn+n0 (λ) + κ−                 λ∈R    s(λ) + η         λ∈R                      s(λ) + η
+
+Consider the event that there exists λ∗ ∈ R such that
+                                         s(λ∗ ) − ŝn (λ∗ )         s(λ∗ ) − ŝn0 (λ∗ )
+                                          p                 ≥ t,      p                 ≤ γt
+                                             s(λ∗ ) + η                 s(λ∗ ) + η
+
+As with (17), we can show that
+                                                   s(λ∗ ) + η ≥ ŝn (λ∗ ) + κ+ .                                        (17)
+On the other hand, by (16),
+                                                  p                       p
+                          ŝn0 (λ∗ ) ≥ s(λ∗ ) − γt s(λ∗ ) + η ≥ s(λ∗ ) − t s(λ∗ ) + η ≥ ŝn (λ∗ ).                      (18)
+                                                                 √
+Let a, b, c be arbitrary positive numbers and d(x) = (x − a)/ bx + c. Then
+                                  d              1       b         bx + 2c + ab
+                                    log d(x) =      −          =                  .
+                                 dx            x − a 2(bx + c)   2(x − a)(bx + c)
+Thus, d(x) is increasing on [a, ∞). Take a = ŝn (λ), b = n0 /(n + n0 ), and c = na/(n + n0 ) + κ− . By (18),
+             ŝ 0 (λ∗ ) − ŝn (λ∗ )                                              
+             pn
+                                                                       p
+                                    = d (ŝn0 (λ∗ )) ≥ d s(λ∗ ) − γt s(λ∗ ) + η
+                ŝn+n0 (λ∗ ) + κ−
+                                                               p
+                                                   s(λ∗ ) − γt s(λ∗ ) + η − ŝn (λ∗ )
+                                    =q
+                                            n0
+                                                             p                n
+                                                     ∗             ∗                  ∗       −
+                                          n+n0 (s(λ ) − γt s(λ ) + η) + n+n0 ŝn (λ ) + κ
+                                                                         p
+                                    (17)                      s(λ∗ ) − γt s(λ∗ ) + η − ŝn (λ∗ )
+                                     ≥ q
+                                              n0
+                                                               p                n
+                                                                                               p
+                                                       ∗             ∗                  ∗        ∗      −
+                                            n+n0 (s(λ ) − γt s(λ ) + η) + n+n0 (s(λ ) − t s(λ ) + η) + κ
+                                                     p
+                                         s(λ∗ ) − γt s(λ∗ ) + η − ŝn (λ∗ )
+                                    =q                    0p
+                                          s(λ∗ ) − n+γn
+                                                     n+n0    s(λ∗ ) + η + κ−
+                                                      p
+                                    (17) s(λ∗ ) − γt s(λ∗ ) + η − ŝ (λ∗ )
+                                                                       n
+                                     ≥     q
+                                                              0√
+                                                         n+γn
+                                               s(λ∗ ) − n+n0 κ+ + κ−
+                                                    p
+                                       s(λ∗ ) − γt s(λ∗ ) + η − ŝn (λ∗ )
+                                    =              p
+                                                      s(λ∗ ) + η
+                                  (16)
+                                  ≥ (1 − γ)t.
+
+Similar to step 1 for (5), we complete the proof of (16).
+
+Step 2 for (5): using exactly the same proof of (19), we can prove that
+                                                        !
+                                    s(λ) − ŝn0 (λ)
+                             inf P   p              ≤ γt ≥ 1 − exp{−g1 (t; n0 , γ, η)}.                                 (19)
+                            λ∈R        s(λ) + η
+
+
+Step 3 for (5): using exactly the same proof of (20), we can prove that
+                                                         !
+                            ŝn0 (λ) − ŝn (λ)
+                   P sup p                     ≥ (1 − γ)t ≤ ∆(n + n0 ) exp{g2 (t; n, n0 , γ, κ− )}.                     (20)
+                       λ∈R    ŝn+n0 (λ) + κ−
+
+                                                                   33
+Step 4 for (5): putting (16), (19) and (20) together, we prove that for any γ ∈ (0, 1) and n0 ∈ Z+ ,
+                                                 !
+                                s(λ) − ŝn (λ)        ∆(n + n0 ) exp{−g2 (t; n, n0 , γ, κ− )}
+                        P sup p                ≥t ≤                                           .
+                           λ∈R     s(λ) + η               1 − exp{−g1 (t; n0 , γ, η)}
+
+Since the right-handed side is deterministic, we can take infimum over γ and n0 , which yields (5).
+
+Proof of Theorem F.2. We prove (6) first. We will use the same notation hereafter as in the proof of Theorem
+F.1. By (16) and (19) with n0 = n, it remains to prove that
+                                                           !          r                  !
+                              ŝn (λ) − ŝ0n (λ)                        n(1 + η)
+                      P sup p                    ≥ (1 − γ)t ≤ ∆(2n)g̃            (1 − γ)t ,              (21)
+                         λ∈R       ŝ2n (λ) + η                            2
+
+where ŝ0n = ŝn0 is the empirical CDF of Zn+1 , . . . , Z2n . Instead of conditioning on the unordered set of {Z1 , . . . , Z2n },
+we condition on a more refined statistic
+                                            4
+                                     Zswap = ({Z1 , Zn+1 }, {Z2 , Zn+2 }, . . . , {Zn , Z2n }).
+
+Note that Zswap is a function of the unordered ste of {Z1 , . . . , Z2n }, the number of distinct Zswap over λ ∈ R is at
+most ∆(2n). Thus, by a union bound,
+                                                      !                                                 !
+                         ŝn (λ) − ŝ0n (λ)                                ŝn (λ) − ŝ0n (λ)
+                 P sup p                    ≥ (1 − γ)t ≤ ∆(2n) sup P p                        ≥ (1 − γ)t .
+                     λ∈R      ŝ2n (λ) + η                        λ∈R           ŝ2n (λ) + η
+
+Conditional on Zswap , ŝ2n is deterministic and for any event A,
+                                                            n    d                                n
+                                 (S(λ; Zi ) − S(λ; Zn+i ))i=1 = (S(λ; Zn+i ) − S(λ; Zi ))i=1
+
+where 1 , . . . , n are i.i.d. Rademacher random variables, i.e. P(i = ±1) = 1/2, and are independent of Zswap . As
+a result,
+                                                                      !
+                             ŝn (λ) − ŝ0n (λ)
+                        P p                     ≥ (1 − γ)t | Zswap
+                                  ŝ2n (λ) + η
+                                        Pn                                      r                    !
+                                              (S(λ; Z  i ) − S(λ; Z n+i )) i     n
+                        = P pPn i=1                                           ≥     (1 − γ)t | Zswap
+                                         i=1 (S(λ; Zi ) + S(λ; Zn+i )) + 2nη
+                                                                                  2
+                                  Pn √                                          r                          !
+                                      i=1 1 + η(S(λ; Zi ) − S(λ; Zn+i ))i        n(1 + η)
+                        = P pPn                                               ≥            (1 − γ)t | Zswap .     (22)
+                                         i=1 (S(λ; Zi ) + S(λ; Zn+i )) + 2nη
+                                                                                      2
+
+Let                                            √
+                                                 1 + η(S(λ; Zi ) − S(λ; Zn+i ))
+                                        ai = pPn                                    .
+                                                i=1 (S(λ; Zi ) + S(λ; Zn+i )) + 2nη
+Then ai is deterministic conditional on Zswap and
+                                      n                    Pn
+                                      X            (1 + η) i=1 (S(λ; Zi ) − S(λ; Zn+i ))2
+                                           a2i = Pn
+                                       i=1            i=1 (S(λ; Zi ) + S(λ; Zn+i )) + 2nη
+                                                           Pn
+                                               (i) (1 + η)
+                                                             i=1 (S(λ; Zi ) + S(λ; Zn+i ))
+                                               ≤ Pn
+                                                      i=1 (S(λ; Zi ) + S(λ; Zn+i )) + 2nη
+                                              (ii)
+                                                ≤ 1,
+
+                   fact that (S(λ; Zi ) − S(λ; Zn+i ))2 ≤ S(λ; Zi )2 + S(λ; Zn+i )2 = S(λ; Zi ) + S(λ; Zn+i ), and (ii)
+where (i) uses the P
+                     n
+uses the fact that i=1 (S(λ; Zi ) + S(λ; Zn+i )) ≤ 2n. Then (22) implies that
+                                                        !             n
+                                                                                 r                  !
+                   ŝn (λ) − ŝ0n (λ)                                X             n(1 + η)
+                P p                   ≥ (1 − γ)t | Zswap ≤ sup P         ai i ≥            (1 − γ)t .
+                        ŝ2n (λ) + η                      kak22 ≤1   i=1
+                                                                                      2
+
+
+                                                                34
+By the Bentkus-Dzindzalieta inequality (Proposition F.4),
+                            n
+                                       r                  !              r                    !
+                           X             n(1 + η)                            n(1 + η)
+                       P       ai i ≥            (1 − γ)t ≤ g̃1                      (1 − γ)t .
+                           i=1
+                                            2                                   2
+
+By the Pinelis inequality (Proposition F.5),
+                              n
+                                         r                  !            r                    !
+                             X             n(1 + η)                          n(1 + η)
+                         P       ai i ≥            (1 − γ)t ≤ g̃2                    (1 − γ)t .
+                             i=1
+                                              2                                 2
+                                                                 Pn
+Finally, since i is subgaussian with parameter 1 and kak22 = 1, i=1 ai i is also subgaussian with parameter 1. By
+Hoeffding’s inequality, we have
+                                n
+                                           r                  !      r                   !
+                               X             n(1 + η)                  n(1 + η)
+                           P       ai i ≥            (1 − γ)t ≤ g̃3             (1 − γ)t .
+                               i=1
+                                                2                          2
+
+Putting the pieces together, (6) is proved.
+
+Similarly, to prove (6), it remains to prove
+                                                             !               r                    !
+                             ŝ0n (λ) − ŝn (λ)                                  n(1 + η)
+                       P sup p                  ≥ (1 − γ)t       ≤ ∆(2n)g̃                (1 − γ)t .
+                         λ∈R       ŝ2n (λ) + η                                     2
+
+Since ŝn and ŝ0n are symmetric, it is implied by (21). Thus, the proof of (6) is also completed.
+
+
+
+
+                                                             35
+

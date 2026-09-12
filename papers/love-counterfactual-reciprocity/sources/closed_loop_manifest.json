@@ -1,0 +1,72 @@
+[
+  {
+    "key": "dreamer",
+    "arxiv": "1912.01603",
+    "version": 3,
+    "title": [
+      "Dream to Control: Learning Behaviors by Latent Imagination"
+    ],
+    "authors": [
+      "Hafner, Danijar",
+      "Lillicrap, Timothy",
+      "Ba, Jimmy",
+      "Norouzi, Mohammad"
+    ],
+    "date": [
+      "2019/12/03"
+    ],
+    "url": "https://arxiv.org/abs/1912.01603",
+    "sha256": "318891d59ba0065f57eb0e735735700e5eb528f53bf08b81c773437385586c64"
+  },
+  {
+    "key": "dagger",
+    "arxiv": "1011.0686",
+    "version": 3,
+    "title": [
+      "A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning"
+    ],
+    "authors": [
+      "Ross, Stephane",
+      "Gordon, Geoffrey J.",
+      "Bagnell, J. Andrew"
+    ],
+    "date": [
+      "2010/11/02"
+    ],
+    "url": "https://arxiv.org/abs/1011.0686",
+    "sha256": "12b032cfd451b8ace4b18145dbe24382d2cbe2eda6b562331bc86799bbaafd5e"
+  },
+  {
+    "key": "preferenceekf",
+    "arxiv": "2609.04066",
+    "version": 1,
+    "title": [
+      "Subspace Inference Enables Efficient Active Reward Learning from Preferences"
+    ],
+    "authors": [
+      "Zhou, Yutai",
+      "B\u0131y\u0131k, Erdem"
+    ],
+    "date": [
+      "2026/09/03"
+    ],
+    "url": "https://arxiv.org/abs/2609.04066",
+    "sha256": "fd2a7e97cb009d5543ca9ea4d350a01fbf8db95421b7cd3cc08aef0af0198aef"
+  },
+  {
+    "key": "bayesplausibility",
+    "title": [
+      "Bayesian Persuasion"
+    ],
+    "authors": [
+      "Kamenica, Emir",
+      "Gentzkow, Matthew"
+    ],
+    "date": [
+      "2011/10"
+    ],
+    "url": "https://web.stanford.edu/~gentzkow/research/BayesianPersuasion.pdf",
+    "doi": "10.1257/aer.101.6.2590",
+    "sha256": "64ddd2908c8da90c8e7551ec1ad74b5c17bd10816f1773490835f07a63af8591"
+  }
+]

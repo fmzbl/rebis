@@ -20,7 +20,10 @@
 ; Judge convention, as everywhere in std: a SYMBOL judge mediates
 ; deterministically and fires no model; a prompt or program judge mediates
 ; conventionally and costs one call.
+; Context integration: std-context-radial.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-edge from to) — the directed edge: `from` runs, and its answer becomes
   ; the INPUT of `to`. The atom every figure below is assembled from.
   ;
@@ -35,7 +38,7 @@
   ;
   ; Example:
   ;   (std-edge trace-the-failure write-the-root-cause)
-  (_ std-edge ([Edge] (var A) (var A)) (var A))
+  (_ std-edge ([Edge] (? A) (? A)) (? A))
   (~ std-edge (from to) '(-> ,from ,to))
 
   ; (std-circuit origin a b) — the closed path. Transport leaves the origin,
@@ -56,7 +59,7 @@
   ;
   ; Example:
   ;   (std-circuit state-the-invariant derive-consequences check-against-code)
-  (_ std-circuit ([Circuit] (var A) (var A) (var A)) (var A))
+  (_ std-circuit ([Circuit] (? A) (? A) (? A)) (? A))
   (~ std-circuit (origin a b) '(-> ,origin ,a ,b ,origin))
 
   ; (std-holonomy judge origin a b) — the origin as first written, converged
@@ -81,7 +84,7 @@
   ; Example:
   ;   (std-holonomy preserved-claim
   ;     state-the-invariant derive-consequences check-against-code)
-  (_ std-holonomy ([Holonomy] (var J) (var A) (var A) (var A)) (var A))
+  (_ std-holonomy ([Holonomy] (? J) (? A) (? A) (? A)) (? A))
   (~ std-holonomy (judge origin a b)
     '([,judge] ,origin (std-circuit ,origin ,a ,b)))
 
@@ -106,7 +109,7 @@
   ;
   ; Example:
   ;   (std-triangle stable-reading read-the-logs read-the-diff read-the-tests)
-  (_ std-triangle ([Triangle] (var J) (var A) (var A) (var A)) (var A))
+  (_ std-triangle ([Triangle] (? J) (? A) (? A) (? A)) (? A))
   (~ std-triangle (judge a b c)
     '([,judge] (-> ,a ,b ,c) (-> ,b ,c ,a) (-> ,c ,a ,b)))
 
@@ -138,8 +141,32 @@
   ; Example:
   ;   (std-radial agreed-risk summarize-the-incident
   ;     assess-blast-radius assess-detection assess-rollback)
-  (_ std-radial ([Radial] (var J) (var A) (var A) (var A) (var A)) (var A))
+  (_ std-radial ([Radial] (? J) (? A) (? A) (? A) (? A)) (? A))
   (~ std-radial (judge hub a b c)
     '(= briefing ,hub
         ([,judge] (-> briefing ,a) (-> briefing ,b) (-> briefing ,c))))
+
+  ; (std-context-radial scope query judge first second third) — Use a selected tree as the common input of three complete branch expressions.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   judge   mediator expression; a symbol judges locally, an executable mediator may call models.
+  ;   first   complete branch expression; receives the selected tree through INPUT.
+  ;   second   complete branch expression; receives the selected tree through INPUT.
+  ;   third   complete branch expression; receives the selected tree through INPUT.
+  ;
+  ; Example:
+  ;   (std-context-radial scope query judge first second third)
+  ; Cost: Costs first, second, third and judge mediation.
+  (~ std-context-radial (scope query judge first second third)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (
+      std-radial
+      ,judge
+      selected
+      ,first
+      ,second
+      ,third)))
 )

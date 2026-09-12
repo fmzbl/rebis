@@ -1,0 +1,90 @@
+{
+  "method": "delta",
+  "seed": 0,
+  "steps": 600,
+  "batch": 16,
+  "length": 64,
+  "training_tokens": 614400,
+  "parameters": 89952,
+  "training_seconds": 139.8500474310713,
+  "history": [
+    {
+      "step": 1,
+      "train_nll": 5.6583404541015625,
+      "grad_norm": 0.8984965682029724,
+      "seconds": 0.209613771061413
+    },
+    {
+      "step": 100,
+      "train_nll": 2.324204683303833,
+      "grad_norm": 0.8938153982162476,
+      "seconds": 20.95721948798746
+    },
+    {
+      "step": 200,
+      "train_nll": 2.1283555030822754,
+      "grad_norm": 0.9233202934265137,
+      "seconds": 40.19200008001644
+    },
+    {
+      "step": 300,
+      "train_nll": 1.9773889780044556,
+      "grad_norm": 0.6257581114768982,
+      "seconds": 62.042541295988485
+    },
+    {
+      "step": 400,
+      "train_nll": 1.9194756746292114,
+      "grad_norm": 0.6381864547729492,
+      "seconds": 84.5520347210113
+    },
+    {
+      "step": 500,
+      "train_nll": 1.942395567893982,
+      "grad_norm": 0.7422032952308655,
+      "seconds": 108.80967112898361
+    },
+    {
+      "step": 600,
+      "train_nll": 1.8597207069396973,
+      "grad_norm": 0.7089956402778625,
+      "seconds": 139.84998748800717
+    }
+  ],
+  "validation": {
+    "nll": 1.9471211614072255,
+    "bits_per_byte": 2.809102043572163,
+    "accuracy": 0.4264315442020666,
+    "tokens": 111488
+  },
+  "test": {
+    "nll": 2.008752216290935,
+    "bits_per_byte": 2.898016860817646,
+    "accuracy": 0.4195249712973594,
+    "tokens": 111488
+  },
+  "test_128": {
+    "nll": 1.9975279929580425,
+    "bits_per_byte": 2.881823729477452,
+    "accuracy": 0.4227988662456946,
+    "tokens": 111488
+  },
+  "diagnostics": {
+    "causal_max_error": 0.0,
+    "layers": [
+      {
+        "mean_alpha": 1.0,
+        "limited_fraction": 0.0,
+        "max_violation": 0.17349208891391754
+      },
+      {
+        "mean_alpha": 1.0,
+        "limited_fraction": 0.0,
+        "max_violation": 0.19610083103179932
+      }
+    ],
+    "streaming_max_error": 0.0,
+    "recurrent_state_elements": 1824
+  },
+  "sample": "ROMEO:\nWheve for the with feed would my me;\nTo of tcrits as the deet; the kill for hast thy word it to be the a as poono'd:\nRest good and twerrow be awn,\ngich ake be "
+}

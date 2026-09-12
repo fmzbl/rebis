@@ -17,10 +17,13 @@
 ;
 ; Structural module: no prompt text — every judge is a caller parameter, and
 ; `nothing` is the language's inert no-output symbol.
+; Context integration: std-sieve-context.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; The recurring notion in this module: a one-argument judge over the shared
   ; value, answering the 0/1 protocol.
-  (_ SieveJudge (-> (var V) (var C)))
+  (_ SieveJudge (-> (? V) (? C)))
 
   ; (std-when-both first second value body) — run `body` only when both judges
   ; answer 1.
@@ -36,7 +39,7 @@
   ;
   ; Example:
   ;   (std-when-both compiles tested patch (ship patch))
-  (_ std-when-both ([Sieve] SieveJudge SieveJudge (var V) (var A)) (var A))
+  (_ std-when-both ([Sieve] SieveJudge SieveJudge (? V) (? A)) (? A))
   (~ std-when-both (first second value body)
     '(% (,first ,value) (% (,second ,value) ,body nothing) nothing))
 
@@ -54,7 +57,7 @@
   ;
   ; Example:
   ;   (std-when-either owner-approved deadline-passed patch (ship patch))
-  (_ std-when-either ([Sieve] SieveJudge SieveJudge (var V) (var A)) (var A))
+  (_ std-when-either ([Sieve] SieveJudge SieveJudge (? V) (? A)) (? A))
   (~ std-when-either (first second value body)
     '(% (,first ,value) ,body (% (,second ,value) ,body nothing)))
 
@@ -73,7 +76,7 @@
   ;
   ; Example:
   ;   (std-guard-both compiles tested patch (ship patch) (open-issue patch))
-  (_ std-guard-both ([Sieve-Guard] SieveJudge SieveJudge (var V) (var A) (var A)) (var A))
+  (_ std-guard-both ([Sieve-Guard] SieveJudge SieveJudge (? V) (? A) (? A)) (? A))
   (~ std-guard-both (first second value accepted rejected)
     '(% (,first ,value) (% (,second ,value) ,accepted ,rejected) ,rejected))
 
@@ -92,7 +95,7 @@
   ; Example:
   ;   (std-guard-either owner-approved deadline-passed patch
   ;                     (ship patch) (hold patch))
-  (_ std-guard-either ([Sieve-Guard] SieveJudge SieveJudge (var V) (var A) (var A)) (var A))
+  (_ std-guard-either ([Sieve-Guard] SieveJudge SieveJudge (? V) (? A) (? A)) (? A))
   (~ std-guard-either (first second value accepted rejected)
     '(% (,first ,value) ,accepted (% (,second ,value) ,accepted ,rejected)))
 
@@ -112,11 +115,47 @@
   ;
   ; Example:
   ;   (std-sieve-three compiles tested reviewed patch (ship patch))
-  (_ std-sieve-three ([Sieve-Three] SieveJudge SieveJudge SieveJudge (var V) (var A)) (var A))
+  (_ std-sieve-three ([Sieve-Three] SieveJudge SieveJudge SieveJudge (? V) (? A)) (? A))
   (~ std-sieve-three (first second third value body)
     '(% (,first ,value)
         (% (,second ,value)
            (% (,third ,value) ,body nothing)
            nothing)
         nothing))
+
+  ; (std-sieve-context scope query first second worker missing) — Require nonempty context and two exact 0/1 checks, short-circuiting missing cases.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   first   one-argument gate macro over the tree; must return exactly 0 or 1.
+  ;   second   one-argument gate macro over the tree; must return exactly 0 or 1.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;   missing   complete lazy continuation for missing or rejected context.
+  ;
+  ; Example:
+  ;   (std-sieve-context scope query first second worker missing)
+  ; Cost: At most two judge invocations and worker once; missing runs only on rejection.
+  (~ std-sieve-context (scope query first second worker missing)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (%
+      |([more]
+        ([context-count]
+          selected)
+        0)|
+      (%
+        (
+          ,first
+          selected)
+        (%
+          (
+            ,second
+            selected)
+          (
+            ,worker
+            selected)
+          ,missing)
+        ,missing)
+      ,missing)))
 )

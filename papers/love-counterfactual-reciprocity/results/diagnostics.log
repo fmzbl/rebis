@@ -1,0 +1,1 @@
+[{'model': 'exchange', 'retention': 0.8478396646678448, 'coupling': 0.06741868075914681, 'gate_above_half': 0.0037860870361328125}, {'model': 'reflection', 'retention': 0.859256699681282, 'coupling': 0.05537550640292466, 'gate_above_half': 0.004116058349609375}]

@@ -1,0 +1,90 @@
+{
+  "method": "care",
+  "seed": 0,
+  "steps": 600,
+  "batch": 16,
+  "length": 64,
+  "training_tokens": 614400,
+  "parameters": 89952,
+  "training_seconds": 231.0934104740154,
+  "history": [
+    {
+      "step": 1,
+      "train_nll": 5.658230304718018,
+      "grad_norm": 0.8989228010177612,
+      "seconds": 0.27144515502732247
+    },
+    {
+      "step": 100,
+      "train_nll": 2.330552339553833,
+      "grad_norm": 0.7505406141281128,
+      "seconds": 30.01990408601705
+    },
+    {
+      "step": 200,
+      "train_nll": 2.172313690185547,
+      "grad_norm": 0.8115445375442505,
+      "seconds": 63.22910017496906
+    },
+    {
+      "step": 300,
+      "train_nll": 2.0449159145355225,
+      "grad_norm": 1.0575751066207886,
+      "seconds": 99.90853047498967
+    },
+    {
+      "step": 400,
+      "train_nll": 1.9758743047714233,
+      "grad_norm": 0.742068886756897,
+      "seconds": 144.80336465407163
+    },
+    {
+      "step": 500,
+      "train_nll": 2.0150060653686523,
+      "grad_norm": 1.845646619796753,
+      "seconds": 196.20188935799524
+    },
+    {
+      "step": 600,
+      "train_nll": 1.9297425746917725,
+      "grad_norm": 0.9153990745544434,
+      "seconds": 231.0933527450543
+    }
+  ],
+  "validation": {
+    "nll": 2.01608571447817,
+    "bits_per_byte": 2.9085968622847385,
+    "accuracy": 0.4045188719862227,
+    "tokens": 111488
+  },
+  "test": {
+    "nll": 2.0668811798095703,
+    "bits_per_byte": 2.981879228217997,
+    "accuracy": 0.39910124856486795,
+    "tokens": 111488
+  },
+  "test_128": {
+    "nll": 2.0582386568684803,
+    "bits_per_byte": 2.9694107032301176,
+    "accuracy": 0.4009220723306544,
+    "tokens": 111488
+  },
+  "diagnostics": {
+    "causal_max_error": 0.0,
+    "layers": [
+      {
+        "mean_alpha": 0.6104323267936707,
+        "limited_fraction": 0.6171875,
+        "max_violation": 3.725290298461914e-09
+      },
+      {
+        "mean_alpha": 0.46532130241394043,
+        "limited_fraction": 0.796875,
+        "max_violation": 7.450580596923828e-09
+      }
+    ],
+    "streaming_max_error": 0.0,
+    "recurrent_state_elements": 1824
+  },
+  "sample": "ROMEO:\nWheven we the with fallurquate?\nTo no,\nYou mation as the death the kilds to hest to the it plood.\n\nKING RICI:\nI a'd:\nRis the pit hee her the bad? lond,\nTo brot"
+}

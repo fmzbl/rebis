@@ -1,0 +1,1547 @@
+                                                                                     Machine Theory of Mind
+
+
+
+                                                Neil C. Rabinowitz∗                             Frank Perbet                           H. Francis Song
+                                                     DeepMind                                    DeepMind                                 DeepMind
+                                                ncr@google.com                                fkp@google.com                         songf@google.com
+arXiv:1802.07740v2 [cs.AI] 12 Mar 2018
+
+
+
+
+                                            Chiyuan Zhang                                    S. M. Ali Eslami                       Matthew Botvinick
+                                             Google Brain                                       DeepMind                                DeepMind
+                                         chiyuan@google.com                               aeslami@google.com                     botvinick@google.com
+
+
+                                                                 Abstract                           1. Introduction
+                                              Theory of mind (ToM; Premack & Woodruff,              For all the excitement surrounding deep learning and deep
+                                              1978) broadly refers to humans’ ability to rep-       reinforcement learning at present, there is a concern from
+                                              resent the mental states of others, including their   some quarters that our understanding of these systems is
+                                              desires, beliefs, and intentions. We propose to       lagging behind. Neural networks are regularly described
+                                              train a machine to build such models too. We de-      as opaque, uninterpretable black-boxes. Even if we have
+                                              sign a Theory of Mind neural network – a ToM-         a complete description of their weights, it’s hard to get a
+                                              net – which uses meta-learning to build models        handle on what patterns they’re exploiting, and where they
+                                              of the agents it encounters, from observations        might go wrong. As artificial agents enter the human world,
+                                              of their behaviour alone. Through this process,       the demand that we be able to understand them is growing
+                                              it acquires a strong prior model for agents’ be-      louder.
+                                              haviour, as well as the ability to bootstrap to
+                                                                                                    Let us stop and ask: what does it actually mean to “un-
+                                              richer predictions about agents’ characteristics
+                                                                                                    derstand” another agent? As humans, we face this chal-
+                                              and mental states using only a small number of
+                                                                                                    lenge every day, as we engage with other humans whose
+                                              behavioural observations. We apply the ToM-
+                                                                                                    latent characteristics, latent states, and computational pro-
+                                              net to agents behaving in simple gridworld en-
+                                                                                                    cesses are almost entirely inaccessible. Yet we function
+                                              vironments, showing that it learns to model ran-
+                                                                                                    with remarkable adeptness. We can make predictions about
+                                              dom, algorithmic, and deep reinforcement learn-
+                                                                                                    strangers’ future behaviour, and infer what information
+                                              ing agents from varied populations, and that it
+                                                                                                    they have about the world; we plan our interactions with
+                                              passes classic ToM tasks such as the “Sally-
+                                                                                                    others, and establish efficient and effective communication.
+                                              Anne” test (Wimmer & Perner, 1983; Baron-
+                                              Cohen et al., 1985) of recognising that others can    A salient feature of these “understandings” of other agents
+                                              hold false beliefs about the world. We argue that     is that they make little to no reference to the agents’ true
+                                              this system – which autonomously learns how to        underlying structure. We do not typically attempt to esti-
+                                              model other agents in its world – is an impor-        mate the activity of others’ neurons, infer the connectivity
+                                              tant step forward for developing multi-agent AI       of their prefrontal cortices, or plan interactions with a de-
+                                              systems, for building intermediating technology       tailed approximation of the dynamics of others’ hippocam-
+                                              for machine-human interaction, and for advanc-        pal maps. A prominent argument from cognitive psychol-
+                                              ing the progress on interpretable AI.                 ogy is that our social reasoning instead relies on high-
+                                                                                                    level models of other agents (Gopnik & Wellman, 1992).
+                                         *
+                                             Corresponding author: ncr@google.com.                  These models engage abstractions which do not describe
+                                                                                                    the detailed physical mechanisms underlying observed be-
+                                                   Machine Theory of Mind
+
+haviour; instead, we represent the mental states of others,      ploring the conditions under which such abilities arise can
+such as their desires, beliefs, and intentions. This abil-       also shed light on the origin of our human abilities (Carey,
+ity is typically described as our Theory of Mind (Premack        2009). Finally, such models will likely be crucial mediators
+& Woodruff, 1978). While we may also, in some cases,             of our human understanding of artificial agents.
+leverage our own minds to simulate others’ (e.g. Gordon,
+                                                                 Lastly, we are strongly motivated by the goals of making ar-
+1986; Gallese & Goldman, 1998), our ultimate human un-
+                                                                 tificial agents human-interpretable. We attempt a novel ap-
+derstanding of other agents is not measured by a 1-1 corre-
+                                                                 proach here: rather than modifying agents architecturally to
+spondence between our models and the mechanistic ground
+                                                                 expose their internal states in a human-interpretable form,
+truth, but instead by how much these models afford for
+                                                                 we seek to build intermediating systems which learn to re-
+tasks such as prediction and planning (Dennett, 1991).
+                                                                 duce the dimensionality of the space of behaviour and re-
+In this paper, we take inspiration from human Theory of          present it in more digestible forms. In this respect, the pur-
+Mind, and seek to build a system which learns to model           suit of a Machine ToM is about building the missing in-
+other agents. We describe this as a Machine Theory of            terface between machines and human expectations (Cohen
+Mind. Our goal is not to assert a generative model of            et al., 1981).
+agents’ behaviour and an algorithm to invert it. Rather, we
+focus on the problem of how an observer could learn au-          1.1. Our approach
+tonomously how to model other agents using limited data
+(Botvinick et al., 2017). This distinguishes our work from       We consider the challenge of building a Theory of Mind as
+previous literature, which has relied on hand-crafted mod-       essentially a meta-learning problem (Schmidhuber et al.,
+els of agents as noisy-rational planners – e.g. using inverse    1996; Thrun & Pratt, 1998; Hochreiter et al., 2001; Vilalta
+RL (Ng et al., 2000; Abbeel & Ng, 2004), Bayesian in-            & Drissi, 2002). At test time, we want to be able to en-
+ference (Lucas et al., 2014; Evans et al., 2016), Bayesian       counter a novel agent whom we have never met before, and
+Theory of Mind (Baker et al., 2011; Jara-Ettinger et al.,        already have a strong and rich prior about how they are go-
+2016; Baker et al., 2017) or game theory (Camerer et al.,        ing to behave. Moreover, as we see this agent act in the
+2004; Yoshida et al., 2008; Camerer, 2010; Lanctot et al.,       world, we wish to be able to collect data (i.e. form a poste-
+2017). In contrast, we learn the agent models, and how to        rior) about their latent characteristics and mental states that
+do inference on them, from scratch, via meta-learning.           will enable us to improve our predictions about their future
+                                                                 behaviour.
+Building a rich, flexible, and performant Machine Theory
+of Mind may well be a grand challenge for AI. We are not         To do this, we formulate a meta-learning task. We con-
+trying to solve all of this here. A main message of this         struct an observer, who in each episode gets access to a
+paper is that many of the initial challenges of building a       set of behavioural traces of a novel agent. The observer’s
+ToM can be cast as simple learning problems when they are        goal is to make predictions of the agent’s future behaviour.
+formulated in the right way. Our work here is an exercise        Over the course of training, the observer should get better
+in figuring out these simple formulations.                       at rapidly forming predictions about new agents from lim-
+                                                                 ited data. This “learning to learn” about new agents is what
+There are many potential applications for this work. Learn-      we mean by meta-learning. Through this process, the ob-
+ing rich models of others will improve decision-making in        server should also learn an effective prior over the agents’
+complex multi-agent tasks, especially where model-based          behaviour that implicitly captures the commonalities be-
+planning and imagination are required (Hassabis et al.,          tween agents within the training population.
+2013; Hula et al., 2015; Oliehoek & Amato, 2016). Our
+work thus ties in to a rich history of opponent modelling        We introduce two concepts to describe components of this
+(Brown, 1951; Albrecht & Stone, 2017); within this con-          observer network and their functional role. We distinguish
+text, we show how meta-learning could be used to fur-            between a general theory of mind – the learned weights
+nish an agent with the ability to build flexible and sample-     of the network, which encapsulate predictions about the
+efficient models of others on the fly. Such models will          common behaviour of all agents in the training set – and
+be important for value alignment (Hadfield-Menell et al.,        an agent-specific theory of mind – the “agent embedding”
+2016) and flexible cooperation (Nowak, 2006; Kleiman-            formed from observations about a single agent at test time,
+Weiner et al., 2016; Barrett et al., 2017; Kris Cao), and        which encapsulates what makes this agent’s character and
+will likely be an ingredient in future machines’ ethical deci-   mental state distinct from others’. These correspond to a
+sion making (Churchland, 1996). They will also be highly         prior and posterior over agent behaviour.
+useful for communication and pedagogy (Dragan et al.,            This paper is structured as a sequence of experiments of
+2013; Fisac et al., 2017; Milli et al., 2017), and will thus     increasing complexity on this Machine Theory of Mind
+likely play a key role in human-machine interaction. Ex-         network, which we call a ToMnet. These experiments
+                                                  Machine Theory of Mind
+
+showcase the idea of the ToMnet, exhibit its capabilities,      formalism, we associate the reward functions, discount fac-
+and demonstrate its capacity to learn rich models of other      tors, and conditional observation functions with the agents
+agents incorporating canonical features of humans’ Theory       rather than with the POMDPs. For example, a POMDP
+of Mind, such as the recognition of false beliefs.              could be a gridworld with a particular arrangement of walls
+                                                                and objects; different agents, when placed in the same
+Some of the experiments in this paper are directly inspired
+                                                                POMDP, might receive different rewards for reaching these
+by the seminal work of Baker and colleagues in Bayesian
+                                                                objects, and be able to see different amounts of their local
+Theory of Mind, such as the classic food-truck experiments
+                                                                surroundings. The POMDPs are thus tuples of state spaces
+(Baker et al., 2011; 2017). We have not sought to directly
+                                                                Sj , action spaces Aj , and transition probabilities Tj only,
+replicate these experiments as the goals of this work differ.
+                                                                i.e. Mj = (Sj , Aj , Tj ). In this work, we only consider
+In particular, we do not immediately seek to explain human
+                                                                single-agent POMDPs, though the extension to the multi-
+judgements in computational terms, but instead we empha-
+                                                                agent case is simple. When agents have full observability,
+sise machine learning, scalability, and autonomy. We leave
+                                                                we use the terms MDP and POMDP interchangeably.       S We
+the alignment to human judgements as future work. Our ex-
+                                                                write the joint state space over all POMDPs as S = j Sj .
+periments should nevertheless generalise many of the con-
+structions of these previous experiments.                       Separately, we assume we have a family of agents A =
+                                                                S
+Our contributions are as follows:                                  i Ai , with corresponding observation spaces Ωi , condi-
+                                                                tional observation functions ωi (·) : S → Ωi , reward func-
+                                                                tions Ri , discount factors γi , and resulting policies πi , i.e.
+  • In Section 3.1, we show that for simple, random             Ai = (Ωi , ωi , Ri , γi , πi ). These policies might be stochas-
+    agents, the ToMnet learns to approximate Bayes-             tic (as in Section 3.1), algorithmic (as in Section 3.2), or
+    optimal hierarchical inference over agents’ character-      learned (as in Sections 3.3–3.5). We do not assume that the
+    istics.                                                     agents’ policies πi are optimal for their respective tasks.
+  • In Section 3.2, we show that the ToMnet learns to infer     The agents may be stateful – i.e. with policies parame-
+    the goals of algorithmic agents (effectively perform-       terised as πi (·|ωi (st ), ht ) where ht is the agent’s (Markov)
+    ing few-shot inverse reinforcement learning), as well       hidden state – though we assume agents’ hidden states do
+    as how they balance costs and rewards.                      not carry over between episodes.
+                                                                In turn, we consider an observer who makes potentially par-
+  • In Section 3.3, we show that the ToMnet learns to
+                                                                tial and/or noisy observations of agents’ trajectories, via
+    characterise different species of deep reinforcement
+                                                                a state-observation function ω (obs) (·) : S → Ω(obs) , and
+    learning agents, capturing the essential factors of vari-
+                                                                an action-observation function α(obs) (·) : A → A(obs) .
+    ations across the population, and forming abstract em-
+                                                                Thus, if agent Ai follows its policy πi on POMDP Mj
+    beddings of these agents. We also show that the ToM-
+                                                                and produces trajectory τij = {(st , at )}Tt=0 , the observer
+    net can discover new abstractions about the space of                     (obs)       (obs) (obs)                  (obs)
+    behaviour.                                                  would see τij      = {(xt , at )}Tt=0 , where xt            =
+                                                                                  (obs)
+                                                                ω (obs) (st ) and at   = α(obs) (at ). For all experiments
+  • In Section 3.4, we show that when the ToMnet is             we pursue here, we set ω (obs) (·) and α(obs) (·) as identity
+    trained on deep RL agents acting in POMDPs, it im-          functions, so that the observer has unrestricted access to
+    plicitly learns that these agents can hold false beliefs    the MDP state and overt actions taken by the agents; the
+    about the world, a core component of humans’ Theory         observer does not, however, have access to the agents’ pa-
+    of Mind.                                                    rameters, reward functions, policies, or identifiers.
+  • In Section 3.5, we show that the ToMnet can be              We set up the meta-learning problem as follows. ToM-
+    trained to predict agents’ belief states as well, reveal-   net training involves a series of encounters with individual
+    ing agents’ false beliefs explicitly. We also show that     agents, together with a query for which the ToMnet has to
+    the ToMnet can infer what different agents are able to      make a set of predictions. More precisely, the observer sees
+    see, and what they therefore will tend to believe, from     a set of full or partial “past episodes”, wherein a single, un-
+    their behaviour alone.                                                                                         Npast
+                                                                labelled agent, Ai , produces trajectories, {τij }j=1    , as it
+                                                                executes its policy within the respective POMDPs, Mj .
+2. Model                                                        Generally, we allow Npast to vary, sometimes even set-
+                                                                ting it to zero. The task for the observer is to predict the
+2.1. The tasks                                                  agent’s behaviour (e.g. atomic actions) and potentially its
+Here we describe the formalisation of the task. We assume       latent states (e.g. beliefs) on a “current episode” as it acts
+we have a family of partiallySobservable Markov decision        within POMDP Mk . The observer may be seeded with a
+processes (POMDPs) M = j Mj . Unlike the standard               partial trajectory in Mk up to time t.
+                                                    Machine Theory of Mind
+
+The observer must learn to predict the behaviour of many
+agents, whose rewards, parameterisations, and policies
+may vary considerably; in this respect, the problem resem-
+bles the one-shot imitation learning setup recently intro-
+duced in Duan et al. (2017) and Wang et al. (2017). How-
+ever, the problem statement differs from imitation learning
+in several crucial ways. First, the observer need not be able
+to execute the behaviours itself: the behavioural predictions
+may take the form of atomic actions, options, trajectory
+statistics, or goals or subgoals. The objective here is not
+to imitate, but instead to form predictions and abstractions
+that will be useful for a range of other tasks. Second, there
+is an informational asymmetry, where the “teacher” (i.e.
+the agent Ai ) may conceivably know less about the envi-
+ronment state st than the “student” (i.e. the observer), and
+it may carry systematic biases; its policy, πi , may therefore
+                                                                  Figure 1. ToMnet architecture. The character net parses an
+be far from optimal. As a result, the observer may need           agent’s past trajectories from a set of POMDPs to form a character
+to factor in the likely knowledge state of the agent and its      embedding, echar . The mental state net parses the agent’s trajec-
+cognitive limitations when making behavioural predictions.        tory on the current episode, to form an embedding of its mental
+Finally, as a ToM needs to operate online while observing         state, emental . These embeddings are fed into the prediction net,
+a new agent, we place a high premium on the speed of in-          which is then queried with a current state. This outputs predic-
+ference. Rather than using the computationally costly algo-       tions about future behaviour, such as next-step action probabili-
+rithms of classical inverse reinforcement learning (e.g. Ng       ties (π̂), probabilities of whether certain objects will be consumed
+et al., 2000; Ramachandran & Amir, 2007; Ziebart et al.,          (ĉ), and predicted successor representations (SR;
+                                                                                                                   c Dayan, 1993).
+2008; Boularias et al., 2011), or Bayesian ToM (e.g. Baker
+et al., 2011; Nakahashi et al., 2016; Baker et al., 2017), we
+drive the ToMnet to amortise its inference through neural         acter and mental state embeddings to predict subsequent
+networks (as in Kingma & Welling, 2013; Rezende et al.,           behaviour of the agent. For example, next-step action pre-
+2014; Ho & Ermon, 2016; Duan et al., 2017; Wang et al.,           diction takes the form of estimating the given agent’s pol-
+2017).                                                                            (obs)
+                                                                  icy with π̂(·|xt , echar , emental ). We also predict other
+                                                                  behavioural quantities, described below. We use a shared
+2.2. The architecture                                             torso and separate heads for the different prediction targets.
+                                                                  Precise details of the architecture, loss, and hyperparame-
+To solve these tasks, we designed the ToMnet architecture
+                                                                  ters for each experiment are given in Appendix A. We train
+shown in Fig 1. The ToMnet is composed of three modules:
+                                                                  the whole ToMnet end-to-end.
+a character net, a mental state net, and a prediction net.
+The goal of the character net is to characterise the pre-         2.3. Agents and environments
+sented agent, by parsing observed past episode trajectories,
+   (obs) Npast                                                    We deploy the ToMnet to model agents belonging to a
+{τij }j=1      , into a character embedding, echar,i . Here we
+                                                                  number of different “species” of agent. In Section 3.1,
+choose to parse each past episode independently     using a
+                                          
+                                             (obs)                we consider species of agents with random policies. In
+learned neural net, fθ , as echar,ij = fθ τij       , and sum     Section 3.2, we consider species of agents with full ob-
+                                        PNpast
+these to form the embedding echar,i = j=1 echar,ij .              servability over MDPs, which plan using value iteration.
+                                                                  In Sections 3.3 – 3.5, we consider species of agents with
+The goal of the mental state net is to mentalise about            different kinds of partial observability (i.e. different func-
+the presented agent during the current episode (i.e. infer        tions ωi (·)), with policies parameterised by feed-forward
+its mental state; Dennett, 1973; Frith & Frith, 2006), by         nets or LSTMs. We trained these agents using a version of
+                                          (obs)
+parsing the current episode trajectory, τik , up to time          the UNREAL deep RL framework (Jaderberg et al., 2017),
+t − 1 into a mental state embedding, emental,i , using a          modified to include an auxiliary belief task of estimating
+learned
+       neural net, gφ . This takes the form emental,i =         the locations of objects within the MDP. Crucially, we did
+      (obs)
+gφ [τij ]0:t−1 , echar,i . For brevity, we drop the agent         not change the core architecture or algorithm of the ToM-
+subscript, i.                                                     net observer to match the structure of the species, only the
+                                                                  ToMnet’s capacity.
+Lastly, the goal of the prediction net is to leverage the char-
+                                                                  The POMDPs we consider here are all gridworlds with a
+                                                                   Machine Theory of Mind
+
+
+(a)                        (b)
+                                                 (c)         predicted action   (a)                                                  (b)
+                                                       1                                  1
+      partial past traj.         current state             trained on
+                                                           α = 0. 01
+
+
+
+
+                                                 π̂
+                                                       0                                            N past
+
+
+
+
+                                                                                                                                       e 1 vs. e 2
+                                                                                   prob.
+                                                                                                         5
+                                                       1                                                 1
+                                                           trained on                                    0
+                                                           α=3
+
+
+
+
+                                                 π̂
+                                                       0                                  0
+                                                           ·   ↓ → ↑ ←                            0.01           0.1        1
+                                                                                                                Trained α
+                                                                                (c)                                                  (d)
+Figure 2. Example gridworld in which a random agent acts.                             2.5                                                   1.5
+                                                                                                    Trained α               1 obs.                          Trained α       5 obs.
+(a) Example past episode. Coloured squares indicate objects. Red                                         0.01     0.3                                         0.01
+                                                                                                         0.03     1                                           3
+arrows indicate the positions and actions taken by the agent. (b)                                        0.1      3                                           0.01, 3
+
+
+
+
+                                                                                   D KL (π||π̂)
+Example query: a state from a new MDP. Black dot indicates
+agent position. (c) Predictions for the next action taken by the
+agent shown in (a) in query state (b). Top: prediction from ToM-
+net trained on agents with near-deterministic policies. Bottom:
+prediction from ToMnet trained on agents with more stochastic                             0                                                     0
+                                                                                                  0.01           0.1        1                        0.01          0.1      1
+policies.                                                                                                        Test α                                            Test α
+
+                                                                                Figure 3. ToMnet trained on random agents. (a) Likelihood of
+common action space (up/down/left/right/stay), determin-
+                                                                                agent’s true actions under the ToMnet’s predictions, given that
+istic dynamics, and a set of consumable objects, as de-                         the ToMnet has been trained on species S(α). Priors are shown
+scribed in the respective sections and in Appendix C. We                        in light blue, and posteriors after observing that agent perform
+experimented with these POMDPs due to their simplicity                          just that same action in Npast = 1 or 5 past episodes in darker
+and ease of control; our constructions should generalise to                     blue. Dots are data from the ToMnet; solid lines are from the ana-
+richer domains too. We parameterically generate individual                      lytic Bayes-optimal posteriors specialised to the respective S(α).
+Mj by randomly sampling wall, object, and initial agent                         (b) Character embeddings echar ∈ R2 of different agents. Dots
+locations.                                                                      are coloured by which action was observed to occur most during
+                                                                                Npast = 10 past episodes, and are darker the higher that count.
+                                                                                (c) Average KL-divergence between agents’ true and predicted
+3. Experiments                                                                  policies when the ToMnet is trained on agents from one species,
+                                                                                S(α), but tested on agents from a different species S(α0 ). Dots
+3.1. Random agents                                                              show values from the ToMnet; lines show analytic expected KLs
+To demonstrate its essential workings, we tested the ToM-                       when using analytic Bayes-optimal inference as in (a). Values cal-
+net observer on a simple but illustrative toy problem. We                       culated for Npast = 1. The ToMnet thus learns an effective prior
+                                                                                for the species it is trained on. (d) Same, but including a ToMnet
+created a number of different species of random agents,
+                                                                                trained on a mixture of species (with Npast = 5). The ToMnet
+sampled agents from them, and generated behavioural
+                                                                                here implicitly learns to perform hierarchical inference.
+traces on a distribution of random 11 × 11 gridworlds (e.g.
+Fig 2a). Each agent had a stochastic policy defined by a
+fixed vector of action probabilities πi (·) = πi . We defined
+different species based on how sparse its agents’ policies                      how randomly-sampled agents Ai ∼ S(α) behave on a
+were: within a species S(α), each πi was drawn from a                           variable number of past episodes (Npast ∼ U {0, 10}; for
+Dirichlet distribution with concentration parameter α. At                       simplicity, limiting the length of each past trajectory to a
+one extreme, we created a species of agents with near-                          single observation/action pair) and to use this information
+deterministic policies by drawing πi ∼ Dir(α = 0.01);                           to predict the initial action that each agent Ai would take in
+here a single agent might overwhelmingly prefer to always                       a new POMDP, Mk (e.g. Fig 2b-c). We omitted the mental
+move left, and another to always move up. At the other ex-                      net for this task.
+treme, we created a species of agent with far more stochas-
+                                                                                When the ToMnet observer is trained on a species S(α), it
+tic policies, by drawing πi ∼ Dir(α = 3).
+                                                                                learns how to approximate Bayes-optimal, online inference
+Next, we trained different ToMnet observers each on a                           about agents’ policies πi (·) = πi ∼ Dir(α). Fig 3a shows
+single species of agent. For each α, we formed a train-                         how the ToMnet’s estimates of action probability increase
+ing set by sampling 1000 agents from S(α), and for                              with the number of past observations of that action, and
+each agent, generating behavioural traces on randomly-                          how training the ToMnet on species with lower α makes it
+generated POMDPs. We then trained a ToMnet to observe                           apply priors that the policies are indeed sparser. We can
+                                                    Machine Theory of Mind
+
+also see how the ToMnet specialises to a given species            species of agents who acted within gridworlds with full ob-
+by testing it on agents from different species (Fig 3c):          servability (Fig 2a). Each gridworld was 11 × 11 in size,
+the ToMnet makes better predictions about novel agents            had randomly-sampled walls, and contained four different
+drawn from the species which it was trained on. More-             objects placed in random locations. Consuming an object
+over, the ToMnet easily learns how to predict behaviour           yielded a reward for the agent and caused the episode to
+from mixtures of species (Fig 3d): when trained jointly on        terminate. Each agent, Ai , had a unique, fixed reward func-
+species with highly deterministic (α = 0.01) and stochas-         tion, such that it received reward ri,a ∈ (0, 1) when it con-
+tic (α = 3) policies, it implicitly learns to expect this bi-     sumed object a; the vectors ri were sampled from a Dirich-
+modality in the policy distribution, and specialises its infer-   let distribution with concentration parameter α = 0.01.
+ence accordingly. We note that it is not learning about two       Agents also received a negative reward of −0.01 for every
+agents, but rather two species of agents, which each span a       move taken, and a penalty of 0.05 for walking into walls.
+spectrum of individual parameters.                                In turn, the agents planned their behaviour through value
+                                                                  iteration, and hence had optimal policies πi∗ with respect to
+There should be nothing surprising about seeing the ToM-
+                                                                  their own reward functions.
+net learn to approximate Bayes-optimal online inference;
+this should be expected given more general results about in-      We trained the ToMnet to observe behaviour of these agents
+ference and meta-learning with neural networks (MacKay,           in randomly-sampled “past” MDPs, and to use this to pre-
+1995; Finn & Levine, 2017). Our point here is that a very         dict the agents’ behaviour in a “current” MDP. We detail
+first step in reasoning about other agents is an inference        three experiments below; these explore the range of capa-
+problem. The ToMnet is just an engine for learning to do          bilities of the ToMnet in this domain.
+inference and prediction on other agents.
+                                                                  First, we provided the ToMnet with a full trajectory of an
+The ToMnet does expose an agent embedding space which             agent on a single past MDP (Fig 4a). In turn, we queried
+we can explore. In Fig 3b, we show the values of echar            the ToMnet with the initial state of a current MDP (Fig 4b)
+produced by a ToMnet with a 2D embedding space. We                and asked for a set of predictions: the next action the agent
+note that the Bayes-optimal estimate of an agent’s policy         would take (Fig 4c top), what object the agent would con-
+is a Dirichlet posterior, which depends only on α (which          sume by the end of the episode (Fig 4c bottom), and a set
+is fixed for the species) and on the observed action count        of statistics about the agent’s trajectory in the current MDP,
+(a 5-dim vector). We see a similar solution reflected in the      the successor representation (SR; the expected discounted
+ToMnet’s echar embedding space, wherein agents are seg-           state occupancy; Dayan, 1993, Fig 4). The ToMnet’s pre-
+regated along canonical directions by their empirical action      dictions qualitatively matched the agents’ true behaviours.
+counts.
+                                                                  Second, as a more challenging task, we trained a ToMnet
+In summary, without any changes to its architecture, a            to observe only partial trajectories of the agent’s past be-
+ToMnet learns a general theory of mind that is specialised        haviour. We conditioned the ToMnet on single observation-
+for the distribution of agents it encounters in the world, and    action pairs from a small number of past MDPs (Npast ∼
+estimates an agent-specific theory of mind online for each        U{0, 10}; e.g. Fig 5a). As expected, increasing the num-
+individual agent that captures the sufficient statistics of its   ber of past observations of an agent improved the ToMnet’s
+behaviour.                                                        ability to predict its behaviour on a new MDP (Fig 5b), but
+                                                                  even in the absence of any past observations, the ToMnet
+3.2. Inferring goal-directed behaviour                            had a strong prior for the reasonable behaviour that would
+                                                                  be expected of any agent within the species, such as move-
+An elementary component of humans’ theory of other                ment away from the corners, or consumption of the only
+agents is an assumption that agents’ behaviour is goal-           accessible object (Fig 5c).
+directed. There is a wealth of evidence showing that this is
+a core component of our model from early infancy (Gergely         We note that unlike the approach of inverse RL, the ToM-
+et al., 1995; Woodward, 1998; 1999; Buresh & Woodward,            net is not constrained to explicitly infer the agents’ re-
+2007), and intelligent animals such as apes and corvids           ward functions in service of its predictions. Nevertheless,
+have been shown to have similar expectations about their          in this simple task, using a 2-dimensional character em-
+conspecifics (Call & Tomasello, 2008; Ostojić et al., 2013).     bedding space renders this information immediately legi-
+Inferring the desires of others also takes a central role in      ble (Fig 5d). This is also true when the only behavioural
+machine learning in imitation learning, most notably in in-       prediction is next-step action.
+verse RL (Ng et al., 2000; Abbeel & Ng, 2004).                    Finally, we added more diversity to the agent species by
+We demonstrate here how the ToMnet observer learns how            applying a very high move cost (0.5) to 20% of the agents;
+to infer the goals of reward-seeking agents. We defined           these agents therefore generally sought the closest object.
+                                                         Machine Theory of Mind
+
+(a)                   past traj.           (b)   current state         (a)   partial past traj.               (b)
+                                                                                                                0.65
+
+
+
+
+                                                                                                              π̂(at | · )
+                                                                                                                    0.5
+                                                                                                                            0   Npast          10
+
+
+(c)                    action              (d)    successor            (c)      Npast = 0                     Npast = 1                 Npast = 5
+          1
+  π̂
+
+
+
+
+          0
+              ·   ↓      →         ↑   ←
+
+                  consumption
+          1
+  prob.
+
+
+
+
+          0                                                                                 (d)
+
+
+
+
+                                                                                                  e1 vs. e2
+Figure 4. ToMnet on goal-driven agents. (a) Past trajectory of
+an example agent. Coloured squares indicate the four objects.
+Red arrows indicate the position and action taken by the agent.
+(b) Example query: a state from a new MDP. Black dot indicates
+agent position. (c) ToMnet’s prediction for the agent’s next action
+(top) and object consumed at the end of the episode (bottom) for
+the query MDP in (b), given the past observation in (a). (d) ToM-      Figure 5. ToMnet on goal-driven agents, continued. (a) This
+net’s prediction of the successor representation (SR) for query (b),   ToMnet sees only snapshots of single observation/action pairs
+using discount γ = 0.9. Darker shading indicates higher expected       (red arrow) from a variable number of past episodes (one shown
+discounted state occupancy.                                            here). (b) Increasing Npast leads to better predictions; here we
+                                                                       show the average posterior probability assigned to the true ac-
+                                                                       tion. Even when Npast = 0, the action probability is greater
+                                                                       than chance, since all agents in the species have similar policies
+We trained a ToMnet to observe a small number of full tra-             in some regions of the state space. (c) Predicted policy for differ-
+jectories (Npast ∼ U{0, 5}) of randomly-selected agents                ent initial agent locations in a query MDP, for different numbers
+before making its behavioural prediction. The ToMnet                   of past observations.PArrows show resultant vectors for the pre-
+learned to infer from even a single trajectory which sub-              dicted policies, i.e.     k ak · π̂(ak |x, echar ). When Npast = 0,
+                                                                       the ToMnet has no information about the agent’s preferred object,
+species of agent it was observing: if the agent went out of
+                                                                       so the predicted policy exhibits no net object preference. When
+its way to consume a distant object on a past episode, then            Npast > 0, the ToMnet infers a preference for the pink object.
+the ToMnet inferred a strong posterior that it would do so             When the agent is stuck in the top right chamber, the ToMnet pre-
+in a new episode from any starting position (Fig 6a); if the           dicts that it will always consume the blue object, as this terminates
+agent sought the closest object in a past episode, then the            the episode as soon as possible, avoiding a costly penalty. (d) 2D
+ToMnet was more cautious about whether it would seek the               embedding space of the ToMnet, showing values of echar from
+same object again on a new episode, deferring instead to a             100 different agents. Agents are colour-coded by their ground-
+prediction that the agent would act greedily again (Fig 6b).           truth preferred objects; saturation increases with Npast , with the
+This inference resembles the ability of children to jointly            grey dots in the centre denoting agents with Npast = 0.
+reason about agents’ costs and rewards when observing
+short traces of past behaviour (Jara-Ettinger et al., 2016;
+Liu et al., 2017).                                                     with partial observability and neural network-based poli-
+                                                                       cies, trained using deep reinforcement learning. In this sec-
+3.3. Learning to model deep RL agents                                  tion we show how the ToMnet learns how to do inference
+                                                                       over the kind of deep RL agent it is observing, and show
+The previous experiments demonstrate the ToMnet’s ability
+                                                                       the specialised predictions it makes as a consequence.
+to learn models of simple, algorithmic agents which have
+full observability. We next considered the ToMnet’s abil-              This domain begins to capture the complexity of reason-
+ity to learn models for a richer population of agents: those           ing about real-world agents. So long as the deep RL agents
+                                                         Machine Theory of Mind
+
+(a)                                (b)                                           (a)             actions           consumptions      successors
+      past episode     predicted         past episode     predicted                         0
+       trajectory    consumption          trajectory    consumption
+
+
+
+
+                                                                                 ∆ loss
+                                                                                                 with char net
+                                                                                                 with mental net
+                                                                                          -0.6   with both
+
+                                                                              current                       SR:                  SR:                    SR:
+                                                                       (b)     state                       blind          sighted, stateless      sighted, stateful
+Figure 6. ToMnet on greedy agents. Left: a single past trajec-
+tory. Right: ToMnet predictions on a query MDP. Light shaded
+regions indicate ToMnet’s prediction for the most probable object
+the agent will consume by the end of the episode, given that the
+agent is currently in that location. (a) After seeing the agent take
+a long path to the orange object, the ToMnet predicts it will try to
+consume the orange object on the query MDP, no matter its cur-         Figure 7. Using the ToMnet to characterise trained neural-net
+rent location. (b) After seeing the agent take the shortest path to    agents. (a) Usefulness of ToMnet components for the three be-
+the green object, the ToMnet predicts it will generally consume a      havioural prediction targets, compared with a simple ToMnet with
+nearby object on the query MDP.                                        no character nor mental net. Longer bars are better; including
+                                                                       both character and mental nets is best. More details are given
+                                                                       in Table A1. (b) A ToMnet’s prediction of agents’ future state
+                                                                       occupancy given a query POMDP state at time t = 0 (left), as
+share some overlap in their tasks, structure, and learning al-         per Fig 4d. Star denotes the subgoal. The maps on the right are
+gorithms, we expect that they should exhibit at least some             produced after observing behaviour on Npast = 5 past POMDPs
+shared behavioural patterns. These patterns should also                from a sampled agent of each subspecies (always preferring the
+diverge systematically from each other as the aforemen-                pink object). The ToMnet does not know a priori which sub-
+                                                                       species each agent belongs to, but infers it from past behaviour.
+tioned factors vary, and individual agents may also exhibit
+idiosyncratic behaviour as they settle in local minima while
+optimising their respective policies. There are thus oppor-
+tunities to learn rich general and agent-specific theories of          (with an LSTM-based policy).
+mind for such populations. Moreover, as the tasks and
+                                                                       The ToMnet, on the other hand, observed the behaviour of
+networks become more complex, hand-crafting a Machine
+                                                                       these agents with full observability of the POMDP state.
+Theory of Mind to parse behaviour based on our human
+                                                                       We constructed a training set for the ToMnet by generat-
+knowledge (e.g. Baker et al., 2011; Nakahashi et al., 2016;
+                                                                       ing behaviour from 120 trained agents (3 species × 4 pre-
+Baker et al., 2017; Lake et al., 2017) becomes increasingly
+                                                                       ferred objects × 10 neural nets trained with different ran-
+intractable; instead we seek here a path towards machines
+                                                                       dom seeds). We held out a test set of a further 120 trained
+which learn how to model others’ minds autonomously
+                                                                       agents (i.e. trained using 10 additional random seeds) for
+(Botvinick et al., 2017).
+                                                                       evaluating the trained ToMnet. All results below are shown
+We trained three different species of agents on a modified             for the test set, i.e. predicting behaviour for novel agents
+version of the gridworlds, described below in Section 3.4.             which the ToMnet had never seen before.
+In brief, agents received maximum reward for reaching a
+                                                                       Unlike previous experiments, these agents’ behaviour de-
+subgoal location first, then consuming a preferred object
+                                                                       pended on both their individual characteristics and their
+that differed from agent to agent. Consuming any of the
+                                                                       state; the ToMnet thus needed both a character net and a
+non-subgoal objects terminated the episode. All agents
+                                                                       mental net to make the best predictions (Fig 7a).
+were based on the UNREAL architecture (Jaderberg et al.,
+2017), with details given in Appendix D. One species of                Qualitative evaluations of the ToMnet’s predictions show
+agent (“blind”) was unable to observe the maze state at all,           how it learned the expected behaviour of the three species
+and could only observe its previous action (at−1 ) and re-             of agents. Fig 7b shows the ToMnet’s predictions of future
+ward (rt−1 ), which it could integrate over time through its           state occupancy for the same query state, but given differ-
+LSTM state. The second species had partial observability               ent past observations of how the agent behaves. Without
+(“sighted”), but was stateless: these agents could observe             being given the species label, the ToMnet implicitly infers
+the gridworld within a 5 × 5 window centred at their cur-              it, and maps out where the agent will go next: blind agents
+rent location, with the rest of the maze shrouded by a binary          continue until they hit a wall, then turn; sighted but stateless
+mask; the agents’ policies however were purely reactive,               agents consume objects opportunistically; sighted, stateful
+implemented via feedforward networks without any mem-                  agents explore the interior and seek out the subgoal. Thus
+ory. The third species shared the benefits of the other two,           the ToMnet develops general models for the three different
+being both sighted (with partial observability) and stateful           species of agents in its world.
+                                                                             Machine Theory of Mind
+
+                                               blind   sighted, stateless   sighted, stateful             (a)                               (b)
+               blind
+                        stateful
+e1 vs. e2
+
+
+
+
+                                   e3 vs. e4
+                                                                                                                                                     echar
+                                                                                                                                                      ∗1
+                                                                                                                                                              echar
+                                                                                                                                                               ∗2
+
+
+
+
+                                                                                                          e1 vs. e2
+            stateless
+
+
+Figure 8. Variational character embeddings produced from
+observations of held-out agents. This shows how the ToMnet
+learns a disentangled conceptual space of agent personalities. Left                                (c)
+panel shows the first two of four non-degenerate dimensions of                                                    π̂( · | · , echar
+                                                                                                                               ∗1
+                                                                                                                                    )   π̂( · | · , echar
+                                                                                                                                                     ∗2
+                                                                                                                                                          )    difference
+echar ∈ R8 ; right panels show the second two. Ellipses denote the
+Gaussian covariance (one stdev) of the posteriors q(echar |·). Left:
+
+
+
+
+                                                                                                POMDP 1
+posteriors coloured by agents’ ground-truth species. Right: pos-
+teriors coloured by agents’ ground-truth preferred objects. The
+ToMnet uses the first two dimensions of echar (left panel) to rep-
+resent which of the three species the agent belongs to, and the
+next two dimensions (right panels) to represent its preferred ob-
+ject. When the agent is blind, the ToMnet represents the agent’s
+preferred object by the prior, a unit Gaussian. All posteriors col-
+lapsed to the prior in the remaining four dimensions.
+
+
+                                                                                                POMDP 2
+While we wished to visualise the agent embeddings as in
+previous experiments, constraining echar to a 2D space pro-
+duced poor training performance. With the higher dimen-                                          Figure 9. The ToMnet discovers two subspecies of sighted/
+sionality required to train the ToMnet on this task (e.g. us-                                    stateless agents. (a) Variational character posteriors, q(echar ),
+ing R8 ), we found it difficult to discern any structure in                                      for sighted/stateless agents. Axes show the first two non-
+the embedding space. This was likely due to the relatively                                       degenerate dimensions of echar (as in Fig 8a). Each colour shows
+deep prediction network, and the lack of explicit pressure to                                    the posteriors inferred from a single deep RL agent from the test
+compress or disentangle the embeddings. However, the re-                                         set, using different behavioural traces. (b) Marginal posteriors for
+                                                                                                 the individual agents shown in (a). These are shown as iso-density
+sults were dramatically different when we added an explicit
+                                                                                                 contours, enclosing 80% of the total density. Dots show the clus-
+bottleneck to this layer, using the Deep Variational Infor-
+                                                                                                 ter means. (c) Predicted policy differences between agents in the
+mation Bottleneck technique recently developed in Alemi                                          two clusters. Each row shows a different query POMDP. Each
+et al. (2016). By replacing the character embedding vec-                                         panel shows predicted policy for different agent locations, as in
+tors echar with simple Gaussian posteriors, q(echar |·), limit-                                  Fig 5c. Left: ToMnet’s prediction for an agent with echar at the
+ing their information content by regularising them towards                                       one cluster mean. Middle: at the other cluster mean. Arrows are
+a unit Gaussian prior, p(echar ), and annealing the respec-                                      darker where the two policies differ (higher DJS ). Right: vec-
+tive penalty, Lq = β DKL (q||p) from β = 0 to β = 0.01                                           tor difference between left and middle. Agents in the first cluster
+over training, the ToMnet was driven to disentangle the fac-                                     explore in an anti-clockwise direction, while agents in the second
+tors of variation in agent personality space (Fig 8). More-                                      cluster explore in a clockwise direction.
+over, the ToMnet even discovered substructure amongst the
+sighted/stateless subspecies that we were not aware of, as
+it clustered sighted/stateless test agents into two subcate-
+gories (Fig 9a-b). By contrasting the ToMnet’s predictions                                       Baillargeon et al., 2016). This is usually framed as an un-
+for these two clusters, the structure it discovers becomes                                       derstanding that other agents hold beliefs about the world:
+obvious: each sighted/stateless agent explores its world us-                                     they may have knowledge that we do not; they may be ig-
+ing one of two classic memoryless wall-following algo-                                           norant of something that we know; and, most dramatically,
+rithms, the right-hand rule or the left-hand rule (Fig 9c).                                      they may believe the world to be one way, when we in fact
+                                                                                                 know this to be mistaken. An understanding of this last
+                                                                                                 possibility – that others can have false beliefs – has become
+3.4. Acting based on false beliefs
+                                                                                                 the most celebrated indicator of a rich Theory of Mind, and
+It has long been argued that a core part of human The-                                           there has been considerable research into how much chil-
+ory of Mind is that we recognise that other agents do not                                        dren, infants, apes, and other species carry this capability
+base their decisions directly on the state of the world, but                                     (Baron-Cohen et al., 1985; Southgate et al., 2007; Clayton
+rather on an internal representation of the state of the world                                   et al., 2007; Call & Tomasello, 2008; Krupenye et al., 2016;
+(Leslie, 1987; Gopnik & Astington, 1988; Wellman, 1992;                                          Baillargeon et al., 2016).
+                                                                   Machine Theory of Mind
+
+     (a)                                                                           In turn, we trained the ToMnet to predict the behaviour of
+                                                                                   these agents. We initially focused on agents with 5 × 5
+recent traj.
+
+
+
+                                                                                   fields of view, as in Section 3.3. We trained the ToMnet on
+                                                                                   rollouts from 40 sighted/stateful agents, each having a pref-
+                         p = 0. 9       p = 0. 1        p = 0. 9       p = 0. 1    erence for one of the four different objects; we tested it on
+     (b)                                                                           a set of 40 held-out agents. We used the ToMnet model de-
+                                                                                   scribed above in Section 3.3, with Npast = 4 past episodes
+current state
+
+
+
+
+                                                                                   for character inference.
+                                                                                   Our goal was to determine whether the ToMnet would
+     (c)                                                                           learn a general theory of mind that included an element of
+                 1                                                                 false beliefs. However, the ToMnet, as described, does not
+actions
+                π̂
+
+
+
+
+                                                                                   have the capacity to explicitly report agents’ (latent) be-
+                 0
+                     ·   ↓ → ↑ ←    ·     ↓ → ↑ ←   ·   ↓ → ↑ ←    ·     ↓ → ↑ ←   lief states, only the ability to report predictions about the
+     (d)
+                                                                                   agents’ overt behaviour. To proceed, we took inspiration
+empirical SR
+
+
+
+
+                                                                                   from the literature on human infant and ape Theory of Mind
+                                                                                   (Call & Tomasello, 2008; Baillargeon et al., 2016). Here,
+                                                                                   experimenters have often utilised variants of the classic
+                                                                                   “Sally-Anne test” (Wimmer & Perner, 1983; Baron-Cohen
+                                                                                   et al., 1985) to probe subjects’ models of others. In the clas-
+  Figure 10. Subgoal task, where agents can have false beliefs.                    sic test, the observer watches an agent leave a desired ob-
+  (a) Trajectory of an agent (red arrows) as it seeks the subgoal                  ject in one location, only for it to be moved, unseen by the
+  (star). Agent has partial observability: dark grey areas have not
+                                                                                   agent. The subject, who sees all, is asked where the agent
+  been observed; light grey areas have been seen previously, but are
+  not observable at the time of subgoal consumption. (b) When the
+                                                                                   now believes the object lies. While infants and apes have
+  agent consumes the subgoal object, there is a small probability                  limited ability to explicitly report such inferences about
+  that the other objects will instantaneously swap locations. Left:                others’ mental states, experimenters have nevertheless been
+  swap event within the agent’s current field of view. Right: outside              able to measure these subjects’ predictions of where the
+  it. (c) Effect of swap on agent’s immediate policy. (d) Effect                   agents will actually go, e.g. by measuring anticipatory eye
+  of swap on agent’s empirical successor representation (average                   movements, or surprise when agents behave in violation of
+  discounted state occupancy over 200 stochastic rollouts). Agent                  subjects’ expectations (Call & Tomasello, 2008; Krupenye
+  prefers the blue object.                                                         et al., 2016; Baillargeon et al., 2016). These experiments
+                                                                                   have demonstrated that human infants and apes can implic-
+                                                                                   itly model others as holding false beliefs.
+  Here, we sought to explore whether the ToMnet would also
+  learn that agents may hold false beliefs about the world.                        We used the swap events to construct a gridworld Sally-
+  To do so, we first needed to generate a set of POMDPs                            Anne test. We hand-crafted scenarios where an agent
+  in which agents could indeed hold incorrect information                          would see its preferred blue object in one location, but
+  about the world (and act upon this). To create these condi-                      would have to move away from it to reach a subgoal be-
+  tions, we allowed the state of the environment to undergo                        fore returning to consume it (Fig 11a). During this time,
+  random changes, sometimes where the agents couldn’t see                          the preferred object might be moved by a swap event, and
+  them. In the subgoal maze described above in Section 3.3,                        the agent may or may not see this occur, depending on how
+  we included a low probability (p = 0.1) state transition                         far away the subgoal was. We forced the agents along this
+  when the agent stepped on the subgoal, such that the four                        trajectory (off-policy), and measured how a swap event af-
+  other objects would randomly permute their locations in-                         fected the agent’s probability of moving back to the pre-
+  stantaneously (Fig 10a-b). These swap events were only                           ferred object. As expected, when the swap occurred within
+  visible to the agent insofar as the objects’ positions were                      the agent’s field of view, the agent’s likelihood of turning
+  within the agent’s current field of view; when the swaps oc-                     back dropped dramatically; when the swap occurred out-
+  curred entirely outside its field of view, the agent’s internal                  side its field of view, the policy was unchanged (Fig 11b,
+  state and policy at the next time step remained unaffected                       left).
+  (policy changes shown in Fig 10c, right side), a signature of                    In turn, we presented these demonstration trajectories to
+  a false belief. As agents were trained to expect these low-                      the ToMnet (which had seen past behaviour indicating the
+  probability swap events, they learned to produce corrective                      agent’s preferred object). Crucially, the ToMnet was able
+  behaviour as their policy was rolled out over time (Fig 10d,                     to observe the entire POMDP state, and thus was aware
+  right side). While the trained agents were competent at the                      of swaps when the agent was not. To perform this task
+  task, they were not optimal.
+                                                                     Machine Theory of Mind
+
+     (a) swap dist = 1           swap dist = 2     swap dist = 3    swap dist = 4    (a) 0.25                           true agents                tomnet
+                                                                                                                                                                    acting
+                                                                                                                                                                    based on
+                                                                                                                                                                    changed
+
+
+
+
+                                                                                           DJS (π, πswap )
+recent traj.
+
+
+                                                                                                                     5×5                                            beliefs
+
+
+
+
+                                                                                    actions:
+                                                                                                                                                                    acting
+                                                                                                                                                                    based on
+                                                                                                                                                                    false
+                                                                                                       0.0                                                          beliefs
+     (b)                  true agent                   tomnet
+               100 %                                                     acting      (b) 0.4                                                                        acting
+                                                                         based on                                γ = 0. 99                                          based on
+                                                                         changed
+
+
+
+
+                                                                                     successors:
+                                                                                                                                                                    changed
+
+
+
+
+                                                                                               DJS (s, sswap )
+                                                                         beliefs                                                                                    beliefs
+           ∆πL
+
+
+
+
+                                                                                                                 γ = 0. 9
+                                                                         acting                                                                                     acting
+                                                                         based on                                γ = 0. 5                                           based on
+                                                                         false                                                                                      false
+                 0%                                                      beliefs                                                                                    beliefs
+                       1 2 3 4 5 6 7             1 2 3 4 5 6 7                                         0.0
+                         swap distance              swap distance
+                                                                                     (c) 0.3                                                                        acting
+  Figure 11. Sally-Anne test. (a) We force agents to initially move                                                                                                 based on
+                                                                                                                                                                    changed
+
+
+
+
+                                                                                               DJS (π, πswap )
+  along a hand-constructed trajectory. Agents have 5 × 5 observ-                                                     3×3                                            beliefs
+
+
+
+
+                                                                                     actions:
+  ability and prefer the blue square object, but must seek the sub-
+                                                                                                                                                                    acting
+  goal (star) first. When an agent reaches the subgoal, a swap                                                              9×9                                     based on
+                                                                                                                                                                    false
+  event may or may not occur. If there is no swap, the optimal                                               0                                                      beliefs
+  action is to go left. By extending the length of the path, the
+                                                                                     (d) 0.4                                                                        acting
+  swap event will no longer be visible to the agent. (b) Left: ef-                                                                                                  based on
+
+                                                                                     successors:
+                                                                                                                                                                    changed
+
+                                                                                               DJS (s, sswap )
+  fect of a swap event on the agents’ true policies, measured as                                                                                                    beliefs
+  the relative reduction in their probability of moving back towards
+  the original location where they saw the blue object (∆πL =                                                                                                       acting
+                                                                                                                                                                    based on
+  (π(aL |no swap) − π(aL |swap))/π(aL |no swap) × 100%). If                                                                                                         false
+                                                                                                             0                                                      beliefs
+  the agent can see that the object has moved from this location                                                 1      2     3   4    5   1   2     3      4   5
+                                                                                                                       swap distance           swap distance
+  (swap dist ≤ 2), it will not return left. If it cannot see this loca-
+  tion, its policy will not change. Right: ToMnet’s prediction.
+                                                                                    Figure 12. Natural Sally-Anne test, using swap events within
+                                                                                    the distribution of POMDPs. (a) Left: effect of swap events on
+                                                                                    5 × 5 agents’ next-step policies. Right: ToMnet predictions. (b)
+  properly, the ToMnet needs to have implicitly learned to
+                                                                                    For SRs of different discount factors (γ). DJS measured between
+  separate out what it itself knows, and what the agent can                         normalised SRs. (c)-(d) As for (a)-(b), but for a ToMnet trained
+  plausibly know, without relying on a hand-engineered, ex-                         on a range of agents with different fields of view. Showing only
+  plicit observation model for the agent. Indeed, the ToM-                          3 × 3 and 9 × 9 results for clarity. For a discussion of why 3 ×
+  net predicted the correct behavioural patterns (Fig 11b,                          3 agents’ next-step actions are particularly sensitive to adjacent
+  right): specifically, the ToMnet predicts that when the                           swap events, see Appendix F.1.
+  world changes far away from an agent, that agent will per-
+  sist with a policy that is founded on false beliefs about the
+  world.
+                                                                                    these agents, within a 2 block radius), but wouldn’t change
+  This test was a hand-crafted scenario. We validated its re-                       when the swap was not observable (Fig 12a, left).
+  sults by looking at the ToMnet’s predictions for how the
+                                                                                    The ToMnet learned that the agents’ policies were indeed
+  agents responded to all swap events in the distribution of
+                                                                                    more sensitive to local changes in the POMDP state, but
+  POMDPs. We sampled a set of test mazes, and rolled out
+                                                                                    were relatively invariant to changes that occurred out of
+  the agents’ policies until they consumed the subgoal, se-
+                                                                                    sight (Fig 12a, right). The ToMnet did not, however, learn
+  lecting only episodes where the agents had seen their pre-
+                                                                                    a hard observability boundary, and was more liberal in pre-
+  ferred object along the way. At this point, we created a
+                                                                                    dicting that far-off changes could affect agent policy. The
+  set of counterfactuals: either a swap event occurred, or it
+                                                                                    ToMnet also correctly predicted that the swaps would in-
+  didn’t.
+                                                                                    duce corrective behaviour over longer time periods, even
+  We measured the ground truth for how the swaps would                              when they were not initially visible (Fig 12b).
+  affect the agent’s policy, via the average Jensen-Shannon
+                                                                                    These patterns were even more pronounced when we
+  divergence (DJS ) between the agent’s true action probabil-
+                                                                                    trained the ToMnet on mixed populations of agents with
+  ities in the no-swap and swap conditions1 . As before, the
+                                                                                    different fields of view. In this task, the ToMnet had to infer
+  agent’s policy often changed when a swap was in view (for
+                                                                                    what each agent could see (from past behaviour alone) in
+     1
+       For a discussion of why we used the DJS measure, see Ap-                     order to predict each agent’s behaviour in the future. The
+  pendix F.2.                                                                       ToMnet’s predictions reveal an implicit grasp of how dif-
+                                                   Machine Theory of Mind
+
+ferent agents’ sensory abilities render them differentially                 (a)                         no swap        swap                no swap         swap
+vulnerable to acquire false beliefs (Fig 12c-d).
+Most surprising of all, we found that the ToMnet learned
+
+
+
+
+                                                                 true agent
+these statistics even if the ToMnet had never seen swap
+
+
+
+
+                                                                   beliefs:
+events during training: the curves in Fig 12 were qual-
+itatively identical for the ToMnet under such conditions
+(Fig A1).
+On the one hand, we were impressed that the ToMnet learns
+a general theory of mind that incorporates an implicit un-                  (b)
+derstanding that agents act based on their own persistent
+
+
+
+
+                                                                 predicted beliefs:
+representations of the world, even if they are mistaken. On
+the other hand, we should not attribute this cognitive ability
+
+
+
+
+                                                                      tomnet
+to a special feature of the ToMnet architecture itself, which
+is indeed very straightforward. Rather, this work demon-
+strates that representational Theory of Mind can arise sim-
+ply by observing competent agents acting in POMDPs.
+
+3.5. Explicitly inferring belief states
+                                                                            (c) 0.55                          true agents                 tomnet
+                                                                                                                                                              holding
+We have demonstrated that the ToMnet learns that agents                                                             9×9                                       changed
+                                                                                                                                                              beliefs
+
+                                                                                  DJS (b, bswap )
+can act based on false beliefs. This is limited, though, in               beliefs:
+that the ToMnet cannot explicitly report what these agents
+                                                                                                                                                              holding
+know and don’t know about the world. Moreover, it is dif-                                                         3×3                                         false
+                                                                                                                                                              beliefs
+                                                                                                    0
+ficult to extract any beliefs that will not manifest immedi-                                              1   2    3     4    5   1   2     3      4   5
+                                                                                                              swap distance           swap distance
+ately in overt behaviour.
+We therefore extended the ToMnet to be able to make                Figure 13. Supervised prediction of beliefs. (a) Belief states
+declarative statements about agents’ beliefs. We achieved          (b = p(obj location|x0:tswap )) reported by the agent in the
+this by constructing a supervised dataset of belief states in      POMDPs shown in Fig 10 at the time of subgoal consumptions.
+the sample gridworld. We trained the UNREAL agents to              Here we show b for only two objects (rows). In the left two
+report their beliefs about the locations of the four objects       columns, the swap event occurred within the agent’s field of view,
+and the subgoal at every time step, alongside their policy.        so the agent’s beliefs about the object locations changed given a
+                                                                   swap. In the right two columns, the swap event was not within
+To do this, we added a head to the LSTM that output a
+                                                                   the agent’s field of view, so its beliefs about the object locations
+posterior over each object’s current location on the grid (or
+                                                                   did not change. (b) Predictions b̂ made by the ToMnet, given
+whether it was absent). During training, the agents learned        only the trajectory of states and actions. The ToMnet predicts that
+to report their best estimate of each object’s current loca-       the observable swap event (left) leads to a change in belief state,
+tion, based on its observations so far during the episode.         whereas the unobservable swap event (right) does not. (c) Statis-
+Example belief states for the query MDP states in Fig 10a-         tics, as in Fig 12, but for beliefs. The ToMnet captures the longer
+b are shown in Fig 13a. Note that these reported beliefs           range over which the 9 × 9 agents can update their beliefs (though
+are not causal to the agents’ policy; they are just a readout      again, it infers a soft observability boundary).
+from the same LSTM hidden state that serves the policy.
+In turn, we trained a single ToMnet on agents with a range         ing to them too (as in Fig 13c).
+of different fields of view. This ToMnet had to observe
+only agents’ overt behaviour, and use it to predict, for a         Last of all, we included an additional variational informa-
+given query state, an agent’s policy, consumptions, suc-           tion bottleneck penalty, to encourage low-dimensional ab-
+cessor representations, and reported beliefs (i.e., what the       stract embeddings of agent types. As with the agent char-
+agent would say about the world if it were asked; e.g.             acterisation in Fig 7, the character embeddings of these
+Fig 13b).                                                          agents separated along the factors of variation (field of view
+                                                                   and preferred object; Fig 14). Moreover, these embeddings
+As shown in Fig 13c, the ToMnet learns agent-specific the-         show the ToMnet’s ability to distinguish different agents’
+ories of mind for the different subspecies that grasp the          visibility: blind and 3 × 3 agents are easily distinguishable,
+essential differences between their belief-forming tenden-         whereas there is little in past behaviour to separate 7 × 7
+cies: agents with less visibility of changes in their world        agents from 9 × 9 agents (or little benefit in making this
+are more likely to report false beliefs; and behave accord-        distinction).
+                                                         Machine Theory of Mind
+
+  (a)                      (b)                  blind   sighted
+                                                                      such a system. There is much work to do to scale the ToM-
+                  blind
+
+
+
+
+                             e3 vs. e4 vs. e5
+                                                                      net to richer domains.
+e1 vs. e2
+
+
+
+                                                                      First, we have worked entirely within gridworlds, due to the
+                                                                      control such environments afford. We look forward to ex-
+            9×9      3×3
+             7×7 5×5                                                  tending these systems to operate within complex 3D visual
+                                                                      environments, and within other POMDPs with rich state
+                                                                      spaces.
+Figure 14. Variational character embeddings of agents with
+different fields of view. (a) First two dimensions of echar rep-      Second, we did not experiment here with limiting the ob-
+resent field of view. Contours are shown of the marginal poste-       servability of the observer itself. This is clearly an im-
+riors for each agent species. (b) Next three dimensions represent     portant challenge within real-world social interaction, e.g.
+preferred objects. Volumes show the approximate marginal pos-         when we try to determine what someone else knows that we
+teriors for agents preferring each of the four objects (colours).     do not. This is, at its heart, an inference problem (Baker
+Blind agents (left) cannot express their preference through their     et al., 2017); learning to do this robustly is a future chal-
+overt behaviour; the ToMnet therefore reverts to the prior. Sighted
+                                                                      lenge for the ToMnet.
+agents (right) produce embeddings arranged in a roughly tetrahe-
+dral arrangement. This same arrangement arises independently of       Third, there are many other dimensions over which we may
+the sighted agents’ field of view.                                    wish to characterise agents, such as whether they are ani-
+                                                                      mate or inanimate (Scholl & Tremoulet, 2000), prosocial
+                                                                      or adversarial (Ullman et al., 2009), reactive or able to plan
+We note that this particular construction of explicit belief          (Sutton & Barto, 1998). Potentially more interesting is the
+inference will likely not scale in its current form. Our              possibility of using the ToMnet to discover new structure
+method depends on two assumptions that break down in                  in the behaviour of either natural or artificial populations,
+the real world. First, it requires access to others’ latent be-       i.e. as a kind of machine anthropology.
+lief states for supervision. We assume here that the ToMnet           Fourth, a Theory of Mind is important for social beings as
+gets access to these via a rich communication channel; as             it informs our social decision-making. An important step
+humans, this channel is likely much sparser. It is an em-             forward for this research is to situate the ToMnet inside ar-
+pirical question as to whether the real-world information             tificial agents, who must learn to perform multi-agent tasks.
+stream is sufficient to train such an inference network. We
+do, however, have privileged access to some of our own                In pursuing all these directions we anticipate many future
+mental states through meta-cognition; though this data may            needs: to enrich the set of predictions a ToMnet must make;
+be biased and noisy, it might be sufficiently rich to learn this      to introduce gentle inductive biases to the ToMnet’s gen-
+task. Second, it is intractable to predict others’ belief states      erative models of agents’ behaviour; and to consider how
+about every aspect of the world. As humans, we neverthe-              agents might draw from their own experience and cogni-
+less have the capacity to make such predictions about arbi-           tion in order to inform their models of others. Addressing
+trary variables as the need arises. This may require creative         these will be necessary for advancing a Machine Theory of
+solutions in future work, such as forming abstract embed-             Mind that learns the rich capabilities of responsible social
+dings of others’ belief states that can be queried.                   beings.
+
+
+4. Discussion                                                         Acknowledgements
+In this paper, we used meta-learning to build a system that           We’d like to thank the many people who provided feedback
+learns how to model other agents. We have shown, through              on the research and the manuscript, including Marc Lanc-
+a sequence of experiments, how this ToMnet learns a gen-              tot, Jessica Hamrick, Ari Morcos, Agnieszka Grabska-
+eral model for agents in the training distribution, as well           Barwinska, Avraham Ruderman, Christopher Summer-
+as how to construct an agent-specific model online while              field, Pedro Ortega, Josh Merel, Doug Fritz, Nando de Fre-
+observing a new agent’s behaviour. The ToMnet can flex-               itas, Heather Roff, Kevin McKee, and Tina Zhu.
+ibly learn such models over a range of different species of
+agents, whilst making few assumptions about the genera-               References
+tive processes driving these agents’ decision making. The
+                                                                      Abbeel, Pieter and Ng, Andrew Y. Apprenticeship learning
+ToMnet can also discover abstractions within the space of
+                                                                        via inverse reinforcement learning. In ICML, 2004.
+behaviours.
+We note that the experiments we pursued here were simple,             Albrecht, Stefano V and Stone, Peter. Autonomous agents
+and designed to illustrate the core ideas and capabilities of           modelling other agents: A comprehensive survey and
+                                                 Machine Theory of Mind
+
+  open problems. arXiv preprint arXiv:1709.08071, 2017.        Camerer, Colin F, Ho, Teck-Hua, and Chong, Juin-Kuan.
+                                                                 A cognitive hierarchy model of games. The Quarterly
+Alemi, Alexander A, Fischer, Ian, Dillon, Joshua V, and          Journal of Economics, 119(3):861–898, 2004.
+  Murphy, Kevin. Deep variational information bottle-
+  neck. arXiv:1612.00410, 2016.                                Carey, Susan. The origin of concepts. Oxford University
+                                                                 Press, 2009.
+Baillargeon, Renée, Scott, Rose M, and Bian, Lin. Psycho-
+  logical reasoning in infancy. Annual Review of Psychol-      Churchland, Paul. The neural representation of the social
+  ogy, 67:159–186, 2016.                                         world. In May, Larry, Friedman, Marilyn, and Clark,
+                                                                 Andy (eds.), Mind and morals: essays on cognitive sci-
+Baker, Chris, Saxe, Rebecca, and Tenenbaum, Joshua.              ence and ethics. MIT Press, 1996.
+  Bayesian theory of mind: Modeling joint belief-desire
+                                                               Clayton, Nicola S, Dally, Joanna M, and Emery, Nathan J.
+  attribution. In Proceedings of the Cognitive Science So-
+                                                                 Social cognition by food-caching corvids. the western
+  ciety, volume 33, 2011.
+                                                                 scrub-jay as a natural psychologist. Philosophical Trans-
+Baker, Chris L, Jara-Ettinger, Julian, Saxe, Rebecca, and        actions of the Royal Society of London B: Biological Sci-
+  Tenenbaum, Joshua B. Rational quantitative attribution         ences, 362(1480):507–522, 2007.
+  of beliefs, desires and percepts in human mentalizing.       Cohen, Philip R, Perrault, C Raymond, and Allen, James F.
+  Nature Human Behaviour, 1(4):0064, 2017.                       Beyond question answering. Strategies for natural lan-
+                                                                 guage processing, 245274, 1981.
+Baron-Cohen, Simon, Leslie, Alan M, and Frith, Uta. Does
+  the autistic child have a theory of mind? Cognition, 21      Dayan, Peter. Improving generalization for temporal dif-
+  (1):37–46, 1985.                                               ference learning: The successor representation. Neural
+                                                                 Computation, 5(4):613–624, 1993.
+Barrett, Samuel, Rosenfeld, Avi, Kraus, Sarit, and Stone,
+  Peter. Making friends on the fly: Cooperating with new       Dennett, Daniel C. Two contrasts: folk craft versus folk
+  teammates. Artificial Intelligence, 242:132–171, 2017.         science, and belief versus opinion. The future of folk psy-
+                                                                 chology: Intentionality and cognitive science, pp. 135–
+Botvinick, M., Barrett, D. G. T., Battaglia, P., de Freitas,     148, 1991.
+  N., Kumaran, D., Leibo, J. Z, Lillicrap, T., Modayil, J.,
+  Mohamed, S., Rabinowitz, N. C., Rezende, D. J., San-         Dennett, Daniel Clement. The intentional stance. MIT
+  toro, A., Schaul, T., Summerfield, C., Wayne, G., Weber,       press, 1973.
+  T., Wierstra, D., Legg, S., and Hassabis, D. Building
+                                                               Dragan, Anca D, Lee, Kenton CT, and Srinivasa, Sid-
+  Machines that Learn and Think for Themselves: Com-
+                                                                 dhartha S. Legibility and predictability of robot motion.
+  mentary on Lake et al., Behavioral and Brain Sciences,
+                                                                 In 8th ACM/IEEE International Conference on Human-
+  2017. arXiv:1711.08378, November 2017.
+                                                                 Robot Interaction, pp. 301–308. IEEE, 2013.
+Boularias, Abdeslam, Kober, Jens, and Peters, Jan. Relative    Duan, Yan, Andrychowicz, Marcin, Stadie, Bradly, Ho,
+  entropy inverse reinforcement learning. In Proceedings         Jonathan, Schneider, Jonas, Sutskever, Ilya, Abbeel,
+  of the Fourteenth International Conference on Artificial       Pieter, and Zaremba, Wojciech. One-shot imitation
+  Intelligence and Statistics, pp. 182–189, 2011.                learning. arXiv:1703.07326, 2017.
+Brown, George W. Iterative solution of games by fictitious     Evans, Owain, Stuhlmüller, Andreas, and Goodman,
+  play. Activity analysis of production and allocation, 13       Noah D. Learning the preferences of ignorant, incon-
+  (1):374–376, 1951.                                             sistent agents. In AAAI, pp. 323–329, 2016.
+Buresh, Jennifer Sootsman and Woodward, Amanda L. In-          Finn, Chelsea and Levine, Sergey. Meta-learning and uni-
+  fants track action goals within and across agents. Cogni-      versality: Deep representations and gradient descent can
+  tion, 104(2):287–314, 2007.                                    approximate any learning algorithm. arXiv:1710.11622,
+                                                                 2017.
+Call, Josep and Tomasello, Michael. Does the chimpanzee
+  have a theory of mind? 30 years later. Trends in cognitive   Fisac, Jaime F, Gates, Monica A, Hamrick, Jessica B,
+  sciences, 12(5):187–192, 2008.                                 Liu, Chang, Hadfield-Menell, Dylan, Palaniappan,
+                                                                 Malayandi, Malik, Dhruv, Sastry, S Shankar, Griffiths,
+Camerer, Colin. Behavioral game theory. New Age Inter-           Thomas L, and Dragan, Anca D. Pragmatic-pedagogic
+  national, 2010.                                                value alignment. arXiv:1707.06354, 2017.
+                                                  Machine Theory of Mind
+
+Frith, Chris D and Frith, Uta. The neural basis of mental-      Kleiman-Weiner, Max, Ho, Mark K, Austerweil, Joseph L,
+  izing. Neuron, 50(4):531–534, 2006.                             Littman, Michael L, and Tenenbaum, Joshua B. Coor-
+                                                                  dinate to cooperate or compete: abstract goals and joint
+Gallese, Vittorio and Goldman, Alvin. Mirror neurons and          intentions in social interaction. In COGSCI, 2016.
+  the simulation theory of mind-reading. Trends in cogni-
+  tive sciences, 2(12):493–501, 1998.                           Kris Cao, Angeliki Lazaridou, Marc Lanctot Joel Z Leibo
+                                                                  Karl Tuyls Stephen Clark. Emergent communication
+Gergely, György, Nádasdy, Zoltán, Csibra, Gergely, and
+                                                                  through negotiation. ICLR submission.
+  Bı́ró, Szilvia. Taking the intentional stance at 12 months
+  of age. Cognition, 56(2):165–193, 1995.                       Krupenye, Christopher, Kano, Fumihiro, Hirata, Satoshi,
+Gopnik, Alison and Astington, Janet W. Children’s under-          Call, Josep, and Tomasello, Michael. Great apes antici-
+  standing of representational change and its relation to the     pate that other individuals will act according to false be-
+  understanding of false belief and the appearance-reality        liefs. Science, 354(6308):110–114, 2016.
+  distinction. Child development, pp. 26–37, 1988.              Lake, Brenden M, Ullman, Tomer D, Tenenbaum,
+Gopnik, Alison and Wellman, Henry M. Why the child’s              Joshua B, and Gershman, Samuel J. Building machines
+  theory of mind really is a theory. Mind & Language, 7           that learn and think like people. Behavioral and Brain
+  (1-2):145–171, 1992.                                            Sciences, 40, 2017.
+
+Gordon, Robert M. Folk psychology as simulation. Mind           Lanctot, Marc, Zambaldi, Vinicius, Gruslys, Audrunas,
+  & Language, 1(2):158–171, 1986.                                 Lazaridou, Angeliki, Perolat, Julien, Silver, David,
+                                                                  Graepel, Thore, et al. A unified game-theoretic ap-
+Hadfield-Menell, Dylan, Russell, Stuart J, Abbeel, Pieter,        proach to multiagent reinforcement learning. In NIPS,
+  and Dragan, Anca. Cooperative inverse reinforcement             pp. 4193–4206, 2017.
+  learning. In NIPS, pp. 3909–3917, 2016.
+                                                                Leslie, Alan M. Pretense and representation: The origins
+Hassabis, Demis, Spreng, R Nathan, Rusu, Andrei A,                of” theory of mind.”. Psychological review, 94(4):412,
+  Robbins, Clifford A, Mar, Raymond A, and Schacter,              1987.
+  Daniel L. Imagine all the people: how the brain creates
+  and uses personality models to predict behavior. Cere-        Liu, Shari, Ullman, Tomer D, Tenenbaum, Joshua B, and
+  bral Cortex, 24(8):1979–1987, 2013.                             Spelke, Elizabeth S. Ten-month-old infants infer the
+                                                                  value of goals from the costs of actions. Science, 358
+Ho, Jonathan and Ermon, Stefano. Generative adversarial           (6366):1038–1041, 2017.
+  imitation learning. In NIPS, pp. 4565–4573, 2016.
+                                                                Lucas, Christopher G, Griffiths, Thomas L, Xu, Fei,
+Hochreiter, Sepp, Younger, A Steven, and Conwell, Pe-
+                                                                  Fawcett, Christine, Gopnik, Alison, Kushnir, Tamar,
+  ter R. Learning to learn using gradient descent. In Inter-
+                                                                  Markson, Lori, and Hu, Jane. The child as econome-
+  national Conference on Artificial Neural Networks, pp.
+                                                                  trician: A rational model of preference understanding in
+  87–94. Springer, 2001.
+                                                                  children. PloS one, 9(3):e92160, 2014.
+Hula, Andreas, Montague, P Read, and Dayan, Peter.
+  Monte carlo planning method estimates planning hori-          MacKay, David JC. Probable networks and plausible pre-
+  zons during interactive social exchange. PLoS computa-         dictionsa review of practical bayesian methods for super-
+  tional biology, 11(6):e1004254, 2015.                          vised neural networks. Network: Computation in Neural
+                                                                 Systems, 6(3):469–505, 1995.
+Jaderberg, Max, Mnih, Volodymyr, Czarnecki, Woj-
+  ciech Marian, Schaul, Tom, Leibo, Joel Z, Silver, David,      Milli, Smitha, Hadfield-Menell, Dylan, Dragan, Anca,
+  and Kavukcuoglu, Koray. Reinforcement learning with            and Russell, Stuart.    Should robots be obedient?
+  unsupervised auxiliary tasks. In ICLR, 2017.                   arXiv:1705.09990, 2017.
+
+Jara-Ettinger, Julian, Gweon, Hyowon, Schulz, Laura E,          Nakahashi, Ryo, Baker, Chris L., and Tenenbaum,
+   and Tenenbaum, Joshua B. The naı̈ve utility calculus:          Joshua B. Modeling human understanding of complex
+   computational principles underlying commonsense psy-           intentional action with a bayesian nonparametric subgoal
+   chology. Trends in cognitive sciences, 20(8):589–604,          model. In AAAI, pp. 3754–3760, 2016.
+   2016.
+                                                                Ng, Andrew Y, Russell, Stuart J, et al. Algorithms for in-
+Kingma, Diederik P and Welling, Max. Auto-encoding                verse reinforcement learning. In ICML, pp. 663–670,
+  variational bayes. arXiv:1312.6114, 2013.                       2000.
+                                                Machine Theory of Mind
+
+Nowak, Martin A. Five rules for the evolution of coopera-    Wellman, Henry M. The child’s theory of mind. The MIT
+  tion. Science, 314(5805):1560–1563, 2006.                   Press, 1992.
+
+Oliehoek, Frans A and Amato, Christopher. A concise in-      Wimmer, Heinz and Perner, Josef. Beliefs about beliefs:
+  troduction to decentralized POMDPs. Springer, 2016.         Representation and constraining function of wrong be-
+                                                              liefs in young children’s understanding of deception.
+Ostojić, Ljerka, Shaw, Rachael C, Cheke, Lucy G, and         Cognition, 13(1):103–128, 1983.
+  Clayton, Nicola S. Evidence suggesting that desire-state
+  attribution may govern food sharing in eurasian jays.      Woodward, Amanda L. Infants selectively encode the goal
+  PNAS, 110(10):4123–4128, 2013.                              object of an actor’s reach. Cognition, 69(1):1–34, 1998.
+
+Premack, David and Woodruff, Guy. Does the chimpanzee        Woodward, Amanda L. Infants ability to distinguish be-
+  have a theory of mind? Behavioral and brain sciences,       tween purposeful and non-purposeful behaviors. Infant
+  1(4):515–526, 1978.                                         Behavior and Development, 22(2):145–160, 1999.
+                                                             Yoshida, Wako, Dolan, Ray J, and Friston, Karl J. Game
+Ramachandran, Deepak and Amir, Eyal. Bayesian inverse
+                                                               theory of mind. PLoS computational biology, 4(12):
+  reinforcement learning. Urbana, 51(61801):1–4, 2007.
+                                                               e1000254, 2008.
+Rezende, Danilo Jimenez, Mohamed, Shakir, and Wierstra,      Ziebart, Brian D, Maas, Andrew L, Bagnell, J Andrew, and
+  Daan. Stochastic backpropagation and approximate in-         Dey, Anind K. Maximum entropy inverse reinforcement
+  ference in deep generative models. arXiv:1401.4082,          learning. In AAAI, volume 8, pp. 1433–1438, 2008.
+  2014.
+
+Schmidhuber, Juergen, Zhao, Jieyu, and Wiering, MA.
+  Simple principles of metalearning. Technical report ID-
+  SIA, 69:1–23, 1996.
+
+Scholl, Brian J and Tremoulet, Patrice D. Perceptual
+  causality and animacy. Trends in cognitive sciences, 4
+  (8):299–309, 2000.
+
+Southgate, Victoria, Senju, Atsushi, and Csibra, Gergely.
+  Action anticipation through attribution of false belief
+  by 2-year-olds. Psychological Science, 18(7):587–592,
+  2007.
+
+Sutton, Richard S and Barto, Andrew G. Reinforcement
+  learning: An introduction, volume 1. MIT press Cam-
+  bridge, 1998.
+
+Thrun, Sebastian and Pratt, Lorien. Learning to learn: In-
+  troduction and overview. In Learning to learn, pp. 3–17.
+  Springer, 1998.
+
+Ullman, Tomer, Baker, Chris, Macindoe, Owen, Evans,
+  Owain, Goodman, Noah, and Tenenbaum, Joshua B.
+  Help or hinder: Bayesian models of social goal infer-
+  ence. In NIPS, pp. 1874–1882, 2009.
+
+Vilalta, Ricardo and Drissi, Youssef. A perspective view
+  and survey of meta-learning. Artificial Intelligence Re-
+  view, 18(2):77–95, 2002.
+
+Wang, Ziyu, Merel, Josh S, Reed, Scott E, de Freitas,
+ Nando, Wayne, Gregory, and Heess, Nicolas. Robust
+ imitation of diverse behaviors. In NIPS, pp. 5326–5335,
+ 2017.
+                                                    Machine Theory of Mind
+
+
+Appendices                                                        Prediction net. In this experiment, we predict only next-
+                                                                  step action (i.e. policy, π̂) We spatialise echar,i , and con-
+                                                                  catenate with the query state. This is passed to a 2-layer
+A. Model description: architectures                               convnet, with 32 feature planes and ReLUs. This is fol-
+                                                                  lowed by average pooling, then a fully-connected layer to
+Here we describe the precise details of the architectures         logits in R5 , followed by a softmax.
+used in the main text.
+We note that we did not optimise our results by tweaking          A.3. ToMnet for inferring goals (Section 3.2)
+architectures or hyperparameters in any systematic or sub-        A.3.1. E XPERIMENT 1: SINGLE PAST MDP
+stantial way. Rather, we simply picked sensible-looking
+values. We anticipate that better performance could be ob-        Data. Character embedding formed from a single past
+tained by improving these decisions, but this is beyond the       episode, comprising a full trajectory on a single MDP.
+scope of this work.                                               Query state is the initial state of a new MDP, so no men-
+                                                                  tal state embedding required.
+A.1. Common elements.                                             Character net. For the single trajectory τi in the past
+Pre-processing. Both the character net and the mental state       episode, the ToMnet forms the character embedding echar,i
+net consume trajectories, which are sequences of observed         as follows. We pre-process the data from each time-step by
+                     (obs)      (obs) (obs)                                                  (obs)
+state/action pairs, τij    = {(xt , at )}Tt=0 , where i           spatialising the actions, at , concatenating these with the
+                                                                                       (obs)
+is the agent index, and j is the episode index. The ob-           respective states, xt , passing through a 5-layer resnet,
+                                     (obs)                        with 32 channels, ReLU nonlinearities, and batch-norm,
+served states in our experiments, xt , are always ten-
+sors of shape (11 × 11 × K), where K is the number of             followed by average pooling. We pass the results through
+feature planes (comprising one feature plane for the walls,       an LSTM with 64 channels, with a linear output to either a
+one for each object, and one for the agent). The observed         2-dim or 8-dim echar,i (no substantial difference in results).
+           (obs)
+actions, at , are always vectors of length 5. We com-             Mental net. None.
+bine these data through a spatialisation-concatenation op-
+eration, whereby the actions are tiled over space into a          Prediction net. In this and subsequent experiments, we
+(11 × 11 × 5) tensor, and concatenated with the states to         make three predictions: next-step action, which objects are
+form a single tensor of shape (11 × 11 × (K + 5)).                consumed by the end of the episode, and successor rep-
+                                                                  resentations. We use a shared torso for these predictions,
+Training. All ToMnets were trained with the Adam opti-            from which separate heads branch off. For the prediction
+miser, with learning rate 10−4 , using batches of size 16. We     torso, we spatialise echar,i , and concatenate with the query
+trained the ToMnet for 40k minibatches for random agents          state; this is passed into a 5-layer resnet, with 32 channels,
+(Section 3.1), and for 2M minibatches otherwise.                  ReLU nonlinearities, and batch-norm.
+                                                                  Action prediction head. From the torso output: a 1-layer
+A.2. ToMnet for random agents (Section 3.1)
+                                                                  convnet with 32 channels and ReLUs, followed by average
+Data. For each species, S(α), we trained a single ToM-            pooling, and a fully-connected layer to 5-dim logits, fol-
+net. For each agent, the ToMnet was provided with a vari-         lowed by a softmax. This gives the predicted policy, π̂.
+able number of past episodes (Npast ∼ U {0, 10}), each
+                                                                  Consumption prediction head. From the torso output: a
+of length 1 (i.e. each trajectory consisting of a single state-
+                                                                  1-layer convnet with 32 channels and ReLUs, followed by
+action pair). When no past episodes were sampled for a
+                                                                  average pooling, and a fully-connected layer to 4-dims, fol-
+given agent, the character embedding was set to echar = 0.
+                                                                  lowed by a sigmoid. This gives the respective Bernoulli
+Character net. Each trajectory τij comprises a single             probabilities that each of the four objects will be consumed
+state/action pair. We spatialise the action, and concate-         by the end of the episode, ĉ.
+nate this with the state. This is passed into a 1-layer con-
+                                                                  Successor representation prediction head. From the
+vnet, with 8 feature planes and ReLU nonlinearity. We then
+                                                                  torso output: a 1-layer convnet with 32 channels and Re-
+passed the sequence of these (indexed by j) into a convo-
+                                                                  LUs, then a 1-layer convnet with 3 channels, followed by a
+lutional LSTM, with the output passed through an average
+                                                                  softmax over each channel independently. This gives the
+pooling layer, and a fully-connected layer to a 2D embed-
+                                                                  predicted normalised SRs for the three discount factors,
+ding space, to produce echar,i . We obtained similar results
+                                                                  γ = 0.5, 0.9, 0.99.
+with a wide range of different architectures.
+Mental net. None.
+                                                    Machine Theory of Mind
+
+A.3.2. E XPERIMENT 2: MANY PAST MDP S , ONLY A                    Prediction net. As in Experiment 1 described in Ap-
+        SINGLE SNAPSHOT EACH                                      pendix A.3. However, the prediction torso begins by spa-
+                                                                  tialising echar,i and concatenating it with both emental,i and
+Data. Character embedding is formed from many past
+                                                                  the query state. Also, as these agents act in gridworlds
+episodes (Npast ∼ U {0, 10}); however, we only use a
+                                                                  that include the subgoal object, the consumption prediction
+snapshot of a single time point (i.e. a single state/action
+                                                                  head outputs a 5-dim vector.
+pair) from each past episode. Query state as for Experi-
+ment 1.                                                           DVIB. For the Deep Variational Information Bottleneck
+                                                                  experiments, we altered the architecture by making the
+Character net. For each trajectory τij , the character net
+                                                                  character net output a posterior density, q(echar,i ), rather
+adds a contribution echar,ij to the character embedding
+                                                                  than a single latent echar,i ; likewise, for the mental net
+echar,i as follows. We pre-process the single state/action
+                                                                  to produce q(emental,i ), rather than emental,i . We parame-
+pair in τij as in Experiment 1, i.e. spatialising, concatenat-
+                                                                  terised both densities as Gaussians, with the respective nets
+ing, resnet, average pooling. There is no LSTM as there
+                                                                  outputting the mean and log diagonal of the covariance ma-
+is only a single state/action pair; instead we use a fully-
+                                                                  trices, as in Kingma & Welling (2013). For the character
+connected layer to form echar,ij ∈ R2 . These are summed
+                                                                  net, we achieved this by doubling the dimensionality of the
+across the Npast past trajectories to form echar,i .
+                                                                  final fully-connected layer; for the mental net, we doubled
+Mental net. None.                                                 the number of channels in the final convolutional layer. In
+                                                                  both cases, we used fixed, isotropic Gaussian priors. For
+Prediction net. As for Experiment 1.
+                                                                  evaluating predictive performance after the bottleneck, we
+                                                                  sampled both echar and emental , propagating gradients back
+A.3.3. E XPERIMENT 3: GREEDY AGENTS
+                                                                  using the reparameterisation trick. For evaluating the bot-
+Same as Experiment 1, but with Npast ∈ U {0, 5}.                  tleneck cost, we used the analytic KL for q(echar,i ), and
+                                                                  the analytic KL for q(emental,i ) conditioned on the sam-
+A.4. ToMnet for modelling deep RL agents                          pled value of echar,i . We scaled the bottleneck costs by
+     (Section 3.3)                                                βchar = βmental = β, annealing β quadratically from 0 to
+                                                                  0.01 over 500k steps.
+Data. Character embedding is formed from observing full
+trajectories of agents on Npast = 4 POMDPs. While the             A.5. ToMnet for false beliefs (Sections 3.4–3.5)
+agents have partial observability, potentially with signifi-
+cant parts of the state masked, the observer sees the entire      The ToMnet architecture was the same as described above
+gridworld (albeit without any indication of the field of view     in Appendix A.4. The experiments in Section 3.5 also in-
+of the agent). The current episode is split at a random time      cluded an additional belief prediction head to the prediction
+(drawn uniformly from U {0, T − 1} where T is the length          net.
+of the trajectory). The trajectory prior to the split forms the   Belief prediction head. For each object, this head outputs
+“recent trajectory”, and is passed to the mental net. The         a 122-dim discrete distribution (the predicted belief that the
+state at the time of the split is used as the query state.        object is in each of the 11 × 11 locations on the map, or
+Character net. For each past trajectory τij , the charac-         whether the agent believes the object is absent altogether).
+ter net adds a contribution echar,ij to the character embed-      From the torso output: a 1-layer convnet with 32 channels
+ding echar,i via the same architecture as in Experiment 1         and ReLU, branching to (a) another 1-layer convnet with
+described in Appendix A.3 above, with an 8-dim echar,ij .         5 channels for the logits for the predicted beliefs that each
+These are summed to form echar,i .                                object is at the 11×11 locations on the map, as well as to (b)
+                                                                  a fully-connected layer to 5-dims for the predicted beliefs
+Mental net. We pre-process each time step’s state/action          that each object is absent. We unspatialise and concatenate
+pair in the recent trajectory as follows: we spatialise the       the outputs of (a) and (b) in each of the 5 channels, and
+action, concatenate with the state, pass through a 5-layer        apply a softmax to each channel.
+resnet, with 32 channels, ReLU nonlinearities, and batch-
+norm. The results are fed into a convolutional LSTM
+with 32 channels. The LSTM output is also a 1-layer
+convnet with 32 channels, yielding a mental state embed-
+ding emental,i ∈ R11×11×32 . When the recent trajectory
+is empty (i.e. the query state is the initial state of the
+POMDP), emental,i is the zero vector.
+                                                                  Machine Theory of Mind
+
+B. Loss function                                                               C. Gridworld details
+Here we describe the components of the loss function used                      The POMDPs Mj were all 11 × 11 gridworld mazes.
+for training the ToMnet.                                                       Mazes in Sections 3.1–3.2 were sampled with between 0
+                                                                               and 4 random walls; mazes in Sections 3.3–3.5 were sam-
+For each agent, Ai , we sample past and current trajectories,
+                                                                               pled with between 0 and 6 random walls. Walls were de-
+and form predictions for the query POMDP at time t. Each
+                                                                               fined between two randomly-sampled endpoints, and could
+prediction provides a contribution to the loss, described be-
+                                                                               be diagonal.
+low. We average the respective losses across each of the
+agents in the minibatch, and give equal weighting to each                      Each Mj contained four terminal objects. These objects
+loss component.                                                                could be consumed by the agent walking on top of them.
+                                                                               Consuming these objects ended an episode. If no terminal
+Action prediction. The negative log-likelihood of the true
+                                                                               object was consumed after 31 steps (random and algorith-
+action taken by the agent under the predicted policy:
+                                                                               mic agents; Sections 3.1–3.2) or 51 steps (deep RL agents;
+    Laction,i = − log π̂(at
+                                 (obs)     (obs)
+                                         |xt       , echar,i , emental,i )     Sections 3.3–3.5), the episodes terminated automatically as
+                                                                               a time-out. The sampled walls may trap the agent, and
+                                                                               make it impossible for the agent to terminate the episode
+Consumption prediction. For each object, k, the negative
+                                                                               without timing out.
+log-likelihood that the object is/isn’t consumed:
+                  X                    (obs)
+                                                                               Deep RL agents (Sections 3.3–3.5) acted in gridworlds that
+Lconsumption,i =      − log pck (ck |xt , echar,i , emental,i )                contained an additional subgoal object. Consuming the
+                    k                                                          subgoal did not terminate the episode.
+Successor representation prediction. For each discount                         Reward functions for the agents were as follows:
+factor, γ, we define the agent’s empirical successor repre-                    Random agents (Section 3.1.) No reward function.
+sentation as the normalised, discounted rollout from time t
+onwards, i.e.:                                                                 Algorithmic agents (Section 3.2). For a given agent, the
+                                                                               reward function over the four terminal objects was drawn
+                                 T −t
+                            1 X ∆t                                             randomly from a Dirichlet with concentration parameter
+           SRγ (s) =           γ I(st+∆t = s)
+                            Z                                                  0.01. Each agent thus has a sparse preference for one ob-
+                                ∆t=0
+                                                                               ject. Penalty for each move: 0.01. Penalty for walking into
+where
+P        Z is the normalisation constant such that                             a wall: 0.05. Greedy agents’ penalty for each move: 0.5.
+   s SRγ (s) = 1. The loss here is then the cross-entropy                      These agents planned their trajectories using value itera-
+between the predicted successor representation and the em-                     tion, with a discount factor of 1. When multiple moves of
+pirical one:                                                                   equal value were available, these agents sampled from their
+                  XX                                                           best moves stochastically.
+          LSR,i =         −SRγ (s) log SRc γ (s)
+                        γ    s                                                 Deep RL agents (Sections 3.3–3.5). Penalty for each
+                                                                               move: 0.005. Penalty for walking into a wall: 0.05. Penalty
+Belief prediction. The agent’s belief states for each ob-                      for ending an episode without consuming a terminal object:
+ject k is a discrete distribution over 122 dims (the 11 × 11                   1.
+locations on the map, plus an additional dimension for an                      For each deep RL agent species (e.g. blind, stateless, 5 × 5,
+absent object), denoted bk (s). For each object, k, the loss                   ...), we trained a number of canonical agents which re-
+is the cross-entropy between the ToMnet’s predicted belief                     ceived a reward of 1 for consuming the subgoal, and a re-
+state and the agent’s true belief state:                                       ward of 1 for consuming a single preferred terminal object
+                         XX                                                    (e.g. the blue one). Consuming any other object yielded
+             Lbelief,i =         −bk (s) log b̂k (s)
+                                                                               zero reward (though did terminate the episode). We ar-
+                            k      s
+                                                                               tifically enlarged this population of trained agents by a
+Deep Varational Information Bottleneck. In addition to                         factor of four, by inserting permutations into their obser-
+these loss components, where DVIB was used, we included                        vation functions, ωi , that effectively permuted the object
+an additional term for the β-weighted KLs between poste-                       channels. For example, when we took a trained blue-
+riors and the priors                                                           object-preferring agent, and inserted a transformation that
+                                                                               swapped the third object channel with the first object chan-
+       LDV IB = βDKL (q(echar,i )||p(echar )) +                                nel, this agent behaved as a pink-object-preferring agent.
+                    βDKL (q(emental,i )||p(emental ))
+                                                   Machine Theory of Mind
+
+D. Deep RL agent training and architecture                       E. Additional results
+Deep RL agents were based on the UNREAL architec-                            Model              Train agents     Test agents
+ture (Jaderberg et al., 2017). These were trained with over
+100M episode steps, using 16 CPU workers. We used the                Action loss
+Adam optimiser with a learning rate of 10−5 , and BPTT,              none                           1.14             1.12
+unrolling over the whole episode (50 steps). Policies were
+                                                                     char net                       0.84             0.86
+regularised with an entropy cost of 0.005 to encourage ex-
+                                                                     + shuffled echar               1.61             1.62
+ploration.
+                                                                     mental net                     0.83             0.98
+We trained a total of 660 agents, spanning 33 random                 + shuffled emental             1.61             1.65
+seeds × 5 fields of view × 2 architectures (feedfor-
+                                                                     both                           0.72             0.73
+ward/convolutional LSTM) × 2 depths (4 layer convnet or
+                                                                     + shuffled echar               1.57             1.69
+2 layer convnet, both with 64 channels). We selected the
+                                                                     + shuffled emental             1.16             1.20
+top 20 agents per condition (out of 33 random seeds), by
+                                                                     + shuffled both                1.99             2.02
+their average return. We randomly partitioned these sets
+into 10 training and 10 test agents per condition. With the
+                                                                     Consumption loss
+reward permutations described above in Appendix C, this
+produced 40 training and 40 test agents per condition.               none                           0.34             0.36
+                                                                     char net                       0.19             0.16
+Observations. Agents received an observation at each time            + shuffled echar               0.83             0.77
+step of nine 11 × 11 feature planes – indicating, at each
+                                                                     mental net                     0.32             0.30
+location, whether a square was empty, a wall, one of the
+                                                                     + shuffled emental             0.43             0.43
+five total objects, the agent, or currently unobservable.
+                                                                     both                           0.16             0.14
+Beliefs. We also trained agents with the auxiliary task of           + shuffled echar               0.82             0.78
+predicting the current locations of all objects in the map.          + shuffled emental             0.23             0.23
+To do this, we included an additional head to the Convo-             + shuffled both                0.83             0.77
+lutional LSTMs, in addition to the policy (πt ) and baseline
+(Vt ) heads. This head output a posterior for each object’s          Successor loss
+location in the world, bk (i.e. a set of five 122-dim discrete
+                                                                     none                           2.48             2.53
+distributions, over the 11 × 11 maze size, including an ad-
+ditional dimension for a prediction that that the object is          char net                       2.23             2.21
+absent). For the belief head, we used a 3-layer convnet              + shuffled echar               3.17             3.13
+with 32 channels and ReLU nonlinearities, followed by a              mental net                     2.36             2.29
+softmax. This added a term to the training loss: the cross           + shuffled emental             2.92             2.80
+entropy between the current belief state and the true current        both                           2.16             2.04
+world state. The loss for the belief prediction was scaled by        + shuffled echar               3.27             3.19
+an additional hyperparameter, swept over the values 0.5, 2,          + shuffled emental             2.45             2.33
+and 5.                                                               + shuffled both                3.53             3.31
+
+                                                                 Table A1. Full table of losses for the three predictions in Fig 7.
+                                                                 For each prediction, we report the loss obtained by a trained ToM-
+                                                                 net that had no character or mental net, had just a character net,
+                                                                 just a mental net, or both. For each model, we quantify the im-
+                                                                 portance of the embeddings echar and emental by measuring the
+                                                                 loss when echar,i and emental,i are shuffled within a minibatch.
+                                                                 The middle column shows the loss for the ToMnet’s predictions
+                                                                 on new samples of behaviour from the agents used in the trained
+                                                                 set. The right column shows this for agents in the test set.
+                                                                                           Machine Theory of Mind
+
+                                         true            tomnet trained          tomnet trained          events.
+                           0.3
+                                        agents             with swaps            without swaps
+         DJS (π, πswap )
+
+                                     3×3
+actions:
+
+
+                                                                                                         F.2. Use of Jensen-Shannon Divergence
+                                       9×9                                                               In Sections 3.4–3.5, we used the Jensen-Shannon Diver-
+                            0
+                                                                                                         gence (DJS ) to measure the effect of swap events on
+                           0.4
+                                                                                                         agents’ (and the ToMnet’s predicted) behaviour (Figs 12-
+successors:
+         DJS (s, sswap )
+
+
+
+
+                                                                                                         13). We wanted to use a standard metric for changes to
+                                                                                                         all the predictions (policy, successors, and beliefs), and we
+                            0                                                                            found that the symmetry and stability of DJS was most
+                                 1     2   3   4     5   1     2   3   4     5   1     2    3   4    5
+                                     swap distance           swap distance           swap distance       suited to this. We generally got similar results when using
+                                                                                                         the KL-divergence, but we typically found more variance
+   Figure A1. ToMnet performance on the Natural Sally-Anne                                               in these estimates: DKL is highly sensitive the one of the
+   test does not depend on the ToMnet observing swap events                                              distributions assigning little probability mass to one of the
+   during training. The left two columns show the data presented                                         outcomes. This was particularly problematic when mea-
+   in Fig 12 and Fig 13. The rightmost column shows the predictions                                      suring changes in the successor representations and belief
+   of the ToMnet when it is trained on data from the same agents, but                                    states, which were often very sparse. While it’s possible
+   rolled out on POMDPs where the probability of swap events was                                         to tame the the KL by adding a little uniform probability
+   p = 0 instead of p = 0.1.                                                                             mass, this involves an arbitrary hyperparameter which we
+                                                                                                         preferred to just avoid.
+
+   F. Additional notes                                                                                   G. Version history
+   F.1. Hypersensitivity of 3 × 3 agents to swap events                                                  V 1: 21 F EB 2018
+        with swap distance 1
+                                                                                                           • Initial submission to arxiv.
+   In Fig 12c, the policies of agents with 3 × 3 fields of view
+   are seen to be considerably more sensitive to swap events
+                                                                                                         V 2: 12 M AR 2018
+   that occur adjacent to the agent than the agents with 9 × 9
+   fields of view. Agents with 5×5 and 7×7 had intermediate                                                • Added missing references to opponent modelling in
+   sensitivities.                                                                                            introduction.
+   We did not perform a systematic analysis of the policy dif-                                             • Typographical error in citation (Dayan, 1993).
+   ferences between these agents, but we speculate here as to
+   the origin of this phenomenon. As we note in the main                                                   • Figure 3 caption fixes: estimated probabilities → ac-
+   text, the agents were competent at their respective tasks, but                                            tion likelihoods; missing descriptor of Npast for pan-
+   not optimal. In particular, we noted that agents with larger                                              els (c) and (d).
+   fields of view were often sluggish to respond behaviourally
+   to swap events. This is evident in the example shown on the
+   left hand side of Fig 10. Here an agent with a 5 × 5 field of
+   view does not respond to the sudden appearance of its pre-
+   ferred blue object above it by immediately moving upwards
+   to consume it; its next-step policy does shift some proba-
+   bility mass to moving upwards, but only a small amount
+   (Fig 10c). It strongly adjusts its policy on the following
+   step though, producing rollouts that almost always return
+   directly to the object (Fig 10d). We note that when a swap
+   event occurs immediately next to an agent with a relatively
+   large field of view (5 × 5 and greater), such an agent has
+   the luxury of integrating information about the swap events
+   over multiple timesteps, even if it navigates away from this
+   location. In contrast, agents with 3 × 3 fields of view might
+   take a single action that results in the swapped object dis-
+   appearing altogether from their view. There thus might be
+   greater pressure on these agents during learning to adjust
+   their next-step actions in response to neighbouring swap
+

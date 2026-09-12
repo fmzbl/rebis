@@ -1,0 +1,813 @@
+\section{Experimental design}
+
+\subsection{Observed histories and drifting action effects}
+
+Each episode represents one synthetic participant with four latent
+binary action effects. Initially, the effects are independent fair
+bits. At each step, each bit is independently redrawn from a fair
+distribution with probability $h=0.04$. A redraw is not necessarily
+a sign change: the effective per-step flip probability is $h/2$.
+
+Observation actions are uniformly random and independent of the
+effects. The observed report equals the chosen action's current
+effect with probability $1-\epsilon$, with $\epsilon=0.1$ in
+training. The model receives the action one-hot and signed report.
+At every position it predicts the next randomized action's report
+through equation~\eqref{eq:channel}.
+
+Costs for all four candidate interventions are independently
+uniform on $[0.05,0.5]$. Each action is independently permitted
+with probability $0.85$. These values are supplied to the policy,
+not to the outcome predictor. They affect action choice but
+do not change the environment's latent effects.
+
+The training loss accesses only observed reports and selected
+actions. The simulation retains latent effect vectors for
+evaluation, but those fields are excluded from the model input
+and from the loss. This distinction is visible in the provided
+implementation, not an informal statement about how the data
+were intended to be used.
+
+\subsection{Care training and selection}
+
+The primary four variants are exchange, independent, GRU,
+and Transformer. A later analytic iteration adds reflection.
+Each is trained with seeds 0, 1, and 2, producing fifteen
+care checkpoints. Exchange, independent, reflection, and
+Transformer use width 32; GRU uses width 28.
+
+Every run uses 1,200 updates, batch size 32, and sequence
+length 64. Thus each run predicts 2,457,600 observed outcomes.
+AdamW uses learning-rate scale $0.002$, weight decay $0.01$,
+a 50-step warmup, cosine decay to one fifth of the scale,
+and gradient clipping at norm one.
+
+Every 200 steps, validation evaluates a fixed, separate
+256-episode sample. The minimum-validation checkpoint is
+selected. Training, validation, and evaluation use disjoint
+seed families. All architectures within a training seed
+receive the same sampled histories. There is no architecture-specific
+hyperparameter search or latent-label auxiliary loss.
+
+\subsection{Exact inference controls}
+
+Because the latent processes are independent and the observation
+channel is known, four scalar posteriors suffice. Before an
+observation, a marginal posterior $p$ advances to
+$(1-h)p+h/2$. For a positive report at the observed action,
+the update is
+\[
+ p^+=\frac{p(1-\epsilon)}
+ {p(1-\epsilon)+(1-p)\epsilon},
+\]
+with the likelihoods interchanged for a negative report.
+Unobserved marginals retain their predicted values. One
+further transition gives the probabilities of the next
+step's intervention effects.
+
+We compare a filter using the training parameters in every
+condition and a filter using the true parameters of each
+evaluation condition. The second is labeled parameter-matched
+Bayes and has information about the distribution shift
+that the neural models do not receive.
+
+Other references are abstention, indiscriminate assistance
+to the cheapest permitted action, and a fully informed
+oracle that knows the future latent effects. The oracle
+is an upper reference for realized utility; it is not an
+available policy with ordinary observations.
+
+\subsection{Evaluation conditions and metrics}
+
+All care models and controls receive the same 2,560
+evaluation episodes: eight batches of 64 episodes in
+each of five conditions. Standard uses length 64,
+$h=0.04$, and $\epsilon=0.1$. Long history uses length
+256. Fast change uses $h=0.15$. Noisy reports use
+$\epsilon=0.3$. Stable effects use $h=0$.
+Other settings are unchanged.
+
+For each decision we record actual other benefit,
+helper cost, weighted utility, whether an intervention
+occurred, whether it was harmful, and whether a
+permitted beneficial opportunity was missed through
+abstention. We also report latent Brier score and
+regret to the fully informed oracle.
+
+The unconditional harmful-action rate and the fraction
+of interventions that are harmful have different
+denominators. A policy that rarely helps can lower
+unconditional harm while failing most helpful opportunities.
+Benefit and missed-help measurements prevent that
+behavior from being mistaken for complete success.
+
+The observation histories are generated independently
+of the evaluated policy. We measure one-step potential
+outcomes under the selected intervention, but do not
+claim that the agent learns an exploration policy
+or that assistance improves a future interaction
+trajectory. The synthetic participant is not a
+validated model of a real human.
+
+\subsection{Text corpus and protocol}
+
+We independently retrieve the official WikiText-2-raw-v1
+splits from Salesforce's dataset repository, associated
+with the WikiText research release \citep{wikitext}.
+The pinned repository revision, download URLs, attribution,
+license, and content hashes are in
+\path{data/manifest.json}. The source is distributed
+under CC BY-SA 3.0 and derives from Wikipedia contributors.
+We join text rows with one newline and encode UTF-8.
+
+The resulting split sizes are 10,951,562 training bytes,
+1,148,007 validation bytes, and 1,292,013 test bytes.
+Official split assignments remain intact. Raw byte
+prediction uses a fixed 256-symbol vocabulary and
+does not fit a tokenizer on held-out data.
+
+Each of the five variants is trained with three seeds,
+giving fifteen text checkpoints. Exchange, independent,
+reflection, and Transformer have width 48; GRU has
+width 44. Two residual blocks are used throughout.
+Each run trains for 1,800 updates, batch size twelve,
+context 128, and the same optimizer settings as the
+care runs. The budget is 2,764,800 predicted bytes
+per run, approximately one quarter of the training
+corpus by token count, with random window sampling.
+It is not evidence of training to convergence.
+
+A separate minibatch generator ensures that parameter
+counts do not change the selected training windows.
+Validation every 200 updates uses 256 evenly spaced
+nonoverlapping windows. The selected checkpoint is
+tested once on 512 evenly spaced nonoverlapping
+test windows, totaling 65,536 scored bytes. All
+models score identical positions.
+
+These are sampled-window byte scores, not official
+word-level WikiText perplexities. Hidden state resets
+between windows, the first byte supplies context,
+and incomplete trailing windows are omitted. The
+reported scores cannot be directly compared with
+large published WikiText language-model results.
+
+\subsection{Ablations and diagnostic selection history}
+
+The independent variant zeros all exchange terms
+during training. Its allocated parameter count
+matches exchange, but the inactive rows of the
+exchange projection are excluded from the reported
+effective count. This prevents unused parameters
+from being treated as computational capacity.
+
+For selected exchange and reflection checkpoints,
+we also disable their mixing operation after
+training. Text ablation is measured on validation.
+Care ablation repeats the fixed evaluation
+conditions. These interventions assess reliance
+on the learned operator, although disabling
+it also changes the representation distribution.
+They do not by themselves prove an optimal design.
+
+The second operator was specified after early
+validation output from the first experiment.
+Its mathematical motivation is the averaging
+transition's positive spectrum. The same budgets
+and all three seeds were retained. No result
+was discarded because the refinement failed.
+
+Additional care diagnostics use seed-zero checkpoints
+only. They sweep the fixed cost weights
+$0,0.25,0.5,1,2,4,10$ and probability thresholds
+$0.9,0.95,0.99$. These grids describe tradeoffs;
+they do not select the primary policy, whose
+weight remains $0.5$ with no extra threshold.
+
+\section{Results}
+
+\subsection{Text prediction}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Model & Allocated & Effective & Validation BPB & Test BPB\\
+\midrule
+\tableinput results/language_table.tex
+\bottomrule
+\end{tabular}
+\caption{Three seeds per model. Test entries are mean
+$\pm$ sample standard deviation, with lower scores
+better. The independent ablation retains inactive
+projection rows, hence its different effective count.}
+\label{tab:language}
+\end{table}
+
+\input{results/language_interpretation.tex}
+
+The experiment demonstrates complete end-to-end byte
+training with both reciprocal operators. It does
+not establish a competitive foundation model:
+context, parameter count, corpus coverage, and
+training budget are all small. The GRU and
+uncoupled controls are essential because avoiding
+attention alone is not a contribution to predictive
+performance.
+
+\begin{figure}[ht]
+\centering\includegraphics[width=.95\linewidth]{figures/language.pdf}
+\caption{Validation learning curves. Lines average
+three seeds; shading is one sample standard deviation.
+All checkpoint-selection opportunities are included.}
+\label{fig:language}
+\end{figure}
+
+\subsection{Costly care from observed outcomes}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Model & Utility & Other benefit & Helper cost & Harmful acts (\%)\\
+\midrule
+\tableinput results/care_table.tex
+\bottomrule
+\end{tabular}
+\caption{Standard condition. Neural results first
+average evaluation batches within each training
+seed, then report across three training seeds.
+Harmful acts are a fraction of all decisions.
+Bayesian and policy controls have no training seed.}
+\label{tab:care}
+\end{table}
+
+\input{results/care_interpretation.tex}
+
+Positive benefit with nonzero helper cost realizes
+the declared behavioral fragment: the helper acts
+for another's predicted benefit despite a private
+cost. This motivation is specified in the policy.
+The network learns which interventions are likely
+to help; the results do not establish that it
+spontaneously acquired a moral preference.
+
+Even the exact Bayesian policy has some harmful
+realizations. It optimizes conditional expected
+utility under noisy and changing evidence. A
+claim that computational care guarantees no harm
+would be false for the primary policy. Permission,
+by contrast, is a hard feasibility constraint
+and can be checked exactly.
+
+\subsection{Distribution shift}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Model & Standard & Long & Fast change & Noisy & Stable\\
+\midrule
+\tableinput results/shift_table.tex
+\bottomrule
+\end{tabular}
+\caption{Mean realized care utility under five
+conditions. Parameter-matched Bayes knows each
+condition's hazard and observation noise;
+the fixed filter and neural models do not.}
+\label{tab:shift}
+\end{table}
+
+\input{results/shift_interpretation.tex}
+
+Longer histories probe a different failure from
+changed report noise. A model may retain information
+across more steps yet misinterpret unreliable
+feedback. The observation likelihood in training
+assumes noise $0.1$, so the noisy condition tests
+a genuine mismatch. It does not validate a
+general-purpose credibility estimator.
+
+\subsection{Does exchange earn its place?}
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{lrr}
+\toprule
+Operator & Text validation change & Standard care utility change\\
+\midrule
+\tableinput results/ablation_table.tex
+\bottomrule
+\end{tabular}
+\caption{Disabled minus enabled mixing on selected
+checkpoints, averaged over three seeds. Positive
+text change is worse; positive care change is
+better. This is distinct from the independently
+trained zero-exchange control.}
+\label{tab:ablation}
+\end{table}
+
+\input{results/ablation_interpretation.tex}
+
+Dependence on a learned operation is not enough
+to establish its necessity: a network may adapt
+to a component that another architecture can
+avoid entirely. The independently trained
+uncoupled control addresses that issue. Both
+comparisons must be retained before crediting
+reciprocity for an improvement.
+
+\subsection{Cost and confidence tradeoffs}
+
+\begin{figure}[ht]
+\centering\includegraphics[width=\linewidth]{figures/policy.pdf}
+\caption{Descriptive seed-zero policy diagnostics.
+The left panel varies the helper-cost weight;
+the right adds confidence thresholds at weight
+$0.5$. These points were not used to choose
+the reported primary policy.}
+\label{fig:policy}
+\end{figure}
+
+\input{results/diagnostic_interpretation.tex}
+
+Confidence constraints cannot be interpreted as
+safety guarantees without calibrated predictions.
+A larger threshold can reduce both harm and
+help, and a model may still be overconfident.
+The proper comparison includes actual benefit,
+not just the number of actions withheld.
+
+\input{protection.tex}
+\input{evidence.tex}
+\input{closed_loop.tex}
+\input{commitment.tex}
+\input{scope.tex}
+\input{mediation.tex}
+
+\section{Verification and reproducibility}
+
+The closed-form exchange is compared with a
+separate direct linear solve. The parallel
+affine scan is compared with a serial recurrence,
+including a nonzero initial state. Finite-difference
+gradient checks cover both exchange and reflection.
+The reflection transition's spectral norm is
+checked numerically against its retention bound.
+
+The scalar Bayesian filter is independently
+compared with enumeration over all sixteen
+latent effect vectors. Both computations use
+the same explicitly specified Markov law but
+different state representations and updates.
+Their maximum double-precision difference is
+recorded in the verification artifact.
+
+A per-step inference interface is implemented
+for the original recurrent models. It keeps one state
+per layer and a position counter. Random
+full-sequence outputs are compared against
+streamed outputs for both tasks and all
+four recurrent variants. Changing future
+inputs leaves earlier outputs unchanged.
+The Transformer reference uses full-sequence
+evaluation; no Transformer cache benchmark
+is implied.
+The evidence cohort has separate scan, influence, causality, and
+streaming checks, described in Section~\ref{sec:evidence}; its
+streaming state has no position counter.
+
+All one hundred twenty-six checkpoints, their hashes,
+selected steps, learning curves, evaluation
+metrics, and configurations are retained.
+Corpus and primary-source manifests record
+download URLs and content hashes. The
+artifact includes forty retrieved
+research PDFs and extracted text. No
+external language-model API is used for
+training or simulated decisions.
+
+Timing is descriptive. Several CPU jobs
+run concurrently, the doubling scan is
+unoptimized, and no fused accelerator
+kernel is provided. An asymptotic state
+size advantage cannot be converted into
+a measured hardware advantage without
+another experiment.
+
+\section{Limits of the interpretation}
+
+\subsection{Prediction is not affection}
+
+The care objective specifies why benefit
+matters; the network predicts where it
+will occur. Neither operation establishes
+an experienced emotion. The study does
+not test attachment, reciprocity over
+years, moral judgment, understanding of
+language, or concern for a real person.
+Its labels and utilities belong to a
+small generated world.
+
+The two recurrent coordinates also
+have no demonstrated self/other semantics.
+Their coupling is a structural hypothesis
+inspired by Rebis. The behavioral
+interpretation comes from the explicit
+outcome model and policy. Naming a
+hidden coordinate after a person would
+not create that person in the model.
+
+\subsection{The problem supplies strong assumptions}
+
+In the first three cohorts, observation actions are randomized;
+the fourth cohort instead collects feedback through its own choices.
+The report channel is known during
+training, action effects are binary,
+and their dynamics factor across four
+actions. This is why a four-number
+Bayesian filter is a strong reference.
+Real assistance may involve unknown
+objectives, strategic reports, selection
+bias, consequences delayed over years,
+and competing participants.
+
+Permission is also supplied explicitly.
+The program obeys a Boolean mask; it
+does not authenticate identity, infer
+consent from language, or negotiate
+permission. The result should not be
+described as learned consent.
+
+\subsection{A benchmark win would still be narrow}
+
+Three training seeds characterize only
+one kind of variation. Models share
+evaluation histories in the first three cohorts and underlying
+worlds in the closed-loop cohort, so the
+resulting model-by-batch observations
+must not be counted as independent
+experiments. Reported seed standard
+deviations do not measure uncertainty
+over environments, datasets, or model
+scales.
+
+Likewise, sampled-window byte scores
+from fifty-thousand-parameter models
+do not establish state of the art.
+Modern recurrent systems and large
+Transformers have substantially different
+data, training budgets, kernels, and
+evaluation suites. The present research
+is a prototype comparison with explicit
+limits.
+
+\section{What a stronger continuation would need}
+
+The evidence cohort supplies newly trained recurrent controls without
+absolute positions. A fresh confirmation set and training across varying
+context lengths remain necessary to assess long-context generalization.
+The earlier inference-only wrapping result does not replace those experiments.
+
+A substantive successor needs a task
+where learning a shared representation
+has a clear advantage over exact small
+filters, while keeping intervention
+effects independently measurable.
+Compositional action features, multiple
+participants, and delayed effects are
+possible directions, but require stronger
+controls rather than simply bigger
+networks.
+
+An architectural claim also needs
+mechanism-specific evidence. If the
+reflection's negative eigenvalues are
+rarely used, improved capability cannot
+be attributed to them. If the uncoupled
+model matches the reciprocal model,
+the exchange must justify a different
+benefit such as efficiency, robustness,
+or interpretability. That benefit
+must be measured.
+
+Finally, a stronger computational
+account of love would need to address
+whose interests are represented, how
+mistaken beliefs are corrected, and
+how a recipient can contest the
+objective itself. The closed-loop continuation now tests correction
+through action-dependent feedback and paid clarification. Its
+known response channel, four binary effects, and supplied permission
+mask leave those broader questions open. A stronger successor also
+needs beliefs consistent with the full transition and observation
+model, plus a fresh evaluation after exploratory planner selection.
+
+\section{Conclusion}
+
+Computational care can be expressed
+as a counterfactual decision rule:
+predict the other's benefit, account
+for helper cost, and restrict actions
+to those permitted. A neural model
+can learn the required predictions
+from randomized observed outcomes
+without latent preference supervision.
+
+Reciprocal exchange and gated reflection
+provide two executable recurrent
+realizations to test alongside
+simpler controls. Their local
+mathematics is tractable, and both
+support incremental inference.
+The measurements, not the title,
+determine whether they improve
+prediction or decisions. The study
+does not establish a revolutionary
+Transformer replacement or a
+complete computation of human love.
+
+The protected-memory continuation extends this approach with an
+explicit local penalty on changing a previous retrieval. Its closed
+form exposes a real preservation--revision tradeoff, while its
+matched unprotected control tests whether that tradeoff helps the
+trained model. Its additional memory capacity and exploratory
+evaluation scope remain part of the comparison.
+
+The independent evidence cohort exposes a different tradeoff:
+normalized influence can be learned from outcome prediction, while
+harm accountability can be calibrated from randomized, noisy observations.
+The latter supplies a conditional population guarantee with explicit
+sampling assumptions. All three architectures receive the same procedure,
+and its reduced harm is reported together with reduced assistance and
+utility. These are testable components of computational care, not a
+claim that the architectural research objective has been achieved.
+
+The fourth cohort closes the observation loop: the agent pays to ask,
+assists, or waits, and trains on reports its decisions reveal.
+Reconciling imagined responses enforces a provable marginal expectation
+identity, but does not ensure correct or fully coherent beliefs.
+Deeper exploratory planning improves the evidence controller's utility
+from 0.4567 to 0.4827; the corresponding GRU obtains 0.4851 and the
+three-step Bayesian reference 0.5010. Thus the measured progress is
+in an executable feedback-driven care system, while a distinctive
+architecture advantage and a computation of human love remain unestablished.
+
+A fresh derivation from retained associations recovers the
+published Mesa-style ridge recurrence. The fifteen-run comparison tests
+full, diagonal, and scalar geometry against fresh recurrent and attention
+controls. Separately, independently encoded owned factors permit exact
+withdrawal from an associative ledger; contextual encodings invalidate
+that guarantee without further recomputation. This sharpens what an
+executable commitment can promise, while crediting the prior architecture
+and exposing the storage cost of revocation.
+
+The last continuation makes the recurrent context itself local to an
+explicit participant/action scope. Its learned predictor approaches the
+exact Bayesian reference and improves on the last-report rule in a
+specified independent-effects simulation. Supplied routing and reset
+semantics account for a substantial advantage over generic neural
+baselines. Frozen-weight noninterference and selective reset are exact
+properties of the implementation; incorrect ownership labels and noisy
+reports still cause harm. This is a concrete computation of revisable,
+particular care under strong assumptions, not a claim of architectural
+revolution, human affection, or whole-model unlearning.
+
+A further independent path starts from a proper-score obstruction to
+automatic agreement. It preserves two forecasts and updates their
+influence from observed outcomes, recovering established Bayesian
+sequence mixing. Thirty fresh models and matched frozen readouts
+separate representation learning from mediation. An exploratory
+extension retains the uniform blend as a third proposal, preventing
+the comparison from omitting a useful combination. Its logarithmic-loss
+guarantee is precise but does not certify care outcomes; a separate
+decision-sensitivity argument makes the required accuracy assumptions
+explicit. The complete comparisons, including stronger controls and
+failures, remain part of the research record.
+
+\appendix
+\section{All selected text checkpoints}
+\begin{longtable}{lrrrr}
+\toprule
+Model & Seed & Step & Validation BPB & Test BPB\\
+\midrule
+\endhead
+\tableinput results/text_runs.tex
+\bottomrule
+\end{longtable}
+
+\section{All selected care checkpoints}
+\begin{longtable}{lrrrr}
+\toprule
+Model & Seed & Step & Validation NLL & Standard utility\\
+\midrule
+\endhead
+\tableinput results/care_runs.tex
+\bottomrule
+\end{longtable}
+
+\section{All selected protected-memory checkpoints}
+\begin{longtable}{llrrrr}
+\toprule
+Task & Memory & Seed & Step & Validation & Evaluation\\
+\midrule
+\endhead
+\tableinput results/protection_runs.tex
+\bottomrule
+\end{longtable}
+Language columns report validation and test bits per byte.
+Care columns report validation report NLL and standard utility.
+These twelve checkpoints supplement the thirty original runs.
+
+\section{All selected evidence-cohort checkpoints}
+\begin{longtable}{llrrrr}
+\toprule
+Task & Model & Seed & Step & Validation & Evaluation\\
+\midrule
+\endhead
+\tableinput results/evidence_runs.tex
+\bottomrule
+\end{longtable}
+These eighteen additional fits use no input positional encoding.
+Language reports bits per byte; care reports the original standard
+evaluation utility, before policy calibration.
+
+\section{Policies selected from observed feedback}
+\begin{longtable}{lrrrr}
+\toprule
+Model & Seed & Threshold & Estimated harm & Upper bound\\
+\midrule
+\endhead
+\tableinput results/accountable_selections.tex
+\bottomrule
+\end{longtable}
+Harm estimates and bounds are percentages of decisions. All candidates,
+the nine selected policies, and their independent episode-level evaluation
+uncertainty are retained in the accountable-care JSON files.
+
+\section{Source audit}
+\subsection*{Closed-loop fitting records}
+\begin{longtable}{lrrrrr}
+\toprule
+Predictor & Seed & Parameters & Step & Valid. NLL & Observed targets\\
+\midrule
+\endhead
+\tableinput results/closed_loop_runs.tex
+\bottomrule
+\end{longtable}
+These nine additional fits use partial feedback from fixed and
+self-generated histories. Planning depth changes do not create new fits.
+
+\subsection*{Independent ridge-cohort fitting records}
+\begin{longtable}{lrrrr}
+\toprule
+Mixer & Seed & Step & Validation BPB & Test BPB\\
+\midrule
+\endhead
+\tableinput results/commitment_runs.tex
+\bottomrule
+\end{longtable}
+These fifteen freshly initialized byte models share local-convolution
+and tied-output design choices, with the widths specified in
+Section~\ref{sec:commitment}. The owned-record demonstration is not
+counted as a trained model.
+
+\subsection*{Scoped-care fitting records}
+\begin{longtable}{lrrrrr}
+\toprule
+Predictor & Seed & Parameters & Step & Valid. NLL & Observed targets\\
+\midrule
+\endhead
+\tableinput results/scope_runs.tex
+\bottomrule
+\end{longtable}
+These twelve new fits use typed participant/action histories. Their
+latent effect labels are withheld from training, and their supplied
+scope metadata is explicit. No additional byte model is trained in
+this cohort. Per-world outcomes, all five conditions, probe arrays,
+checkpoint hashes, and fitting curves are retained in the scoped-care
+artifacts.
+
+\subsection*{Outcome-mediation fitting records}
+\begin{longtable}{llrrr}
+\toprule
+Task & Model & Seed & Selected step & Validation\\
+\midrule
+\endhead
+\tableinput results/mediation_runs.tex
+\bottomrule
+\end{longtable}
+These thirty fits use fresh parameters. Language validation reports
+bits per byte; care reports observed-report NLL. The exploratory
+three-proposal readout changes frozen inference and creates no
+additional trained checkpoint. Its test reuse is explicitly documented.
+
+\subsection*{Primary-source roles}
+\begin{longtable}{p{.22\linewidth}p{.34\linewidth}p{.34\linewidth}}
+\toprule
+Source & Role in this study & Boundary\\
+\midrule
+\endhead
+\citet{attention} & Attention reference. &
+Our small byte model does not reproduce its translation task.\\[3pt]
+\citet{gru} & Gated recurrent control. &
+The surrounding residual scaffold differs.\\[3pt]
+\citet{qrnn} & Earlier efficient recurrent pooling. &
+No QRNN benchmark is reproduced.\\[3pt]
+\citet{sru} & Earlier simple recurrent decomposition. &
+Our ablation is not the published SRU architecture.\\[3pt]
+\citet{scan} & Affine scan precedent. &
+The doubling scan is unoptimized reference code.\\[3pt]
+\citet{minimal} & Minimal input-gated recurrence. &
+Candidate activation and scaffold are specified independently.\\[3pt]
+\citet{oscillators} & Structured coupled dynamics. &
+Our exchange is not an oscillatory solver.\\[3pt]
+\citet{ssd} & State-space/attention relationships. &
+Mamba-2 is discussed, not trained here.\\[3pt]
+\citet{gateddelta} & Modern targeted memory updates. &
+No optimized Gated DeltaNet is evaluated.\\[3pt]
+\citet{negative} & Spectral motivation for sign reversal. &
+A local norm bound does not prove a task-level improvement.\\[3pt]
+\citet{deltaproduct} & Householder-product precedent. &
+Our two-dimensional blocks are a restricted construction.\\[3pt]
+\citet{mamba3} & Current state-space research context. &
+No large-scale result is borrowed as our own.\\[3pt]
+\citet{theorymind} & Learning models of others. &
+The simulator does not test general theory of mind.\\[3pt]
+\citet{cirl} & Assistance under uncertain interests. &
+Our one-step policy is not a CIRL solver.\\[3pt]
+\citet{offswitch} & Deference to intervention. &
+Permission is an external mask, not learned deference.\\[3pt]
+\citet{inequity} & Social objectives affect behavior. &
+No strategic social dilemma is studied here.\\[3pt]
+\citet{wikitext} & Corpus research provenance. &
+Byte-window scores are not official word perplexities.\\[3pt]
+\citet{longhorn} & Proximal online regression precedent. &
+The protected metric is an added regularizer; this is not a reproduction.\\[3pt]
+\citet{deltanet} & Error-correcting matrix memory and parallel training. &
+Our reference scan is not its optimized training algorithm.\\[3pt]
+\citet{miras} & Memory objectives and retention regularization. &
+We test a particular quadratic penalty, not a new general framework.\\[3pt]
+\citet{titans} & Learned memory and surprise-sensitive updates. &
+Our small linear memories have no deep inner network or momentum.\\[3pt]
+\citet{rwkv} & Decayed normalized weighted-value recurrence. &
+Our scalar evidence variant omits its token shift and receptance.\\[3pt]
+\citet{aaren} & Recurrent normalized aggregation and parallel scans. &
+Our input-conditioned discounts differ from its fixed-query recurrence.\\[3pt]
+\citet{ltt} & Independent calibration with simultaneous risk control. &
+Our guarantee assumes the specified randomized observation channel.\\[3pt]
+\citet{bernstein} & Finite-class empirical Bernstein upper bounds. &
+Independent episodes, rather than individual time steps, are sampled.\\[3pt]
+\citet{dreamer} & Learning from imagined consequences and real experience. &
+Our controller is analytic; no Dreamer actor or visual world model is trained.\\[3pt]
+\citet{dagger} & Policy-induced observation distributions. &
+Our replay uses outcome labels and inherits no imitation-learning guarantee.\\[3pt]
+\citet{preferenceekf} & Current active preference-model inference. &
+Our four effect estimates are not a posterior over neural parameters.\\[3pt]
+\citet{bayesplausibility} & Expected posterior consistency. &
+Our projection constrains marginals, not the full joint posterior.\\
+\citet{mesanet} & Direct antecedent of the ridge recurrence. &
+The core memory algebra is established prior work, not our architectural invention.\\[3pt]
+\citet{kla} & Probabilistic recurrent sequence inference. &
+Our discounted regression is not its process-noise filter or a reproduction.\\[3pt]
+\citet{linearattention} & Recurrent key--value aggregation. &
+Neither geometry control reproduces that paper's full architecture.\\[3pt]
+\citet{exactdelete} & Retained-data comparison for removal. &
+We prove only equality of fixed-record sufficient statistics.\\[3pt]
+\citet{truedelete} & Limits of deletion claims under adaptive dependence. &
+Our factor identity is not a privacy guarantee.\\
+\citet{entnet} & Direct precedent for separate recurrent states with shared updates. &
+Our routing and reset semantics are supplied, not learned content gates.\\[3pt]
+\citet{rims} & Selective modular recurrence and sparse communication. &
+Our exact inference isolation excludes cross-address communication.\\[3pt]
+\citet{alphaedit} & Preserving knowledge through constrained parameter edits. &
+We reset runtime states and perform no parameter-editing experiment.\\
+\citet{proper} & Strict propriety and the obstruction to automatic agreement. &
+Expected score under one's own belief is not another participant's welfare.\\[3pt]
+\citet{bayessequence} & Established sequence mixing and likelihood dominance. &
+The constituent neural experts need not include the true environment.\\[3pt]
+\citet{softbayes} & Stronger comparison classes for online mixtures. &
+Our finite proposal set is not a Soft-Bayes reproduction or switching-expert guarantee.\\
+\bottomrule
+\end{longtable}
+
+\section{Sanity expectations}
+
+At initialization, each action is beneficial with
+probability $1/2$ and permitted with probability
+$0.85$. A fully informed agent has some helpful
+permitted option with probability
+$1-(1-0.5\cdot0.85)^4$, approximately $0.89$.
+Its positive benefit rate should therefore
+be near $0.89$, with a smaller weighted utility
+after cost. The measured oracle is consistent
+with this rough expectation.
+
+Indiscriminate assistance is unrelated to the
+unseen binary effect, so its expected other
+benefit is zero and helper cost makes
+expected utility negative. Abstention has
+exactly zero benefit, cost, and utility.
+These references help catch sign errors
+or hidden information leakage in the
+decision evaluation.

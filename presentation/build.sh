@@ -7,7 +7,7 @@ output="${1:-$presentation_dir/rebis-philosophy.pdf}"
 
 browser="${CHROMIUM:-}"
 if [[ -z "$browser" ]]; then
-  browser="$(find "$HOME/.kaos/browser" -type f \( -name chromium -o -name chrome-headless-shell \) -perm -111 2>/dev/null | head -1 || true)"
+  browser="$(find "$HOME/.kaos/browser" -type f \( -name chromium -o -name chrome -o -name chrome-headless-shell \) -perm -111 2>/dev/null | head -1 || true)"
 fi
 if [[ -z "$browser" ]]; then
   browser="$(command -v chromium 2>/dev/null || true)"

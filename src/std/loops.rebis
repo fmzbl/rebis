@@ -19,7 +19,10 @@
 ;
 ; Structural module: no prompt text — the value, the step, and the stop rule are
 ; caller parameters.
+; Context integration: std-context-loop.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-loop value step stop) — iterate `step` until `stop` answers 1.
   ;
   ;   value   the current subject. On the first call the seed; thereafter the
@@ -36,7 +39,7 @@
   ;
   ; Example:
   ;   (std-loop rough-draft tighten short-enough)
-  (_ std-loop ([Loop] (var A) (-> (var A) (var A)) (-> (var A) Verdict)) (var A))
+  (_ std-loop ([Loop] (? A) (-> (? A) (? A)) (-> (? A) Verdict)) (? A))
   (~ std-loop (value step stop)
     (% (stop value)
        value
@@ -63,11 +66,31 @@
   ; Example:
   ;   (std-stabilize rough-draft tighten std-agreed)
   (_ std-stabilize
-     ([Stabilize] (var A) (-> (var A) (var A)) (-> ([Pair] (var A) (var A)) Verdict))
-     (var A))
+     ([Stabilize] (? A) (-> (? A) (? A)) (-> ([Pair] (? A) (? A)) Verdict))
+     (? A))
   (~ std-stabilize (value step same)
     (= stepped (step value)
       (% (same value stepped)
          stepped
          (std-stabilize stepped step same))))
+
+  ; (std-context-loop scope query step stop) — Seed a judged loop from one selected tree. Step and stop receive the current value.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   step   one-argument macro producing the next value of the loop.
+  ;   stop   one-argument gate macro over the current value; 1 stops before the next step.
+  ;
+  ; Example:
+  ;   (std-context-loop scope query step stop)
+  ; Cost: The existing loop cost; selection adds no calls.
+  (~ std-context-loop (scope query step stop)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (
+      std-loop
+      selected
+      ,step
+      ,stop)))
 )

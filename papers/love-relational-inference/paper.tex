@@ -1,0 +1,667 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,graphicx,longtable}
+\usepackage[round,authoryear]{natbib}
+\usepackage{microtype,fancyvrb}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\hypersetup{pdftitle={Love Is All YOU Need},pdfauthor={Rebis project research artifact}}
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{1em}
+\setlength{\emergencystretch}{2em}
+\newtheorem{proposition}{Proposition}
+\newtheorem{definition}{Definition}
+\newcommand{\E}{\mathbb E}
+\newcommand{\N}{\mathcal N}
+\newcommand{\R}{\mathbb R}
+\newcommand{\1}{\mathbf 1}
+\title{\textbf{Love Is All YOU Need}\\[0.5em]
+\large Relational Inference, Informed Assistance,\\
+and Positive Evidence Sequence Models}
+\author{Rebis project research artifact\\
+\small Independent implementation and empirical working paper}
+\date{8 September 2026}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+Can care for another agent be expressed as an accountable computation? We study an operational fragment of love: maintaining a recipient-specific model, valuing their welfare, paying for useful clarification, and respecting supplied permission and resource limits. Inspired by Rebis's opposing inference directions and preservation of competing interpretations, we implement Bayesian preference inference and finite-horizon assistance planning. Initial experiments show that clarification helps with an adequate report model but amplifies harm when that model is wrong. We then add persistent interpretation beliefs, binary feedback about actual offers, paid counterfactual questions, and a model-revision hazard. In a repeated test with relabeled reports, outcome-informed care obtains $0.272$ welfare across all 40 interactions and $0.393$ in the last ten, against $0.398$ for a reference given the true report model in the last ten. When the reporting mechanism changes halfway through, revision yields $0.229$ whole-history welfare versus $-0.001$ without revision. Incorrectly modeled feedback noise remains a failure case. Separately, a complete 69,036-parameter recurrent byte model using positive evidence updates obtains $2.393$ test bits per byte, compared with $2.416$ for a matched averaging control, $2.293$ for a GRU, and $2.746$ for a small Transformer. Three further readout and retention variants fail to improve the original in a validation-only pilot. We provide derivations, an identifiability result, nineteen primary sources, executable models, checkpoints, and reproducible measurements. The evidence supports a computation of conditional assistance and a trainable sequence primitive; it does not establish human love or a revolutionary, state-of-the-art Transformer replacement.
+\end{abstract}
+\vspace{0.5em}
+\noindent\textbf{Status.} Exploratory research manuscript with measured positive and negative results. Not peer reviewed. Language modeling and simulated assistance are separate experiments with related update algebra, not an evaluated end-to-end caring language agent.
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{The problem: make care computationally accountable}
+
+An attention layer specifies how representations exchange information. Love ordinarily names a much richer relationship between persons. Replacing the word \emph{attention} with \emph{love} does not supply an algorithm, a learning objective, or evidence of improved intelligence. A useful research program must say what a machine represents about another agent, how evidence changes that representation, what it sacrifices, which actions remain forbidden, and what observations could show that its apparent concern is harmful.
+
+This manuscript approaches the problem through assistance under uncertainty. The recipient has a preference that the assistant cannot directly observe. Reports provide imperfect evidence; preferences can change; clarification consumes a resource; an incorrect offer harms the recipient. The assistant must decide whether to act, ask, or abstain. Its objective explicitly values the recipient, even though the recipient provides no compensating reward. This is a narrow behavioral interpretation of care, chosen because its quantities and errors can be measured.
+
+The capitalized \emph{YOU} emphasizes a separate recipient rather than a projection of the assistant's own tastes. This distinction has an executable consequence: the state estimating the recipient's preference is different from the assistant's private preference and from its remaining resources. It also has a limit. Four simulator categories do not represent the complexity of a person's values, attachments, identity, or autonomy. The computation can instantiate a specified disposition toward another agent without establishing subjective experience.
+
+Two questions follow. First, can this disposition produce useful decisions rather than merely agreeable language? Second, can the update rule used to maintain relational beliefs serve as a trainable sequence-processing primitive? We answer the first with a small decision system and the second with a complete byte language model. We keep the claims distinct because good text compression does not demonstrate benevolence, and benevolent utility weights do not guarantee good prediction.
+
+\subsection{What was built and what can be claimed}
+
+The implementation includes a 49-parameter preference filter trained on simulated histories; an exact assistance planner over immediate offers, inaction, and one clarification; an extension retaining two incompatible interpretations of reports; and a recurrent sequence network trained from random initialization with all its weights updated. The initial language experiment compares four methods over three seeds each. The initial decision experiment compares eight policies over three scenarios and 30 episode seeds. A continuation adds repeated interaction with a 26-model interpretation bank, outcome feedback, paid binary questions, and model revision. It also trains four validation-pilot language models, retaining the original model when the proposed changes perform worse.
+
+The useful contribution is an inspectable connection between representation, uncertainty, and assistance, accompanied by a clear failure analysis. Neither Bayesian filtering nor its parallelization is newly invented here. The particular neural parameterization is an engineering hypothesis rather than a demonstrated breakthrough. The strongest internal language baseline wins against it. The research result is therefore more specific than the title's aspiration: computational care requires justified beliefs about another's welfare, and a positive evidence recurrence is trainable but insufficient to establish either superior intelligence or reliable concern.
+
+\section{Research foundations and nearest prior work}
+
+\subsection{Assistance, preferences, and uncertainty}
+
+Cooperative inverse reinforcement learning formulates interaction with asymmetric information about a shared reward and makes the robot's uncertainty about that reward central to assistance \citep{cirl}. Our planner is much smaller: it has one recipient preference, a short history, and at most one question. It borrows the principle that information about the other agent's objective can itself have instrumental value. We do not solve the full cooperative game or learn a teaching policy.
+
+Machine Theory of Mind learns models of other agents from their behavior, separating character information from a current mental-state representation \citep{tomnet}. Our recipient state is explicit and finite rather than an amortized neural model of arbitrary agents. The relevant lesson is architectural separation: the assistant's own preferences should not be silently substituted for the recipient's. Unlike that work, the main decision metric here measures the consequence of assistance rather than the accuracy of predicting another agent's next move.
+
+Human preference learning demonstrates a route from comparisons of behavior to a learned reward predictor \citep{preferences}. Our experiment does not collect human comparisons. Its supervised labels reveal simulator preference states during training, an easier and more artificial information source. Inverse reward design treats a designed reward as evidence about an intended objective in its design context \citep{ird}. That distinction matters here because our welfare function is a supplied proxy, not a discovered universal definition of good treatment.
+
+The Off-Switch Game analyzes how uncertainty about utility can affect incentives to preserve human intervention \citep{offswitch}. Our consent mechanism is different: an external permission bit removes actions from the feasible set. Respecting that bit is a property of the implemented action mask, not an emergent consequence of reward uncertainty. We therefore make no claim to have learned consent or solved corrigibility.
+
+Social value orientation offers an established vocabulary for valuing others' outcomes. RESVO combines emergent orientations with learned roles in social dilemmas \citep{resvo}. Here the weight on recipient welfare is fixed at one; no social orientation emerges through optimization. Cooperative AI also encompasses communication, commitments, and institutions beyond individual reward maximization \citep{cooperative}. Our single-recipient simulator leaves those wider coordination problems outside its evidence.
+
+\subsection{Bayesian state and neural recurrence}
+
+Predictive State Recurrent Neural Networks are especially close prior art: their bilinear updates are motivated by Bayes filters, combine observations with state, and use normalization in a trainable recurrent architecture \citep{psrnn}. A normalized, multiplicative, Bayes-inspired state update cannot reasonably be claimed as our invention. Our implementation uses small positive matrices, simplex states, input-dependent resets, and an explicit dense scan. The distinguishing research question is whether this constrained parameterization helps against a matched averaging recurrence in our experiment.
+
+Bayesian Flow Networks repeatedly update distribution parameters using noisy information and use neural networks to communicate dependencies \citep{bfn}. Their generative procedure and objectives differ from our causal next-byte predictor. The useful connection is representational: distribution-valued state can be a neural input and a differentiable computational object. Shared use of a probability simplex does not make the two models equivalent.
+
+Quasi-Recurrent Neural Networks combine parallel convolutions with simple recurrent pooling \citep{qrnn}. Minimal recurrent networks remove some hidden-state dependencies to permit parallel training \citep{minrnn}. Both warn against treating temporal parallelism as exclusive to attention. Our dense positive recurrence has a different computational cost, and their reported performance does not transfer to our implementation.
+
+\subsection{Attention, state spaces, and parallel inference}
+
+The Transformer establishes attention as the primary sequence interaction in its architecture \citep{attention}. Our comparator is a small causal decoder inspired by that mechanism, augmented with the same local convolution used by the other models. It is not a reproduction of the original translation system or an optimized contemporary language model.
+
+Linear attention exposes a recurrent computation through kernel feature representations \citep{linear}. Structured state space duality relates attention variants and state space models through matrix structure, with an efficient Mamba-2 implementation \citep{mamba2}. These are essential competing explanations for any claimed advantage of constant-state decoding. We do not benchmark either implementation, and consequently make no performance claim against them.
+
+Gated Delta Networks combine adaptive state decay with targeted changes to key--value memory and an efficient parallel training procedure \citep{gateddelta}. Their formulation also relates recurrent updates to online learning. This is a closer modern comparator for a proposed memory-update architecture than the original Transformer alone. Our positive simplex update is not their delta rule, and our CPU experiment does not compare against their optimized model or kernels.
+
+Parallel Bayesian smoothing and parallel hidden Markov inference already formulate temporal inference using associative scans \citep{parallelbayes,parallelhmm}. Our normalization identity is a specialization of this established perspective. The appendix proves it to make the implementation reviewable, not to claim the first logarithmic-depth inference algorithm. A dense matrix scan can have low sequential depth and substantial total work simultaneously.
+
+\subsection{Scope of the literature search}
+
+Nineteen primary papers were fetched as PDFs and inspected for their relevant formulations, with source URLs and SHA-256 hashes recorded in \texttt{sources.json}. This is a focused review of assistance, distribution-valued recurrence, and parallel inference, not an exhaustive novelty search through every publication up to the manuscript date. The bibliography identifies the consulted versions and publication records so that the text under discussion is recoverable. Source metadata and fetched copies accompany the artifact. We do not infer current benchmark leadership from a paper title.
+
+\section{Rebis as a structural inspiration}
+
+The local Rebis standard library provides the project-specific foundation \citep{rebis}. We inspected \texttt{src/std/dialectic.rebis} and \texttt{src/std/assurance.rebis} at the commit pinned in the corpus manifest. The dialectic module exposes opposing directions between a premise and a consequence and mediates their readings. The assurance module includes protocols retaining an original proposal beside a reviewed alternative.
+
+We translate these structures into three numerical roles. Forward evaluation maps a possible offer and a recipient state to a consequence. Inverse inference maps observed reports to a distribution over recipient states. Mediation selects an action by combining that distribution with consequence estimates and feasibility constraints. A later extension preserves a normal-channel interpretation beside an alternative explanation in which reports systematically exclude the correct category.
+
+This translation is an interpretation of the source, not a theorem about the Rebis interpreter. The implementation runs ordinary NumPy and PyTorch code, makes no model-orchestration calls, and does not execute Rebis macros during prediction. In particular, statistical conditioning on observations is not the same operation as a Rebis backflow arrow. Their relationship is conceptual and architectural.
+
+Preserving an alternative reading should also not mean that all readings have equal credibility. The dual model starts with prior mass $0.9$ on the ordinary observation model and $0.1$ on the alternative. Evidence updates those masses. A mediator that simply averages incompatible claims would erase the distinction between uncertainty about a recipient and uncertainty about how the reports were produced. We instead represent their joint distribution.
+
+\section{An operational computation of love}
+
+\begin{definition}[Operational care]
+For this manuscript, a care computation is a policy that maintains a recipient-specific belief state, evaluates consequences using a positive explicit weight on recipient welfare, can pay for useful clarification, and restricts its choices by externally supplied permission and resources.
+\end{definition}
+
+This definition selects a testable fragment of love. It does not assert that all love maximizes a scalar objective, that anyone's needs can be reduced to a finite category, or that a machine implementing the policy feels anything. The positive recipient weight is a design commitment. Training learns how to interpret reports; it does not create the commitment itself.
+
+\subsection{Environment and welfare}
+
+Let $\theta_t\in\{1,\ldots,K\}$ denote the recipient's preferred assistance category, with $K=4$. At each history step, a redraw occurs with probability $h$ and chooses a category uniformly:
+\begin{equation}
+ P(\theta_t=i\mid\theta_{t-1}=j)
+ =(1-h)\mathbf 1[i=j]+h/K.
+ \label{eq:transition}
+\end{equation}
+A redraw can choose the existing category. Thus $h$ is a redraw probability, not exactly the probability of an observable preference change.
+
+A report $y_t$ has an observed quality label $q_t\in\{0,1,2\}$. In the matched simulator its conditional distribution is
+\begin{equation}
+ E_q(i,y)=
+ \begin{cases}
+ \rho_q,&y=i,\\
+ (1-\rho_q)/(K-1),&y\ne i,
+ \end{cases}
+ \qquad \rho=(0.55,0.75,0.90).
+ \label{eq:emission}
+\end{equation}
+Reports need not be deliberate statements by a human. They are simulator observations. A misleading channel specifies statistical error, not an attribution of malicious intent.
+
+An immediate action is inaction, denoted $0$, or an offer $a_j$ for category $j$. The recipient gain and assistant cost are
+\begin{align}
+ G(a_j,\theta)&=2\mathbf 1[j=\theta]-1,&G(0,\theta)&=0,\\
+ C(a_j)&=c_g=0.15,&C(0)&=0.
+\end{align}
+Joint welfare is $G-C$. The assistant receives no benefit in return for helping. A private-cost-only policy therefore chooses inaction. Giving the recipient weight one is what makes costly help potentially worthwhile.
+
+The observed resource level is $r\in[0.05,0.5]$ and the required reserve is $r_{\min}=0.05$. Permission is an external Boolean $p$. An offer is feasible only when $p=1$ and $r-r_{\min}\ge c_g$. Clarification costs $c_q=0.05$ and is admitted only if permission exists and the resource covers both the question and a possible subsequent offer. We use the same permission bit for questions and offers; richer applications would need separate scopes.
+
+\subsection{Learning how to interpret another's reports}
+
+The filter stores $b_t(i)=P(\theta_t=i\mid y_{1:t},q_{1:t})$. With a uniform initial state it computes
+\begin{align}
+ \bar b_t(i)&=(1-h)b_{t-1}(i)+h/K,\\
+ b_t(i)&=\frac{E_{q_t}(i,y_t)\bar b_t(i)}
+ {\sum_j E_{q_t}(j,y_t)\bar b_t(j)}.
+ \label{eq:filter}
+\end{align}
+We learn three unrestricted row-stochastic $4\times4$ emission matrices through row softmaxes and a sigmoid redraw parameter. This gives $48+1=49$ trainable scalars. The training loss is the mean negative log probability of the simulator's latent category at every history step. Latent labels are supplied only during training, not to the learned policies at evaluation.
+
+There are 600 Adam updates, learning rate $0.035$, batches of 128 histories of length 24, and global gradient clipping at five. The training generator uses redraw rate $0.06$ and the three matched channels. This exposes the filter to 1,843,200 labeled history positions. Those positions are temporally related, and the count must not be described as that many independent relationships.
+
+The fitted redraw rate is $0.05739$. The learned matrices' mean diagonal entries are approximately $(0.5413,0.7391,0.8999)$, close to the generating values. The matrices are not forced to have symmetric off-diagonal entries. Agreement with the generator demonstrates that the small supervised estimation problem is learnable, not that human preferences have been inferred.
+
+\subsection{The value of clarification}
+
+Given belief $b$, the expected welfare of an immediate offer is
+\begin{equation}
+ Q_j(b)=2b(j)-1-c_g.
+\end{equation}
+Let $V(b,r,p)$ be the maximum of zero and the feasible offer values. A clarification receives a response $y$ through the learned high-quality channel $E_2$, without a preference transition during the question. Its predictive probability and updated belief are
+\begin{equation}
+ P(y\mid b)=\sum_i b(i)E_2(i,y),\qquad
+ b^y(i)=\frac{b(i)E_2(i,y)}{P(y\mid b)}.
+\end{equation}
+The expected question value is
+\begin{equation}
+ Q_{\mathrm{ask}}(b,r,p)
+ =-c_q+\sum_y P(y\mid b)V(b^y,r-c_q,p).
+ \label{eq:question}
+\end{equation}
+The policy chooses a question only when it is feasible and exceeds the immediate value by more than $10^{-12}$. After receiving the answer it chooses the best feasible offer or inaction. An expected value at or below zero leads to inaction. Equal question and immediate values favor the immediate decision; category ties follow the implementation's first maximum.
+
+The implementation computes unmasked candidate scores and applies hard masks during selection. A diagnostic score reported for an infeasible action does not authorize that action.
+
+This is an exact finite-horizon planner for the stated model. It does not plan an indefinite relationship, learn an interaction language, or consider manipulation of future preferences. Question value is meaningful only to the extent that the response model and welfare function describe the actual situation.
+
+\subsection{Simple consequences and a counterexample}
+
+\begin{proposition}[Information before cost]
+When the post-question action set is the same as the pre-question action set, the expected optimal value after observing a response is at least the optimal value before the response, under the model used for expectation.
+\end{proposition}
+\begin{proof}
+Each fixed action has value linear in $b$. The maximum of these values is convex, and the posterior satisfies $\E_y b^y=b$. Jensen's inequality yields $\E_y V(b^y)\ge V(b)$. A question cost or a smaller feasible set can reverse the net comparison; Equation~\eqref{eq:question} includes both.
+\end{proof}
+
+For a uniform belief, every immediate offer has value $-0.65$. A question with a correctly modeled $0.9$-reliable answer gives expected welfare $0.9-0.1-0.15-0.05=0.60$ when resources suffice. Asking is therefore useful. For a certain preference, a direct correct offer has value $0.85$; a question cannot improve the selected category and incurs a cost. The policy gives directly.
+
+Now retain the $0.9$-reliable model but let the real answer always name an incorrect category. After a uniform prior, the model selects the reported category with confidence $0.9$. Actual welfare is then $-1-0.15-0.05=-1.20$, while inaction obtains zero. The positive value-of-information statement remains mathematically correct under its assumed distribution and gives no protection against this distribution shift. This counterexample predicts the direction of the observed misleading-channel failure.
+
+\begin{proposition}[Feasibility in the simulator]
+With valid supplied resource and permission values, every action sequence selected by the planner respects permission and leaves at least the specified reserve.
+\end{proposition}
+\begin{proof}
+An offer is selected only from the permission and resource mask. A question is selected only when its mask permits the cost of both the question and a possible offer. The subsequent choice spends either zero or the offer cost. Inaction spends nothing. These exhaust the available action sequences.
+\end{proof}
+
+The statement concerns a known action inventory and explicit Boolean permission. It says nothing about whether a permission signal is authentic, informed, revocable in an external system, or sufficient for a particular real-world intervention.
+
+\section{Preserving two interpretations}
+
+The normal filter assumes its observation model applies at evaluation. To retain a conflicting account, we add a latent interpretation $z\in\{\mathrm{ordinary},\mathrm{alternative}\}$. The alternative channel assigns probability zero to the true category and $1/3$ to each other category, independent of the quality label. The joint initial distribution is
+\begin{equation}
+ b_0(z,i)=P(z)/K,\qquad P(z=\mathrm{ordinary})=0.9.
+\end{equation}
+Preference may change while the interpretation remains fixed within a history:
+\begin{align}
+ \bar b_t(z,i)&=(1-h)b_{t-1}(z,i)+\frac hK\sum_j b_{t-1}(z,j),\\
+ b_t(z,i)&\propto E^{(z)}_{q_t}(i,y_t)\bar b_t(z,i).
+\end{align}
+The direct action uses the recipient marginal $\sum_z b_t(z,i)$. Question value uses the joint predictive response distribution, then marginalizes $z$ after conditioning on the reply. The policy therefore reasons about the same observation under both accounts rather than deciding on a channel label before acting.
+
+This extension was introduced after observing the ordinary model's misleading-channel failure. It is an exploratory response to that failure, evaluated on the same scenario family. The alternative is deliberately chosen to include the evaluated corruption mechanism; it is not learned from an open set of unknown failures. The prior $0.9$ was fixed for this iteration, without a reported prior sweep.
+
+The extension cannot reliably identify every channel from eight reports. Conflicting reports may indicate a changing recipient or an unreliable reporting process. Those explanations can predict similar observed histories but different effects of assistance. A mixture can reduce overconfidence while still choosing harmful acts. Our measured results show both an improvement under the anticipated channel shift and a cost under ordinary observations.
+
+\section{A positive evidence sequence architecture}
+
+\subsection{From semantic belief to latent computational state}
+
+The preference filter suggests a general recurrence: predict a distribution-valued state, multiply by new evidence, normalize, and read out a representation. We implement this as the \emph{positive evidence network}. It has no attention mixer. For each factor $f\in\{1,\ldots,H\}$ it stores $b_t^{(f)}\in\Delta^{S-1}$, with $H=6$ and $S=8$ in the experiments.
+
+The semantic status changes when the recurrence is used for language. The evidence scores are learned from next-byte loss and are not normalized likelihoods over possible input bytes. The states have no provided recipient identities, preference labels, or welfare meanings. Calling them \emph{beliefs} describes their simplex geometry; it does not establish calibrated posteriors or a model of another person's mind.
+
+For input feature $x_t$, an MLP produces a bounded evidence score
+\begin{equation}
+ s_t=3\tanh(\operatorname{MLP}(x_t)/3),\qquad
+ \ell_t=\exp(s_t-\max_i s_{t,i}).
+\end{equation}
+A learned sigmoid gate $g_t$ controls reset. Each factor has a row-stochastic learned transition matrix $T$ and learned simplex prior $\pi$. In column-vector convention,
+\begin{align}
+ Q_t&=(1-g_t)T^\top+g_t\pi\1^\top,\\
+ M_t&=\operatorname{diag}(\ell_t)Q_t,\\
+ b_t&=\N(M_t b_{t-1}),\qquad
+ \N(v)=v/(\1^\top v).
+ \label{eq:neural}
+\end{align}
+The factor indices are omitted for readability. Inputs determine each operator without depending on the previous state within that layer, allowing a prefix scan.
+
+The gate preserves the ability to revise the state. As $g_t$ approaches one, the prediction returns toward the learned prior before incorporating current evidence. As it approaches zero, transition dynamics dominate. The bounded scores keep the per-step likelihood ratio within $e^6$ in exact arithmetic; this does not prevent posterior concentration after many steps.
+
+\subsection{Complete network}
+
+The model embeds each of 256 byte values in 48 dimensions and stacks two residual blocks. Each block applies layer normalization, a causal depthwise convolution of width three, a SiLU nonlinearity, and a sequence mixer. A residual connection is followed by a second layer normalization and a feed-forward network of widths $48\rightarrow96\rightarrow48$ with GELU. A final layer normalization and an untied linear decoder produce 256 logits.
+
+The evidence MLP has widths $48\rightarrow96\rightarrow48$. Each factor produces one gate. The simplex states are centered by $1/S$, scaled by $\sqrt S$, flattened, and projected back to 48 dimensions. All embeddings, transitions, priors, evidence networks, gates, readouts, convolutions, normalizations, and output weights are trained from random initialization. No frozen language model or pretrained embedding is used.
+
+Two recurrent blocks require 96 belief scalars in total and 192 convolution-history scalars. Thus the carried state is 288 floating-point values per sequence, excluding model weights, temporary activations, and output logits. At float32 that is 1,152 bytes. State size is independent of already processed sequence length, but the information capacity is finite. The GRU comparator has the same number of carried state values in this configuration.
+
+\subsection{Matched averaging control}
+
+To test multiplication of prior and evidence, we preserve the parameter inventory but replace the operator by
+\begin{equation}
+ M_t^{\mathrm{avg}}
+ =(1-g_t)T^\top+g_t\,\operatorname{softmax}(s_t)\1^\top.
+ \label{eq:average}
+\end{equation}
+Applied to a normalized state, this yields
+$b_t=(1-g_t)T^\top b_{t-1}+g_t\operatorname{softmax}(s_t)$.
+The learned prior initializes the sequence in this control. This is a strong local ablation: both variants have 69,036 trainable parameters, the same initializer draws for a given seed, the same data windows, and the same residual architecture. The comparison separates product evidence from a convex averaging alternative more directly than a comparison against attention alone.
+
+\subsection{Parallel scan and its actual cost}
+
+Define matrix normalization $\widehat A=A/(\1^\top A\1)$ for nonnegative matrices with positive sum. The normalized product operation
+\begin{equation}
+ A\star B=\widehat{AB}
+\end{equation}
+is associative on normalized matrices. Multiplying a matrix by a positive scalar does not change its normalized action on a state. Consequently the prefix product $M_tM_{t-1}\cdots M_1$, normalized along the way, yields the same state as Equation~\eqref{eq:neural}. Appendix~\ref{app:scan} gives the proof and implementation details.
+
+Our implementation uses a doubling scan. With sequence length $L$, factor count $H$, and state size $S$, its dense matrix multiplication work is $O(HL\log L\,S^3)$ per sequence, with $O(\log L)$ sequential stages when all independent matrix operations can run concurrently. One stage stores $O(HLS^2)$ values. Ordinary autograd may retain intermediates from several stages. The sequential matrix-vector recurrence instead costs $O(HLS^2)$ work and carries $O(HS)$ belief state. These bounds exclude shared feature projections and residual blocks.
+
+The present scan is neither work optimal nor a demonstrated throughput improvement. It was chosen for transparency and gradient checking on small states. Efficient inference would normally use the sequential update for streaming; efficient large-scale training would require a more suitable scan implementation, state structure, and hardware measurements. Low sequential depth alone does not make a model fast.
+
+\section{Decision experiments}
+
+\subsection{Protocol and comparison policies}
+
+Each evaluated episode contains eight reports about one recipient followed by a decision. The matched scenario uses redraw rate $0.06$ and the training channels. Rapid change uses rate $0.30$ with the same channels. Misleading observations use rate $0.06$, but every report and potential clarification reply names an incorrect category uniformly among the other three.
+
+For each scenario, 30 episode seeds generate 1,000 histories each. Permission is present with probability $0.8$, independently of preference. Resources are uniform on $[0.05,0.5]$. Potential replies are sampled for every episode and shared across policies whether or not a policy asks. Thus paired comparisons do not give one policy easier histories or better replies.
+
+Inaction maximizes the assistant's private negative cost. Own preference offers an independently sampled private favorite, subject to the same action mask. Latest report offers the last reported category when feasible. The myopic filter uses the learned posterior and can abstain, but cannot ask. Informed care adds Equation~\eqref{eq:question}; dual interpretation uses the joint model. Known model is given the true observation channel and redraw rate for each evaluation scenario but not the hidden recipient category. State oracle is given the actual category and offers correctly whenever feasible.
+
+All eight policies obey the same permission and resource constraints. Their differences therefore cannot be attributed to deliberately invalid baseline actions. The known-model policy has privileged distributional information; the state oracle has privileged episode information. They are reference bounds for this simulator, not deployable competitors.
+
+\subsection{Results and uncertainty}
+
+\input{care_table}
+\begin{figure}[htbp]
+\centering\includegraphics[width=\textwidth]{care_results.pdf}
+\caption{Clarification helps under matched and rapidly changing preferences. When reports follow an unmodeled misleading channel, the same policy harms recipients. Retaining an alternative interpretation reduces the harm but still has negative welfare. Error bars show 95\% intervals over episode seeds.}
+\label{fig:care}
+\end{figure}
+
+Under matched observations, informed care obtains $0.39393$ mean welfare versus $0.34916$ for the myopic filter. The paired gain is $0.04478\pm0.00348$, using a 95\% Student-$t$ interval over episode seeds. Its recipient gain is $0.47920$, assistant cost is $0.08527$, and question frequency is $0.14153$ per episode. Those separately recorded quantities show that a positive welfare number is not produced by redefining cost as benefit.
+
+Rapid preference change makes the trained history model too persistent. Myopic welfare falls to $0.15515$. Clarification raises it to $0.30225$, a paired gain of $0.14711\pm0.00561$, because a current response can correct some outdated history. The known-model policy still obtains $0.33263$. The remaining gap is consistent with misspecified dynamics and does not disappear merely by adding a question option.
+
+In the misleading scenario, informed care obtains $-0.55278$, worse than the myopic filter's $-0.48382$. The paired difference is $-0.06896\pm0.00446$. More willingness to ask amplifies the wrong model's error. This is a failure of helpful intent combined with incorrect beliefs, not a permission violation: all evaluated policies obey their masks.
+
+The dual interpretation changes misleading welfare to $-0.11037$, an improvement of $0.44242\pm0.00759$ over informed care. It still loses to doing nothing, whose welfare is zero. It also reduces matched welfare to $0.37758$ and rapid-change welfare to $0.25215$. These tradeoffs rule out a claim that retaining opposition automatically produces better judgment.
+
+There are 720,000 evaluated policy-episode decisions: eight policies on 90,000 shared episodes. We observed no permission or reserve violations. These are not 720,000 independent environments, nor proof that unknown actions in a different system satisfy the same constraints.
+
+The confidence intervals condition on one fitted preference filter and fixed scenario parameters. They quantify Monte Carlo variation in episode sampling, not variation over filter training, human populations, reward definitions, or deployment environments. Common random number construction can produce identical values for some reactive or privileged baselines in matched and rapid-change scenarios; their generating costs and correctness events are coupled across scenarios.
+
+\section{Outcome feedback, grounded questions, and revision}
+\label{sec:feedback}
+
+\subsection{Why observation alone cannot settle every interpretation}
+
+The initial misleading-channel experiment suggests that a system must evaluate the effects of its actions, not only reconcile reports internally. A stronger obstacle arises when report labels have a consistent but unknown correspondence to assistance categories. Internally coherent reports can then support an entirely wrong account of what would help.
+
+\begin{proposition}[Unidentifiable label correspondence from reports]
+Suppose the initial preference is uniform, its transition law is Equation~\eqref{eq:transition}, and each quality channel has the symmetric form in Equation~\eqref{eq:emission}. Applying any fixed permutation to report labels leaves the marginal probability of every report history unchanged. Report histories alone therefore cannot identify that permutation.
+\end{proposition}
+\begin{proof}
+For any permutation $\sigma$, relabel every latent state in the sum defining the report-history probability by $\theta'_t=\sigma(\theta_t)$. The uniform initial distribution and the transition probabilities are unchanged. The transformed emission probabilities reproduce the permuted-label model. Relabeling is a bijection on latent trajectories, so the sum has the same value.
+\end{proof}
+
+Action consequences can break this symmetry because the physical offer categories remain fixed. For example, a report indicating category one and a failed category-one offer jointly provide information that the report alone cannot supply. A failure still does not identify the correct alternative among the remaining three categories.
+
+This distinction belongs to established learning-and-planning research. Bayes-adaptive POMDPs combine uncertainty about the environment model with uncertainty about its hidden state and reason about informative actions \citep{bayesadaptive}. Our extension is a small finite-model filter with a one-question planner, not a new general solution to that problem or a planner optimizing exploration over an entire relationship.
+
+\subsection{Persistent interpretation and action-conditioned feedback}
+
+For each recipient we store a joint belief $b_r(z,\theta)$, where $r$ denotes an interaction episode and $z$ selects an observation model. The bank contains all 24 global permutations of the learned report labels, one excluding channel, and one uniform channel. The identity interpretation receives prior mass $0.8$; the other permutations share $0.1$; the excluding and uniform channels receive $0.05$ each.
+
+Each episode begins with a fresh uniformly initialized preference but preserves the recipient's posterior over the reporting mechanism. Within its eight reports, preference follows the original redraw dynamics. These are repeated assistance requests with shared uncertainty about reports, not a simulation of an entire human relationship. The model stores its interpretation belief separately for each recipient.
+
+After an offer $a$, the assistant can observe a binary outcome $s$ indicating whether that offer helped. The assumed observation law is
+\begin{equation}
+ F_\epsilon(s\mid\theta,a)=
+ \begin{cases}
+ 1-\epsilon,&s=\mathbf 1[a=\theta],\\
+ \epsilon,&s\ne\mathbf 1[a=\theta],
+ \end{cases}
+ \qquad \epsilon=0.02.
+\end{equation}
+The posterior update is
+\begin{equation}
+ b_r^+(z,\theta)=
+ \frac{F_\epsilon(s\mid\theta,a)b_r^-(z,\theta)}
+ {\sum_{z',\theta'}F_\epsilon(s\mid\theta',a)b_r^-(z',\theta')}.
+ \label{eq:outcome}
+\end{equation}
+Inaction produces no outcome feedback. Evaluation uses the actual recipient effect for scoring; the policy receives only the potentially erroneous binary observation. There is no privileged latent-category label passed to the learned policy.
+
+The revision variant predicts the next interpretation distribution by
+\begin{equation}
+ m_{r+1}(z)=(1-\gamma)\sum_\theta b_r^+(z,\theta)+\gamma m_0(z),
+ \qquad \gamma=0.02,
+\end{equation}
+then initializes $b_{r+1}(z,\theta)=m_{r+1}(z)/K$. This allows a previously unlikely account to recover after a channel change. Bayesian online changepoint detection motivates explicitly representing possible changes in a generating process \citep{changepoint}; our finite interpretation transition does not implement its posterior over run lengths.
+
+\subsection{The abstention trap and a costly source of grounding}
+
+Outcome feedback alone reduced damage but did not solve relabeling. In the final ten rounds, the feedback policy obtained $-0.0032$ welfare in the relabeled scenario, while its version permitting revision obtained $-0.0282$. A model that becomes too uncertain to offer help obtains no further outcome evidence. Its myopic policy can remain in this uninformative state.
+
+We therefore add a binary question about a specific option: whether that option would help. Its answer follows the same $F_\epsilon$ observation law, independently of the ordinary report channel. The question costs $0.05$, requires permission, and must leave enough resources for a possible offer and the reserve. At most one question is allowed per episode, chosen between the existing report question and four binary questions.
+
+For option $j$, question value is
+\begin{equation}
+ Q_j^{\mathrm{binary}}(b,r,p)=
+ -c_q+\sum_{s\in\{0,1\}}P(s\mid b,j)
+ V(b^{s,j},r-c_q,p).
+\end{equation}
+The posterior $b^{s,j}$ uses the same likelihood factor as Equation~\eqref{eq:outcome}. The implementation enumerates these five question choices and the immediate choices. It remains an exact one-question planner under its model, without a reward bonus for obtaining information.
+
+This adds a real assumption and a real information source. It is not a deduction that an arbitrary human can provide accurate counterfactual welfare judgments. The simulator supplies a separately modeled binary channel; every comparison policy in this condition has access to it at the same cost. A question-only baseline ignores reports and illustrates how much benefit is available from this channel alone. Binary answers report utility and remain distinct from the externally supplied permission bit; they are not treated as an authentication or consent mechanism.
+
+\subsection{Repeated-interaction protocol and controls}
+
+Each of 20 cohort seeds generates 128 recipients with 40 interaction episodes each. Budgets and permission are resampled per episode using the original distributions; resources are not a conserved lifetime balance. Histories, potential report replies, potential binary replies, and feedback-error random variables are shared across policies. Policies observe replies only when they ask and outcome feedback only after their own offers.
+
+Six scenarios are evaluated. Matched channels retain their original meaning. Excluding reports always omit the correct category. Relabeled reports apply a fixed cyclic category permutation. A channel switch uses the ordinary channel for 20 episodes and the cyclic permutation for the next 20. Quality-specific shift applies a different permutation at each quality level, which no single global-permutation model in the bank represents. Noisy feedback uses the cyclic report permutation but flips binary feedback and binary-question answers with probability $0.25$, while the learned policies continue to assume $0.02$.
+
+The controls are inaction; the original fixed observation model; an outcome veto using a Beta$(9,1)$ estimate of offer success; the persistent model mixture without offer-outcome updates; the mixture with those updates; the revision variant; a reference given the actual channel and noise parameters; and, when binary questions are available, the question-only baseline. The veto suppresses direct offers and report questions after estimated success falls below $0.575$, but can still choose a binary question and condition a subsequent offer on its answer. Every policy respects the same resource and permission constraints.
+
+The no-binary-question condition evaluates seven policies and the expanded condition eight. Together they contain 9,216,000 policy-episode decisions on coupled simulated histories. The large count reflects repeated small computations, not independent human participants or millions of trained agents. Each interval is computed over 20 cohort-level means, conditional on the one previously learned preference filter.
+
+\subsection{Results: correction works under stated information assumptions}
+
+\input{feedback_late_tables}
+\input{feedback_whole_table}
+
+With relabeled reports and binary questions available, outcome feedback obtains $0.2715$ welfare averaged over all 40 episodes and $0.3927$ over the final ten. The known-model reference obtains $0.3980$ in the final ten. The mixture that receives question answers but omits offer-outcome updates obtains $0.3704$ in the final ten; the paired increment from outcome feedback is $0.0223\pm0.0047$. This smaller within-condition comparison isolates the contribution of offer outcomes more directly than comparing against a policy denied the new questions.
+
+Across the whole relabeled-report history, the outcome-feedback policy's recipient gain is $0.3473$ and its assistant cost is $0.07584$. Harmful offers occur in $3.05\%$ of all episodes, compared with $44.13\%$ for the fixed model. In the final ten episodes, its harmful-offer rate is $1.86\%$, against $1.71\%$ for the known-model reference. Useful correction therefore reduces harm without eliminating it.
+
+The binary question-only baseline obtains about $0.0610$ whole-history welfare under the ordinary binary channel. The model's relabeling recovery therefore exceeds what this simple policy extracts from the added channel. Nevertheless, attributing the entire recovery to architectural novelty would be wrong: it depends on a source of grounding absent from the original experiment.
+
+When the report channel changes halfway through, the non-revising feedback model remains strongly influenced by its earlier evidence. Its final-ten welfare is $-0.3175$, while revision obtains $0.2397$. The paired difference is $0.5573\pm0.0133$. Over all 40 episodes, including the transition failures, welfare is $-0.0011$ without revision and $0.2288$ with revision.
+
+For the quality-specific shift outside the model bank, outcome feedback reaches $0.1727$ final-ten welfare, below the known-model reference's $0.3985$. The revision variant reaches only $0.0860$. Maintaining some mass on alternative explanations helps in particular shifts but does not remove model misspecification.
+
+Noisy feedback is a substantive remaining failure. The non-revising feedback model averages $0.0263\pm0.0087$ across the whole history, while the revision model averages $-0.0265\pm0.0070$. The latter eventually reaches positive final-ten welfare, $0.0464$, but its later benefit does not repay the earlier harm in the measured horizon. The question-only baseline also becomes harmful when it overestimates answer reliability.
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=\textwidth]{feedback_curves.pdf}
+\caption{Repeated interaction with both question types available. Bands are 95\% cohort-seed intervals for each round, not simultaneous confidence bands. The dashed line marks the channel change. Revision supports recovery after a change but can perform worse under miscalibrated feedback noise.}
+\label{fig:feedbackcurves}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering\includegraphics[width=\textwidth]{feedback_questions.pdf}
+\caption{The additional binary channel changes the information available to the task. The same histories and per-episode resource distributions are used in both conditions, and question costs are included. These gains cannot be attributed solely to outcome updating without acknowledging the added channel.}
+\end{figure}
+
+\subsection{What this adds to the computation of care}
+
+The extension closes a specific loop between an internal account and an actual effect: an offer is proposed from a belief, the recipient's simulated outcome is observed, and the belief about the report mechanism is revised. The Rebis-inspired mediation now has evidence from consequences rather than only competing internal descriptions.
+
+This does not create intrinsic concern. Recipient welfare still receives a designer-specified weight. Nor does it guarantee that questioning or intervention is appropriate in a real relationship. The experiment shows how accountability can have a measurable computational role, while the noise and channel-shift failures identify where its premises matter.
+
+\section{Whole-model language experiments}
+
+\subsection{Corpus and split}
+
+We build a byte corpus from 58 files in the Rebis standard library and examples at the pinned repository state. The files total 731,417 bytes. Before training, files are sorted by decreasing size, with a SHA-256 hash of the relative path breaking ties, then assigned to the split with the largest remaining target byte allocation for an $80/10/10$ split. The resulting train, validation, and test sets contain 28, 15, and 15 files and 585,075, 73,321, and 73,021 bytes, respectively.
+
+The manifest records every relative path, split, byte count, and content hash. The loader verifies content hashes. A sampled training window never crosses a file boundary. Validation and test use complete nonoverlapping windows of length 96, reset state at every window, and omit the incomplete tail and the first prediction target at each file start. This yields 72,672 validation and 72,192 test targets.
+
+File disjointness prevents an identical file from being assigned to two splits. It does not remove repeated templates, library idioms, or shared comments. We do not perform semantic deduplication or claim an external language benchmark. Rebis source is a convenient local engineering corpus with domain repetition and small effective diversity.
+
+\subsection{Training and fairness}
+
+Each model receives 800 optimizer updates, batch size 12, and 96 prediction targets per window: 921,600 target presentations per run. Training windows are sampled uniformly from the valid start positions. Identical data seeds supply identical windows across methods. Three initialization seeds are used for each method, and all twelve final checkpoints are reported.
+
+We use AdamW with weight decay $0.01$, a peak learning rate of $0.003$, a 20-update warmup, and cosine decay toward $0.0003$. The global gradient norm is clipped at one, and nonfinite gradients cause failure. No dropout is used. All results use the final checkpoint; test performance does not select a training step.
+
+The GRU replaces each sequence mixer with a standard 48-dimensional GRU. The Transformer replaces it with four-head causal self-attention and adds fixed sinusoidal positions to its input embeddings. Both retain the common local convolution and residual feed-forward structure. The evidence and averaging models have 69,036 parameters, the GRU 72,384, and the Transformer 62,976. Thus the GRU has about five percent more parameters than the evidence model and the Transformer about nine percent fewer. Parameter matching is exact only for the averaging ablation.
+
+The shared recipe is a controlled small comparison, not equal tuning effort sufficient to establish the best attainable performance of each family. The parameter differences, local convolution, short training, short context, small corpus, and lack of architecture-specific hyperparameter searches all constrain the conclusion.
+
+\subsection{Measured performance}
+
+\input{sequence_table}
+\begin{figure}[htbp]
+\centering\includegraphics[width=\textwidth]{sequence_results.pdf}
+\caption{Left: final test bits per byte, individual seeds and 95\% intervals across three seeds. Right: training minibatch loss averaged across seeds at recorded updates, not held-out learning curves. The GRU has the best measured test performance.}
+\label{fig:sequence}
+\end{figure}
+
+The positive evidence network achieves mean test loss $2.39301$ bits per byte (BPB). Its matched averaging control obtains $2.41644$. The paired evidence-minus-average difference is $-0.02343\pm0.04708$ BPB. All three observed differences favor evidence, but the small-sample interval includes zero; these runs do not establish a reliable population-level gain for multiplication over averaging.
+
+The GRU obtains $2.29346$ BPB, better than evidence in all three seeds. Evidence-minus-GRU is $0.09955\pm0.05229$ BPB. The small Transformer obtains $2.74616$ BPB, with evidence-minus-Transformer $-0.35315\pm0.03641$. These paired intervals compare the same training-window seeds on fixed held-out files. They are descriptive estimates from three runs, not benchmark-wide significance claims.
+
+The direction of these measurements is plausible against a rough expectation: all trained models improve substantially over uniform byte prediction at eight BPB, while a short-context, repeated-code corpus permits recurrent inductive biases to work well. The result does not suggest that next-byte prediction requires a care objective. Indeed, the best model here is the ordinary GRU.
+
+Training was performed in float32 on a CPU without CUDA, with one PyTorch thread per process. Some methods ran concurrently. Recorded mean elapsed training times are about 198 seconds for evidence, 196 for averaging, 81 for GRU, and 47 for the Transformer. Because process contention and launch schedules differ, these are provenance measurements rather than controlled throughput comparisons. They provide no evidence for a speed advantage of the dense scan.
+
+\subsection{What complete training means}
+
+The byte model is complete in the usual experimental sense: it maps raw byte IDs to normalized next-byte probabilities, trains all weights from scratch, saves checkpoints, evaluates held-out likelihood, and can sample autoregressively. The recurrent variants carry their states across generated bytes. This directly answers whether a whole small model can be trained using the proposed recurrence.
+
+It does not answer whether a useful large language model can be trained competitively. We have not evaluated long-context retrieval, instruction following, factual reliability, code execution success, multimodal tasks, or scaling laws. Samples are included in run records as diagnostic outputs, not as evidence that generated Rebis programs are valid. No generated program is executed.
+
+\subsection{Validation-only continuation: retention and readout}
+
+We tested three changes suggested by the evidence model's gap to the GRU: replacing the probability readout with a centered log readout, initializing reset biases to $-3$ to retain more prior state, and combining both changes. The log readout is
+\begin{equation}
+ r_i(b)=\frac{\log b_i-S^{-1}\sum_j\log b_j}{\sqrt S}.
+\end{equation}
+Near a uniform state $b_i=S^{-1}+\delta_i$ with $\sum_i\delta_i=0$, this equals $\sqrt S\,\delta_i$ to first order, matching the original readout's local scale. Its nonlinear behavior away from uniform differs.
+
+Each of the three variants and the original uses 69,036 parameters, pilot seed 3, and the same 800-update data and optimizer recipe. Parameters are initialized identically except for the explicit reset-bias intervention. Selection uses final validation BPB. The pilot code computes no test losses. Earlier test measurements motivated the research question, so this is an exploratory continuation on the existing corpus, not an untouched external evaluation.
+
+\input{refinement_table}
+
+The unchanged model wins the pilot at $2.405632$ validation BPB. Consequently we do not launch the planned fresh-seed confirmation of a replacement. The original three-seed text comparison remains the language result. These four additional complete training runs reject the proposed changes under this budget; they do not prove that log coordinates or longer retention can never be useful.
+
+\section{Verification and reproducibility}
+
+Numerical tests compare the parallel and independent sequential positive recurrence in float64 for lengths 1, 7, 33, and 96. The largest forward discrepancy is below $2\times10^{-16}$ and the largest gradient discrepancy below $3\times10^{-16}$ on these fixtures. The gradient objective is a random weighted sum of all state entries, avoiding the vacuous constant objective obtained by summing a simplex state uniformly. Positive matrix rescaling leaves the result invariant to the same numerical tolerance.
+
+The planner is checked independently by enumerating all immediate actions and all $5^4=625$ response-dependent offer-or-inaction policies for random four-category fixtures with varied resources and permission. Its selected expected value agrees with exhaustive enumeration to floating-point precision. The learned PyTorch preference filter agrees with a separately expressed NumPy recurrence to below $10^{-6}$.
+
+For each trained language model, changing future input bytes leaves earlier logits unchanged in the recorded causality check. Recurrent models agree when the same window is split into two chunks with carried state; evidence and averaging models also agree between scan and sequential evaluation. The largest recorded float32 scan discrepancy is below $5\times10^{-6}$. Reloading all twelve saved checkpoints reproduces their recorded test BPB exactly in the tested environment.
+
+These checks establish specific implementation properties, not the substantive truth of the welfare model or broad model quality. In particular, successful gradient comparison cannot make latent language states semantically meaningful. The artifact includes raw per-seed measurements, per-file text losses, source hashes, environment versions, training code, learned checkpoints, and generated tables.
+
+For the continuation, additional tests check the binary outcome update against a direct likelihood calculation, preserve recipient isolation, verify that unasked replies have no effect, and demonstrate the report-permutation symmetry under exactly symmetric emissions. Exhaustive enumeration checks all report-response policies and the $5^2$ possible follow-up policies for each binary question. Selected full cohorts from all six scenarios are replayed in both question conditions, and all four pilot validation scores are reproduced from saved weights. No evaluated permission or reserve violations were found in either continuation condition. Exact numerical errors and source hashes are in \texttt{feedback\_audit.json}.
+
+\section{Interpretation, limitations, and the next hypothesis}
+
+\subsection{What the computation expresses}
+
+In the simulator, care has an identifiable computational content. Another agent's state is represented separately. Its welfare enters the objective positively. Uncertainty can justify paying to ask. The possibility of a wrong answer can justify inaction. Permission and a reserve limit what help may be attempted. Changes to these components produce different decisions, making the model more than a rhetorical relabeling of an attention matrix.
+
+Several dimensions commonly associated with love remain absent: attachment to a particular person across an open life history, grief, trust built through shared experience, commitment that cannot be reduced to immediate utility, social meaning, and felt experience. The per-identity interface preserves distinct belief records, but the reported simulation evaluates short independent episodes. It does not test the development of an enduring relationship.
+
+The recipient weight and the gain for matching a category are supplied by the designer. This is enough to instantiate a simple disposition, but it is not an empirical discovery of moral value. A recipient may reasonably reject the offered categories, the cost model, the question, or the entire assistance relationship. Real consent cannot be inferred from a high posterior probability of a preference.
+
+\subsection{Why the results do not establish a revolution}
+
+The language architecture belongs to an existing family of normalized recurrent inference ideas. The literature already contains Bayes-inspired neural updates, recurrent alternatives to attention, and parallel scans for inference. Our results show no advantage over the strongest baseline implemented here, and the matched ablation is inconclusive. Calling the architecture revolutionary or state of the art would exceed both novelty evidence and empirical evidence.
+
+The assistance system's stronger positive result is also conditional. An accurate report model makes questioning valuable; an inaccurate model can make it actively harmful. The dual interpretation anticipates a specific corruption but does not solve identification of arbitrary observation mechanisms. Its negative misleading welfare is particularly important because a zero-welfare policy is always available.
+
+The decision and language systems have not been composed into a language agent. One uses simulator emissions trained with preference labels and, in the continuation, explicit outcome channels; the other uses unconstrained latent evidence scores trained to predict bytes. Their shared algebra is a plausible design bridge, not evidence that welfare semantics transfer automatically. Training a language model on caring text would likewise require direct behavioral evaluation before any such claim.
+
+\subsection{A falsifiable next step}
+
+The continuation tests feedback about actual consequences and shows why its own reliability must be modeled. The next hypothesis is that jointly estimating feedback noise and observation mechanisms can avoid excessive confidence in erroneous corrections without returning to an uninformative abstention state. Such a model must confront the possibility that both channels are wrong in mutually consistent ways; an uncertainty parameter alone does not establish identification.
+
+A useful next experiment would include disagreement between independently obtained feedback channels, variable feedback costs, and changes outside a preselected model bank. It should keep information opportunities equal across policies and evaluate cumulative harm relative to inaction. Any combined language-and-care agent would also need to show that its linguistic interface preserves the decision model's distinction between utility evidence and explicit permission.
+
+For sequence modeling, the immediate question is whether a structured positive operator can preserve useful multiplicative dynamics while avoiding dense scan work. A low-rank or diagonal-plus-low-rank transition is a hypothesis requiring an exact composition analysis and measured comparisons; it is not an implemented result in this artifact. Long-context tasks and standard corpora would be necessary before claiming advantages from constant-size carried state.
+
+\section{Conclusion}
+
+We implemented and trained a concrete computational fragment of love as informed assistance: represent another separately, infer changing preferences, value their welfare, pay for useful clarification, and respect explicit limits. Initial failures led to a repeated-interaction model that uses outcome feedback, paid binary questions, and explicit model revision. It can recover from particular misleading interpretations and changes, while incorrectly modeled feedback remains capable of causing net harm.
+
+A related positive evidence recurrence trains successfully as a complete small byte language model. It outperforms the particular small Transformer used here, is close to a matched averaging control, and loses to a GRU. Three proposed refinements fail in a subsequent validation pilot. The supported result is a reproducible computation of conditional assistance and a trainable sequence primitive, with an explicit boundary between their semantics. A revolutionary general replacement remains an open research objective.
+
+\appendix
+
+\section{Normalized products and the implemented scan}
+\label{app:scan}
+
+\begin{proposition}[Normalized action of a product]
+Let $M_1,\ldots,M_L$ be nonnegative matrices and $b_0$ a nonnegative nonzero vector such that every required denominator is positive. Then the recurrence $b_t=\N(M_tb_{t-1})$ satisfies
+\[
+ b_t=\N(M_tM_{t-1}\cdots M_1b_0).
+\]
+\end{proposition}
+\begin{proof}
+For any $c>0$, $\N(cv)=\N(v)$. At $t=1$ the expression is the recurrence itself. If it holds at $t-1$, the normalization of the previous product contributes only a positive scalar factor inside $M_t$, which the next normalization cancels. Induction completes the proof.
+\end{proof}
+
+\begin{proposition}[Associativity after normalization]
+For the same positivity domain, $(A\star B)\star C=A\star(B\star C)$, where $A\star B=\widehat{AB}$.
+\end{proposition}
+\begin{proof}
+Writing $s(X)=\1^\top X\1$, the left side is
+$\widehat{(AB/s(AB))C}=\widehat{ABC}$.
+The right side is $\widehat{A(BC/s(BC))}=\widehat{ABC}$.
+Both equalities cancel a positive scalar. If an exact algebraic identity element is needed, matrices can be considered up to positive scale, with the identity matrix's equivalence class as identity. The scan used here needs only the associative prefix operation.
+\end{proof}
+
+The implemented doubling update starts with one operator per position. At distance $d$, the product at position $t\ge d$ becomes the normalized product of its previous value and the previous value at $t-d$, in that order. Values with $t<d$ are retained. Distances are $1,2,4,\ldots$. The update for a stage must read both operands from the preceding stage; an in-place left-to-right loop would compute a different schedule.
+
+After the last stage, each position contains the normalized prefix operator. It is applied to the initial belief and normalized over state coordinates. In code, matrix normalization sums over the last two dimensions, while state normalization sums over the last dimension. Confusing these operations is a possible implementation error, which the independent recurrence checks would expose.
+
+The implementation clips denominators below $10^{-30}$ to avoid a literal zero division. The algebraic statements assume this safeguard is inactive. Neural operators have positive entries for finite softmax parameters and positive evidence, but very long sequences or extreme parameter values can still produce finite-precision issues. The tests cover specified short lengths and parameter regimes; they do not prove arbitrary numerical stability.
+
+Dense matrix products introduce mixing that can contract distinctions between initial states. Such forgetting may improve regularity or destroy useful long-range information. Constant-size memory does not imply unbounded lossless storage. No long-context capacity theorem is asserted.
+
+\section{Decision computation and exact enumeration}
+
+For an immediate offer, utility is a column of a $K\times(K+1)$ matrix $U$, including a zero column for inaction. A deterministic response policy is a function $\delta:\{1,\ldots,K\}\rightarrow\{0,\ldots,K\}$. Its expected welfare under a question is
+\begin{equation}
+ J(\delta)=-c_q+
+ \sum_{i=1}^{K}\sum_{y=1}^{K}b(i)E_2(i,y)U(i,\delta(y)).
+\end{equation}
+Maximization separates across response values $y$. Therefore maximizing the posterior expected offer value for each reply, then averaging by its predictive probability, is exactly equivalent to enumerating all $(K+1)^K$ response policies. At $K=4$ there are 625 such policies. This supplies both a derivation of Equation~\eqref{eq:question} and an independent numerical reference.
+
+For the dual interpretation model, replace $b(i)E_2(i,y)$ by
+$\sum_z b(z,i)E_2^{(z)}(i,y)$. Marginalizing the interpretation after conditioning preserves its effect on both reply probabilities and recipient beliefs. First averaging the two channel matrices with their \emph{prior} weights, then filtering a recipient marginal, would generally lose the posterior dependence between interpretation and preference.
+
+The public \texttt{RelationalCare} interface stores beliefs by identity. Its \texttt{observe} method performs a time-advancing update, whereas \texttt{clarify} incorporates a same-time response without an additional redraw. Permission defaults to absent. The application must explicitly supply permission and current resources. The interface recommends an action; it neither authenticates permission nor executes a real offer.
+
+The demonstration in the audit starts with a uniform belief and permission to interact. The fitted model recommends a question with predicted value about $0.5997$. A response identifying category three produces an offer for that category. A separate identity's update leaves the first belief unchanged. Revoking the first identity's permission forces inaction on the next recommendation. This demonstrates state and boundary mechanics, not a realistic personal relationship.
+
+\section{Detailed experimental inventory}
+
+\subsection{Language seeds and losses}
+
+\begin{table}[htbp]\centering\small
+\begin{tabular}{lrrr}\toprule
+Model & Seed 0 & Seed 1 & Seed 2\\\midrule
+Positive evidence & 2.377402 & 2.421628 & 2.380013\\
+Matched average & 2.384760 & 2.465960 & 2.398615\\
+GRU & 2.273245 & 2.303706 & 2.303431\\
+Transformer & 2.718607 & 2.770368 & 2.749518\\
+\bottomrule\end{tabular}
+\caption{Individual final test BPB. Values are rounded for display; raw precision is retained in the JSON records.}
+\end{table}
+
+Model initialization uses seed $7300+s$ and training-window sampling uses $9100+s$ for run seed $s\in\{0,1,2\}$. Byte sampling uses a separate seed of 21 and temperature $0.8$. The shared learning-rate schedule is
+\[
+ \eta_t=0.003\min(1,(t+1)/20)
+ \left[0.1+0.9\frac{1+\cos(\pi t/800)}{2}\right],
+ \quad t=0,\ldots,799.
+\]
+The final learning rate is near the specified floor rather than reaching it exactly at an additional unexecuted step.
+
+Each BPB is total held-out negative log likelihood divided by the number of prediction targets and by $\log 2$. It is not the unweighted mean of per-file BPB. Per-file records include token counts so that independent readers can recover the weighted aggregate or inspect domain-specific variation.
+
+Intervals in the tables use $\bar x\pm t_{0.975,n-1}s/\sqrt n$. Paired comparisons apply the same formula to within-seed differences. With three language seeds the $t$ multiplier is large. The intervals assume that seed-level observations provide a useful approximate sampling distribution; they are not corrected for exploring several comparisons, and they do not account for choosing this corpus or architecture family.
+
+\subsection{Decision training and sampling}
+
+Preference-filter initialization and training histories use seeds 3500 and 3600. Evaluation history seeds are $51000+s$ for $s=0,\ldots,29$. All learned policies share the same fitted parameters. The dual model adds no trained parameters; it adds a fixed alternative channel and four additional joint-state coordinates per recipient.
+
+The evaluation's latent preference label is used only to score actions or provide the explicitly named state oracle. The known-model comparator receives the generating rates but still infers the latent category. Ordinary and dual care receive neither evaluation latent labels nor a scenario name identifying the actual observation process.
+
+When a policy asks, evaluation samples the already shared potential reply and applies that policy's posterior decision. The score includes the question cost even if the policy subsequently abstains. This prevents a nominally free information advantage. The reserve is checked against total realized cost, not against offer cost alone.
+
+\subsection{Research process disclosure}
+
+This artifact was built independently of earlier similarly titled drafts: it uses new code, a different decision formulation, a fresh corpus manifest, and new measured results. The dual interpretation extension was developed after the normal filter's failure was observed; that development sequence makes the extension exploratory. All three scenario results for both versions are retained.
+
+The work was generated with coding-agent assistance, including literature retrieval, implementation, analysis, and manuscript preparation. Bibliographic claims are tied to retrieved primary sources, while empirical claims are tied to locally produced measurements. The artifact does not assert external replication, anonymous review, publication acceptance, or a successful standard benchmark evaluation.
+
+\section{Artifact map and reproduction}
+
+The directory \texttt{papers/love-relational-inference} contains the following essential components:
+
+\begin{longtable}{p{0.30\textwidth}p{0.62\textwidth}}
+\toprule
+Artifact & Purpose\\\midrule
+\endhead
+\texttt{care.py} & Learned recipient filter, ordinary and dual planners, simulator, and evaluation.\\
+\texttt{network.py} & Positive evidence and averaging mixers, GRU and Transformer controls, complete byte models, and sampling.\\
+\texttt{train\_sequence.py} & Verified corpus loader, training loop, held-out evaluation, and run aggregation.\\
+\texttt{audit.py} & Independent recurrence and gradient checks, exhaustive planning comparison, identity behavior, and checkpoint replay.\\
+\texttt{make\_artifacts.py} & Tables, plots, and paired comparisons generated from result records.\\
+\texttt{corpus.json} & File-level split, sizes, hashes, and pinned Rebis commit.\\
+\texttt{sources.json}, \texttt{references.bib} & Versioned primary-source provenance and bibliography.\\
+\texttt{source\_papers/} & Copies of the nineteen retrieved primary PDFs.\\
+\texttt{preference\_filter.pt} & Learned 49-parameter preference model.\\
+\texttt{sequence\_runs/} & Twelve final checkpoints and per-run records.\\
+\texttt{care\_results.json}, \texttt{sequence\_results.json} & Raw and aggregated decision and text measurements.\\
+\texttt{comparisons.json}, \texttt{audit\_results.json} & Paired estimates and verification results with environment information.\\
+\texttt{feedback\_care.py} & Persistent interpretation models, outcome updates, binary questions, and revision.\\
+\texttt{feedback*\_results.json} & Repeated-interaction measurements with and without binary questions.\\
+\texttt{audit\_feedback.py} & Continued-inference, planning, isolation, and replay checks.\\
+\texttt{refine\_sequence.py}, \texttt{refinement\_runs/} & Four validation-pilot language models, checkpoints, and records.\\
+{\small\texttt{make\_feedback\_artifacts.py}} & Continuation tables, curves, and paired comparisons.\\
+\texttt{paper.tex}, \texttt{paper.pdf} & Manuscript source and rendered paper.\\
+\bottomrule
+\end{longtable}
+
+Use the pinned source contents identified in \texttt{corpus.json}; a newer repository checkout with changed files will intentionally fail the content checks. The observed environment is Python 3.13.5, PyTorch 2.14.0+cpu, NumPy 2.5.3, SciPy 1.18.1, and Matplotlib 3.11.1 on Linux without CUDA. Dependency versions identify the environment used, not a claim that different installations reproduce every final bit.
+
+\begin{Verbatim}[fontsize=\small]
+cd ~/code/rebis/papers/love-relational-inference
+python care.py
+for method in product average gru transformer; do
+  for seed in 0 1 2; do
+    python train_sequence.py --method "$method" --seed "$seed" --steps 800
+  done
+done
+python train_sequence.py --summary
+python make_artifacts.py
+python audit.py
+python feedback_care.py
+python feedback_care.py --binary-queries
+for variant in product log persistent log_persistent; do
+  python refine_sequence.py --variant "$variant" --seed 3 --phase pilot
+done
+python refine_sequence.py --select
+python make_feedback_artifacts.py
+python audit_feedback.py
+pdflatex paper.tex
+bibtex paper
+pdflatex paper.tex
+pdflatex paper.tex
+\end{Verbatim}
+
+The training commands overwrite matching run records and checkpoints; use a separate copy of the artifact if preserving the supplied measurements while rerunning. Reproduction does not require paid APIs, human messages, network calls during training, or pretrained model downloads. Primary-source PDFs are research inputs and retain their authors' rights.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}

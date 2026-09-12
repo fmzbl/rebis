@@ -1,0 +1,650 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=26mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,amssymb,amsthm,booktabs,longtable,array,graphicx}
+\usepackage{microtype,xcolor,natbib,hyperref,fancyvrb}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=blue!45!black,urlcolor=blue!45!black,
+ pdftitle={Love Is All We Need: Lifetime-Budgeted Relational Memory},pdfauthor={Rebis research manuscript}}
+\setlength{\parskip}{0.25em}
+\setlength{\parindent}{1.2em}
+\setlength{\emergencystretch}{2em}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}[theorem]{Definition}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\newcommand{\ip}[2]{\left\langle #1,#2\right\rangle}
+\newcommand{\LOVE}{\textnormal{\textsc{Love}}}
+\newcommand{\Rebis}{\textnormal{\textsc{Rebis}}}
+\title{\textbf{Love Is All We Need}\\[0.35em]
+\large Lifetime-Budgeted Relational Memory\\as an Alternative to Token Attention}
+\author{Research manuscript for the Rebis project\\
+\small Architecture proposal, mathematical analysis, and reproducible reference implementation}
+\date{8 September 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+What would it mean to implement love as a computational principle rather than as an emotional label on a neural network? We propose a deliberately limited answer: acquiring new information while maintaining explicit, revisable obligations to information already entrusted to the system. \LOVE{}---\emph{Long-horizon Obligation-preserving Value Exchange}---is a causal associative-memory architecture in which each admitted association owns a lifetime budget for changes to its remembered output. A writer proposes a useful modification; a mediator accepts a feasible modification and charges its effects to the affected commitments. We formulate the write as a convex constrained regression problem, prove a rank-one reduction, derive a practical projected approximation, and establish a cumulative drift certificate, a capacity limit, and an incompatibility bound. The architecture is inspired by Rebis's separation of proposals, mediation, accepted evidence, and explicit memory boundaries.
+
+Experiments on 20 seeded synthetic problems demonstrate the intended retention--acquisition behavior and its limits. Hard \LOVE{} matches a protected proximal-delta baseline, as the mathematics predicts; it does not establish a new advantage over orthogonal projection. A lifetime budget of $0.1$ limits drift to $0.1$ in a repeated-conflict example, whereas renewing the same allowance on each write permits drift of $2.0$. A causal PyTorch prototype supports finite-gradient optimization, but has not undergone language-model pretraining. These results establish an auditable memory mechanism and a concrete sequence-model research hypothesis. Whether the lifetime ledger improves language-model quality at competitive cost remains an open empirical question, addressed by the controlled evaluation protocol specified here.
+\end{abstract}
+\noindent\textbf{Keywords:} recurrent sequence models; associative memory; constrained online learning; continual learning; functional retention; Rebis.
+
+\section{Introduction}
+The title \emph{Attention Is All You Need} named an architectural claim supported by experiments: an attention-based encoder--decoder could perform sequence transduction without recurrence or convolution \citep{vaswani2017}. Its success does not imply that attention is the only useful computational primitive, nor that a new slogan can replace the empirical work that made the original claim persuasive. A serious alternative must specify its state, update rule, training objective, computational cost, and circumstances under which it fails.
+
+This paper explores a different organizing question. Attention asks which previous representations should influence the current output. A persistent learner must also decide what a new observation is allowed to change. If a memory has already established an association, overwriting nearby associations may be locally useful while making the system unreliable over a longer horizon. Relevance and retention are different requirements. A high current similarity score does not, by itself, encode a promise about a future answer.
+
+The motivating interpretation of love is therefore behavioral and restricted: \emph{make room for what arrives without treating what was entrusted to you as disposable; revise a commitment explicitly when maintaining it is no longer justified}. This interpretation does not claim to describe the full psychology, biology, or ethics of human love. It supplies design requirements that can be translated into operations: admission, protection, mediation, accounting, and revocation. Each operation has a measurable effect, and the name adds no evidence of capability.
+
+Consider a recurrent memory that has learned that a key $a$ maps to an output $y$. A new key $k$ is correlated with $a$. An ordinary delta update adjusts the memory to reduce error on $k$ and changes its prediction on $a$ in proportion to that correlation. A forget gate may further alter $a$ even when it was not queried. A \LOVE{} commitment instead records an allowance $B_a$ for the total movement of that remembered output. Later writes may use this allowance, exploit an unprotected direction, or fail to acquire the new association. They cannot quietly replenish the allowance every time they write.
+
+This distinction suggests a specific, falsifiable architectural hypothesis:
+\begin{quote}
+When useful persistent associations can be identified with bounded overhead, accounting for their cumulative functional displacement will produce a better retention--acquisition tradeoff than a comparably sized recurrent memory governed only by local error and forget gates.
+\end{quote}
+The hypothesis concerns a particular tradeoff, not universal superiority. It can fail because the admission policy selects the wrong associations, the ledger consumes too much state, the mediator is too slow, or protection prevents adaptation. It can also fail because established projected-update or replay methods provide the same benefit more simply.
+
+We make four concrete contributions. First, we define a commitment ledger whose budget is attached to a memory function at a fixed query, rather than only to a parameter or a task-average gradient. Second, we derive an exact constrained write and a feasible approximation, including their relation to existing proximal and projected updates. Third, we prove what these mechanisms can preserve and what they cannot learn. Fourth, we provide a runnable implementation and small experiments that test these statements. The present results justify investigation of the mechanism. They do not justify announcing a replacement for frontier Transformers.
+
+\section{Research context and the novelty boundary}
+\subsection{Attention, compression, and hardware}
+For a single attention head, the familiar operation is
+\begin{equation}
+ Y=\operatorname{softmax}\!\left(QK^\top/\sqrt{d_k}+C\right)V,
+\end{equation}
+where $C$ applies the causal mask. Its weights depend on the current query and the stored keys. Dense attention performs pairwise token interactions; the causal key--value cache grows with the retained prefix. These are costs of a powerful content-addressable interface, not defects that disappear merely by choosing another name \citep{vaswani2017}.
+
+It is also inaccurate to equate quadratic attention arithmetic with unavoidable quadratic working-memory allocation. FlashAttention reorganizes exact attention around the memory hierarchy and avoids materializing the full score matrix in high-bandwidth memory \citep{dao2022}. Consequently, any efficiency comparison must separately measure arithmetic, working memory, cache storage, kernel execution, and end-to-end latency. A Python recurrent loop with better sequence-length asymptotics may still be much slower at practical lengths.
+
+Linear attention replaces the growing interaction history with recurrent sufficient statistics under a feature-map formulation \citep{katharopoulos2020}. This provides an important precedent for sequence-independent state at fixed model dimensions. It also makes the compression question explicit: a fixed-size state cannot retain every possible finite-precision association from an indefinitely growing stream with arbitrary exact recall. \LOVE{} accepts bounded capacity and makes selected retention obligations visible; it does not remove the information bottleneck.
+
+\subsection{Fast weights, delta rules, and implicit online learning}
+\citet{schlag2021} connect linearized attention to fast-weight programming and motivate error-correcting writes. In our column-key convention, a basic delta update is
+\begin{equation}\label{eq:delta}
+ M_t=M_{t-1}+\beta_t(v_t-M_{t-1}k_t)k_t^\top.
+\end{equation}
+For another query $a$, its displacement is
+\begin{equation}\label{eq:interference}
+ (M_t-M_{t-1})a=\beta_t(v_t-M_{t-1}k_t)(k_t^\top a).
+\end{equation}
+Thus targeted correction is not generally interference-free: correlated keys still interact. This elementary identity motivates our constraints, but it is not a new criticism of fast weights.
+
+DeltaNet supplies a hardware-efficient way to parallelize delta-rule training over sequence length \citep{yang2024delta}. Gated DeltaNet combines targeted updates with input-dependent forgetting and develops efficient training and hybrid designs \citep{yang2024gated}. \LOVE{} does not reproduce those implementations. The fixed-decay scalar baseline in our experiment is deliberately labeled as a small recurrence, not a trained Gated DeltaNet model. Its result cannot be used to claim superiority over that paper.
+
+Longhorn derives a sequence update from an implicit online associative-learning objective \citep{liu2024}. This is a particularly close ancestor: our unconstrained proximal write is an instance of the same general mathematics. Likewise, interpreting a memory state as the parameters of an inner learner is central to test-time training \citep{sun2024}. Neither a learned update nor an online least-squares objective is a novelty claim here.
+
+\subsection{State-space models and expressive transitions}
+Mamba combines selective state updates with a hardware-aware recurrent implementation \citep{gu2023}. The state-space duality developed for Mamba-2 clarifies connections between structured recurrent models and attention-like computations \citep{dao2024}. These results discourage an overly sharp taxonomy in which every recurrent mechanism is fundamentally outside the attention family. \LOVE{} is an alternative to an explicit token-to-token softmax mixing layer; it remains closely related to linear attention and online associative regression.
+
+DeltaProduct studies products of Householder transformations to improve state-tracking expressivity \citep{siems2025}. It addresses a different axis from the one studied here. A richer transition family may help a model represent more state machines, while commitment constraints restrict changes to selected reads. Neither property implies the other. We do not infer formal-language or state-tracking improvements from a retention certificate.
+
+\subsection{Neural memory, regression frameworks, and recent prior art}
+Titans combines neural long-term memory with mechanisms for learning from surprise, retention, and shorter-context processing \citep{behrouz2025titans}. Its relevance is that persistent memory can itself be a learned component of a sequence architecture. It does not license the inference that any persistent-memory proposal will improve language modeling.
+
+MIRAS organizes sequence architectures around the memory representation, its internal objective, retention, and optimization algorithm, including more general admissible parameter sets \citep{behrouz2025miras}. Test-time regression offers a closely related unification through the regressor class, regression weights, and online solver \citep{wang2025}. These frameworks can describe \LOVE{}. Therefore we do not claim to have discovered a new organizing universe outside them. Our narrower proposal is to carry a per-association lifetime displacement ledger as recurrent state and make it constrain each write.
+
+Nested Learning studies multiple interacting optimization levels and memory operating at different update frequencies \citep{behrouz2025nested}. A slow controller for admissions and a fast memory learner would fit that view. The distinction between slow learned weights and fast online state is inherited, not introduced by this paper.
+
+Two July 2026 preprints also constrain the novelty claim. HOLA augments a compressed recurrent state with a bounded exact key--value cache, with admission based on the committed prediction residual \citep{cui2026}. Adding a small explicit store to a delta memory is therefore insufficient novelty. Our ledger controls changes to the compressed map rather than contributing an exact-cache read, but a cache of equal byte size remains a necessary comparator. Separately, analysis-driven Transformer linearization studies delta-style updates and practical corrections in a frozen-backbone setting \citep{kuzina2026}. It supplies another reason to compare an eventual \LOVE{} replacement with modern linearization methods, not only with a historical Transformer.
+
+\subsection{Continual learning is the closest source of protection mechanisms}
+Elastic Weight Consolidation penalizes movement in parameters deemed important to earlier tasks \citep{kirkpatrick2017}. Gradient Episodic Memory projects a proposed gradient to satisfy past-task gradient constraints \citep{lopezpaz2017}. Orthogonal Weight Modification restricts learning directions using previous inputs \citep{zeng2019}; Gradient Projection Memory extracts representation subspaces with SVD and protects them through orthogonal updates \citep{saha2021}.
+
+These are direct precedents. A zero-budget linear \LOVE{} memory protects the span of its anchor keys and reduces to a projected proximal update. We include that equivalence in both the analysis and the experiment. The proposed distinction is finite, per-association, \emph{cumulative output-displacement} accounting with explicit admission and revocation inside a sequence memory. GEM's task-gradient inequalities and EWC's parameter penalties are not identical to this guarantee. However, combining those ideas with standard trust-region or constrained-regression machinery could lead to similar algorithms. A limited literature search cannot certify a worldwide first claim.
+
+Modern Hopfield networks provide an energy-based associative-memory interpretation connected to attention \citep{ramsauer2021}. This matters mainly as a warning against superficial novelty: replacing the word attention with energy, attraction, harmony, or love does not necessarily change the operation. In \LOVE{}, removing the ledger or restoring every budget after each update changes the permissible state trajectories. That is the computational difference to test.
+
+\subsection{What is and is not claimed as new}
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{L{0.29\linewidth}L{0.62\linewidth}}
+\toprule
+Ingredient & Status in this manuscript \\
+\midrule
+Recurrent matrix memory & Established fast-weight/linear-attention mechanism. \\
+Proximal associative write & Established online-regression construction. \\
+Orthogonal protection & Established continual-learning mechanism; exact limiting case here. \\
+Bounded explicit records & Established memory design; ledger use differs from a retrieval cache. \\
+Lifetime displacement ledger & Proposed integration and principal object of study; priority unproven. \\
+Writer--witness mediation & Rebis-inspired organization of constrained memory writes. \\
+Improved language performance & Hypothesis; no language-model benchmark result is reported. \\
+\bottomrule
+\end{tabular}
+\caption{The novelty boundary. A new combination must earn its place through measured benefit over its nearest simpler alternatives.}
+\end{table}
+
+\section{A computational interpretation of love}
+\subsection{Five operational requirements}
+We define a restricted computational interpretation through five requirements. \emph{Recognition} gives an association a stable identity and a record of what was accepted. \emph{Continuity} persists that record across later writes. \emph{Care} limits the effect of those writes on its remembered output. \emph{Accommodation} searches for a useful change within the remaining freedom. \emph{Revision} provides an explicit way to withdraw or replace an obsolete commitment.
+
+These requirements distinguish the proposal from always agreeing with the latest input, assigning a high similarity weight, or never forgetting anything. A new observation may be admitted without being protected. A protected association may be wrong. A refusal to overwrite may preserve correctness or entrench an error. The policy that decides which associations deserve protection must therefore be evaluated separately from the algebra that enforces it.
+
+The word \emph{value} has a technical meaning here: an output vector and, in the proposed outer learning problem, a predictive utility. It is not a measured human welfare quantity. Likewise, \emph{obligation} denotes a mathematical contract about a stored function value. It does not establish moral agency. No inference about subjective experience is needed to implement, measure, or falsify the mechanism.
+
+\subsection{Why a lifetime budget matters}
+Suppose an update is allowed to move a protected output by at most $0.1$. Reusing that same allowance on every step admits a path that moves it by $10$ after a hundred aligned updates. A locally small change is not necessarily a small change to a relationship that persists over time.
+
+\LOVE{} instead assigns a total budget $B_j$ when commitment $j$ is admitted. Every later displacement consumes part of that same budget. Because expenditure is path length, reversing a harmful move does not refund the previous expenditure. This is conservative: a trajectory may return to its original output while using its budget. The conservatism buys a compositional bound that remains valid without predicting whether future movements will cancel.
+
+A less conservative alternative would constrain the current distance to the original target directly. Such a target-centered feasible set can recover slack when a memory returns toward its target. It also changes the optimization problem: previous target residuals need not align with the current write residual, so the rank-one reduction below no longer follows. The two mechanisms should be compared experimentally rather than treated as interchangeable.
+
+\subsection{Reciprocity without a forced inverse}
+Our use of reciprocity is procedural. The new association proposes a modification, and the existing commitments expose the costs that modification would impose on them. Both enter the mediator. This is not symmetric pairwise attention and does not require learning an inverse map $v\mapsto k$. Many legitimate associations are many-to-one; a forced inverse would manufacture a conflict where none exists. In particular, round-trip consistency is neither a correctness test nor a proof that a model has understood an input.
+
+The mechanism also does not guarantee that every association receives equal protection. Budgets and admissions encode a policy, including its mistakes. For applications with different classes of obligations, one could attach separate quotas or externally specified priorities. Such extensions must identify the relevant policy rather than treating a neural score as an unquestionable measure of importance.
+
+\section{State, commitments, and the causal contract}
+Let $M_t\in\R^{d_v\times d_k}$ denote the memory after processing position $t$. A read at a fixed key $a$ returns $M_ta$. At each position the network constructs a key $k_t$, value $v_t$, and query $q_t$ using only the observed prefix. Slow learned parameters generate these vectors; the fast matrix is updated within the forward pass.
+
+A commitment admitted at time $\tau_j$ is
+\begin{equation}
+ c_j=(\mathrm{id}_j,a_j,y_j,B_j,b_{j,t}),\qquad
+ y_j=M_{\tau_j}a_j,\quad b_{j,\tau_j}=B_j\geq0.
+\end{equation}
+The target is the accepted memory output, not an oracle truth label. If admission has a known error $\epsilon_j$ relative to a desired target $y_j^*$, the final certificate will include that error. In the synthetic experiment, initialization makes the admitted outputs exact. In a trained model, it generally will not.
+
+The ledger holds at most $m$ active commitments. Admission requires a free slot. Revocation terminates a contract explicitly; it is not a write that silently resets its budget. The NumPy implementation raises an error on admission to a full bank, requiring an explicit revocation first. The PyTorch prototype uses a simpler policy: it admits flagged pairs until capacity is reached and ignores subsequent flags. This difference is disclosed because admission semantics are part of the model, not a minor storage detail.
+
+For an update $\Delta_t=M_t-M_{t-1}$, commitment $j$ pays
+\begin{equation}\label{eq:spend}
+ s_{j,t}=\norm{\Delta_ta_j}_2,\qquad
+ s_{j,t}\leq b_{j,t-1},\qquad
+ b_{j,t}=b_{j,t-1}-s_{j,t}.
+\end{equation}
+The key $a_j$ and admission target $y_j$ stay fixed while the contract is active. A claim about a changing query encoder or a moving target would be a different claim. Commitments are charged for \emph{all} changes to the protected matrix, including any decay, normalization, repair, or quantization step if those operations are introduced. The prototype applies no hidden global decay to its protected state.
+
+For clarity, the mathematical results concern one head and one matrix. Multiple heads can maintain independent ledgers; sharing a budget across heads requires accounting for their combined output displacement. A later mixing layer can invalidate a whole-model interpretation of a per-head certificate. Section~\ref{sec:scope} makes this boundary explicit.
+
+\section{The mediated write}
+\subsection{Exact constrained update}
+Suppress the time subscript and let $e=v-Mk$. With regularization $\lambda>0$, define
+\begin{align}
+ \Delta^* = \arg\min_{\Delta\in\R^{d_v\times d_k}}\quad&
+ \frac12\norm{\Delta k-e}_2^2+\frac\lambda2\norm{\Delta}_F^2\label{eq:primal}\\
+ \text{subject to }&\norm{\Delta a_j}_2\leq b_j,\quad j=1,\ldots,m.\nonumber
+\end{align}
+The zero update is feasible. The objective is strongly convex, so a unique optimum exists. The first term rewards acquisition of the current pair. The second limits parameter movement. The constraints represent existing commitments. This separates three quantities that a single attention score does not identify: relevance to the current write, regularization of the state change, and admissibility under accumulated obligations.
+
+\begin{theorem}[Rank-one reduction]\label{thm:rankone}
+If $e\neq0$, let $u=e/\norm{e}_2$. The unique solution of Equation~\eqref{eq:primal} has the form $\Delta^*=u(z^*)^\top$, where
+\begin{align}
+ z^*=\arg\min_{z\in\R^{d_k}}\quad&
+ \frac12(k^\top z-\norm{e}_2)^2+\frac\lambda2\norm{z}_2^2\label{eq:qp}\\
+ \text{subject to }&-b_j\leq a_j^\top z\leq b_j,\quad j=1,\ldots,m.\nonumber
+\end{align}
+If $e=0$, the optimum is $\Delta^*=0$.
+\end{theorem}
+\begin{proof}
+Decompose any update as $\Delta=uz^\top+D$, where $u^\top D=0$. Orthogonality gives
+\begin{align*}
+ \norm{\Delta k-e}_2^2&=(z^\top k-\norm{e}_2)^2+\norm{Dk}_2^2,\\
+ \norm{\Delta}_F^2&=\norm{z}_2^2+\norm{D}_F^2,\\
+ \norm{\Delta a_j}_2^2&=(z^\top a_j)^2+\norm{Da_j}_2^2.
+\end{align*}
+Removing $D$ cannot increase the loss or violate a constraint. Since $\lambda>0$, any nonzero $D$ strictly increases the regularizer. Substitution yields Equation~\eqref{eq:qp}. When $e=0$, zero attains the nonnegative objective's minimum uniquely.
+\end{proof}
+
+This reduction removes the output dimension from the optimization variables. It does not make the constrained solve free. It is also specific to this isotropic squared-error objective and these displacement constraints. It need not hold for nonlinear memories, asymmetric output metrics, target-centered constraint balls, or arbitrary losses.
+
+\begin{corollary}[Small candidate subspace]
+The vector $z^*$ lies in $\operatorname{span}\{k,a_1,\ldots,a_m\}$. Thus the optimization can be expressed in at most $m+1$ directions before accounting for rank deficiency.
+\end{corollary}
+\begin{proof}
+The component orthogonal to that span changes neither the acquisition term nor any constraint, and only increases $\lambda\norm{z}^2/2$.
+\end{proof}
+
+The reference solver first removes the span of zero-budget anchors with an SVD nullspace basis, then solves the remaining quadratic program with SLSQP. It checks solver success and feasibility. We call this the \emph{exact-QP formulation}; the numerical implementation is a tolerance-limited solver, not an exact-arithmetic proof engine.
+
+\subsection{The unconstrained and hard-protection limits}
+Without active commitments, differentiating Equation~\eqref{eq:primal} gives
+\begin{equation}\label{eq:proximal}
+ \Delta^*=\frac{e k^\top}{\lambda+\norm{k}_2^2}.
+\end{equation}
+This is a proximal delta write, and is not novel. If every active budget is zero, let $P$ be the orthogonal projector onto the complement of the anchor span. Then
+\begin{equation}\label{eq:hard}
+ \Delta^*=\frac{e(Pk)^\top}{\lambda+\norm{Pk}_2^2}.
+\end{equation}
+The expression follows by writing $z=Pz$ in Equation~\eqref{eq:qp}. It is a normalized projected update. The denominator is important: normalizing by the original key norm instead of the projected norm produces a different step size and can create a misleading baseline advantage.
+
+\subsection{A practical directional mediator}\label{sec:directional}
+The exact QP can redirect a write optimally within its feasible polytope. A cheaper candidate uses a soft protection metric followed by a scalar acceptance limit. Let $P$ remove zero-budget anchors, and define
+\begin{equation}
+ G=\lambda I+\sum_{j:b_j>0}\omega_j(Pa_j)(Pa_j)^\top,\qquad
+ \omega_j=\frac{\rho}{b_j^2+\tau^2}.
+\end{equation}
+In the reference configuration, $\rho=1$ and $\tau^2=0.01$. Solve $p=PG^{-1}Pk$, and form
+\begin{equation}
+ \Delta_0=\frac{ep^\top}{1+k^\top p},\qquad
+ \gamma=\min\left(1,\min_{j:\norm{\Delta_0a_j}>0}
+ \frac{b_j}{\norm{\Delta_0a_j}_2}\right),\qquad
+ \Delta=\gamma\Delta_0.\label{eq:directional}
+\end{equation}
+Zero-budget constraints are already enforced by $P$ in real arithmetic. A learned write gate $g\in[0,1]$ can multiply $\Delta_0$ before computing $\gamma$, as in the PyTorch prototype. The mediator charges the final accepted update, not the ungated proposal.
+
+\begin{proposition}[Feasibility and current-pair improvement]
+Equation~\eqref{eq:directional} is feasible under Equation~\eqref{eq:spend}. Without a learned gate, its current residual is $(1-\gamma\alpha)e$, where $\alpha=(k^\top p)/(1+k^\top p)\in[0,1)$. A gate in $[0,1]$ preserves non-increase of the current squared residual.
+\end{proposition}
+\begin{proof}
+Each displacement scales by $\gamma$, so the definition of $\gamma$ enforces its allowance. The projected metric is positive definite on the available subspace, giving $k^\top p\geq0$. Substituting $\Delta k$ gives the residual expression. Its multiplier lies in $[0,1]$.
+\end{proof}
+
+This result does not say the approximate update minimizes the constrained objective, nor that it improves every other read. A poor direction can leave useful budget unused. Conversely, merely clipping an unprojected delta write can freeze it whenever it has nonzero overlap with a zero-budget anchor. Direction selection is therefore distinct from acceptance.
+
+\subsection{Algorithm and dual interpretation}
+\begin{figure}[ht]
+\centering
+\fbox{\begin{minipage}{0.91\linewidth}\small
+\textbf{One causal \LOVE{} memory step}\par
+1. Construct a key, value, and query from the observed prefix.\par
+2. Snapshot the current matrix and active commitment ledger.\par
+3. The writer computes the acquisition residual and proposes a change.\par
+4. The witness supplies fixed anchors and their remaining allowances.\par
+5. The mediator solves the constrained QP, or forms and limits a projected candidate.\par
+6. Compute the actual accepted matrix difference and charge its displacement on every active anchor.\par
+7. Read the updated matrix at the current query. Admit a new commitment only under the specified admission policy.\par
+8. Return the read and the state. Revocation, if requested, is a separate state operation.
+\end{minipage}}
+\caption{Rebis-inspired proposal--witness--mediator structure. The witness reports constraints; it is not an independently trained critic in the reference implementation.}
+\end{figure}
+
+For positive-budget inequalities, set $H=kk^\top+\lambda I$ and use nonnegative multipliers $\mu^+,\mu^-$. The QP stationarity condition is
+\begin{equation}\label{eq:kkt}
+ Hz-\norm{e}_2 k+A(\mu^+-\mu^-)=0,
+\end{equation}
+with primal feasibility, dual feasibility, and complementary slackness. The multipliers expose which obligations are restricting the current write. Under standard sensitivity conditions, $-(\mu_j^++\mu_j^-)$ is the derivative of the optimum value with respect to $b_j$. These are local opportunity costs, not permission to revoke whichever commitment is inconvenient. A policy must decide whether the new observation justifies such a change.
+
+\section{What the contracts prove}
+\subsection{A lifetime functional-retention certificate}
+\begin{theorem}[Cumulative drift]\label{thm:drift}
+For an active commitment admitted at $\tau_j$, if every subsequent update obeys Equation~\eqref{eq:spend}, then at any later time $T$ before revocation,
+\begin{equation}
+ \norm{M_Ta_j-y_j}_2\leq\sum_{t=\tau_j+1}^{T}s_{j,t}
+ =B_j-b_{j,T}\leq B_j.
+\end{equation}
+If $\norm{y_j-y_j^*}\leq\epsilon_j$, then
+$\norm{M_Ta_j-y_j^*}\leq\epsilon_j+B_j$.
+\end{theorem}
+\begin{proof}
+The telescoping sum is $M_Ta_j-y_j=\sum_t\Delta_ta_j$. Apply the triangle inequality and the budget recurrence. The final assertion follows by adding the initial target error.
+\end{proof}
+
+The theorem is elementary but useful: it identifies precisely which state must be recorded for a local admission rule to compose over a stream. It also exposes two non-guarantees. The retained answer need not be correct at admission, and the accumulated bound need not be tight. The mechanism certifies a form of consistency, not truth.
+
+\subsection{Capacity and incompatible information}
+\begin{theorem}[Hard-protection capacity]\label{thm:capacity}
+Let $A\in\R^{d_k\times m}$ have rank $r$, with zero budgets. Feasible updates satisfy $\Delta A=0$, so they preserve every query in $\operatorname{col}(A)$. The free input subspace has dimension $d_k-r$. If $r=d_k$, the only feasible update is zero. If $k\in\operatorname{col}(A)$ and $e\neq0$, the current error cannot be reduced by a feasible write.
+\end{theorem}
+\begin{proof}
+The constraints force the linear map $\Delta$ to vanish on the columns of $A$ and hence on their span. Rank--nullity gives the available input dimension. When the span is the whole key space, $\Delta$ vanishes everywhere.
+\end{proof}
+
+Protection therefore consumes degrees of freedom. Counting slots alone is insufficient: nearly dependent anchors have different numerical effects from well-separated ones, and $m$ can exceed the actual rank. A ledger that indiscriminately protects all incoming keys will eventually stop learning. Fixed state size and perpetual exact accommodation of arbitrary independent information are incompatible requirements.
+
+\begin{theorem}[Budget-induced incompatibility bound]\label{thm:conflict}
+Suppose $k=Ac$ for some coefficient vector $c$. Any feasible write satisfies
+\begin{equation}
+ \norm{\Delta k}_2\leq\sum_j|c_j|b_j,\qquad
+ \norm{e-\Delta k}_2\geq
+ \max\left(0,\norm{e}_2-\inf_{c:Ac=k}\sum_j|c_j|b_j\right).
+\end{equation}
+\end{theorem}
+\begin{proof}
+Expand $\Delta k=\sum_jc_j\Delta a_j$ and apply the triangle inequality. The reverse triangle inequality gives the residual bound, and minimizing the first bound over valid representations strengthens it.
+\end{proof}
+
+The bound is a certificate of limited plasticity, not a proof that the new observation is false. For an identical-key contradiction, it quantifies the amount of revision that cannot be achieved under the remaining allowance. The correct response may be revocation or a contextualized key, rather than forcing the solver to violate its contract.
+
+\subsection{Coordinate changes and numerical accounting}\label{sec:scope}
+The exact-QP formulation is equivariant under orthogonal changes of key and value coordinates. For orthogonal $Q$ and $R$, transform $k'=Qk$, $a_j'=Qa_j$, $v'=Rv$, and $M'=RMQ^\top$. Then $\Delta'=R\Delta Q^\top$ has the same objective and displacements. This follows from preservation of Euclidean and Frobenius norms. General invertible transformations do not preserve this isotropic geometry unless the metrics are transformed as well.
+
+A learned representation change is more serious than a passive coordinate change. If an old input is re-encoded into a different key, its new read is not covered by the old fixed-key contract. Similarly, a downstream residual connection, normalization, MLP, or output head can change logits even when every protected memory read is unchanged. The implementation therefore claims \emph{memory-module retention in fixed coordinates}. It does not certify whole-model factual retention or stable generated answers.
+
+Floating-point computations require additional care. Suppose each step has uncharged numerical displacement at most $\delta_{j,t}$. The bound becomes $B_j+\sum_t\delta_{j,t}$. The NumPy reference computes expenditure from the actual matrix difference after addition, rejects violations above $10^{-8}$, and treats residual budgets below $10^{-10}$ as hard constraints. Tiny hard-constraint drift is reported, not described as mathematically zero. The PyTorch prototype has no production-grade interval or rounding-error certificate. Float64 diagnostics validate the intended algebra at the tested scale; low-precision deployment remains untested.
+
+\section{A complete causal sequence-block specification}
+\subsection{Token processing}
+Let $x_t$ denote the current residual-stream vector and $h_t=\operatorname{LayerNorm}(x_t)$. The implemented block computes
+\begin{align}
+ q_t&=\operatorname{normalize}(W_qh_t),\quad
+ \bar{k}_t=\operatorname{normalize}(W_kh_t),\quad v_t=W_vh_t,\\
+ g_t&=\sigma(w_g^\top h_t+b_g).
+\end{align}
+At position $t>0$, it writes the association $(k_t,v_t)=(\bar{k}_{t-1},v_t)$, then reads $r_t=M_tq_t$. The shift allows a key representation of one token to associate with the following token's value. Both are in the observed prefix when predicting token $t+1$. At the first position there is no preceding pair and no write. The output is
+\begin{equation}
+ z_t=x_t+W_or_t,\qquad
+ x_t^{\mathrm{out}}=z_t+\operatorname{MLP}(\operatorname{LayerNorm}(z_t)).
+\end{equation}
+The prototype uses a two-layer GELU MLP and a gated version of Equation~\eqref{eq:directional}. It contains no token-to-token softmax attention matrix. This is nonetheless a close relative of a linear-attention sequence block, not a claim that every useful property of attention has been eliminated.
+
+The language-model wrapper includes token embeddings, one or more such blocks, final normalization, and a vocabulary projection. Its next-token loss is conventional cross entropy. The default prototype has externally supplied boolean admission markers: a marker at $t>0$ protects the just-written key, using its actual post-write memory output as target. Anchor coordinates and admission targets are detached from the outer gradient. Budgets participate in the piecewise differentiable write path; hard-rank decisions are detached.
+
+\subsection{What is implemented and what is proposed}
+\texttt{love.py} implements streaming vector reads and writes, a bounded ledger, explicit revocation, the numerical QP, the directional approximation, and certificate inspection. \texttt{love\_torch.py} implements differentiable sequence blocks and a small token-language-model wrapper. It resets fast state on every forward call and uses Python loops over batch elements and positions. It does not expose a cached token-by-token decoding API. The constant recurrent-state argument describes the recurrence and the NumPy implementation, not the runtime behavior of repeated full-sequence calls to this wrapper.
+
+The PyTorch code is intended for mechanism studies, gradient checks, and small experiments. It lacks fused kernels, automatic admission learning, a versioned revocation controller, packed-sequence boundary handling, distributed training, and production checkpointing of live recurrent state. None of those missing components is hidden behind a claim that the implementation is state of the art.
+
+\subsection{Learning admissions without making the contract vacuous}
+An eventual trained architecture must answer which associations deserve a slot and how much change they should permit. One proposal is to train a slow admission controller on future predictive benefit, with an explicit state budget. For parameters $\theta$ of the sequence model and $\phi$ of that controller, a possible outer objective is
+\begin{equation}\label{eq:outer}
+ \mathcal L(\theta,\phi)=\mathcal L_{\mathrm{next\ token}}
+ +\alpha\mathcal L_{\mathrm{delayed\ recall}}
+ +\beta\mathcal C_{\mathrm{state}}
+ +\chi\mathcal C_{\mathrm{compute}}.
+\end{equation}
+All terms must be measured on causal training episodes; future targets can supply training loss but cannot become inference-time admission features. Delayed recall should include compatible novelty and legitimate revisions, not only repeated preservation of an initial answer.
+
+The controller must not improve its score merely by raising every budget or refusing to protect anything. Evaluation must report the protection coverage, the admission accuracy, the budget distribution, the remaining free rank, and the fraction of writes that are restricted. Fixed-budget or externally specified contract subsets are needed to compare models meaningfully. Hard top-$m$ selection can be trained with policy gradients, relaxed selection, or teacher supervision, but no such learner is implemented or evaluated in this manuscript.
+
+An alternative is application-supplied commitments: for example, explicit records with a known version and a defined revision operation. That is a different task from discovering salient language context autonomously. Our oracle-identified synthetic anchors test the enforcement mechanism under favorable admission conditions. They do not establish that a language model can learn the correct admission policy.
+
+\section{How Rebis informs the architecture}
+The inspiration here comes from the actual Rebis repository, inspected at commit \texttt{f30cf6a04db06a27db7b9e3b095588b75f387589}, rather than only from the alchemical symbolism of unifying opposites \citep{rebis2026}. Rebis is an agent-programming language. It does not claim to make an underlying model more capable by itself. The proposed transfer is an analogy between its control structure and a neural memory update, not an equivalence between agent calls and neurons.
+
+The central Rebis square evaluates branches and passes their returned answers to an explicit mediator. In \LOVE{}, acquisition and preservation provide different inputs to the acceptance operation. The writer contributes a residual and a candidate direction; the witness contributes the existing ledger. The mediator operates on both before the accepted state changes. These are deterministic numerical components in the reference implementation, not extra language-model calls.
+
+Rebis's \texttt{std/assurance} preserves the original attempt beside a reviewed alternative so that a judge can retain the original. The zero write plays the corresponding role here: it remains a feasible choice when every proposed modification is unacceptable. This is a useful structural connection, but an optimization objective can still choose a poor long-term action among feasible candidates.
+
+Rebis distinguishes accepted evidence from exploratory computation and makes selected memory retention explicit through its memory forms. The ledger likewise distinguishes a proposed write, an accepted write, and a protected association. Its records store the actual accepted output, avoiding the mistake of certifying an intended value the memory never represented. The systems paper's transactional self-rewrite discussion also motivates measuring a candidate before committing it.
+
+Rebis's dialectic library uses opposed flows and mediation. We inherit the discipline of considering acquisition and preservation together, but do not claim that a neural transpose implements the language's inversion operator. The repository's algebra specifically states the semantics under which its identities hold. A correspondence that does not preserve those semantics is an architectural metaphor, not a theorem.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{L{0.32\linewidth}L{0.59\linewidth}}
+\toprule
+Rebis structure & Neural-memory interpretation \\
+\midrule
+Independent proposals and mediator & Writer candidate plus commitment witness, followed by constrained acceptance. \\
+Preserved original in assurance & Zero update remains feasible. \\
+Accepted record vs. exploration & Candidate changes are not charged or retained until accepted. \\
+Explicit persistent memory & Admission creates a bounded, inspectable commitment. \\
+Transactional revision & Revocation terminates an old contract before a replacement is admitted. \\
+Visible cost structure & Ledger size and solve cost are part of the model specification. \\
+\bottomrule
+\end{tabular}
+\caption{Design inspiration from local Rebis sources. These are engineering correspondences, not language-level equivalences.}
+\end{table}
+
+\section{Experiments actually performed}\label{sec:experiments}
+\subsection{Scope and reproducibility}
+All results in this section were produced by the accompanying code on CPU. The principal synthetic studies use seeds $0$ through $19$, float64 arithmetic, NumPy 2.5.3, and SciPy 1.18.1 under Python 3.13.5. The separate differentiable-prototype check uses PyTorch 2.14.0+cpu and seed 314159. Raw per-seed measurements, configuration, dependency versions, and code hashes are in \texttt{results.json}. The plotted figures are generated from those same measurements.
+
+These are mechanism experiments on small continuous-vector memories. They are not pretrained language-model evaluations. No perplexities, benchmark rankings, GPU-throughput improvements, or large-scale training runs have been inferred from them. Hyperparameters were selected to make the geometric mechanisms inspectable, not tuned to maximize a claimed language-model advantage. There is no held-out hyperparameter search in this study.
+
+\subsection{Compatible learning under correlated-key interference}
+For each seed, draw an orthogonal basis $Q\in\R^{32\times32}$. The first eight columns form anchor matrix $A$. Draw 16 independent unit vectors $c_i\in\R^8$ and construct new keys
+\begin{equation}
+ k_i=0.8Ac_i+0.6Q_{:,8+i},\qquad i=1,\ldots,16,
+\end{equation}
+where the indexing selects the next 16 basis columns after the anchors. Draw independent unit output vectors in $\R^{16}$ for the eight old and 16 new associations. Initialize every matrix method with $M_0=Y_{\mathrm{old}}A^\top$. Present the 16 new pairs in ten independently permuted passes, for 160 writes. Evaluate the old and new keys after the final write using the mean squared vector error
+\begin{equation}
+ E=\frac1n\sum_{i=1}^n\norm{\widehat v_i-v_i}_2^2.
+\end{equation}
+
+The task is constructed so that all 24 associations are jointly representable. The new keys have substantial overlap with old ones but retain independent directions in the unprotected subspace. This makes it a diagnostic for damaging writes and successful accommodation. It is favorable to subspace protection and does not represent the full range of language-memory demands. In particular, the old associations are identified by the experimental setup. The projected and replay baselines receive the same anchor information as \LOVE{}.
+
+The baselines are deliberately explicit. \emph{Frozen} retains the initial matrix without writes. \emph{Proximal delta} uses Equation~\eqref{eq:proximal} with $\lambda=0.05$. \emph{Fixed gated delta} first multiplies the matrix by $0.99$ and then applies that same write; its decay is not learned. \emph{Anchor replay} applies a proximal write to every old pair after each new pair, using nine writes per input. \emph{Projected proximal delta} uses Equation~\eqref{eq:hard}, independently expressed with an explicit projector. \emph{Clipped hard delta} clips an unprojected candidate against the zero-budget constraints.
+
+We also include a \emph{full-KV softmax memory}: it stores the eight original pairs and all 160 presented pairs, and reads their values with softmax weights proportional to $\exp(32k_i^\top q)$. This is a simple untrained content-addressed cache. It is not a Transformer baseline. It has growing state, and repeated occurrences affect its weighting. Its inclusion checks that the experiment does not imply that compressed retention is the only way to retain information.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{lrr}
+\toprule
+Method & Old-pair error & New-pair error \\
+\midrule
+Frozen matrix & $1.07\times10^{-31}$ & $1.643$ \\
+Proximal delta & $1.012$ & $2.62\times10^{-5}$ \\
+Fixed gated delta, decay $0.99$ & $1.317$ & $4.79\times10^{-2}$ \\
+Anchor replay, nine writes/input & $1.47\times10^{-7}$ & $3.74\times10^{-4}$ \\
+Projected proximal delta & $3.42\times10^{-30}$ & $8.69\times10^{-19}$ \\
+\LOVE{}, hard & $1.14\times10^{-30}$ & $8.69\times10^{-19}$ \\
+\LOVE{}, directional, $B_j=0.1$ & $2.43\times10^{-5}$ & $7.88\times10^{-19}$ \\
+\LOVE{}, QP, $B_j=0.1$ & $9.73\times10^{-3}$ & $8.44\times10^{-19}$ \\
+Clipped hard delta & $1.07\times10^{-31}$ & $1.643$ \\
+Full-KV softmax memory & $1.59\times10^{-7}$ & $8.00\times10^{-12}$ \\
+\bottomrule
+\end{tabular}
+\caption{Measured means over 20 seeds. Errors are squared Euclidean vector errors, not token error rates. Extremely small entries indicate convergence on this favorable linear problem, not a meaningful many-order-of-magnitude language-model advantage. Per-seed values and confidence intervals are supplied in \texttt{results.json}.}
+\label{tab:interference}
+\end{table}
+
+The principal observation is exactly the limiting-case equivalence: hard \LOVE{} and projected proximal delta produce the same acquisition result up to numerical precision while preserving the anchor outputs. The unprotected write learns the new associations but changes the old ones. Scalar clipping alone can stop acquisition entirely. Replaying anchors largely restores them, at extra update cost.
+
+For scale, the 95\% Student-$t$ interval half-width for proximal delta's old-pair error is $0.0423$, and for its new-pair error it is $5.15\times10^{-6}$. The half-width for directional \LOVE{}'s old error at budget $0.1$ is $1.62\times10^{-6}$. These intervals describe variation over the seeded problem construction. They do not account for benchmark-selection bias or uncertainty about performance on language. We do not use nominal significance on this diagnostic to claim a general architecture improvement.
+
+The exact-QP variant spends substantially more of the permitted displacement than the directional variant. At the end of the stream, both have learned the new associations essentially exactly, but the QP variant's old-pair error is larger. This is a useful negative result: \emph{minimizing immediate constrained acquisition loss is not the same as maximizing long-horizon value}. A conservative approximation can retain more when spending budget was unnecessary for the final task. The long-horizon controller remains a substantive research problem.
+
+The largest measured positive excess of an anchor's final drift over its initial budget across these runs was $1.63\times10^{-15}$ after rounding upward. It is consistent with float64 roundoff and below the implementation tolerance. This verifies the tested numerical behavior; it does not extend the theorem to arbitrary floating-point executions.
+
+\begin{figure}[ht]
+\centering\includegraphics[width=\linewidth]{figures/interference.pdf}
+\caption{The correlated-key experiment. Displayed values are clipped below $10^{-16}$ only for plotting. Projected proximal delta and hard \LOVE{} coincide, which is an expected control result. Full-cache memory uses growing storage.}
+\end{figure}
+
+\subsection{Exact mediation versus feasible approximations}
+The previous problem has unusually helpful free directions. To isolate the mediator, we generate 20 additional problems with key dimension 16, output dimension 8, five nonorthogonal random unit anchors, a random initial matrix, and one random incoming pair. At budgets $0$, $0.01$, $0.05$, $0.2$, and $1.0$, we compare the QP, the directional approximation, and clipped unprojected delta on the objective in Equation~\eqref{eq:primal}.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{rrrr}
+\toprule
+Per-anchor budget & Exact-QP mean & Directional mean & Clipped-delta mean \\
+\midrule
+$0$ & $0.28261$ & $0.28261$ & $4.60749$ \\
+$0.01$ & $0.28062$ & $0.28248$ & $4.50007$ \\
+$0.05$ & $0.27322$ & $0.28245$ & $4.08562$ \\
+$0.2$ & $0.25228$ & $0.28197$ & $2.74894$ \\
+$1.0$ & $0.22035$ & $0.27186$ & $0.29501$ \\
+\bottomrule
+\end{tabular}
+\caption{Measured single-write regularized objectives; lower is better. Every method uses the same starting state and allowance.}
+\label{tab:mediator}
+\end{table}
+
+The QP achieves no worse objective than either feasible approximation in every tested instance, within $10^{-7}$. The largest reconstructed KKT stationarity residual for the positive-budget QPs is $1.87\times10^{-7}$. Feasibility and nonnegative active multipliers were checked numerically. The approximation is especially conservative at moderate allowances. This motivates using it as a reference speed--quality tradeoff, rather than representing it as an exact solver.
+
+\subsection{A lifetime allowance and an identical-key contradiction}
+Initialize a one-output memory with $M=[1\;0]$, protect $a=[1\;0]^\top$ with budget $B=0.1$, and repeatedly request value $-1$ at that same key. After 40 writes, the lifetime-ledger implementation has total expenditure and output drift of $0.09999999999999876$. A comparison that renews a $0.1$ per-write allowance each time reaches displacement $2.0$ and fully overwrites the old answer.
+
+This is a deterministic example, not a statistical estimate. It confirms the distinction between a lifetime contract and a local step-size limit. It does not tell us which answer is correct. If the original $+1$ is wrong and the new $-1$ is correct, the preservation mechanism is harmful until the commitment is revised.
+
+We test that revision explicitly. With zero budget, 20 contradictory writes leave squared new-target error $4.0$. Revoking the commitment and making 20 more proximal writes reduces that error to numerical zero; a new commitment can then protect the corrected output. Revocation makes correction possible, but the experiment supplies the decision to revoke. An autonomous system must still learn or receive the evidence that justifies it.
+
+\subsection{Capacity exhaustion}
+For each of 20 seeds, generate an orthogonal basis in 32-dimensional key space, initialize a zero memory with output dimension 8, and protect $r$ basis directions. Present one random unit key and unit target. The mean squared errors after one write are $0.00227$, $0.00460$, $0.01077$, $0.04123$, and $1.0$ for $r=0,8,16,24,32$, respectively. At full rank the update norm is zero, exactly as Theorem~\ref{thm:capacity} requires.
+
+This is not merely an implementation corner case. A useful recurrent architecture must manage protected rank, contextualize conflicting associations, or release commitments. Perfect preservation of a full basis and arbitrary new learning cannot coexist in one fixed linear map. The outcome should be treated as a design constraint when planning long-context evaluations.
+
+\begin{figure}[ht]
+\centering\includegraphics[width=\linewidth]{figures/tradeoffs.pdf}
+\caption{Measured tradeoffs. Left: the exact mediator benefits from larger allowances in the single-write objective. Right: hard-protection rank reduces available plasticity and eventually eliminates it.}
+\end{figure}
+
+\subsection{Differentiable prototype check}
+The PyTorch model used for this check has vocabulary size 24, width 24, memory width 12, one block, capacity three, and 4,849 trainable parameters. We generate two fixed random token sequences of length 16 and mark the pairs at positions 1, 3, and 5 for hard protection. AdamW with learning rate $0.003$ runs for 40 steps on next-token cross entropy from this same fixed batch.
+
+Training loss decreases from $3.33519$ to $0.69839$ and every tested gradient is finite. Changing tokens from position 8 onward changes no earlier logit: the measured maximum prefix difference is exactly zero. After optimization, the largest protected fixed-key memory drift in the inspected block is $2.03\times10^{-15}$.
+
+These checks establish that the reference computation is causal on the tested inputs and can be optimized through its implemented path. They do not measure generalization. The loss decrease is an overfitting/optimization check on 30 next-token targets, not evidence that \LOVE{} learns language more effectively than another model. No validation split, trained baseline, or perplexity comparison is reported for this check.
+
+\section{Computational cost and implementation limits}
+At fixed $d_k,d_v,m$, the persistent numerical payload consists of $M$ and at most $m$ keys, targets, and ledger scalars:
+\begin{equation}
+ O(d_vd_k+m(d_k+d_v))
+\end{equation}
+numbers, independent of sequence length. A read and rank-one matrix update cost $O(d_vd_k)$. Storing admission targets is useful for auditing but not necessary for the displacement-only feasibility calculation. Identity metadata and object overhead must be included in real byte measurements.
+
+The directional reference recomputes a nullspace and solves a dense linear system. Its naive solve costs $O(d_k^3)$, with anchor construction and SVD costs depending on $m$. For $m\leq d_k$, an anchor SVD is approximately $O(d_km^2)$; a low-rank Woodbury implementation can reduce a suitable metric solve to terms of order $O(d_km^2+m^3)$ rather than a dense cubic solve. Budgets evolve every step, however, so a factorization cannot generally be reused unchanged. The numerical QP has iterative cost and no fixed per-token iteration guarantee in the implementation.
+
+The mechanism is therefore linear in sequence length only when these dimensions and solver work are bounded. That statement says nothing about whether its coefficient is competitive. Autograd also retains intermediate computations over the sequence unless checkpointing or a custom backward pass is supplied; recurrent inference state and training activation memory must not be conflated.
+
+Efficient delta architectures exploit structured recurrences for parallel training. Exact budget expenditure depends on the current residual and previous expenditure, and scalar acceptance can change according to earlier writes. These state-dependent decisions prevent us from simply importing an associative scan claim. Static hard protection with fixed anchors has a simpler affine recurrence, but the full dynamic-ledger process requires a new kernel and parallelization analysis. Chunkwise fixed ledgers, conservative reservations, or approximate prefill are research directions with possible accuracy costs, not implemented accelerations.
+
+In the synthetic problem, the \LOVE{} numerical payload is 920 floats: 512 for the matrix and 408 for eight keys, targets, and three ledger scalars each. The full-KV comparator retains 8,064 floats for 168 key--value pairs. This is an illustrative payload count, not an equal-memory comparison or a hardware measurement. Solver workspaces, the projected baseline's materialized projector, allocator overhead, and training activations are not included. An eventual efficiency paper must compare implementations at matched total bytes as well as matched parameter counts.
+
+\section{The evaluation required for a stronger paper}
+\subsection{Claims to test before calling the architecture competitive}
+The current experiments are sufficient to reject an unqualified novelty claim for hard projection, and to support the finite-budget accounting mechanism. A broader architecture paper needs at least three further findings. First, finite lifetime budgets must improve a useful retention--acquisition frontier compared with equally informed projection, target-centered constraints, replay, and protected caches. Second, a practical admission policy must retain that advantage without oracle markers. Third, the complete system must deliver competitive predictive quality at a justified compute and memory budget.
+
+The following is a proposed evaluation protocol, not an already registered study or a report of runs that took place. Fix the model configurations, data, primary metrics, and stopping criteria before comparing systems. Publish all seeds and failed configurations relevant to the reported comparison. Distinguish architectural changes from optimizer or data advantages.
+
+\subsection{A staged language-model comparison}
+A useful first stage would train approximately 125-million-parameter models on the same 2.5-billion-token subset, using three seeds per architecture. These figures are a manageable proposed research scale, not a claim of compute-optimal allocation. Use a fixed tokenizer, identical document boundaries, matched training examples, an agreed sequence-length distribution, and the same held-out data. FineWeb provides a documented open-data starting point, but the exact dataset revision, filtering, license requirements, and split must be frozen for the experiment \citep{penedo2024}.
+
+Compare a modern Transformer with efficient exact attention, a gated delta implementation, a state-space baseline, and \LOVE{}. Add a projected-delta model and an equal-byte bounded-cache variant; these are indispensable because they target the proposed benefit directly. A follow-up at roughly 350 million parameters and then a billion-parameter scale would be warranted only if the pilot survives these controls.
+
+Run separate matched-parameter, matched-training-compute, and matched-inference-state comparisons. They answer different questions and cannot all be enforced by a single model size. Report total trained parameters, active recurrent state, key--value or ledger bytes, peak device memory, achieved tokens per second, prefill latency, decode latency by prefix length, and energy or hardware time if reliably measured. Include the controller and solver costs. A table of asymptotic orders is insufficient evidence of a speed improvement.
+
+Primary language metrics should include held-out next-token loss and downstream task accuracy using consistent evaluation procedures. Show uncertainty across seeds and paired differences where the same examples are used. Longer-context evaluations must report both the trained context and extrapolated lengths. A model that preserves selected memory reads but loses ordinary language quality has not achieved the intended replacement goal.
+
+\subsection{Memory diagnostics beyond the favorable experiment}
+Zoology's associative-recall analysis and MQAR task are useful starting points for systematic tests of efficient models \citep{arora2023}. RULER broadens simple needle retrieval to more complex long-context demands \citep{hsieh2024}. These should be complemented by controlled tests specific to commitments:
+\begin{enumerate}
+\item \textbf{Compatible novelty:} vary correlation, protected rank, output dimension, and number of independent new associations. Include regimes exceeding linear capacity.
+\item \textbf{Legitimate revision:} present a dated correction and measure revision lag, final correctness, and unnecessary damage to unrelated commitments.
+\item \textbf{False admissions:} corrupt a controlled fraction of protected targets and measure how rapidly protection becomes harmful.
+\item \textbf{Distractor pressure:} add unprotected associations with varying repetition and similarity, separating the number of tokens from the number of independent facts.
+\item \textbf{Representation drift:} update the query encoder or downstream weights and quantify how much module certificates cease to predict end-to-end retention.
+\item \textbf{Multi-constraint conflict:} require a write that affects several commitments with unequal budgets, measuring feasibility, unused allowance, and acquisition.
+\item \textbf{Long-lived ledger exhaustion:} run beyond the bank capacity, with measured admission, refusal, revocation, and protected-rank trajectories.
+\end{enumerate}
+
+An exact-cache baseline should be allowed to use the same admission and revocation signals. A replay baseline should receive the same stored targets and have its additional work counted. A projection baseline must use the same normalization and free subspace. The question is whether the ledger offers a useful advantage after these controls, not whether an informed protected system beats an uninformed unprotected one.
+
+\subsection{Ablations and rejection criteria}
+The most informative ablations remove lifetime accounting while leaving local constraints intact; remove geometric redirection while retaining clipping; replace finite budgets with hard projection; replace path-length budgets with target-centered balls; disable the admission controller; randomize admissions; replace learned admissions with an oracle; and replace the matrix protection mechanism with an equal-byte cache. Each intervention targets a claimed mechanism rather than changing many components simultaneously.
+
+The architecture-level claim should be rejected if an informed projected baseline matches it at lower cost, if a cache of equal total size dominates it, if the admission policy cannot identify useful commitments, or if the compute overhead eliminates the quality advantage. A certificate may still be useful for specialized applications even when the language-model replacement claim fails. These are different publication claims and should not be merged into one headline.
+
+To justify the term \emph{state of the art}, the work would need public, reproducible results against contemporary strong baselines on specified tasks, with the qualification attached to those tasks and conditions. To justify the term \emph{revolutionary}, much broader independent evidence would be required. Neither term follows from this manuscript's title, its proofs, or its small experiments.
+
+\section{Limitations and consequences of the design}
+\subsection{Preservation can protect mistakes}
+The most basic failure mode is stubbornness. A hard commitment does not know whether its target is correct. The identical-key experiment demonstrates that correcting a protected error can require revocation. A model that learns to assign strong protection to high-confidence errors may become worse precisely because the enforcement layer works. Confidence calibration, revision evidence, and source provenance are therefore scientific requirements for learned admission, not optional language attached to the metaphor.
+
+Another failure is budget exhaustion without visible output drift. Because expenditure is path length, oscillating updates can consume the allowance and return a memory near its original target. This is expected behavior under the chosen contract. It can also waste capacity. Target-centered constraints, periodic explicitly authorized re-admission, or more structured subspace contracts may offer better tradeoffs, but each changes the proof and the semantics.
+
+\subsection{A ledger may be the wrong use of memory}
+The bank stores anchor keys and audit targets. Those numbers could instead store exact associations for direct retrieval, increase the fast-state width, or support replay. Theoretical recurrence size does not decide which allocation is best. An equal-byte cache is especially important because it can retain particular facts without forcing a single linear map to represent every relevant relation.
+
+The directional approximation adds a separate issue: its soft metric has scale parameters that depend on the representation. Query/key normalization helps define a stable scale, but output rescaling changes the meaning of an absolute budget. Learned feature transformations can make a numerically small memory displacement semantically important. The current contracts are defined in vector units, not units of user-visible answer quality.
+
+\subsection{Training and deployment are different retention problems}
+In the prototype, the fast memory is rebuilt for each forward call. Preserving its reads within an episode does not prevent catastrophic forgetting in the slow network weights across optimizer steps. Nor does it establish that a persisted fast state remains interpretable after loading a new model checkpoint. A long-lived deployment needs a versioned state format and a specified procedure for encoder changes, migrations, and retirement of commitments.
+
+Forgetting is also sometimes a desired product behavior. A durable state should support deletion and inspection according to the application's requirements. The name love must not be used to justify indefinite retention of personal information or to encourage users to interpret reliable memory as emotional attachment. These are consequences of a persistent-memory interface, not claims about the model's subjective state.
+
+\subsection{The evidence remains narrow}
+The mathematical results assume a linear memory, fixed anchors, nonnegative budgets, and the stated objective. The experiments use small dimensions, supplied anchor identities, synthetic targets, and sequential CPU solvers. The full PyTorch model has only an optimization check. There is no optimized kernel, pretraining run, learned admission study, held-out language evaluation, or empirical comparison with trained contemporary architectures. These omissions limit the paper's present status to a rigorous proposal with a tested mechanism.
+
+\section{Conclusion}
+\LOVE{} turns one restricted interpretation of love into a concrete computational contract: new writes must account for their effects on associations the memory has undertaken to preserve. The result is a lifetime-budgeted associative memory with a convex write formulation, a rank-one reduction, a feasible approximation, and explicit revision semantics.
+
+The strongest result is not a claim that emotion replaces attention. It is that retention can be represented as an auditable part of recurrent state, with precise cumulative guarantees and equally precise limits. Hard protection recovers established projected learning; finite allowances expose a richer mediation problem, and the experiments show both its intended behavior and its myopia. A competitive sequence architecture will require learned admissions, efficient kernels, and controlled language-model evidence. The accompanying implementation makes that hypothesis concrete enough to test.
+
+\appendix
+\section{Further derivations and worked cases}
+\subsection{Two dimensions show why clipping is insufficient}
+Let $a=(1,0)^\top$ be a zero-budget anchor and $k=(\cos\theta,\sin\theta)^\top$. For a nonzero residual $e$, an ordinary delta direction changes the anchor whenever $\cos\theta\neq0$. A scalar-only admissibility check must then choose zero scale. But the protected subspace complement is the second coordinate, so the projected proximal update is
+\begin{equation}
+ \Delta=\frac{e(0,\sin\theta)}{\lambda+\sin^2\theta}.
+\end{equation}
+It leaves $a$ unchanged and reduces the new residual to
+\begin{equation}
+ e_{\mathrm{after}}=\frac{\lambda}{\lambda+\sin^2\theta}e.
+\end{equation}
+As $\theta$ approaches zero, compatible plasticity vanishes smoothly. At $\theta=0$, learning a different output for the identical key is impossible under the contract. This example explains the qualitative separation between clipping, projection, and incompatible revision without invoking a language-model benchmark.
+
+\subsection{The exact objective cannot worsen the current fit}
+Zero is feasible in Equation~\eqref{eq:primal}. Therefore
+\begin{equation}
+ \frac12\norm{\Delta^*k-e}^2+\frac\lambda2\norm{\Delta^*}_F^2
+ \leq\frac12\norm{e}^2.
+\end{equation}
+Because the regularizer is nonnegative, the current-pair squared residual cannot increase at the exact optimum. This statement concerns the current pair only. It does not bound an unprotected query, imply correct admission, or make the greedy optimum long-horizon optimal. Table~\ref{tab:interference} provides an explicit reason to preserve those distinctions.
+
+\subsection{A prospective whole-model bound needs extra assumptions}
+Suppose an output map $f$ is fixed and $L$-Lipschitz on the relevant memory-read domain, and its other arguments are unchanged. Then a fixed-query displacement bound $B$ implies output displacement at most $LB$. This follows directly from the Lipschitz definition. In a residual sequence network, however, the query, other branches, and slow parameters can all change. The premise is not automatically satisfied. Reporting a module budget as a bound on generated answers without these assumptions would be incorrect.
+
+\subsection{Capacity in finite precision}
+An $s$-bit state has at most $2^s$ distinguishable states. Encoding $n$ independent associations each requiring $b$ bits of exact information needs at least $nb$ bits in the worst case, before accounting for keys. No name for a recurrent update evades this counting argument. The useful question is which structure can be compressed and which selected associations deserve explicitly allocated state. This is why the cache, replay, and larger-state alternatives must remain in the comparison.
+
+\section{Research procedure and source provenance}
+The literature search was conducted on 8 September 2026. Discovery covered Transformer attention, linear attention, fast weights, delta and gated-delta networks, state-space duality, test-time learning and regression, neural memory, continual-learning protection, bounded exact caches, and recent linearization. Targeted follow-ups checked the nearest threats to novelty: MIRAS's constrained design space, Longhorn's proximal write, OWM/GPM's projection, GEM's QP, and July 2026 cache and linearization preprints. A title-phrase search did not identify a directly matching architecture; that absence is not evidence of priority.
+
+Twenty-five primary research PDFs were fetched from arXiv and converted to text. Bibliographic metadata was fetched from the corresponding arXiv records. Review focused on definitions, update equations, memory and optimization methods, stated limitations, and the experimental scope needed to assess relevance. This is targeted full-text analysis, not a claim that every appendix or proof in every paper received a complete audit. Rebis's local documentation and relevant standard-library sources were also read at the pinned commit.
+
+Only primary research and the local Rebis sources support the manuscript's technical literature claims. Secondary search results were discovery aids. In particular, the recent 2026 works are identified as preprints and their numerical claims are not used as independently verified facts about our model. We stopped expanding the search after the central mechanisms had identified predecessors and the remaining uncertainty concerned empirical value and priority, which another broad keyword search could not resolve.
+
+\texttt{sources.json} records each paper's exact consulted arXiv version, title, authors, primary URL, PDF URL, access date, downloaded-PDF SHA-256, and the sections or mechanisms reviewed. \texttt{references.bib} provides the manuscript bibliography. The research PDFs were downloaded to a temporary research directory rather than copied into this repository. The versioned links and hashes support re-fetching and integrity checks; they are not a redistributed source archive.
+
+\begin{longtable}{L{0.27\linewidth}L{0.64\linewidth}}
+\caption{Claim-to-evidence map and unresolved gaps.}\\
+\toprule
+Claim family & Evidence and qualification \\
+\midrule\endfirsthead
+\toprule Claim family & Evidence and qualification \\
+\midrule\endhead
+Attention and exact-attention efficiency & Transformer and FlashAttention primary papers; distinguish arithmetic from memory allocation. \\
+Recurrent associative memory & Linear attention and fast-weight papers; inherited mechanism, not a \LOVE{} novelty. \\
+Efficient recurrent training & DeltaNet, Gated DeltaNet, Mamba, Mamba-2; their kernels were not reproduced here. \\
+Optimization as a sequence layer & TTT, Longhorn, Titans, MIRAS, test-time regression, Nested Learning; substantial conceptual overlap acknowledged. \\
+Protection of prior behavior & EWC, GEM, OWM, GPM; hard \LOVE{} is equivalent to projected proximal learning. \\
+Exact selected memory & HOLA preprint; equal-byte cache comparison still required at language-model scale. \\
+Retention certificate & Original derivation in Theorem~\ref{thm:drift}, under fixed-coordinate and exact-accounting assumptions. \\
+Current-update optimum & Convex formulation and rank-one derivation; numerical feasibility and KKT checks on the reported instances. \\
+Rebis inspiration & Pinned local systems paper and assurance, memory, and dialectic modules; engineering analogy only. \\
+Language-model superiority & No supporting experiment; explicitly unresolved. \\
+Worldwide architectural priority & Not established by this search; no first-ever claim. \\
+\bottomrule
+\end{longtable}
+
+\section{Reproducing the implementation and manuscript}
+The directory contains the LaTeX manuscript, bibliography, source-provenance records, NumPy/SciPy memory, PyTorch block, experiment runner, raw results, and generated plots. No changes to the Rebis interpreter are needed. The implementations are reference software and use the existing repository's licensing context; author attribution and any submission disclosures should be reviewed by the submitting researchers.
+
+From this directory, a reproduction environment can be created and the measurements regenerated as follows:
+\begin{Verbatim}[fontsize=\small]
+python3 -m venv .venv
+.venv/bin/pip install numpy==2.5.3 scipy==1.18.1 matplotlib==3.11.1
+.venv/bin/pip install torch==2.14.0 \
+  --index-url https://download.pytorch.org/whl/cpu
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
+  .venv/bin/python experiments.py --torch-check
+\end{Verbatim}
+These versions describe the environment used for the included results. The command reruns the complete small suite and writes \texttt{results.json} and the two figure PDFs. It does not train a large language model. Omitting \texttt{--torch-check} runs the NumPy/SciPy studies without PyTorch. CPU timing entries are recorded for traceability but are not used as architectural speed evidence.
+
+With a standard LaTeX installation including the listed packages, build the manuscript using:
+\begin{Verbatim}[fontsize=\small]
+pdflatex -interaction=nonstopmode -halt-on-error paper.tex
+bibtex paper
+pdflatex -interaction=nonstopmode -halt-on-error paper.tex
+pdflatex -interaction=nonstopmode -halt-on-error paper.tex
+\end{Verbatim}
+
+The \texttt{LoveMemory} interface exposes \texttt{read}, \texttt{write}, \texttt{protect}, \texttt{revoke}, and \texttt{certificates}. A minimal vector-memory use is:
+\begin{Verbatim}[fontsize=\small]
+import numpy as np
+from love import LoveMemory
+
+memory = LoveMemory(key_dim=4, value_dim=2, capacity=2)
+a = np.array([1., 0., 0., 0.])
+memory.write(a, np.array([1., -1.]))
+contract = memory.protect(a, budget=0.05)
+memory.write(np.array([0.8, 0.6, 0., 0.]), np.array([-1., 1.]))
+print(memory.certificates())
+memory.revoke(contract)
+\end{Verbatim}
+The first proximal write does not generally fit its target exactly. Consequently, \texttt{protect} certifies the achieved output at admission. This small example intentionally illustrates the API's actual semantics rather than silently substituting the intended target.
+
+\section{Submission status}
+This is a research draft with a tested mathematical mechanism and a working small prototype. It has not been submitted, peer reviewed, or validated at foundation-model scale. The human submitting authors must decide the final authorship, affiliations, disclosures, venue formatting, and claim strength. No affiliation, external endorsement, or publication acceptance is asserted. The manuscript is designed to support further research and critical review, including the possibility that the simpler projected or cache alternatives prove preferable.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

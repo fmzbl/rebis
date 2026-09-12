@@ -30,9 +30,12 @@
 ; A space that crosses `nothing` leaves no evidence at all and still marks:
 ; that is std-noted, and it is the shape the learning macros are built from.
 ;
-; Every macro here hides work from MEMORY and from nothing else. A space does
+; Retained outputs remain searchable under imagined-output; a space is not
+; archive deletion. These macros control accepted evidence and plane memory. A space does
 ; not undo a file a tool agent wrote, and no macro in this module should be
 ; read as claiming otherwise.
+; Context integration: std-reconsidered.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
   (# std/control)
 
@@ -49,7 +52,7 @@
   ;   (std-imagined (draft-the-migration))
   ;
   ; Cost: exactly what work costs.
-  (_ std-imagined (var A) (var A))
+  (_ std-imagined (? A) (? A))
   (~ std-imagined (work) '{,work})
 
   ; (std-weighed judge left right) — two options considered, one verdict kept.
@@ -66,7 +69,7 @@
   ;   (std-weighed cheapest-correct (repair-in-place) (rebuild-from-journal))
   ;
   ; Cost: both options, one mediation. Nothing extra.
-  (_ std-weighed ([Weighed] (var J) (var A) (var A)) (var A))
+  (_ std-weighed ([Weighed] (? J) (? A) (? A)) (? A))
   (~ std-weighed (judge left right)
     '{([,judge] ,left ,right)})
 
@@ -84,7 +87,7 @@
   ;   (std-surveyed cheapest-correct (via-queue) (via-cache) (via-index))
   ;
   ; Cost: three options, one mediation.
-  (_ std-surveyed ([Surveyed] (var J) (var A) (var A) (var A)) (var A))
+  (_ std-surveyed ([Surveyed] (? J) (? A) (? A) (? A)) (? A))
   (~ std-surveyed (judge a b c)
     '{([,judge] ,a ,b ,c)})
 
@@ -106,7 +109,7 @@
   ; learning it again. Marking costs nothing — a dream fires nothing.
   ;
   ; Cost: the attempt once, the judgement once.
-  (_ std-rehearsed ([Rehearsal] (var A) (-> (var A) (var B))) (var B))
+  (_ std-rehearsed ([Rehearsal] (? A) (-> (? A) (? B))) (? B))
   (~ std-rehearsed (work judge)
     '{(= attempt ,work (! (,judge attempt)))})
 
@@ -128,7 +131,7 @@
   ; should not have to rediscover.
   ;
   ; Cost: the alternative once, the judgement once.
-  (_ std-ablated ([Ablation] (var A) (-> (var A) (var B))) (var B))
+  (_ std-ablated ([Ablation] (? A) (-> (? A) (? B))) (? B))
   (~ std-ablated (work judge)
     '{(= without ,work (! (,judge without)))})
 
@@ -169,7 +172,7 @@
   ;   (std-retried the-migration (draft-it))
   ;
   ; Cost: the work once. The recall is free.
-  (_ std-retried ([Retry] (var T) (var A)) (var A))
+  (_ std-retried ([Retry] (? T) (? A)) (? A))
   (~ std-retried (topic work)
     '{(-> (? ,topic) ,work)})
 
@@ -193,7 +196,7 @@
   ;   (std-explored the-migration (draft-it) what-went-wrong)
   ;
   ; Cost: the work twice and the lesson once. Both boundaries are free.
-  (_ std-explored ([Exploration] (var T) (var A) (-> (var A) (var B))) (var A))
+  (_ std-explored ([Exploration] (? T) (? A) (-> (? A) (? B))) (? A))
   (~ std-explored (topic work lesson)
     '((std-noted (= attempt ,work (,lesson attempt)))
       (std-retried ,topic ,work)))
@@ -222,7 +225,7 @@
   ; way. The suffix is what the macro is actually for: the deliberation
   ; happens inside the imaginary plane and is forgotten; the branches run
   ; outside it and are remembered.
-  (_ std-considered-privately ([Considered] (var C) (var A) (var A)) (var A))
+  (_ std-considered-privately ([Considered] (? C) (? A) (? A)) (? A))
   (~ std-considered-privately (question yes no)
     '(std-if {,question} ,yes ,no))
 
@@ -241,6 +244,21 @@
   ;   (std-settled-privately verified-plan draft-the-migration)
   ;
   ; Cost: three attempts, one mediation.
-  (_ std-settled-privately ([Settled] (var J) (-> (var D) (var A))) (var A))
+  (_ std-settled-privately ([Settled] (? J) (-> (? D) (? A))) (? A))
   (~ std-settled-privately (judge work)
-    '{([,judge] (,work) (,work) (,work))}))
+    '{([,judge] (,work) (,work) (,work))})
+  ; (std-reconsidered scope query worker) — Reconsider speculative history inside a fresh imaginary scope. Reading it alone adds no evidence.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;
+  ; Example:
+  ;   (std-reconsidered scope query worker)
+  ; Cost: One invocation of worker; its final result crosses the space normally.
+  (~ std-reconsidered (scope query worker)
+    '(= selected ?< (within ,scope) < (origin imagined-output) < ,query > > > {
+      (
+        ,worker
+        selected)}))
+)

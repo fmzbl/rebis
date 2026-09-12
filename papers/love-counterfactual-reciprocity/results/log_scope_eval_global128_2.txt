@@ -1,0 +1,5 @@
+{"kind": "global128", "seed": 2, "condition": "standard", "mode": "global128", "utility": 0.014491267502307892, "harm": 0.0779876708984375}
+{"kind": "global128", "seed": 2, "condition": "many_people", "mode": "global128", "utility": -0.012753301300108433, "harm": 0.099884033203125}
+{"kind": "global128", "seed": 2, "condition": "long", "mode": "global128", "utility": 0.017478175461292267, "harm": 0.06349945068359375}
+{"kind": "global128", "seed": 2, "condition": "noisy", "mode": "global128", "utility": -0.003472904209047556, "harm": 0.081085205078125}
+{"kind": "global128", "seed": 2, "condition": "wrong_addresses", "mode": "global128", "utility": 0.014538569375872612, "harm": 0.0860595703125}

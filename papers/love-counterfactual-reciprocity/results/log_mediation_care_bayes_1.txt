@@ -1,0 +1,6 @@
+{"tag": "mediation_care_bayes_s1_n1000", "step": 200, "loss": 0.5081688761711121, "validation": 0.5026411227881908, "seconds": 77.77728518401273}
+{"tag": "mediation_care_bayes_s1_n1000", "step": 400, "loss": 0.49121206998825073, "validation": 0.49830430932343006, "seconds": 117.29455071198754}
+{"tag": "mediation_care_bayes_s1_n1000", "step": 600, "loss": 0.515711784362793, "validation": 0.4962057629600167, "seconds": 160.52735229593236}
+{"tag": "mediation_care_bayes_s1_n1000", "step": 800, "loss": 0.49229466915130615, "validation": 0.4963483829051256, "seconds": 213.58822234498803}
+{"tag": "mediation_care_bayes_s1_n1000", "step": 1000, "loss": 0.4779874086380005, "validation": 0.4948548246175051, "seconds": 262.3634971299907}
+{"tag": "mediation_care_bayes_s1_n1000", "kind": "bayes", "task": "care", "seed": 1, "parameters": 47434, "used_parameters": 47304, "best_step": 1000, "validation": 0.4948548246175051, "training_targets": 1536000, "wall_seconds": 262.378295263974, "checkpoint_sha256": "05f031368e91942935fbf20506b51b1d308b32a0164ce6aef447dab2369fb4ad"}

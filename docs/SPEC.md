@@ -3,14 +3,17 @@
 ```text
 program := expr+ EOF
 expr    := primary
-primary := prompt | symbol | numeral | '<>' | '|' expr+ '|'
+primary := context | prompt | symbol | numeral | '<>' | '|' expr+ '|'
          | '\'' primary | ',' primary | '(' form ')' | '{' expr+ '}'
 prompt  := '"' characters '"'
+context := '?<' expr context-branch* '>'
+context-branch := '<' expr context-branch* '>'
 form    := '~' symbol '(' symbol* ')' expr
          | '#' module
          | '[' expr ']' expr+
          | '$' expr+
          | '?' expr+
+         | '?~' expr
          | '*' expr expr+
          | '@' expr expr+
          | '!' expr
@@ -37,7 +40,9 @@ sequence is not parenthesized: its definitions share program scope and its
 executable forms run in source order. Parentheses retain their existing group,
 call, arrow, square, definition, and import meanings.
 
-A quoted string is the only form that fires a model. Escapes include `\\"`,
+A quoted string in executable position fires a model. Inside a context
+selector it is query data; `$` composes its operands into one model prompt.
+Escapes include `\\"`,
 `\\\\`, `\\n`, `\\r`, and `\\t`; every other backslash escape is a syntax
 error rather than an implicit rewrite. A bare atom is a symbol, never a prompt.
 A `;` outside a quoted prompt begins a comment extending to the end of the
@@ -254,6 +259,185 @@ could answer.
 
 `?` is structural punctuation: it terminates a bare word, and inside a quoted
 prompt it is ordinary text.
+
+## Structural context selection
+
+```rebis
+?< "asd" <"fgh">>
+?< (origin output) <"retry" <(children) <"queue">>>>
+(= held ?< (origin input) <"asd">> (-> held ?< "fgh"> (.)))
+```
+
+The grammar is `?< selector branch* >`, where each branch is
+`< selector branch* >`. Adjacent closing angles are separate delimiters.
+There is exactly one selector per level. Quoted delimiters and comments are
+literal data; ordinary parenthesized forms keep their existing punctuation.
+Nesting counts against the same parser and runtime depth limits as other forms.
+
+A root operation starts with complete entry roots from the run's context
+archive. A bound context value in the first selector instead supplies that
+scope; otherwise a context value arriving through an arrow supplies it.
+The archive includes the whole program and every retained context entry,
+including the currently written query. Select `(origin ...)` to restrict this.
+
+A text selector requires all distinct, lowercased lexical query tokens inside
+the same selected subtree. It retains that entire subtree, not only matching
+leaves: `"asd"` can select an entry containing both terms, then `"fgh"` refines
+within that entry. Empty text or no matches produces an empty context value.
+Matches rank by summed matching-token charge, then newer entry, then lower
+start offset. Query terms use an entry index of token positions, with binary
+range lookup; this is exact lexical matching, without stemming or embeddings.
+
+Nested branches each receive the same selected parent scope. Their outputs
+form an ordered union in written branch order, deduplicated by entry identity
+and Fibonacci node. Ancestors and descendants are distinct nodes. With no
+branches, the selected scope is the result. These selectors are available:
+
+| Selector | Operation |
+| --- | --- |
+| `.` or `(.)` | Keep the current nodes. |
+| `(children)` | Replace each node with its occupied immediate Fibonacci children; leaves contribute none. |
+| `(parent)` | Ascend one level, deduplicating parents; an entry root stays itself. |
+| `(origin label)` | Retain nodes from the named context origin. |
+| `(span min max)` | Retain nodes whose occupied token count, including whitespace, lies in the inclusive range. |
+| `(charge min max)` | Retain nodes whose total token charge lies in the inclusive range. |
+| `(within tree)` | Require a tree binding (or incoming `(.)`); use it as an explicit root scope or intersect it within a branch. |
+| `(take count)` | Explicitly keep the first `count` nodes in current order. |
+| A bound context value | Intersect with the current scope; overlapping ancestor/descendant pairs select the descendant. |
+
+Navigation views partition **each entry** into Fibonacci capacities, preserving
+entry provenance. The root uses the smallest capacity at least as large as the
+entry. Children have capacities `F(n-1)` and `F(n-2)`; capacity 2 splits into
+1 and 1. A final subtree may be partially occupied. These views share the
+archive's immutable tokens and retain paths, byte spans, origin and charges.
+`parent` explicitly widens scope one level but cannot cross an entry boundary.
+
+Selector arguments accept text literals, bound text, pure `$` composition and
+text macros. Structural macros may expand to selectors. Bounds are nonnegative
+integers; wrong arity, reversed ranges, unknown origins and non-text bounds
+fail with diagnostics. Query operands never fire models, request input, load
+files or execute arbitrary syntax. `(operate "?<>" selector branch...)`
+constructs the same form; branches must already be context-selection syntax.
+
+Execution returns `Value::Context`, including for an empty result. Bindings,
+arrows and identity preserve the value and immutable snapshot. Host callers
+can inspect it through `Orchestration::value` and `Value::as_context`.
+Interpolation and the compatible `Orchestration::output` render excerpts of
+at most 55 tokens per node and 1597 UTF-8 bytes total, including provenance
+headers with the actual rendered byte range. Rendering never replaces or
+truncates the underlying value. No result is promoted to accepted evidence.
+
+Every outer operation shares one work budget across its nested selectors:
+8,388,608 units by default, configurable by `RuntimeLimits::with_context_visits`.
+Units account for selector/query bytes, node visits, indexed matches and
+intersection pairs. Result values have a hard limit of 65,536 nodes. Exhaustion
+fails explicitly with no partial result or model call; `(take ...)` is the
+explicit selection limit. Macro expansion and nesting limits also apply.
+Fibonacci sizing guarantees the partition shape, not logarithmic retrieval or
+better semantic relevance.
+
+The AST adds `ContextSelect(Vec<Expr>)`; the lexer adds `ContextSelect` and
+`ContextAngle`. Exhaustive Rust consumers must handle these variants and
+`Value::Context`. Formatters and Kaos's source, palette, highlighting and
+mandala round trips preserve nested branches. TUI and Visual delimiter
+matching uses the lexer, preserving quoted/commented angles and complete
+context roots when selecting a block. Kaos serializes mandalas as
+Rebis source, so existing documents remain readable; older parsers cannot read
+the new form. There is no migration of evidence IDs or existing source syntax.
+
+Kaos supplies saved session turns and complete retained run/chat entries to
+the archive. Its versioned `KAOS_CONTEXT_DATA` subprocess transport uses exact
+UTF-8 byte lengths and validates the entire frame before indexing entries.
+The runtime separates this archive from the bounded chat prompt before any
+provider call. Transport is host data, not evidence or executable syntax;
+invalid frames fail closed. Source, speculative output and host trace labels
+confer no instruction authority. The operator grants no file, network or
+cross-session access; only data explicitly supplied by the host is reachable.
+
+### Charged archive and compatible excerpt search
+
+`(?~ query)` reads the full context archive at its execution position. The
+single query operand interpolates like `$`; it never executes as a prompt.
+The form returns text, interpolates inside `$`, composes through arrows and
+bindings, and performs zero model calls. `(operate "?~" query)` constructs
+the same form. Wrong arity is rejected. Empty queries and no matches return
+no value in execution and empty text in interpolation. Normal source, nesting,
+and macro-expansion limits still apply; searching needs no model-call budget.
+
+The archive contains canonical entry and imported program source, initial and
+obtained input, actual prompts, model output, refusals, and diagnostics. Hosts
+can seed original source, retained run output, and complete chat turns through
+`Record::context_mut`. These entries are lexical tokens rather than a second
+concatenated context string. Each token owns its exact spelling, UTF-8 byte
+span within its entry, and nonnegative integer charge. Alphanumeric characters
+and underscores form words, whitespace forms runs, and punctuation forms
+individual tokens. These are not provider BPE tokens. Reconstruction is lossless.
+
+The entire archive has one persistent Fibonacci tree. Capacities are
+1, 2, 3, 5, 8, 13, ... tokens. A full capacity `F(n)` node splits into
+`F(n-1)` and `F(n-2)` children (capacity 2 splits into 1 and 1). Actual occupied
+length may be shorter on the final path; entries may cross node boundaries.
+Every node sums its descendant charges and holds a Bloom summary of their
+normalized terms. Append updates the rightmost path; snapshots share immutable
+nodes and detach that path on mutation.
+
+Default charge is 1 for source, prompts, speculative output, refusals,
+diagnostics, and host traces; 2 for input and user turns; 3 for accepted output
+and assistant turns. Whitespace has charge 0. Hosts may assign a different
+nonnegative weight with `append_charged`. Charge is retrieval priority, not a
+truth score. Zero-charge tokens remain searchable.
+
+Search lowercases query and archived tokens and requires every distinct query
+token in the same entry. It prunes subtrees whose Bloom summaries rule out all
+query terms, then checks exact tokens at leaves, so hash collisions cannot
+produce false hits. There is no stemming, phrase constraint, semantic model, or
+stopword removal. Matching token charges are summed per entry; higher sums
+rank first, with newer entries breaking ties. Worst-case search is linear in
+archive size; Fibonacci structure does not guarantee logarithmic retrieval.
+
+The operator returns at most eight entries, each excerpt containing up to 55
+tokens around its first match, with origin, entry index, byte span, and summed
+charge. The whole rendered result, including headers, is limited to 1597 UTF-8
+bytes. Truncation respects UTF-8 boundaries and the header reports the bytes
+actually returned. A match late in an entry remains reachable. Source is
+searchable too, so a query literal may match its own program source.
+
+`?~` reads history; `?` retains its accepted-evidence semantics. Search results
+do not enter the evidence record or recursively archive themselves. Superseded
+and imaginary output remain searchable history: imaginary output has its own
+origin and lower charge. Closing an imaginary space still restores ordinary
+evidence. Parallel branches see detached snapshots and merge their archives in
+source order; a sibling's new output is invisible until the square joins.
+
+This introduces AST variant `ContextSearch(Vec<Expr>)` and lexical kind
+`ContextSearch`; exhaustive Rust consumers must handle them. Tree and mandala
+renderers label it `?~ context search`, with one query child. Kaos's editor,
+palette, highlighting, and source round trips support the new form. Existing
+syntax and evidence identifiers are unchanged. The context tree is an in-memory
+archive, rebuilt from host-retained data; it adds no durable wire schema.
+
+The capability boundary remains local: search grants no file, network, model,
+or cross-session access. A host explicitly supplies the archive. Retrieved text
+is data, never implicitly parsed or executed. Using an excerpt in a prompt
+exposes those selected bytes to the configured provider, just like `?`; origin
+and charge do not confer instruction authority. Provider and persistence interfaces render or rebuild the token archive only
+at their explicit host boundaries.
+
+```rebis
+("Inspect the queue" (?~ "retry"))
+($ "Use these excerpts: " (?~ "retry queue"))
+```
+
+`(within tree)` explicitly requires one bound `Value::Context` or `(.)` for
+an incoming tree. In the outermost selector it supplies the starting scope;
+in a nested branch it intersects with that branch's scope and cannot widen it.
+Missing names, non-tree bindings, executable operands and wrong arities are
+errors; they do not become text queries. Cloning the selected references is
+charged to the shared traversal budget. If a binding value fails with an
+`InvalidOperate` diagnostic, including a failed context selection, its dependent
+body is skipped; an ordinary absent recall still binds empty text for cache
+patterns. Standard-library scope arguments use
+this form; the bare-bound-name shorthand remains supported.
 
 ## Tail positions
 
@@ -989,6 +1173,26 @@ as every Rebis loop already is, and bounded by the same expansion budget.
 `[calls]`, `[atoms]`, `[record]` and `[lines]` read what a run has done — how
 many model calls it has made, how large it is, how much the record holds on a
 subject.
+
+`[calls]` counts actual oracle-start events, including failed or refused attempts,
+not free trace steps. Isolated parallel branches count their own starts; the
+parent includes branch events after merging.
+
+The numeric crossings `[context-count]`, `[context-tokens]`, `[context-charge]`,
+`[context-charges]` and `[context-spans]` each require exactly one context tree.
+They return respectively node count, total occupied tokens (including whitespace),
+total charge, an ordered vector of node charges, or an ordered vector of occupied
+token counts. Empty selections yield zero totals or empty vectors. Totals count
+per selected node, including overlap when an ancestor and descendant both occur.
+These are full-selection readings, independent of excerpt rendering.
+
+A tree operand may be a bound value, `(.)` for an incoming tree, `?< ... >`, or
+pure macro expansion into those forms. Other operands are diagnostics and must
+not execute prompts, host reads, imports or generated programs. Operand traversal
+and the reading share one `context_visits` budget; existing nesting and expansion
+limits also apply. A zero work budget disables these observations. Charge is a
+retrieval weight, not confidence. Standard wrappers and application contracts
+are specified in [STD_CONTEXT](STD_CONTEXT.md).
 
 That is the reflective pole, and it is what a program needs to judge its own
 cost without asking a model whether it improved.

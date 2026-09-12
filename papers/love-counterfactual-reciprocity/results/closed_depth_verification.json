@@ -1,0 +1,10 @@
+[
+  {
+    "coherent": false,
+    "maximum_error": 0.0
+  },
+  {
+    "coherent": true,
+    "maximum_error": 0.0
+  }
+]

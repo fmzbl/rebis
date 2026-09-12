@@ -66,7 +66,10 @@
 ; Structural module: no prompt text. The two macros that need a wording —
 ; std-grounded's preface and std-recalled's emptiness test — take it from
 ; std/canon, where every phrasing in the library lives.
+; Context integration: std-context-informed.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   (# std/canon)
 
   ; (std-recall topic) — the bare flashback, named.
@@ -96,7 +99,7 @@
   ;
   ; Example:
   ;   (std-informed the-retry-queue propose-a-fix)
-  (_ std-informed ([Informed] Topic (-> Topic (var A))) (var A))
+  (_ std-informed ([Informed] Topic (-> Topic (? A))) (? A))
   (~ std-informed (topic work) '(-> (? ,topic) (,work ,topic)))
 
   ; (std-grounded topic work) — run `work` on a prompt that CONTAINS the
@@ -115,7 +118,7 @@
   ;
   ; Example:
   ;   (std-grounded the-retry-queue propose-a-fix)
-  (_ std-grounded ([Grounded] Topic (-> Topic (var A))) (var A))
+  (_ std-grounded ([Grounded] Topic (-> Topic (? A))) (? A))
   (~ std-grounded (topic work) '(,work (std-preface ,topic (? ,topic))))
 
   ; (std-recalled topic remembered forgotten) — branch on whether the record
@@ -137,7 +140,7 @@
   ;   (std-recalled the-retry-queue
   ;     (std-informed the-retry-queue propose-a-fix)
   ;     investigate-the-retry-queue)
-  (_ std-recalled ([Recalled] Topic (var A) (var A)) (var A))
+  (_ std-recalled ([Recalled] Topic (? A) (? A)) (? A))
   (~ std-recalled (topic remembered forgotten)
     '(% (std-substantive (? ,topic)) ,remembered ,forgotten))
 
@@ -158,7 +161,7 @@
   ;
   ; Example:
   ;   (std-continuity the-retry-queue survey)
-  (_ std-continuity ([Continuity] Topic (-> (var P) (var A))) (var A))
+  (_ std-continuity ([Continuity] Topic (-> Topic (? A))) (? A))
   (~ std-continuity (topic work)
     '(-> (,work ,topic) (std-grounded ,topic ,work)))
 
@@ -181,8 +184,8 @@
   ; Example:
   ;   (std-arc the-retry-queue reproduce diagnose repair)
   (_ std-arc
-     ([Arc] Topic (-> (var P) (var A)) (-> (var Q) (var B)) (-> (var R) (var C)))
-     (var C))
+     ([Arc] Topic (-> Topic (? A)) (-> Topic (? B)) (-> Topic (? C)))
+     (? C))
   (~ std-arc (topic first second third)
     '(-> (std-grounded ,topic ,first)
          (std-grounded ,topic ,second)
@@ -204,7 +207,7 @@
   ;
   ; Example:
   ;   (std-keep the-retry-queue diagnose)
-  (_ std-keep ([Keep] Topic (-> (var P) (var A))) (var A))
+  (_ std-keep ([Keep] Topic (-> Topic (? A))) (? A))
   (~ std-keep (topic work)
     '(! (std-grounded ,topic ,work)))
 
@@ -228,8 +231,25 @@
   ;
   ; Example:
   ;   (std-keep-if the-retry-queue diagnose std-substantive)
-  (_ std-keep-if ([KeepIf] Topic (-> (var P) (var A)) (-> (var A) Verdict)) (var A))
+  (_ std-keep-if ([KeepIf] Topic (-> Topic (? A)) (-> (? A) Verdict)) (? A))
   (~ std-keep-if (topic work judge)
     '(= finding (std-grounded ,topic ,work)
         (% (,judge finding) (! finding) finding)))
+
+  ; (std-context-informed scope query worker) — Read retained archive data separately from accepted-evidence recall. No automatic dream or acceptance.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   worker   one-argument worker macro; receives the selected tree unless the strategy describes a later directive/result.
+  ;
+  ; Example:
+  ;   (std-context-informed scope query worker)
+  ; Cost: One invocation of worker.
+  (~ std-context-informed (scope query worker)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) (
+      ,worker
+      selected)))
 )

@@ -5,6 +5,59 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### Standard-library context applications and audit
+
+- Expand std to 44 embedded modules and 376 exports. Add `std/archive`,
+  `std/retrieve`, `std/provenance` and `std/investigate`, plus context APIs in
+  all 40 existing modules. Retrieval preserves complete tree values and does
+  not implicitly accept archive text as evidence.
+- Validate standard-library scopes with `(within tree)`; missing or non-tree
+  bindings are diagnostics rather than accidental text queries. Failed structural
+  operations stop dependent binding bodies; absent evidence still supports caches.
+- Add exact, bounded numeric context count/token/charge observations and
+  charge/span vectors, with measurement, linear and sample wrappers.
+- Fix `std-spent` to count oracle starts; free trace steps no longer inflate it.
+- Fix `std-restart` to return the attempt it judged without drawing it again.
+  Make context-orbit evaluate and bind intermediate transformations; preserve
+  existing syntax-orbit behavior.
+- Add a canonical context-answer prompt and teach grimoire drafting the new
+  modules. Clarify inert selectors and persistent archives in phrasal guidance.
+- Publish complete callback/cost contracts and a tested incident example in
+  STD_CONTEXT/STD_API; compile the guide into host references and systems paper.
+
+### Structural context selection
+
+- Add `?< selector <refinement> ... >` with charged Fibonacci subtree values,
+  entry-scoped navigation, charge/span/origin filtering, ordered sibling unions,
+  bound-value intersections and explicit result limits. Bindings and arrows
+  preserve immutable tree values; provider rendering is bounded separately.
+- Add indexed lexical matching, deterministic ordering, shared nested work
+  limits, malformed-selector diagnostics, and typed `Orchestration::value`.
+- Integrate full retained Kaos run/chat archives through validated byte framing,
+  independently of provider history windows; support editor/source round trips.
+- Extend canonical, malformed-input, limit, composition and host transport tests.
+- Document selectors, typed composition, charge/provenance, host transport and
+  limits across the guides, reference, standard-library guidance and four papers.
+  Add an executable incident investigation and regenerate the published artifacts.
+- Match context delimiters in the shared TUI/Visual editor using lexical tokens,
+  so quoted punctuation cannot change a block selection. Update Vim syntax
+  highlighting for nested selectors, strings and comments.
+- Teach the operator in default source generation and grimoire drafting; recover
+  a leading context expression from generated prose without dropping its root.
+- Export `NoModules` for bounded hosts and expose the shared traversal limit in
+  Kaos configuration as `KAOS_REBIS_MAX_CONTEXT_VISITS` (zero disables selection).
+- Make paper listing validation resolve the Cargo workspace target directory so
+  the same build scripts work in Kaos's bundled language package.
+
+### Charged archive and excerpt search
+
+- Add `(?~ query)`, a local, zero-model-call search over source, input, run
+  output, and host-supplied chat history. Context is stored as lossless charged
+  lexical tokens in a persistent Fibonacci tree, with subtree pruning,
+  deterministic ranking, provenance, and bounded UTF-8 excerpts.
+- Preserve branch snapshots and imaginary/evidence boundaries. Add parser,
+  formatter, tree, higher-order operator, cost, and dry-run coverage.
+
 ### type system
 
 - **Declarations fail closed.** Every syntactically present `_` now leaves
@@ -18,7 +71,7 @@ All notable changes to Rebis are documented here. The project follows
 
 - **A declared universal is rigid inside its own definition.**
   `Object::Var` meant both "a hole the solver may fill" and "a variable the
-  author quantified". Conflating them let `(_ ident (var A) (var A))` be
+  author quantified". Conflating them let `(_ ident (? A) (? A))` be
   implemented by calling a `Number → Number` helper — and the
   generalization step then read the solved substitution back over the
   declaration, so `rebis typecheck` printed `ident : Number → Number`. It

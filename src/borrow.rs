@@ -100,6 +100,7 @@ fn words(text: &str) -> usize {
 /// of a prompt, or a mediator's own written name.
 fn label(expr: &Expr) -> String {
     match expr {
+        Expr::ContextSelect(_) => "?<> context selection".into(),
         Expr::Prompt(text) => {
             let mut short: String = text
                 .split_whitespace()
@@ -154,6 +155,8 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         | Expr::Imaginary(items)
         | Expr::Concat(items)
         | Expr::Meta(items)
+        | Expr::ContextSelect(items)
+        | Expr::ContextSearch(items)
         | Expr::Flashback(items) => items.iter().collect(),
         Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => vec![inner],
         Expr::Square { mediator, branches } => {
@@ -201,6 +204,7 @@ fn walk(
     diagnostics: &mut Vec<BorrowDiagnostic>,
 ) {
     match expr {
+        Expr::ContextSelect(_) => {}
         Expr::Prompt(text) => {
             let total = words(text) + framing_words;
             reports.push(ContextReport {

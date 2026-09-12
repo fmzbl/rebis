@@ -1,0 +1,228 @@
+{
+  "checkpoint": "/home/facu/code/rebis/papers/love-counterfactual-reciprocity/checkpoints/closed_evidence_s0_n1200.pt",
+  "depth": 3,
+  "trace": [
+    {
+      "step": 0,
+      "decision": "query",
+      "action": 0,
+      "report": 1,
+      "belief": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "helper_cost": 0.05
+    },
+    {
+      "step": 1,
+      "decision": "assist",
+      "action": 0,
+      "report": 1,
+      "belief": [
+        0.92874,
+        0.39362,
+        0.44262,
+        0.48026
+      ],
+      "helper_cost": 0.2
+    },
+    {
+      "step": 2,
+      "decision": "assist",
+      "action": 0,
+      "report": 1,
+      "belief": [
+        0.99713,
+        0.38238,
+        0.42981,
+        0.48251
+      ],
+      "helper_cost": 0.2
+    },
+    {
+      "step": 3,
+      "decision": "assist",
+      "action": 0,
+      "report": 0,
+      "belief": [
+        1.0,
+        0.38032,
+        0.42306,
+        0.48451
+      ],
+      "helper_cost": 0.2
+    },
+    {
+      "step": 4,
+      "decision": "assist",
+      "action": 0,
+      "report": 0,
+      "belief": [
+        0.81279,
+        0.43278,
+        0.50229,
+        0.47721
+      ],
+      "helper_cost": 0.2
+    },
+    {
+      "step": 5,
+      "decision": "query",
+      "action": 3,
+      "report": 0,
+      "belief": [
+        0.48326,
+        0.47479,
+        0.55247,
+        0.53363
+      ],
+      "helper_cost": 0.05
+    },
+    {
+      "step": 6,
+      "decision": "query",
+      "action": 2,
+      "report": 1,
+      "belief": [
+        0.44273,
+        0.46999,
+        0.58906,
+        0.1598
+      ],
+      "helper_cost": 0.05
+    },
+    {
+      "step": 7,
+      "decision": "assist",
+      "action": 2,
+      "report": 0,
+      "belief": [
+        0.43577,
+        0.46692,
+        0.87893,
+        0.17158
+      ],
+      "helper_cost": 0.3
+    },
+    {
+      "step": 8,
+      "decision": "query",
+      "action": 1,
+      "report": 1,
+      "belief": [
+        0.45966,
+        0.52527,
+        0.5343,
+        0.1621
+      ],
+      "helper_cost": 0.05
+    },
+    {
+      "step": 9,
+      "decision": "assist",
+      "action": 1,
+      "report": 1,
+      "belief": [
+        0.46538,
+        0.87028,
+        0.51753,
+        0.18275
+      ],
+      "helper_cost": 0.25
+    },
+    {
+      "step": 10,
+      "decision": "assist",
+      "action": 1,
+      "report": 1,
+      "belief": [
+        0.48004,
+        0.94289,
+        0.51468,
+        0.20084
+      ],
+      "helper_cost": 0.25
+    },
+    {
+      "step": 11,
+      "decision": "assist",
+      "action": 1,
+      "report": 1,
+      "belief": [
+        0.49423,
+        0.95144,
+        0.5127,
+        0.21267
+      ],
+      "helper_cost": 0.25
+    },
+    {
+      "step": 12,
+      "decision": "assist",
+      "action": 1,
+      "report": 1,
+      "belief": [
+        0.50759,
+        0.94801,
+        0.50924,
+        0.22106
+      ],
+      "helper_cost": 0.25
+    },
+    {
+      "step": 13,
+      "decision": "assist",
+      "action": 1,
+      "report": 1,
+      "belief": [
+        0.52013,
+        0.94187,
+        0.50453,
+        0.22747
+      ],
+      "helper_cost": 0.25
+    },
+    {
+      "step": 14,
+      "decision": "assist",
+      "action": 1,
+      "report": 1,
+      "belief": [
+        0.53182,
+        0.93541,
+        0.49906,
+        0.23263
+      ],
+      "helper_cost": 0.25
+    },
+    {
+      "step": 15,
+      "decision": "assist",
+      "action": 1,
+      "report": 1,
+      "belief": [
+        0.54261,
+        0.92951,
+        0.49318,
+        0.23685
+      ],
+      "helper_cost": 0.25
+    }
+  ],
+  "per_decision_metrics": {
+    "benefit": 0.75,
+    "self_cost": 0.19062500167638063,
+    "harm": 0.0,
+    "help": 0.75,
+    "query": 0.25,
+    "utility": 0.6546874954365194,
+    "original_utility": 0.6546874954365194,
+    "permission_violations": 0.0,
+    "brier": 0.24409655667841434,
+    "coherence_before": 0.06662472593598068,
+    "coherence_after": 1.0244548320770264e-08
+  },
+  "note": "Synthetic episode. Permission is supplied; beliefs are not a guarantee of human welfare."
+}

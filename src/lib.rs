@@ -74,12 +74,14 @@ mod agents;
 mod borrow;
 mod category;
 mod checkpoint;
+mod context;
 mod eval;
 mod extent;
 mod guard;
 mod number;
 mod record;
 pub mod reference;
+mod selection;
 mod stdlib;
 mod syntax;
 mod tree;
@@ -89,24 +91,31 @@ pub use agents::{
     generates_source, in_concurrent_branch, orchestrate, orchestrate_parallel,
     orchestrate_parallel_with_inlet, orchestrate_with_inlet, orchestrate_with_limits,
     orchestrate_with_observer, orchestrate_with_runtime, resolve_modules, ExecutionEvent, Firing,
-    FlowDirection, ModuleResolver, Orchestration, RuntimeDiagnostic, RuntimeLimits,
+    FlowDirection, ModuleResolver, NoModules, Orchestration, RuntimeDiagnostic, RuntimeLimits,
     MAX_CONCURRENCY, MAX_MACRO_EXPANSIONS, MAX_MODEL_CALLS, MAX_MODULE_IMPORTS,
 };
 pub use borrow::{check_budget, BorrowDiagnostic, Budget, ContextReport};
 pub use category::{
-    signatures, solve, typecheck, CategoryDiagnostic, Cost, Object, Signature, Solved,
+    check_categorical, normalize_categorical, signatures, solve, typecheck, CategoryDiagnostic,
+    Cost, Object, Signature, Solved,
 };
-pub use guard::{check_generation_guards, GuardDiagnostic};
 pub use checkpoint::{Bundle, Checkpointed, Journal, Replay};
+pub use context::{
+    ChargedToken, ContextEntry, ContextHit, ContextNode, ContextOrigin, ContextTree,
+};
 pub use eval::{
     eval, gate_answer, holonomy, holonomy_reflected, parse_embedded, reflect, run, Attachment,
     ExecutionScope, GateAnswer, Inlet, Mediation, Oracle, Received, Thinking, FLASHBACK_CHARS,
     FLASHBACK_LINES,
 };
 pub use extent::{Extent, LARGEST_IDENTITY};
+pub use guard::{check_generation_guards, GuardDiagnostic};
 pub use number::{Number, NumberError};
 pub use record::{
     content_tokens, content_tokens_with, Concept, Record, DEFAULT_STOPWORDS, MIN_TOKEN_CHARS,
+};
+pub use selection::{
+    ContextBudget, ContextSelection, ContextSlice, MAX_CONTEXT_SELECTIONS, MAX_CONTEXT_VISITS,
 };
 pub use stdlib::std_modules;
 pub use syntax::{

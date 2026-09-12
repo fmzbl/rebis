@@ -1,0 +1,90 @@
+{
+  "method": "care",
+  "seed": 1,
+  "steps": 600,
+  "batch": 16,
+  "length": 64,
+  "training_tokens": 614400,
+  "parameters": 89952,
+  "training_seconds": 309.22673980297986,
+  "history": [
+    {
+      "step": 1,
+      "train_nll": 5.608532428741455,
+      "grad_norm": 0.844102680683136,
+      "seconds": 0.46008988097310066
+    },
+    {
+      "step": 100,
+      "train_nll": 2.3078861236572266,
+      "grad_norm": 0.4857558608055115,
+      "seconds": 38.819086865056306
+    },
+    {
+      "step": 200,
+      "train_nll": 2.1932029724121094,
+      "grad_norm": 0.9572262167930603,
+      "seconds": 89.79043854400516
+    },
+    {
+      "step": 300,
+      "train_nll": 2.0976336002349854,
+      "grad_norm": 0.659142792224884,
+      "seconds": 148.8378089639591
+    },
+    {
+      "step": 400,
+      "train_nll": 1.9623712301254272,
+      "grad_norm": 0.8272934556007385,
+      "seconds": 199.01929464295972
+    },
+    {
+      "step": 500,
+      "train_nll": 2.022580862045288,
+      "grad_norm": 0.9559406638145447,
+      "seconds": 250.11218676401768
+    },
+    {
+      "step": 600,
+      "train_nll": 1.9071508646011353,
+      "grad_norm": 0.8138280510902405,
+      "seconds": 309.22665795800276
+    }
+  ],
+  "validation": {
+    "nll": 2.010300666949232,
+    "bits_per_byte": 2.9002508029034324,
+    "accuracy": 0.406357634902411,
+    "tokens": 111488
+  },
+  "test": {
+    "nll": 2.056173136258919,
+    "bits_per_byte": 2.9664307868898496,
+    "accuracy": 0.4004108065442021,
+    "tokens": 111488
+  },
+  "test_128": {
+    "nll": 2.0479661709405526,
+    "bits_per_byte": 2.9545906387242944,
+    "accuracy": 0.40296713547646384,
+    "tokens": 111488
+  },
+  "diagnostics": {
+    "causal_max_error": 0.0,
+    "layers": [
+      {
+        "mean_alpha": 0.623622715473175,
+        "limited_fraction": 0.54296875,
+        "max_violation": 4.6566128730773926e-09
+      },
+      {
+        "mean_alpha": 0.5253852009773254,
+        "limited_fraction": 0.65625,
+        "max_violation": 3.725290298461914e-09
+      }
+    ],
+    "streaming_max_error": 0.0,
+    "recurrent_state_elements": 1824
+  },
+  "sample": "ROMEO:\nWheve fread you do for broughe?\nThere,\nYou mation as on he deel, the from thouse thy wort it to but and nave of a'll slakes prian he hir the bawn,\nWithark brot"
+}

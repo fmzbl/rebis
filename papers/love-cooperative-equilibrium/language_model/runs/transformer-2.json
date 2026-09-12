@@ -1,0 +1,77 @@
+{
+  "method": "transformer",
+  "seed": 2,
+  "steps": 600,
+  "batch": 16,
+  "length": 64,
+  "training_tokens": 614400,
+  "parameters": 99840,
+  "training_seconds": 21.512739830999635,
+  "history": [
+    {
+      "step": 1,
+      "train_nll": 5.68039083480835,
+      "grad_norm": 1.2683266401290894,
+      "seconds": 0.048758935066871345
+    },
+    {
+      "step": 100,
+      "train_nll": 2.508617401123047,
+      "grad_norm": 0.4081759452819824,
+      "seconds": 3.9587542810477316
+    },
+    {
+      "step": 200,
+      "train_nll": 2.40290904045105,
+      "grad_norm": 0.6530289053916931,
+      "seconds": 7.889402043074369
+    },
+    {
+      "step": 300,
+      "train_nll": 2.294654607772827,
+      "grad_norm": 0.6994320750236511,
+      "seconds": 12.038125438033603
+    },
+    {
+      "step": 400,
+      "train_nll": 2.223846912384033,
+      "grad_norm": 0.5483784675598145,
+      "seconds": 15.73213832906913
+    },
+    {
+      "step": 500,
+      "train_nll": 2.148787498474121,
+      "grad_norm": 0.5812322497367859,
+      "seconds": 18.598384440061636
+    },
+    {
+      "step": 600,
+      "train_nll": 2.0550575256347656,
+      "grad_norm": 0.7151612639427185,
+      "seconds": 21.51268435700331
+    }
+  ],
+  "validation": {
+    "nll": 2.1688814327445836,
+    "bits_per_byte": 3.1290344872967606,
+    "accuracy": 0.363115312858783,
+    "tokens": 111488
+  },
+  "test": {
+    "nll": 2.187407742137887,
+    "bits_per_byte": 3.155762301984454,
+    "accuracy": 0.3617339982778416,
+    "tokens": 111488
+  },
+  "test_128": {
+    "nll": 2.5769682182373326,
+    "bits_per_byte": 3.7177792689794678,
+    "accuracy": 0.2936638920780712,
+    "tokens": 111488
+  },
+  "diagnostics": {
+    "causal_max_error": 0.0,
+    "layers": []
+  },
+  "sample": "ROMEO:\nWheve coveds dosth fercur hate?\nTherm, ind tcling as theve dee come ather torssendss\nConisitles Ofrith and whour athes sish ppiseree her--le bawn,\nWhatink best"
+}

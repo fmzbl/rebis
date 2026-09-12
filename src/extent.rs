@@ -501,9 +501,10 @@ impl Extent {
                 if factor == Number::ZERO {
                     continue;
                 }
-                for cell in column..size {
-                    let taken = factor.multiply(rows[column][cell])?.negated();
-                    rows[row][cell] = rows[row][cell].add(taken)?;
+                let (head, tail) = rows.split_at_mut(row);
+                for (cell, pivot_cell) in tail[0][column..].iter_mut().zip(&head[column][column..])
+                {
+                    *cell = cell.add(factor.multiply(*pivot_cell)?.negated())?;
                 }
             }
         }
@@ -668,7 +669,6 @@ fn reduce(
     width: usize,
 ) -> Result<(Vec<Vec<Number>>, Vec<usize>), NumberError> {
     let height = rows.len();
-    let total = rows.first().map_or(0, Vec::len);
     let mut pivots = Vec::new();
     let mut at = 0;
     for column in 0..width {
@@ -680,17 +680,23 @@ fn reduce(
         };
         rows.swap(found, at);
         let inverse = rows[at][column].reciprocal()?;
-        for cell in 0..total {
-            rows[at][cell] = rows[at][cell].multiply(inverse)?;
+        for cell in &mut rows[at] {
+            *cell = cell.multiply(inverse)?;
         }
         for row in 0..height {
             if row == at || rows[row][column] == Number::ZERO {
                 continue;
             }
             let factor = rows[row][column];
-            for cell in 0..total {
-                let taken = factor.multiply(rows[at][cell])?.negated();
-                rows[row][cell] = rows[row][cell].add(taken)?;
+            let (target, pivot) = if row < at {
+                let (head, tail) = rows.split_at_mut(at);
+                (&mut head[row], &tail[0])
+            } else {
+                let (head, tail) = rows.split_at_mut(row);
+                (&mut tail[0], &head[at])
+            };
+            for (cell, pivot_cell) in target.iter_mut().zip(pivot) {
+                *cell = cell.add(factor.multiply(*pivot_cell)?.negated())?;
             }
         }
         pivots.push(column);

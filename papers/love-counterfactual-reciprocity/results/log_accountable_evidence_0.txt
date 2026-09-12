@@ -1,0 +1,1 @@
+{"kind": "evidence", "seed": 0, "threshold": 0.925, "bound": 0.04011519789311201, "base_harm": 0.07898902893066406, "calibrated_harm": 0.025999069213867188, "base_utility": 0.5914676029711927, "calibrated_utility": 0.40532056119047866}

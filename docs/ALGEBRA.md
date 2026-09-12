@@ -170,6 +170,21 @@ that. `(! a)` keeps `a`'s answer by appending to `self.kept`
 change, and what recall's own broadening-by-co-occurrence does with a
 duplicate entry, is open and not resolved by this document.
 
+## Structural context values
+
+`?< ... >` is a pure read of an immutable archive snapshot. Text selectors
+preserve whole matching nodes; nested selectors receive that selected scope.
+Sibling results use ordered union, so repeated identical nodes appear once,
+but ordering still matters to `(take n)` and bounded rendering. The union is
+not interchangeable with an unordered set when observing order.
+
+`children` and `parent` preserve tokens, charges and provenance. They are not
+general inverses: leaves have no children, and parent deduplicates ancestors.
+A parent cannot cross an entry root. `=` and `->` preserve the `Value::Context`
+carrier; converting to text is an explicit rendering boundary. These operations
+have zero model-call cost but consume bounded traversal work. See the
+[selection tests](../tests/context_select.rs) and normative [SPEC](SPEC.md).
+
 ## What this changes going forward
 
 Most of this document states properties the interpreter already had. One

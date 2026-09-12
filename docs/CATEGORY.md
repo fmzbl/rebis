@@ -1,64 +1,162 @@
-# Rebis as a category enriched over cost
+# Categorical types and effectful contracts
 
-Most type systems answer *"what shape is this value?"* In Rebis that
-question has one answer everywhere — every value is a model's answer,
-which is text — so a type system built only on shape would be theatre.
-The question Rebis actually has to answer is the one no ordinary language
-has to ask, because no ordinary language's fundamental operation costs
-money every time it runs:
+## Executable bicartesian closed core
 
-> What does this morphism promise about its answer, **and what does it
-> spend to keep that promise?**
+`(__ T t)` checks a closed pure term `t` at type `T`, then evaluates it without
+model calls. `(__ T left right certificate)` checks an equality proof and
+returns `(__ 1 (.))`. Both forms are enforced by `typecheck` and the
+interpreter, including macro expansions. Kaos bundles this same kernel.
 
-So a Rebis type is a pair: an **object** — what a macro consumes and
-answers, the ordinary categorical part — and a **cost**, what running it
-provably spends. This document proves the category first, then builds both
-halves on it.
+The core implements a bicartesian closed equational calculus: finite
+products and coproducts, exponentials, initial and terminal objects, their
+beta/eta equations, and equational reasoning. Model-mediated squares and arbitrary predicate gates belong to
+effectful Rebis and are outside the pure core's equality theory.
 
-`docs/ALGEBRA.md` proves five properties of Rebis's operators against the
-real interpreter. One of them, read together, is a category:
+| Term | Meaning |
+|---|---|
+| `(.)` | unit, of type `1` |
+| `"text"` | literal data of type `$`; no model call inside `__` |
+| `([Tag] a b ...)` | product introduction, of type `([Tag] A B ...)` |
+| `(.< i tuple)` | zero-based product projection |
+| `(* Tag value)` | introduction of `(* Tag A)` |
+| `(.>> value)` | elimination of a tagged wrapper |
+| `(.: x A body)` | function `(-> A B)`, binding `x : A` in its body |
+| `(.:: function argument)` | typed application |
+| `(.> S Tag value)` | injection into the declared variant of sum `S` |
+| `(.. sum ([Tag] x body) ...)` | exhaustive case analysis with payload binders |
+| `(.0 A impossible)` | elimination from `0` to `A` |
+| `(__ A term)` | nested explicit annotation |
 
-- **Objects.** Every Rebis program (or sub-program) a `->` can route into or
-  out of.
-- **Morphisms.** `->`, from whatever a program's producer answers to
-  whatever its consumer receives.
-- **Identity.** `(.)` — `run_identity`'s entire body is `output:
-  input.map(...)`, so `(-> a .) ≡ a` and `(-> . a) ≡ a` for every `a`
-  (`tests/conformance.rs::arrow_has_a_real_identity`).
-- **Composition.** `run_flow` routes `produced.text()`, the producer's own
-  top-level answer — never everything fired along the way — which is
-  exactly what makes `(-> (-> a b) c) ≡ (-> a (-> b c))`
-  (`tests/conformance.rs::arrow_composition_is_associative`). Associative
-  composition plus a two-sided identity is the whole of a category's axioms;
-  Rebis's arrows satisfy both, proven, not merely by analogy.
+Names are bound variables, object generators or user-defined tags; no word
+is a core keyword. Every operator is ASCII. `(? A)` is parametric and held
+fixed during checking. Aliases declared with `_`, including imported ones,
+expand identically during checking and execution. The standalone Rust APIs
+`check_categorical` and `normalize_categorical` take self-contained terms;
+runtime results expand their aliases and retain their typed syntax.
 
-This was not always true. Before this session's rewrite of `run_flow`, `->`
-routed `answers_since` a shared start — everything fired since the producer
-began — which made it provably **not** associative and left it with no
-identity at all (`docs/ALGEBRA.md`'s "What this changes going forward").
-Rebis's arrows only became a category once composition stopped
-accumulating and started composing.
+Host macro parameters and bindings cannot rewrite a closed `__` form's
+variables, type names or tags, including in quoted macro templates. An
+unquote inside the core is rejected; its terms must be closed when checked.
+Product and sum labels can be quoted strings, with escaping preserved by
+normalization. Labels are data, not operators.
 
-`<-` is not a second category living beside this one — `(<- a b) ≡ (-> b
-a)` exactly (`backflow_is_forward_with_its_operands_swapped`), so `<-` is
-`->`'s own opposite-category arrow, `Rebis^op`, and every fact proven for
-`->` already holds for `<-` read backwards.
+Every case must provide exactly the declared tags, with no duplicates or
+extra branches. Payload types and branch result types must agree. Branch
+order is immaterial. Empty sums have no constructors. Unknown names, host
+calls, recursion and effectful forms are errors in the core.
+
+```rebis
+(_ Result (.. (* Ok $) (* Failed 1)))
+(__ $ (.. (.> Result Ok "answer")
+          ([Ok] value value)
+          ([Failed] unused "unavailable")))
+```
+
+This returns `(__ $ "answer")` without firing a model. Products, sums and
+functions also retain their structure in the returned syntax.
+
+### Equality certificates
+
+| Certificate | Rule |
+|---|---|
+| `(.)` | reflexivity, including alpha-renaming |
+| `(..)` | beta/eta or initial/terminal uniqueness |
+| `(.< proof)` | symmetry |
+| `(.> middle first second)` | transitivity through a typed intermediate |
+| `(. proof ...)` | congruence, one proof per immediate term child |
+
+Congruence enters a lambda or case branch's bound context. Intermediate
+terms can refer to bound variables as `(.< 0)`, `(.< 1)`, etc., counting
+outward. Case children follow the scrutinee, ordered by tag. Every endpoint
+and intermediate is type checked.
+
+```rebis
+(__ (-> ([Pair] A B) ([Pair] A B))
+    (.: p ([Pair] A B) ([Pair] (.< 0 p) (.< 1 p)))
+    (.: p ([Pair] A B) p)
+    (..))
+```
+
+This certifies product eta. The kernel also checks function beta/eta,
+tagged-wrapper beta/eta, sum beta, contextual sum eta, and uniqueness for
+`0` and `1`. Contextual sum eta relates `t[z]` to a case on `z` whose
+branches substitute the appropriate injection for `z`; this includes
+the commuting conversions required by categorical sums. See
+[Altenkirch, Dybjer, Hofmann and Scott, Section 2](https://people.cs.nott.ac.uk/psztxa/publ/lics01.pdf)
+for the strong-sum equational presentation.
+
+The rule set supports finite equational derivations through reflexivity,
+symmetry, transitivity and congruence. It is not an automatic proof-search
+algorithm: normalization performs beta reduction and local eta contraction;
+certificates provide remaining equational reasoning. Substitution uses de
+Bruijn indices to prevent capture. Checking/reduction has a shared budget of
+200,000 work units and a depth limit of 128, plus the parser's source limits.
+The budget counts term visits, expanded type nodes, copied environments and
+64-byte blocks of labels or text; short aliases do not hide large types.
+Exhaustion is a diagnostic, never a successful proof or a declaration of
+inequality. Regression tests also compare computation and certificates
+against all four function tables on a two-element set; this finite check
+does not constitute a proof of the implementation's metatheory.
+
+## Effectful Rebis contracts
+
+The type grammar uses only ASCII symbolic operators: `_`, `?`, `..`, `*`,
+`[]`, `->`, and `<-`, with `0` and `1` for the empty sum and product.
+Names such as `Report` are user-defined objects, aliases, or variable names;
+none is a type keyword. An omitted budget or `*` means no declared ceiling.
+For example: `(_ f ([Input] (? A) 1) (.. (* Ok (? A)) (* Failed 0)) * 3)`.
+
+The implementation provides structural contracts and rank-one inference for
+an effectful, dynamically extensible macro language. Named model answers are
+assumed contracts; the checker cannot prove their semantic content. Its cost
+pair is a lower bound on successful executions, not a certified upper bound.
+An accepted firing declaration only means that this lower bound does not
+already refute the ceiling. Runtime limits remain necessary.
+
+Recursive definitions are solved as strongly connected groups and generalized
+together, excluding variables free in the surrounding environment. Alias
+expansion is bounded by 128 levels and 16,384 work units per read (nodes and
+64-byte label blocks); malformed,
+duplicate-tag, cyclic, and excessive aliases produce diagnostics, even unused.
+Cost comparison is componentwise: one call at weight eight and two calls at
+weight two are incomparable. Sequential composition saturates each component;
+choice takes each component's minimum. Numeric expressions, loads, and
+possible list concatenations do not acquire fictitious model-call floors.
+
+Effectful typing pairs a structural object contract with a lower cost bound.
+The runtime carries text, syntax and charged context values. A named object
+on a model response expresses the author's contract; it is not evidence
+that the response inhabits a pure core type.
+
+`->` passes the producer's returned value to the consumer, and `(.)`
+preserves that value. `<-` gives the same composition with its operands
+written in reverse order. The conformance tests check identity and
+associativity for selected flows. These are not unrestricted equational
+rewrite rules for effectful programs: active `@` invariants inspect each
+written edge, and execution traces expose the routing operations. For
+example, regrouping three stages changes whether an outer invariant sees
+the first stage's answer or the second stage's answer. Pure categorical
+certificates therefore cannot be used to reorder or regroup such effects.
+
+## Context values and cost
+
+The runtime also carries syntax and `Value::Context`; an answer need not come
+from a model. `?< ... >` produces immutable charged tree selections with a zero
+model-call floor, even when its selectors contain quoted strings. For example,
+`(= held ?< (origin output)> ($ "Summarize: " held))` costs one call at `$`.
+Bindings and arrow identity preserve the tree carrier. Named object contracts
+do not statically prove selection cardinality, relevance or provenance; those
+are governed by the selector and checked runtime limits. Traversal has a
+separate work budget and is not assigned a fictional model cost.
 
 ## The other composition shape: `[]` as a product
 
-`[]` does not compose sequentially — it converges independent branches
-through a mediator, which is a categorical **product**'s universal
-property in miniature: given branches typed `A` and `B` and a mediator `m :
-(A × B) -> C`, the square as a whole is a morphism `(A × B) -> C`. `[]`'s
-proven isolation (`docs/ALGEBRA.md`'s "branches form an unordered, isolated
-set" — each branch reads its own snapshot of the record, so no branch can
-observe another's state) is exactly the independence a product's factors
-are supposed to have. This document does not claim `[]` has been proven a
-product in the strict categorical sense (that needs a uniqueness property —
-every other candidate morphism into `A` and `B` factors uniquely through
-`m` — which nothing here checks or claims); "resembles a product closely
-enough to type-check as one" is the honest, narrower claim `src/category.rs`
-actually relies on.
+An effectful square runs branches and passes their results to a mediator.
+Given branch contracts `X -> A` and `X -> B`, and a mediator contract
+`([Pair] A B) -> C`, its resulting contract is `X -> C`. Isolation of the
+branches does not establish a categorical product's universal property.
+The projections, pairing and uniqueness equations of actual products are
+implemented inside `__`.
 
 **Every branch is handed the same input**, so their domains are one
 object and the checker unifies them. A square whose branches wanted
@@ -76,16 +174,14 @@ is a morphism passed to the mediator *unrun* (`std/category`'s own
 objects, and unifying them would invent a constraint the language does not
 have.
 
-## `^` as a dagger
+## `^` and typed arrows
 
-`invert_syntax` is a proven involution (`^(^(E)) = E`) that exchanges every
-arrow's orientation while leaving everything without one fixed. A
-**dagger category** is a category equipped with a contravariant involutive
-functor — exactly this shape: `^` reverses composition order (`Forward`
-becomes `Backflow`, the arrow whose producer/consumer are swapped) and
-applying it twice is the identity functor. Rebis was not designed around
-this vocabulary; it is what the vocabulary calls a structure the language
-already had.
+`invert_syntax` is a syntactic involution that exchanges arrow orientation.
+That property alone does not supply a typed dagger: a dagger would also
+need to map each morphism `A -> B` to a morphism `B -> A` and respect typed
+composition. Neither the structural host checker nor the pure kernel
+assigns `^` that meaning. Function inversion is not an operation of the
+bicartesian closed calculus.
 
 ## The type system: `src/category.rs`
 
@@ -127,7 +223,12 @@ inventing a parallel type grammar:
 | `(<- B A)` | `Arrow(A, B)` | `A → B` | the same, `<-`'s own dual reading (`docs/ALGEBRA.md`) |
 | `([Tag] A B)` | `Product("Tag", [A, B])` | `Tag⟨A, B⟩` | a tagged product — `[]`'s own shape, reused: a mediator declared this way is checked branch-by-branch against `A`, `B` |
 | `(* Tag A)` | `Tagged("Tag", A)` | `Tag A` | `A`, marked by `Tag` — `*`'s "corrected belief" reading, reused for "this object, qualified" |
-| `(Coproduct (* X A) (* Y B))` | `Coproduct([("X",A),("Y",B)])` | `X A + Y B` | an n-ary tagged sum — see "## Typing a macro's parameters
+| `(.. (* X A) (* Y B))` | `Coproduct([("X",A),("Y",B)])` | `X A + Y B` | a tagged sum with unique labels, independent of declaration order |
+| `(? A)` | `Var(id)` | `?a` | a universally quantified variable, fresh at each use and rigid when checking a definition |
+| `0` or `(..)` | `Coproduct([])` | `0` | the empty sum |
+| `1` | `Unit` | `1` | the empty product |
+
+## Typing a macro's parameters
 
 A macro's parameters are bound to its own declared type, so using a
 parameter inside the body says something about the macro rather than being
@@ -152,7 +253,7 @@ matching arity. A parameter list is an ordered tuple of what a macro is
 handed, which is exactly what `[]`'s product shape already describes:
 
 ```rebis
-(_ std-gate ([Gate] Topic (var A)) (var A))
+(_ std-gate ([Gate] Topic (? A)) (? A))
 (~ std-gate (topic work) '([,topic] ,work))
 ```
 
@@ -184,7 +285,7 @@ effort rung is the clearest case:
 ```
 
 It answers whatever `work` answers and ignores what an arrow routes in.
-Declared `(_ l-considered (var A) (var A))` it claims the *routed* value is
+Declared `(_ l-considered (? A) (? A))` it claims the *routed* value is
 the answer, so `(-> shape (l-considered ...))` is refused for producing
 something other than a shape — and the macros downstream get blamed for a
 promise the rung's own declaration was misdescribing.
@@ -198,7 +299,7 @@ chooses:
 | `(_ f ([Tag] A) B)` — a product of f's own arity | f's parameter list | free |
 
 The product reading applies at arity one as much as at arity three, which
-is what makes a rung expressible: `(_ l-considered ([Rung] (var A)) (var
+is what makes a rung expressible: `(_ l-considered ([Rung] (? A)) (?
 A))` says exactly what it does. Checking an arrow against a parameter
 product would demand a caller route in the whole tuple, which is never what
 such a macro means.
@@ -224,19 +325,18 @@ reports) while declaring a product domain over its *branches*, so the
 arities do not match and the whole-domain rule applies instead. Anything
 else gets fresh variables, which commit to nothing.
 
-**A parameter used at two types is not an error.** `'(-> (a ,x) (b ,x))`
-legitimately hands one argument to two stages that consume different
-objects, because a parameter is *syntax substituted* per call site. So a
-bare parameter argument is unified but never reported on: the first use
-solves the domain, and a genuine disagreement still surfaces at the
-structural check that owns it.
+**Declared parameters must satisfy every use.** A parameter declared `A`
+cannot be passed to a consumer of `B`; a universal `(? A)` cannot be
+specialized by the body. Undeclared syntax parameters retain gradual
+inference because their eventual expansion depends on their caller.
+Zero-parameter definitions are checked against both their routed input
+and their output: an identity cannot implement a declaration `A -> B`.
 
 **One tag, one shape.** Because a tag is part of the type, the same tag may
 not name products of different arities — `([Sieve] a b c)` and `([Sieve] a
 b c d)` are a kind mismatch, reported as one. Give each shape its own name.
 
-## Coproducts and exhaustiveness," below |
-| `(var A)` | `Var(id)` | `?a` | an explicit, universally quantified type variable — see "## Generics," below |
+
 
 The "Notation" column is what a diagnostic actually prints (`Object`'s
 [`fmt::Display`]) — see "## Notation," below, for why and for the full
@@ -335,12 +435,12 @@ See `a_squares_declared_codomain_is_checked_against_the_next_stage`.
   second source of behavior beyond the refusal check itself.
 - **Objects are checked by unification, not raw equality — but generics
   stay opt-in and let-bound.** Two concrete objects still have to agree
-  exactly, structurally, the same as always; `(var Name)` and inference for
+  exactly, structurally, the same as always; `(? Name)` and inference for
   undeclared macros (see "## Generics," below) add unification variables
   underneath that equality, not a general type language on top of it. There
   is still no subtyping, no higher-kinded polymorphism, and no dependent
   typing — a variable is generalized only where a caller wrote `_` or
-  `(var ...)` by hand, never inferred as a sweeping default.
+  `(? ...)` by hand, never inferred as a sweeping default.
 - **Products, for `[]`.** `(_ merge ([Pair] A B) C)` declares `merge : (A ×
   B) -> C`, tagged `Pair`; a `[]` square whose mediator is declared this way
   is checked branch-by-branch, in source order, against the corresponding
@@ -352,12 +452,9 @@ See `a_squares_declared_codomain_is_checked_against_the_next_stage`.
 
 ## The enrichment: cost is part of the type
 
-`docs/ALGEBRA.md` proves Rebis's arrows form a category. The same category
-is also **enriched** over a cost monoid, and `src/category.rs` checks the
-enrichment alongside the objects.
-
-None of the cost operations below are invented for the checker. Each one is
-*forced* by a semantics already proven above:
+The effectful checker tracks costs alongside structural object contracts.
+The following rules describe lower bounds derived from runtime behavior;
+they do not make effectful programs interchangeable by pure equations:
 
 | Form | Cost | Why |
 |---|---|---|
@@ -366,7 +463,7 @@ None of the cost operations below are invented for the checker. Each one is
 | `(-> a b)` | `cost(a) + cost(b)` | Composition runs both stages, in order. |
 | `([m] a b …)` | `cost(m) + Σ cost(branch)` | A product runs **every** branch — `[]`'s proven isolation means all of them, independently. |
 | `(% c y n)` | `cost(c) + min(cost(y), cost(n))` | A coproduct runs **exactly one** branch, lazily. The other never fires. |
-| `($ a b …)` | `1` | `$` assembles its operands into ONE string — nothing inside it fires — and that string fires once. |
+| `($ a b …)` | `0` or `1` | A list concatenation is free; an unknown bound list has a zero floor. Otherwise, `$` assembles its operands into ONE string — nothing inside it fires — and that string fires once. |
 | `(>< a b …)` | `1` | `><` interpolates the same way and fires once to generate; what it generates does not exist yet to be counted. |
 | `(? …)`, `(+ ctx …)`, `(* topic …)`'s topic | `0` | Recall answers from the record; a context prefix frames; a supersede topic interpolates. None of them fire. |
 | `(f a b …)` | `cost(expansion)` | A macro call is priced by *expanding* it — substituting the arguments into `f`'s body — because that is what the evaluator does with it. See below: an argument has no price of its own. |
@@ -444,8 +541,13 @@ two numbers:
 - `fires` — the model calls;
 - `weight` — the same calls, each multiplied by its enclosing rung: `low` 1, `medium` 2, `high` 4, `max` 8.
 
-A product of quantales is a quantale with `⊗` and `⊕` componentwise, so
-every rule above holds in each component unchanged. A rung named at run time
+For the quantale interpretation, use reversed numerical order: `0` is top,
+the saturated maximum is bottom, and componentwise minimum is a join.
+This is the order convention of the
+[Lawvere quantale](https://drops.dagstuhl.de/storage/00lipics/lipics-vol337-fscd2025/html/LIPIcs.FSCD.2025.15/LIPIcs.FSCD.2025.15.html).
+The Rust `PartialOrd` instead uses ordinary componentwise numerical order
+for budget comparisons. Saturating addition and minimum act componentwise
+in either description. A rung named at run time
 (`,name`), and a call under no rung at all, are charged the cheapest rung —
 a floor may under-count, never over-count. With no effort declared anywhere
 `weight` equals `fires`, so the second component costs nothing to a program
@@ -464,7 +566,7 @@ That soundness is what makes the check worth enforcing. A fifth operand
 declares a firing ceiling:
 
 ```rebis
-(_ triage Severity Plan any 2)
+(_ triage Severity Plan * 2)
 (~ triage () ([judge] "plan A?" "plan B?" "plan C?"))
 ```
 
@@ -483,7 +585,7 @@ mismatch is: no engine constructed, nothing fired.
 Because the floor never over-counts, laziness is respected exactly:
 
 ```rebis
-(_ maybe A B any 2)
+(_ maybe A B * 2)
 (~ maybe (x) (% "which?" ([judge] "a" "b" "c" "d" "e") "cheap"))
 ```
 
@@ -540,10 +642,10 @@ in the same ASCII the rest of the language uses.
 | `(<- B A)` | `A → B` | the same object, `<-`'s dual spelling |
 | `([Tag] A B)` | `Tag⟨A, B⟩` | a tagged categorical product |
 | `(* Tag A)` | `Tag A` | `A` under a unary type-level marker (prefix application, as in `Maybe A`) |
-| `(Coproduct (* X A) (* Y B))` | `X A + Y B` | a tagged categorical sum |
-| `(var A)` | `?a` | a universally quantified type variable, generalized at the declaration and freshly instantiated at every use |
+| `(.. (* X A) (* Y B))` | `X A + Y B` | a tagged categorical sum |
+| `(? A)` | `?a` | a universally quantified type variable, generalized at the declaration and freshly instantiated at every use |
 | `A → B → C` | — | reads right-associatively, the standard convention: `A → (B → C)`. A domain that is itself an arrow (a genuinely higher-order parameter) is the one case that needs its own parentheses to say so, and `Display` adds them automatically: `(A → B) → C`. |
-| `^` (not an `Object` constructor) | `†` | not part of a signature's type grammar, but part of the same picture: `^` is a proven dagger over the whole language (`docs/ALGEBRA.md`, "`^` as a dagger," above) |
+| `^` (not an `Object` constructor) | `†` | a syntactic involution, not a typed dagger or a signature constructor |
 
 Every diagnostic follows a Rust-compiler-shaped pattern — what was
 expected, what was actually found, and a one-line hint pointing back here —
@@ -643,23 +745,23 @@ the expansion says what went wrong.
 
 **A recursive alias is refused**, not expanded forever: `(_ Loop (* Wrap
 Loop))` reports `recursive type alias`. The object grammar has no
-fixed-point operator, so a recursive type has nothing here to mean; model a
-recursive shape with a `Coproduct` over finite variants instead.
+fixed-point operator. `(.. (* Tag A) ...)` describes finite alternatives;
+it does not encode recursive types or make recursive aliases valid.
 
 `rebis mandala` draws an alias as the definition it is — `Name := TYPE` —
 and a morphism as the promise it is, `f : A → B`.
 
-## Generics: `(var Name)`, explicit and inferred
+## Generics: `(? Name)`, explicit and inferred
 
-`(var A)` writes an explicit, universally quantified type variable into a
+`(? A)` writes an explicit, universally quantified type variable into a
 declaration — an ordinary call, read specially only where a `_`
 declaration's domain or codomain is being parsed, so this needed no grammar
-change at all. Two uses of `(var A)` *inside the same declaration* name the
-same variable; a different declaration's `(var A)` is unrelated, even if it
+change at all. Two uses of `(? A)` *inside the same declaration* name the
+same variable; a different declaration's `(? A)` is unrelated, even if it
 reuses the letter:
 
 ```rebis
-(_ echo (var A) (var A))
+(_ echo (? A) (? A))
 (~ echo (x) x)
 ```
 
@@ -718,7 +820,7 @@ places has its variable bound by the *first* use encountered, and a second,
 incompatible use is reported as a real mismatch — see
 `an_inferred_macros_type_is_shared_monomorphically_across_the_program`.
 Promoting a macro from inferred to declared (adding a plain `_` line, or a
-`(var ...)`-generic one) is what turns that shared binding into a per-use
+`(? ...)`-generic one) is what turns that shared binding into a per-use
 fresh one.
 
 Macros are solved in **dependency order** — callees before callers, by a
@@ -765,7 +867,7 @@ comma, while a `,x` on anything else survives and spreads.
 
 ### A declared universal is rigid while its definition is checked
 
-`(var A)` means two opposite things depending on which side of a
+`(? A)` means two opposite things depending on which side of a
 declaration you are standing on, and the checker keeps them apart.
 
 At a **use** site it means "the caller picks" — a solvable hole, freshly
@@ -777,7 +879,7 @@ with itself and with nothing else.
 ```rebis
 (_ double Number Number)
 (~ double (n) ($ "double" n))
-(_ ident (var A) (var A))
+(_ ident (? A) (? A))
 (~ ident (x) (double x))       ; refused
 ```
 
@@ -815,7 +917,7 @@ matching arity. A parameter list is an ordered tuple of what a macro is
 handed, which is exactly what `[]`'s product shape already describes:
 
 ```rebis
-(_ std-gate ([Gate] Topic (var A)) (var A))
+(_ std-gate ([Gate] Topic (? A)) (? A))
 (~ std-gate (topic work) '([,topic] ,work))
 ```
 
@@ -847,7 +949,7 @@ effort rung is the clearest case:
 ```
 
 It answers whatever `work` answers and ignores what an arrow routes in.
-Declared `(_ l-considered (var A) (var A))` it claims the *routed* value is
+Declared `(_ l-considered (? A) (? A))` it claims the *routed* value is
 the answer, so `(-> shape (l-considered ...))` is refused for producing
 something other than a shape — and the macros downstream get blamed for a
 promise the rung's own declaration was misdescribing.
@@ -861,7 +963,7 @@ chooses:
 | `(_ f ([Tag] A) B)` — a product of f's own arity | f's parameter list | free |
 
 The product reading applies at arity one as much as at arity three, which
-is what makes a rung expressible: `(_ l-considered ([Rung] (var A)) (var
+is what makes a rung expressible: `(_ l-considered ([Rung] (? A)) (?
 A))` says exactly what it does. Checking an arrow against a parameter
 product would demand a caller route in the whole tuple, which is never what
 such a macro means.
@@ -887,12 +989,12 @@ reports) while declaring a product domain over its *branches*, so the
 arities do not match and the whole-domain rule applies instead. Anything
 else gets fresh variables, which commit to nothing.
 
-**A parameter used at two types is not an error.** `'(-> (a ,x) (b ,x))`
-legitimately hands one argument to two stages that consume different
-objects, because a parameter is *syntax substituted* per call site. So a
-bare parameter argument is unified but never reported on: the first use
-solves the domain, and a genuine disagreement still surfaces at the
-structural check that owns it.
+**Declared parameters must satisfy every use.** A parameter declared `A`
+cannot be passed to a consumer of `B`; a universal `(? A)` cannot be
+specialized by the body. Undeclared syntax parameters retain gradual
+inference because their eventual expansion depends on their caller.
+Zero-parameter definitions are checked against both their routed input
+and their output: an identity cannot implement a declaration `A -> B`.
 
 **One tag, one shape.** Because a tag is part of the type, the same tag may
 not name products of different arities — `([Sieve] a b c)` and `([Sieve] a
@@ -932,42 +1034,18 @@ source contains. Nothing caught it while `=` lost the type on the way
 through; `std/seam`'s `std-reading` then handed a path where the contents
 were meant to go.
 
-## Coproducts and exhaustiveness
+## Tagged sums and conditional branches
 
-`(Coproduct (* Tag1 A1) (* Tag2 A2) ...)` declares an n-ary tagged sum — the
-dual of `[]`'s product, generalized past `%`'s own built-in binary case. A
-macro declared over a coproduct domain, whose (normalized) body is itself a
-`%`-tree — nested conditionals, since Rebis has no other case-analysis form
-— is checked for **exhaustiveness**: exactly one leaf branch per declared
-variant, in the same order they were declared.
+`(.. (* Tag1 A1) (* Tag2 A2) ...)` declares a finite tagged sum. Tags must
+be distinct. Their order does not affect type equality; the checker compares
+payloads by tag. `0` and `(..)` denote the empty sum; `1` denotes the empty
+product. These objects have constructors and eliminators inside the pure `__` core.
 
-```rebis
-(_ dispatch (Coproduct (* Click A) (* Key B) (* Resize C)) Reply)
-(~ dispatch (e)
-  (% (is-click)
-     (handle-click 1)
-     (% (is-key) (handle-key 1) (handle-resize 1))))
-```
-
-Three variants, three leaves — checked. Drop the `Resize` handling and the
-tree only has two leaves; `typecheck` refuses the run, naming the declared
-variant count against the leaf count it actually found. See
-`a_coproduct_domain_reports_an_inexhaustive_dispatch`.
-
-**This is an arity-and-agreement check, not a name-correlated pattern
-match.** `%`'s own condition is a bare boolean — it carries no tag
-information this checker could use to prove *specifically* that a given
-leaf handles the `Resize` case rather than, say, `Key` written twice by
-mistake. Leaves are matched to variants purely by position, left to right
-through the nesting. Every leaf's own answer is still required to agree
-with every other leaf's (the ordinary, pre-existing `%` case-agreement
-check, applied recursively down the whole tree) and with the macro's own
-declared codomain (the ordinary "body vs. its own promise" check every
-declared macro already gets) — so codomain mismatches are still caught, just
-by the checks that already existed, not by a second, redundant one. Real
-name-correlated exhaustiveness (matching a specific leaf to a specific tag)
-would need Rebis to grow actual pattern-matching syntax over a coproduct's
-tags — a larger, separate language change, out of scope here.
+`%` checks agreement between branch inputs and outputs. A predicate tree's
+number of leaves does not establish tag coverage: predicates may overlap,
+repeat, or ignore the input. The checker therefore does not report tag
+exhaustiveness from leaf counts. The pure `__` core provides exhaustive tagged elimination with
+`(.. value ([Tag] x body) ...)`.
 
 ## The budget operands: `(_ f A B MAX FIRES)`
 
@@ -1024,10 +1102,10 @@ the model's.
 ### The fifth operand: a firing ceiling
 
 ```rebis
-(_ pipeline Repo Verdict any 4)
+(_ pipeline Repo Verdict * 4)
 ```
 
-`any` in the fourth slot declares a firing ceiling without also declaring a
+`*` in the fourth slot declares a firing ceiling without also declaring a
 character one. `FIRES` is checked against the provable cost floor described
 in "## The enrichment" above: refused only when the program's own structure
 *already* guarantees more calls than were promised, which cannot be a false
@@ -1035,7 +1113,7 @@ alarm.
 
 **Only ever additive.** A `(_ f A B)` declaration — three operands, no
 budget — is never budget-checked; nothing about existing programs changes.
-A budget operand that is neither a bare unsigned integer nor `any` leaves
+A budget operand that is neither a bare unsigned integer nor `*` leaves
 the whole declaration unrecorded, the same conservatism `check_square`
 already applies to a mediator declared over a non-product domain: an
 unrecognized shape is never guessed at, only skipped.

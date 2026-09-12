@@ -1,0 +1,514 @@
+[
+  {
+    "key": "vaswani2017",
+    "id": "1706.03762",
+    "version": "1706.03762v7",
+    "title": "Attention Is All You Need",
+    "authors": [
+      "Vaswani, Ashish",
+      "Shazeer, Noam",
+      "Parmar, Niki",
+      "Uszkoreit, Jakob",
+      "Jones, Llion",
+      "Gomez, Aidan N.",
+      "Kaiser, Lukasz",
+      "Polosukhin, Illia"
+    ],
+    "year": "2017",
+    "url": "https://arxiv.org/abs/1706.03762v7",
+    "pdf_url": "https://arxiv.org/pdf/1706.03762v7",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Attention definition, causal masking, complexity table; translation results not reproduced.",
+    "pdf_sha256": "bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697"
+  },
+  {
+    "key": "katharopoulos2020",
+    "id": "2006.16236",
+    "version": "2006.16236v3",
+    "title": "Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention",
+    "authors": [
+      "Katharopoulos, Angelos",
+      "Vyas, Apoorv",
+      "Pappas, Nikolaos",
+      "Fleuret, François"
+    ],
+    "year": "2020",
+    "url": "https://arxiv.org/abs/2006.16236v3",
+    "pdf_url": "https://arxiv.org/pdf/2006.16236v3",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Linear recurrent factorization and state complexity.",
+    "pdf_sha256": "2e655ef4a8d85428b576c8e0827d68f1c97950318ba03c9887c5b019a9a332fd"
+  },
+  {
+    "key": "schlag2021",
+    "id": "2102.11174",
+    "version": "2102.11174v3",
+    "title": "Linear Transformers Are Secretly Fast Weight Programmers",
+    "authors": [
+      "Schlag, Imanol",
+      "Irie, Kazuki",
+      "Schmidhuber, Jürgen"
+    ],
+    "year": "2021",
+    "url": "https://arxiv.org/abs/2102.11174v3",
+    "pdf_url": "https://arxiv.org/pdf/2102.11174v3",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Fast-weight equivalence, delta update, interference motivation.",
+    "pdf_sha256": "6891c3b7f048f436cebb6f4aaee0343b3e3b2b91793f3412819383ccea5c962b"
+  },
+  {
+    "key": "yang2024delta",
+    "id": "2406.06484",
+    "version": "2406.06484v6",
+    "title": "Parallelizing Linear Transformers with the Delta Rule over Sequence Length",
+    "authors": [
+      "Yang, Songlin",
+      "Wang, Bailin",
+      "Zhang, Yu",
+      "Shen, Yikang",
+      "Kim, Yoon"
+    ],
+    "year": "2024",
+    "url": "https://arxiv.org/abs/2406.06484v6",
+    "pdf_url": "https://arxiv.org/pdf/2406.06484v6",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Delta recurrence and chunkwise Householder/WY algorithm.",
+    "pdf_sha256": "8efd24a5338429187d4990b082d72a3b463531a24c9b5385c54d63bce9e599ba"
+  },
+  {
+    "key": "yang2024gated",
+    "id": "2412.06464",
+    "version": "2412.06464v3",
+    "title": "Gated Delta Networks: Improving Mamba2 with Delta Rule",
+    "authors": [
+      "Yang, Songlin",
+      "Kautz, Jan",
+      "Hatamizadeh, Ali"
+    ],
+    "year": "2024",
+    "url": "https://arxiv.org/abs/2412.06464v3",
+    "pdf_url": "https://arxiv.org/pdf/2412.06464v3",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Gated delta recurrence and efficient-training discussion.",
+    "pdf_sha256": "55f84f2ae9c4e52ff494bfa699499867f5e9e17514994ac71de43888363a5fb9"
+  },
+  {
+    "key": "gu2023",
+    "id": "2312.00752",
+    "version": "2312.00752v2",
+    "title": "Mamba: Linear-Time Sequence Modeling with Selective State Spaces",
+    "authors": [
+      "Gu, Albert",
+      "Dao, Tri"
+    ],
+    "year": "2023",
+    "url": "https://arxiv.org/abs/2312.00752v2",
+    "pdf_url": "https://arxiv.org/pdf/2312.00752v2",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Selective state updates, hardware-aware scan, complexity.",
+    "pdf_sha256": "adf70ed1803c85b1899dec3e21f3af0b124411439e8654b840ea65f7b9f52b2e"
+  },
+  {
+    "key": "dao2024",
+    "id": "2405.21060",
+    "version": "2405.21060v1",
+    "title": "Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality",
+    "authors": [
+      "Dao, Tri",
+      "Gu, Albert"
+    ],
+    "year": "2024",
+    "url": "https://arxiv.org/abs/2405.21060v1",
+    "pdf_url": "https://arxiv.org/pdf/2405.21060v1",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "State-space duality and efficient structured algorithms.",
+    "pdf_sha256": "6fe16414fa471a5ab150cddcba5840d3a94e347e96992c50c12c1fb8b919479f"
+  },
+  {
+    "key": "sun2024",
+    "id": "2407.04620",
+    "version": "2407.04620v4",
+    "title": "Learning to (Learn at Test Time): RNNs with Expressive Hidden States",
+    "authors": [
+      "Sun, Yu",
+      "Li, Xinhao",
+      "Dalal, Karan",
+      "Xu, Jiarui",
+      "Vikram, Arjun",
+      "Zhang, Genghan",
+      "Dubois, Yann",
+      "Chen, Xinlei",
+      "Wang, Xiaolong",
+      "Koyejo, Sanmi",
+      "Hashimoto, Tatsunori",
+      "Guestrin, Carlos"
+    ],
+    "year": "2024",
+    "url": "https://arxiv.org/abs/2407.04620v4",
+    "pdf_url": "https://arxiv.org/pdf/2407.04620v4",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Test-time training formulation and expressive recurrent state.",
+    "pdf_sha256": "46c960fa5abc08a651d52ffba5e2e59d9b4cd2ebecda02f4fb999a1873102163"
+  },
+  {
+    "key": "behrouz2025titans",
+    "id": "2501.00663",
+    "version": "2501.00663v1",
+    "title": "Titans: Learning to Memorize at Test Time",
+    "authors": [
+      "Behrouz, Ali",
+      "Zhong, Peilin",
+      "Mirrokni, Vahab"
+    ],
+    "year": "2024",
+    "url": "https://arxiv.org/abs/2501.00663v1",
+    "pdf_url": "https://arxiv.org/pdf/2501.00663v1",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Neural memory, surprise, momentum, retention; no performance numbers borrowed.",
+    "pdf_sha256": "a65e4a7d02784df1a040b487127e6dd09fff4474e5caf94d93263af3d50cfbc2"
+  },
+  {
+    "key": "behrouz2025miras",
+    "id": "2504.13173",
+    "version": "2504.13173v1",
+    "title": "It's All Connected: A Journey Through Test-Time Memorization, Attentional Bias, Retention, and Online Optimization",
+    "authors": [
+      "Behrouz, Ali",
+      "Razaviyayn, Meisam",
+      "Zhong, Peilin",
+      "Mirrokni, Vahab"
+    ],
+    "year": "2025",
+    "url": "https://arxiv.org/abs/2504.13173v1",
+    "pdf_url": "https://arxiv.org/pdf/2504.13173v1",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Associative memory objective, retention regularization, constrained design space.",
+    "pdf_sha256": "faceb861d46d65fd7098cbdb97aa400081c7b5cb7e048ac8d010f01537915ab2"
+  },
+  {
+    "key": "behrouz2025nested",
+    "id": "2512.24695",
+    "version": "2512.24695v1",
+    "title": "Nested Learning: The Illusion of Deep Learning Architectures",
+    "authors": [
+      "Behrouz, Ali",
+      "Razaviyayn, Meisam",
+      "Zhong, Peilin",
+      "Mirrokni, Vahab"
+    ],
+    "year": "2025",
+    "url": "https://arxiv.org/abs/2512.24695v1",
+    "pdf_url": "https://arxiv.org/pdf/2512.24695v1",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Nested optimization and continuum memory system sections.",
+    "pdf_sha256": "e87a9ce82ff24e96f55b83fb9713a5d6fc9e4a1a232c12d42da49c10022ed891"
+  },
+  {
+    "key": "cui2026",
+    "id": "2607.02303",
+    "version": "2607.02303v1",
+    "title": "A Hippocampus for Linear Attention: An Exact Memory for What the Recurrent State Forgets",
+    "authors": [
+      "Cui, Wanyun"
+    ],
+    "year": "2026",
+    "url": "https://arxiv.org/abs/2607.02303v1",
+    "pdf_url": "https://arxiv.org/pdf/2607.02303v1",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Bounded exact-cache design, write selection; reported experiments treated as preprint claims.",
+    "pdf_sha256": "54e7d3ebebc555288224d6e6e39a6f418c843f6d7264cdd8f664e97c3a628b98"
+  },
+  {
+    "key": "ramsauer2021",
+    "id": "2008.02217",
+    "version": "2008.02217v3",
+    "title": "Hopfield Networks is All You Need",
+    "authors": [
+      "Ramsauer, Hubert",
+      "Schäfl, Bernhard",
+      "Lehner, Johannes",
+      "Seidl, Philipp",
+      "Widrich, Michael",
+      "Adler, Thomas",
+      "Gruber, Lukas",
+      "Holzleitner, Markus",
+      "Pavlović, Milena",
+      "Sandve, Geir Kjetil",
+      "Greiff, Victor",
+      "Kreil, David",
+      "Kopp, Michael",
+      "Klambauer, Günter",
+      "Brandstetter, Johannes",
+      "Hochreiter, Sepp"
+    ],
+    "year": "2020",
+    "url": "https://arxiv.org/abs/2008.02217v3",
+    "pdf_url": "https://arxiv.org/pdf/2008.02217v3",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Continuous Hopfield energy and relation to attention; no capacity guarantee transferred.",
+    "pdf_sha256": "48cecc1d10cea553538fe8d1e2f1bf7378bed6b1233b2857384f5081ac2f7579"
+  },
+  {
+    "key": "lopezpaz2017",
+    "id": "1706.08840",
+    "version": "1706.08840v6",
+    "title": "Gradient Episodic Memory for Continual Learning",
+    "authors": [
+      "Lopez-Paz, David",
+      "Ranzato, Marc'Aurelio"
+    ],
+    "year": "2017",
+    "url": "https://arxiv.org/abs/1706.08840v6",
+    "pdf_url": "https://arxiv.org/pdf/1706.08840v6",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Past-task gradient constraints and QP projection.",
+    "pdf_sha256": "ddbc9c87d310b092b8621d47aeae1f97f4f664fd061e2406e944d0f9921cbb37"
+  },
+  {
+    "key": "saha2021",
+    "id": "2103.09762",
+    "version": "2103.09762v1",
+    "title": "Gradient Projection Memory for Continual Learning",
+    "authors": [
+      "Saha, Gobinda",
+      "Garg, Isha",
+      "Roy, Kaushik"
+    ],
+    "year": "2021",
+    "url": "https://arxiv.org/abs/2103.09762v1",
+    "pdf_url": "https://arxiv.org/pdf/2103.09762v1",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "SVD representation subspaces and orthogonal gradient updates.",
+    "pdf_sha256": "8824b492c6d65485dcd157b37b83c26ddb12183ae1562a423ca3acf72cdf768d"
+  },
+  {
+    "key": "kirkpatrick2017",
+    "id": "1612.00796",
+    "version": "1612.00796v2",
+    "title": "Overcoming catastrophic forgetting in neural networks",
+    "authors": [
+      "Kirkpatrick, James",
+      "Pascanu, Razvan",
+      "Rabinowitz, Neil",
+      "Veness, Joel",
+      "Desjardins, Guillaume",
+      "Rusu, Andrei A.",
+      "Milan, Kieran",
+      "Quan, John",
+      "Ramalho, Tiago",
+      "Grabska-Barwinska, Agnieszka",
+      "Hassabis, Demis",
+      "Clopath, Claudia",
+      "Kumaran, Dharshan",
+      "Hadsell, Raia"
+    ],
+    "year": "2016",
+    "url": "https://arxiv.org/abs/1612.00796v2",
+    "pdf_url": "https://arxiv.org/pdf/1612.00796v2",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Importance-weighted parameter regularization.",
+    "pdf_sha256": "5e181839191ab4582da2b5ff9666f5222e40b8b8d2f1cdf4fa7100b3a58d7a29"
+  },
+  {
+    "key": "arora2023",
+    "id": "2312.04927",
+    "version": "2312.04927v1",
+    "title": "Zoology: Measuring and Improving Recall in Efficient Language Models",
+    "authors": [
+      "Arora, Simran",
+      "Eyuboglu, Sabri",
+      "Timalsina, Aman",
+      "Johnson, Isys",
+      "Poli, Michael",
+      "Zou, James",
+      "Rudra, Atri",
+      "Ré, Christopher"
+    ],
+    "year": "2023",
+    "url": "https://arxiv.org/abs/2312.04927v1",
+    "pdf_url": "https://arxiv.org/pdf/2312.04927v1",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Associative recall motivation and MQAR benchmark.",
+    "pdf_sha256": "4601ced8a55e2a3bdc826613ad4875d519a97cf90673b0767b8790a100813c1a"
+  },
+  {
+    "key": "dao2022",
+    "id": "2205.14135",
+    "version": "2205.14135v2",
+    "title": "FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness",
+    "authors": [
+      "Dao, Tri",
+      "Fu, Daniel Y.",
+      "Ermon, Stefano",
+      "Rudra, Atri",
+      "Ré, Christopher"
+    ],
+    "year": "2022",
+    "url": "https://arxiv.org/abs/2205.14135v2",
+    "pdf_url": "https://arxiv.org/pdf/2205.14135v2",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "IO-aware exact attention; distinguishes arithmetic and working memory.",
+    "pdf_sha256": "ca7f9fda10b90fc05dd291a3accc85e9c1a4a860b99b31928dab03ed3fcb14e4"
+  },
+  {
+    "key": "hsieh2024",
+    "id": "2404.06654",
+    "version": "2404.06654v3",
+    "title": "RULER: What's the Real Context Size of Your Long-Context Language Models?",
+    "authors": [
+      "Hsieh, Cheng-Ping",
+      "Sun, Simeng",
+      "Kriman, Samuel",
+      "Acharya, Shantanu",
+      "Rekesh, Dima",
+      "Jia, Fei",
+      "Zhang, Yang",
+      "Ginsburg, Boris"
+    ],
+    "year": "2024",
+    "url": "https://arxiv.org/abs/2404.06654v3",
+    "pdf_url": "https://arxiv.org/pdf/2404.06654v3",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "RULER task construction and limitations of simple needle recall.",
+    "pdf_sha256": "8a4bc6ca28d84570eec7f42652400c2121f4c8bc361701634e596772e396fc22"
+  },
+  {
+    "key": "penedo2024",
+    "id": "2406.17557",
+    "version": "2406.17557v2",
+    "title": "The FineWeb Datasets: Decanting the Web for the Finest Text Data at Scale",
+    "authors": [
+      "Penedo, Guilherme",
+      "Kydlíček, Hynek",
+      "allal, Loubna Ben",
+      "Lozhkov, Anton",
+      "Mitchell, Margaret",
+      "Raffel, Colin",
+      "Von Werra, Leandro",
+      "Wolf, Thomas"
+    ],
+    "year": "2024",
+    "url": "https://arxiv.org/abs/2406.17557v2",
+    "pdf_url": "https://arxiv.org/pdf/2406.17557v2",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Dataset curation and reproducible pretraining-data description.",
+    "pdf_sha256": "ae632bd6618d2566e708962670f27ab1fbc5ba9bc8de3acaceee8fbda85fbdd4"
+  },
+  {
+    "key": "zeng2019",
+    "id": "1810.01256",
+    "version": "1810.01256v3",
+    "title": "Continual Learning of Context-dependent Processing in Neural Networks",
+    "authors": [
+      "Zeng, Guanxiong",
+      "Chen, Yang",
+      "Cui, Bo",
+      "Yu, Shan"
+    ],
+    "year": "2018",
+    "url": "https://arxiv.org/abs/1810.01256v3",
+    "pdf_url": "https://arxiv.org/pdf/1810.01256v3",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Orthogonal weight modification and context-dependent mappings.",
+    "pdf_sha256": "16b32512ec283c1c43f2a9c654162c1eaf77d207b6f70cc0a67a3130ea132fe2"
+  },
+  {
+    "key": "wang2025",
+    "id": "2501.12352",
+    "version": "2501.12352v3",
+    "title": "Test-time regression: a unifying framework for designing sequence models with associative memory",
+    "authors": [
+      "Wang, Ke Alexander",
+      "Shi, Jiaxin",
+      "Fox, Emily B."
+    ],
+    "year": "2025",
+    "url": "https://arxiv.org/abs/2501.12352v3",
+    "pdf_url": "https://arxiv.org/pdf/2501.12352v3",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Test-time regression design space and online regression connection.",
+    "pdf_sha256": "832438bde8b0af015815df5380901f581437666b98f4268c3178afee8cc6f6bc"
+  },
+  {
+    "key": "liu2024",
+    "id": "2407.14207",
+    "version": "2407.14207v5",
+    "title": "Longhorn: State Space Models are Amortized Online Learners",
+    "authors": [
+      "Liu, Bo",
+      "Wang, Rui",
+      "Wu, Lemeng",
+      "Feng, Yihao",
+      "Stone, Peter",
+      "Liu, Qiang"
+    ],
+    "year": "2024",
+    "url": "https://arxiv.org/abs/2407.14207v5",
+    "pdf_url": "https://arxiv.org/pdf/2407.14207v5",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Proximal online associative update, closest unconstrained special case.",
+    "pdf_sha256": "6ee83bc94692787369fa0e7856ff5380bca8ea7bcb5857fbd48e35d5103554fd"
+  },
+  {
+    "key": "siems2025",
+    "id": "2502.10297",
+    "version": "2502.10297v7",
+    "title": "DeltaProduct: Improving State-Tracking in Linear RNNs via Householder Products",
+    "authors": [
+      "Siems, Julien",
+      "Carstensen, Timur",
+      "Zela, Arber",
+      "Hutter, Frank",
+      "Pontil, Massimiliano",
+      "Grazzi, Riccardo"
+    ],
+    "year": "2025",
+    "url": "https://arxiv.org/abs/2502.10297v7",
+    "pdf_url": "https://arxiv.org/pdf/2502.10297v7",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Householder products and state-tracking expressivity.",
+    "pdf_sha256": "1267d32b7b5700aaefa69a16de7c8fcb9e0ad888e98be2eaab7ad91e15adf05d"
+  },
+  {
+    "key": "kuzina2026",
+    "id": "2607.07706",
+    "version": "2607.07706v1",
+    "title": "The Key to Going Linear: Analysis-Driven Transformer Linearization",
+    "authors": [
+      "Kuzina, Anna",
+      "Whatmough, Paul N.",
+      "Bejnordi, Babak Ehteshami"
+    ],
+    "year": "2026",
+    "url": "https://arxiv.org/abs/2607.07706v1",
+    "pdf_url": "https://arxiv.org/pdf/2607.07706v1",
+    "accessed": "2026-09-08",
+    "full_text_fetched": true,
+    "reviewed": "Frozen-backbone linearization, delta-style updates and approximation interventions.",
+    "pdf_sha256": "9de5ddbeb76772f07b5b6778c1254a5a6415c397268abf01ba3ac21d07ce0431"
+  }
+]

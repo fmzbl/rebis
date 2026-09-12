@@ -574,6 +574,13 @@ receives." This section states, one at a time, why this satisfies §1's
 definition, then builds the further structure of Parts II and III on top of
 it.
 
+The runtime carrier also includes `Value::Context`: immutable selections of
+charged context-tree nodes. `?< ... >` constructs this value locally, and `->`,
+`=` and `(.)` preserve its identity and provenance. Rendering it for a model is
+a boundary operation. It is therefore incorrect to identify every runtime value
+with model-produced text. Named object signatures describe declared composition
+boundaries; they do not prove a selection's cardinality or factual reliability.
+
 ## 8. `->` and `<-`: composition and its opposite
 
 `(-> a b)` runs `a`, then runs `b` with `a`'s own top-level answer supplied
@@ -983,16 +990,37 @@ available, and the paper does not claim it. Bounding above would require
 seeing through generation, recursion, and the host, and the honest answer
 there is `∞`.
 
+### 15.1 Local context work and the call floor
+
+Structural selection `?< selector <refinement> ... >` has a model-call floor of
+zero. Selector strings are data; nested navigation, matching, origin/span/charge
+filters, and ordered sibling unions never reach the oracle. A malformed or
+exhausted selector reports a diagnostic instead of executing its operands.
+
+```rebis
+(= evidence
+   ?< (origin output) <"retry queue" <(take 8)>> >
+   ($ "Explain these observations; identify missing evidence: " evidence))
+```
+
+The successful program makes one model call through `$`. This does not mean
+that retrieval is computationally free: the runtime enforces a shared per-query
+work budget and a maximum selected-node count. Fibonacci partitions, charge
+weights, and bounded excerpts constrain representation and presentation; the
+call-floor model proves no retrieval-quality or CPU-performance claim.
+The retained archive is distinct from accepted evidence, so accessing a node
+also establishes no truth or authority for the text it contains.
+
 ## 16. Declaring and enforcing a price
 
 A signature may carry a ceiling on its own cost:
 
 ```rebis
-(_ triage Severity Plan any 2)
+(_ triage Severity Plan * 2)
 (~ triage () ([judge] "plan A?" "plan B?" "plan C?"))
 ```
 
-The fourth operand is the character ceiling of §18; `any` declines to
+The fourth operand is the character ceiling of §18; `*` declines to
 declare one. The fifth is the firing ceiling. `triage`'s body is a product
 over three prompts, so by §14.2 its floor is `3`, and `3 > 2`:
 
@@ -1021,7 +1049,7 @@ one static: cost is part of the type, so it is checked when types are.
 And because the floor never over-counts, laziness is respected exactly:
 
 ```rebis
-(_ maybe A B any 2)
+(_ maybe A B * 2)
 (~ maybe (x) (% "which?" ([judge] "a" "b" "c" "d" "e") "cheap"))
 ```
 
@@ -1048,8 +1076,8 @@ reduces to one of them, nested arbitrarily:
 | (<- B A) | the same object, read through §8's swap | A → B |
 | ([Tag] A B) | a Tag-labeled product of factors — §11's structure, reused as a type | Tag<A, B> |
 | (* Tag A) | A, marked by Tag — a qualified object | Tag A |
-| (Coproduct (* X A) (* Y B)) | an n-ary tagged sum — §12's structure, reused as a type | X A + Y B |
-| (var A) | a variable, quantified over the declaration it appears in — §20 | ?a |
+| (.. (* X A) (* Y B)) | an n-ary tagged sum — §12's structure, reused as a type | X A + Y B |
+| (? A) | a variable, quantified over the declaration it appears in — §20 | ?a |
 
 [[FIGURE:37_object_constructors.svg|The four constructors, each shown as the Rebis syntax it is read from beside the shape it produces, with a fully nested declaration underneath.]]
 
@@ -1322,7 +1350,7 @@ constructor serves twice, once for a mediator's branches and once for a
 parameter list:
 
 ```rebis
-(_ std-gate ([Gate] Topic (var A)) (var A))
+(_ std-gate ([Gate] Topic (? A)) (? A))
 (~ std-gate (topic work) '([,topic] ,work))
 ```
 
@@ -1336,7 +1364,7 @@ arrow — and they are not the same channel. Most macros use one or the
 other. Some use both differently, and for those a single domain cannot
 describe both. An effort rung is the clearest case: `(~ l-considered
 (work) '(: high ,work))` answers whatever `work` answers and ignores what
-is routed in, so declaring it `(var A) → (var A)` claims the *routed*
+is routed in, so declaring it `(? A) → (? A)` claims the *routed*
 value is the answer and refuses every composition that passes through it.
 
 So the shape of the domain says which channel it describes. A plain domain
@@ -1344,7 +1372,7 @@ is what the macro consumes, by whichever channel, and an arrow into it is
 checked against it. A domain that is a product of the macro's own arity
 describes the parameter list, and leaves routed input free — at arity one
 as much as at arity three, which is what makes `(_ l-considered ([Rung]
-(var A)) (var A))` expressible. An inferred domain is read the same way,
+(? A)) (? A))` expressible. An inferred domain is read the same way,
 because the solver solved it from parameter use and had nothing else to go
 on; only a hand-written plain domain is a claim about what an arrow may
 deliver. Codomains are unaffected either way.
@@ -1387,13 +1415,13 @@ its own cost, which keeps both the solver and the cost floor of §15 sound.
 A declaration may quantify over an object:
 
 ```rebis
-(_ echo (var A) (var A))
+(_ echo (? A) (? A))
 (~ echo (x) x)
 ```
 
-`echo` consumes and answers the same object, whatever it is. `(var A)` is
-scoped to the declaration it appears in: two uses of `(var A)` inside one
-declaration name the same variable, and another declaration's `(var A)` is
+`echo` consumes and answers the same object, whatever it is. `(? A)` is
+scoped to the declaration it appears in: two uses of `(? A)` inside one
+declaration name the same variable, and another declaration's `(? A)` is
 unrelated even if it reuses the letter.
 
 Every *use* of a general signature is checked against a **fresh
@@ -1418,7 +1446,7 @@ one.
 
 **A quantified variable is rigid where its definition is checked.** This is
 the other half of let-polymorphism, and omitting it costs the whole
-discipline. `(var A)` means "the caller picks" at a use site and "this body
+discipline. `(? A)` means "the caller picks" at a use site and "this body
 works for every choice" at the definition site, and the two readings pull
 in opposite directions: a use needs a solvable hole, a definition needs
 something the body cannot solve. Instantiating freshly in both places lets
@@ -1426,7 +1454,7 @@ a body *choose*, and a body that chooses has not implemented the promise:
 
 ```rebis
 (_ double Number Number)
-(_ ident (var A) (var A))
+(_ ident (? A) (? A))
 (~ ident (x) (double x))       ; refused
 ```
 
@@ -1530,7 +1558,7 @@ untyped use.
 - **No dependent types.** A type cannot mention a value. That is a different instrument, built for proving programs correct rather than well-typed.
 - **No functor laws are checked.** §2 develops functors as mathematics; the checker does not verify that a macro claiming to act like one preserves identity and composition.
 - **The cost floor bounds below, never above.** §15 argues this is the sound direction and the useful one. A ceiling on spending is not available, and is not claimed.
-- **Exhaustiveness over a coproduct is positional.** A macro declared over `(Coproduct …)` whose body is a `%`-tree is checked for one leaf per declared variant, in order. `%`'s condition is an ordinary boolean carrying no tag, so the checker cannot correlate a particular leaf with a particular variant; it counts, and requires the branches to agree. Name-correlated matching would require the language to grow pattern syntax over a coproduct's tags.
+- **Tagged sum equality is by distinct label.** A predicate tree does not prove tag coverage; the checker validates branch agreement and makes no claim of tag exhaustiveness.
 - **Nothing is typed about the record.** `*` buries what the record held on a subject and `?` recalls it; whether a stage depends on evidence a later stage supersedes is a real, checkable question, and this checker does not ask it. The most substantial thing on this list.
 - **No attempt to type `$` or `!` structurally.** They are priced (§14) but their own algebraic and memory semantics stay outside the object model. A caller may still declare a signature for a macro built from them; the reasoning is over the macro's boundary, not over what happens inside it.
 
@@ -1698,7 +1726,7 @@ convening a board means convening the whole board. A declaration may say so
 out loud, and be held to it:
 
 ```rebis
-(_ editorial-board ([Board] Notes Notes Notes) Decision any 4)
+(_ editorial-board ([Board] Notes Notes Notes) Decision * 4)
 ```
 
 Compare System C.
@@ -1767,7 +1795,7 @@ outcomes — never both. By §14.3 its floor is the condition plus the
 the declaration nothing:
 
 ```rebis
-(_ moderate Signal Outcome any 2)
+(_ moderate Signal Outcome * 2)
 ```
 
 Five model calls could sit inside `escalate-to-human` and this ceiling
@@ -2138,7 +2166,7 @@ this way throughout.
   (_ ScoredCause (* Scored ([Causality] Score Rationale)))
   (_ Method      (-> CodedCase ScoredCause))
   (_ FiledCase   (* Filed ([Dossier] Clock Receipt)))
-  (_ Regulator   (Coproduct (* FDA FiledCase) (* EMA FiledCase) (* PMDA FiledCase)))
+  (_ Regulator   (.. (* FDA FiledCase) (* EMA FiledCase) (* PMDA FiledCase)))
 
   (_ read-narrative Report Narrative)
   (_ read-reporter  Report Reporter)
@@ -2150,16 +2178,16 @@ this way throughout.
   (_ who-umc CodedCase ScoredCause)
   (_ adjudicate ([Assessment] Method Method CodedCase) ScoredCause)
 
-  (_ expedite  ScoredCause FiledCase any 6)
-  (_ aggregate ScoredCause FiledCase any 1)
-  (_ route     ScoredCause FiledCase any 2)
+  (_ expedite  ScoredCause FiledCase * 6)
+  (_ aggregate ScoredCause FiledCase * 1)
+  (_ route     ScoredCause FiledCase * 2)
 
   (_ submit-fda  FiledCase Acknowledgement)
   (_ submit-ema  FiledCase Acknowledgement)
   (_ submit-pmda FiledCase Acknowledgement)
   (_ file-with   Regulator Acknowledgement)
 
-  (_ attest (var A) (* Attested (var A)))
+  (_ attest (? A) (* Attested (? A)))
 
   (~ read-narrative (r) '(-> ,r "Extract the clinical narrative only."))
   (~ read-reporter  (r) '(-> ,r "Extract the reporter's qualification only."))
@@ -2224,10 +2252,9 @@ codomain, which is §12's requirement and, here, a regulatory one: whatever
 reads a filed case downstream must not need to know which clock it came in
 on.
 
-**Filing is an n-ary coproduct with a declared exhaustiveness obligation.**
-`file-with`'s domain is a three-variant `Coproduct`, and its body is a
-nested `%`-tree with three leaves. Regulators are not optional, and the
-declaration says so.
+**Filing uses an n-ary tagged sum.** `file-with` declares three variants.
+Its predicates and coverage remain program obligations; counting leaves in
+its `%`-tree cannot establish which tags it handles.
 
 **Attestation is generic.** `attest : ∀A. A → Attested A` is declared once
 and instantiated fresh wherever it is used (§20.3), so the same audit stamp
@@ -2236,16 +2263,12 @@ constraining the other, and without the obligation being written twice.
 
 ### 31.5 What the checker catches
 
-Four mistakes, each one a plausible first draft rather than a contrived
-error, and each reported before any model call is made.
+Three structural mistakes are reported before any model call is made.
+Predicate coverage remains outside the static guarantee.
 
-**A dropped regulator.** Removing the `PMDA` leaf from `file-with`'s
-dispatch tree, while leaving its declared domain at three variants:
-
-```
-inexhaustive dispatch in `file-with`: its domain is declared as a
-3-variant coproduct, but its body's `%`-tree has 2 leaf branch(es)
-```
+**A dropped regulator is not proved statically.** Removing a handler may
+still leave a total boolean conditional. The predicates must be validated
+against their intended tags; a matching branch count is insufficient.
 
 **A method whose own answer drifted.** Declaring `who-umc` to answer
 `(* Scored ([Causality] Score Certainty))` rather than `Rationale` — one
@@ -2311,7 +2334,7 @@ path is real, and on a serious case it will be taken; it is simply not
 
 That distinction is the practical content of the enrichment. A checker that
 summed the coproduct would price `route` at `6` and refuse the declaration
-`(_ route … any 2)` — pushing an author to either raise a budget that is
+`(_ route … * 2)` — pushing an author to either raise a budget that is
 not actually being spent or abandon the construct that is saving the money.
 The correct arithmetic is not a nicety; it is what makes a declared budget
 something an author can write honestly.
@@ -2325,7 +2348,7 @@ will cost less, and that is the sentence a budget can be written against.
 
 Every mechanism in this paper appears here, in one program, on one domain:
 sequential composition, a product, a product containing morphisms, a binary
-coproduct, an n-ary coproduct with exhaustiveness, a generic signature
+coproduct, an n-ary tagged coproduct, a generic signature
 instantiated at more than one type, inferred signatures for the macros left
 undeclared, and both budget kinds. Nothing needed to be added to the type
 system to reach this scale — the same object constructors and the same

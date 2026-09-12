@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
   <title id="title">The price of every form</title>
-  <desc id="desc">A table giving the cost of each syntactic form: the identity costs nothing, a prompt costs one model call, composition adds its stages, a product sums every branch, and a coproduct takes the minimum of its two branches.</desc>
+  <desc id="desc">A table giving the cost of each syntactic form: identity and context selection make no model calls, a prompt costs one model call, composition adds its stages, a product sums every branch, and a coproduct takes the minimum of its two branches.</desc>
   <defs>
     <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#261c35" flood-opacity=".12"/></filter>
     <style>
@@ -32,9 +32,9 @@
     <text x="764" y="49" class="hwhite">WHY</text>
 
     <rect x="20" y="66" width="1280" height="70" class="row"/>
-    <text x="44" y="108" class="form">(.)</text>
+    <text x="44" y="108" class="form">(.)   ?&lt; ... &gt;</text>
     <text x="364" y="108" class="cost">0</text>
-    <text x="764" y="108" class="cell">the identity fires nothing</text>
+    <text x="764" y="108" class="cell">identity and selection fire nothing</text>
 
     <rect x="20" y="136" width="1280" height="70" class="rowalt"/>
     <text x="44" y="178" class="form">"a prompt"</text>

@@ -16,6 +16,8 @@
 ; Judge convention, as everywhere in std: a SYMBOL reconciler mediates
 ; deterministically and fires no model; a prompt or program reconciler mediates
 ; conventionally and costs one call.
+; Context integration: std-context-refined.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
   ; (std-diamond reconcile premise consequence) — flow the same pair in BOTH
   ; orientations and reconcile the two readings of one edge.
@@ -34,7 +36,7 @@
   ;
   ; Example:
   ;   (std-diamond std-reconciled state-the-cause state-the-symptom)
-  (_ std-diamond ([Diamond] (var J) (var A) (var A)) (var A))
+  (_ std-diamond ([Diamond] (? J) (? A) (? A)) (? A))
   (~ std-diamond (reconcile premise consequence)
     '([,reconcile] (-> ,premise ,consequence) (<- ,premise ,consequence)))
 
@@ -55,7 +57,7 @@
   ;
   ; Example:
   ;   (std-reversible the-rollback-was-safe std-invert)
-  (_ std-reversible ([Reversible] (var A) (-> (var I) (var A))) (var A))
+  (_ std-reversible ([Reversible] (? A) (-> (? A) (? A))) (? A))
   (~ std-reversible (claim inverter) '(<- ,claim (,inverter ,claim)))
 
   ; (std-synthesis synthesizer thesis antithesis) — thesis, antithesis, and a
@@ -77,7 +79,7 @@
   ;
   ; Example:
   ;   (std-synthesis std-reconciled ship-now hold-for-review)
-  (_ std-synthesis ([Synthesis] (var J) (var A) (var A)) (var A))
+  (_ std-synthesis ([Synthesis] (? J) (? A) (? A)) (? A))
   (~ std-synthesis (synthesizer thesis antithesis)
     '([,synthesizer] ,thesis (<- ,antithesis ,thesis)))
 
@@ -105,7 +107,7 @@
   ; Example:
   ;   (std-face state-the-invariant std-reconciled
   ;             read-the-spec read-the-code read-the-tests)
-  (_ std-face ([Face] (var N) (var J) (var A) (var A) (var A)) (var N))
+  (_ std-face ([Face] (? N) (? J) (? A) (? A) (? A)) (? N))
   (~ std-face (name reconcile a b c)
     '(<- ,name
       ([,reconcile]
@@ -137,9 +139,21 @@
   ; Example:
   ;   (std-anneal (std-fan best-account read-the-logs read-the-diff)
   ;               add-a-perspective enough-perspectives)
-  (_ std-anneal ([Anneal] (var A) (-> (var A) (var A)) (-> (var A) (var C))) (var A))
+  (_ std-anneal ([Anneal] (? A) (-> (? A) (? A)) (-> (? A) (? C))) (? A))
   (~ std-anneal (structure deepen settled)
     (% (settled structure)
       structure
       (std-anneal (deepen structure) deepen settled)))
+
+  ; (std-context-refined scope first second) — Refine first by second in the same structural region.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   first   pure lexical query text; all its terms must match within one node.
+  ;   second   pure lexical query text; all its terms must match within one node.
+  ;
+  ; Example:
+  ;   (std-context-refined scope first second)
+  ; Cost: nothing; zero model calls.
+  (~ std-context-refined (scope first second)
+    '?< (within ,scope) < ,first < ,second > > >)
 )

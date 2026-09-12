@@ -1,0 +1,7 @@
+{"tag": "care_transformer_w32_s1_n1200", "step": 200, "loss": 0.520235538482666, "validation": 0.5186637938022614, "seconds": 21.131417775992304}
+{"tag": "care_transformer_w32_s1_n1200", "step": 400, "loss": 0.49822890758514404, "validation": 0.5033688805997372, "seconds": 41.14165964303538}
+{"tag": "care_transformer_w32_s1_n1200", "step": 600, "loss": 0.4880906045436859, "validation": 0.4988452233374119, "seconds": 60.77902844303753}
+{"tag": "care_transformer_w32_s1_n1200", "step": 800, "loss": 0.5211775302886963, "validation": 0.49738288670778275, "seconds": 82.41351143096108}
+{"tag": "care_transformer_w32_s1_n1200", "step": 1000, "loss": 0.516611635684967, "validation": 0.49566830694675446, "seconds": 101.03134073794354}
+{"tag": "care_transformer_w32_s1_n1200", "step": 1200, "loss": 0.49792489409446716, "validation": 0.4952857755124569, "seconds": 119.84020840097219}
+{"tag": "care_transformer_w32_s1_n1200", "args": {"task": "care", "kind": "transformer", "width": 32, "seed": 1, "steps": 1200, "batch": 32, "length": 64, "lr": 0.002}, "parameters": 17216, "used_parameters": 17216, "best_step": 1200, "validation": 0.4952857755124569, "training_seconds": 117.94084943085909, "wall_seconds": 119.85096136899665, "checkpoint_sha256": "a06992259a690181f0b5ad1c5fe88093c8c950dcca4895c9c8932c1a42e81a9a"}

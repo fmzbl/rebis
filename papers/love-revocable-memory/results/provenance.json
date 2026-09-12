@@ -1,0 +1,20 @@
+{
+  "python": "3.13.5",
+  "platform": "Linux-6.12.85+deb13-amd64-x86_64-with-glibc2.41",
+  "rebis_commit": "f30cf6a04db06a27db7b9e3b095588b75f387589",
+  "files": {
+    "src/check_ledger.py": "4a47e080249e7f9b6a11aa6d861fc4da8f0fd85f57936696ac2ad8110de37ab2",
+    "src/check_model.py": "b9a86136f17eedc9d65f8ac827e7bb6a283ee91c5db75527f8eb8f32c23988df",
+    "src/fetch.py": "319b66995ceea94af04c9354700481a344d95d276c6bb3ba997f5ca79648a000",
+    "src/generate.py": "a670c8bdf23621471c69a78e99f148f292269660a81f8a36c61e432439958f70",
+    "src/ledger.py": "185c2b0a44b560d540ac7ce1a6dfa01965aa9efd9216e1a510da8e35aa11fcc9",
+    "src/model.py": "58108ab4873e6f081470458a14e24c214ffe2523526037f3c02462c38109b8de",
+    "src/ngram.py": "dbec48036305fbc59c5a36cfc0e1133363725af907a41cdffbde8b775aadbb4c",
+    "src/relational.py": "2790b8a9e6fab11d70a6fc544d0f8d5cace5626d0d7710b9ee9f6dfde9690498",
+    "src/report.py": "06393031707b5618294ded2c253977a7c9e87e5997d4cc1ff2f781ab5c4efaca",
+    "src/run_suite.py": "d7ed6c2e766b9b9d97ec9644934a73d63609f613f2362c4cfb4b7e9d550b863f",
+    "src/train.py": "4d815d315feaa9d4dc60525175fbf3fc9f9dd8609e5fc2748e134eed613ba080",
+    "/home/facu/code/rebis/src/std/dialectic.rebis": "173ed1e220a2554b202aa049d8f7159694dc31163a94dda74d80583a92d4c7c3",
+    "/home/facu/code/rebis/src/std/assurance.rebis": "3f0882923b19aee185ffcc3a9454cce017c45203c4141aeecc2576f084381d67"
+  }
+}

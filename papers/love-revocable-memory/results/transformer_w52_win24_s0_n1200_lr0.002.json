@@ -1,0 +1,61 @@
+{
+  "tag": "transformer_w52_win24_s0_n1200_lr0.002",
+  "args": {
+    "kind": "transformer",
+    "seed": 0,
+    "steps": 1200,
+    "context": 96,
+    "batch": 8,
+    "width": 52,
+    "window": 24,
+    "lr": 0.002,
+    "eval_every": 200,
+    "pilot": false
+  },
+  "parameters": 57408,
+  "best_step": 1200,
+  "validation_bpb": 3.321100761148641,
+  "test_bpb": 3.2845479513351497,
+  "train_tokens": 921600,
+  "training_seconds": 32.71162754786201,
+  "wall_seconds": 34.97176929702982,
+  "checkpoint_sha256": "8c585ed2bd8d786390414de3bdffe75b0b10da6340bd04de557184d9acca850e",
+  "curve": [
+    {
+      "step": 200,
+      "train_bpb": 4.047001149645638,
+      "validation_bpb": 3.9867837175480374,
+      "seconds": 5.109871417982504
+    },
+    {
+      "step": 400,
+      "train_bpb": 3.6495616262525497,
+      "validation_bpb": 3.665506997727295,
+      "seconds": 10.564163184957579
+    },
+    {
+      "step": 600,
+      "train_bpb": 3.4800379833317776,
+      "validation_bpb": 3.519439767588062,
+      "seconds": 16.107154101948254
+    },
+    {
+      "step": 800,
+      "train_bpb": 3.323585021876579,
+      "validation_bpb": 3.4279860008593914,
+      "seconds": 22.512089070980437
+    },
+    {
+      "step": 1000,
+      "train_bpb": 3.211425504220493,
+      "validation_bpb": 3.3541706028205587,
+      "seconds": 28.11286672297865
+    },
+    {
+      "step": 1200,
+      "train_bpb": 3.179679226697727,
+      "validation_bpb": 3.321100761148641,
+      "seconds": 33.66578847798519
+    }
+  ]
+}

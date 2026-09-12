@@ -8,8 +8,8 @@ use std::io::{IsTerminal, Read};
 use std::process::ExitCode;
 
 use rebis_lang::{
-    format, parse, resolve_modules, tree, tree_scored, ModuleName, ModuleResolver,
-    Record, REBIS_SIGIL,
+    format, parse, resolve_modules, tree, tree_scored, ModuleName, ModuleResolver, Record,
+    REBIS_SIGIL,
 };
 
 /// Resolves `(# module)` against `REBIS_COLLECTION_PATH`, exactly the way
@@ -63,7 +63,9 @@ usage:
 the language:
   program := expr+ EOF
   expr := primary
-  primary := prompt | symbol | '\\'' primary | ',' primary | '(' form ')'
+  primary := context | prompt | symbol | '\\'' primary | ',' primary | '(' form ')'
+  context := '?<' expr branch* '>'
+  branch := '<' expr branch* '>'
   form := '~' symbol '(' symbol* ')' expr | '#' module | '[' expr ']' expr+ | '$' expr+ | '&' symbol expr+ | '^' expr | '/' model expr+ | ':' effort expr+ | op expr expr+ | symbol expr* | expr+
   op   := '->' | '<-'
   effort := 'low' | 'medium' | 'high' | 'max' | ',' symbol
@@ -76,6 +78,8 @@ the language:
   (# module) import a host-resolved definition-only module
   ($ a b)    compose one string from the inert text of a and b, then fire it
   (& p body) receive external input as p, then run body; a host may block until it arrives
+  ?< q <r>> select charged context trees; nested r refines q without model calls
+  (?~ q)     render legacy context-search excerpts without model calls
   (^ expr)   invert syntax orientation: recursively exchange -> and <-
   (-> a b)   flow a into b: the part of b that a explains
   (<- a b)   refine a by b: the part of a that b explains

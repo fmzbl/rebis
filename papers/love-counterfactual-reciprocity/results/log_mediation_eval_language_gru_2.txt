@@ -1,0 +1,33 @@
+{
+  "kind": "gru",
+  "task": "language",
+  "seed": 2,
+  "rows": [
+    {
+      "condition": "bytes128",
+      "mode": "gru",
+      "metrics": {
+        "bpb": {
+          "mean": 2.618628978729248,
+          "episode_se": 0.013527129776775837
+        }
+      }
+    },
+    {
+      "condition": "bytes512",
+      "mode": "gru",
+      "metrics": {
+        "bpb": {
+          "mean": 2.6155433654785156,
+          "episode_se": 0.008855793625116348
+        }
+      }
+    }
+  ],
+  "bounds": [],
+  "trained_stream_error": 5.7220458984375e-06,
+  "coalition_stream_error": null,
+  "checkpoint_sha256": "90194f4ee007f7f98c18f36705b772871558c25aad1a926c55189c3eb438b509",
+  "arrays_sha256": "a4f351bb5a89e88ff8001712123545e6caea041d593b1cb71c59bac2a904f75b",
+  "wall_seconds": 12.41505137796048
+}

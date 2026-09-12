@@ -17,7 +17,10 @@
 ; Judge convention, as everywhere in std: a SYMBOL judge mediates
 ; deterministically and fires no model; a prompt or program judge mediates
 ; conventionally and costs one call.
+; Context integration: std-context-panel.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
+  (# std/archive)
   ; (std-chaired-panel chair judge a b c task) — the chair sets the terms, and
   ; every panelist deliberates under them.
   ;
@@ -41,9 +44,9 @@
   ;   (std-chaired-panel set-the-criteria one-account
   ;     read-for-safety read-for-cost read-for-latency the-proposal)
   (_ std-chaired-panel
-     ([Chaired] (var K) (-> ([Triple] (var A) (var A) (var A)) (var R))
-              (var W) (var W) (var W) (var T))
-     (var R))
+     ([Chaired] (? K) (-> ([Triple] (? A) (? A) (? A)) (? R))
+              (? W) (? W) (? W) (? T))
+     (? R))
   (~ std-chaired-panel (chair judge a b c task)
     '(-> (,chair ,task) ([,judge] (,a ,task) (,b ,task) (,c ,task))))
 
@@ -69,8 +72,8 @@
   ;   (std-quorum std-agreed ship-and-write-rollout hold-and-write-evidence
   ;               implementation-evidence operations-evidence)
   (_ std-quorum
-     ([Quorum] (-> ([Pair] (var P) (var P)) Verdict) (var A) (var A) (var P) (var P))
-     (var A))
+     ([Quorum] (-> ([Pair] (? P) (? P)) Verdict) (? A) (? A) (? P) (? P))
+     (? A))
   (~ std-quorum (agree proceed abort left right)
     '(% (,agree ,left ,right) ,proceed ,abort))
 
@@ -94,8 +97,35 @@
   ;   (std-campaign plan-the-migration run-the-migration
   ;                 review-the-migration billing-tables)
   (_ std-campaign
-     ([Campaign] (-> (var T) (var P)) (-> (var T) (var E)) (-> (var T) (var R)) (var T))
-     (var R))
+     ([Campaign] (-> (? T) (? P)) (-> (? T) (? E)) (-> (? T) (? R)) (? T))
+     (? R))
   (~ std-campaign (planner executor reviewer task)
     '(-> (,planner ,task) (,executor ,task) (,reviewer ,task)))
+
+  ; (std-context-panel scope query judge first second third) — Give three panelists the same archived snapshot.
+  ;
+  ;   scope   already-bound context tree; bind a selection before passing it here.
+  ;   query   pure lexical query text; interpolated, never fired.
+  ;   judge   mediator expression; a symbol judges locally, an executable mediator may call models.
+  ;   first   one-argument worker macro; receives the selected tree.
+  ;   second   one-argument worker macro; receives the selected tree.
+  ;   third   one-argument worker macro; receives the selected tree.
+  ;
+  ; Example:
+  ;   (std-context-panel scope query judge first second third)
+  ; Cost: One invocation per panelist, plus judge mediation.
+  (~ std-context-panel (scope query judge first second third)
+    '(= selected (
+      std-select
+      ,scope
+      ,query) ([,judge]
+      (
+        ,first
+        selected)
+      (
+        ,second
+        selected)
+      (
+        ,third
+        selected))))
 )

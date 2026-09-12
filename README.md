@@ -10,10 +10,26 @@ In two forms this defines a reusable agent graph, fires two instances, routes
 each real answer through verification, and mediates both verified results into
 the program's returned value.
 
-Rebis is a pure S-expression language for programming LLM-agent systems.
+Rebis is a structural expression language for programming LLM-agent systems.
 Quoted strings are raw prompts, bare atoms are Lisp-like symbols, `~` defines
 structural macro abstractions, arrows route actual answers, and squares contain
 executable mediator code.
+
+## Select the run's context
+
+```rebis
+(= saved ?< (origin output) <"retry" <"queue">>>
+   (-> saved ?< (children) <"timeout" <(parent)>> >))
+```
+
+`?< ... >` reads charged token trees from archived source, inputs, outputs and
+host-supplied chat history. Nested selectors refine a scope; sibling branches
+combine nodes. Navigation, provenance/charge/span filters and `(take n)` are
+local operations. Bindings and arrows retain immutable tree values; `$`
+renders bounded excerpts for a model. Query strings are data and fire nothing.
+`?` still recalls accepted evidence; `?~` is the compatible excerpt search.
+See the [selection contract](docs/SPEC.md#structural-context-selection) and
+[complete incident example](examples/context-investigation.rebis).
 
 ## Documentation map
 
@@ -31,7 +47,7 @@ executable mediator code.
   interpreter rather than asserted from reading it.
 - [A category enriched over cost](docs/CATEGORY.md), and its
   [paper](paper/category-paper.md) — the type system. Most type systems ask
-  "what shape is this value?"; in Rebis every value is a model's answer, so
+  "what shape is this value?"; Rebis carries model answers, syntax, and context trees, so
   the question worth asking is *what does this morphism promise, and what
   does it spend to keep that promise?* A type is therefore a pair — an
   object and a cost — and the cost operations are forced by semantics
@@ -42,27 +58,30 @@ executable mediator code.
   than evaluates — so an argument has no price of its own, and where its
   parameter sits decides it. Cost is a provable *floor*, never an estimate,
   and is weighted by the effort rung each call asks for — so
-  `(_ f A B any 3)` refuses a program whose own structure already
+  `(_ f A B * 3)` refuses a program whose own structure already
   guarantees more than it promised, before a single call is made. Types are
-  inferred where they are not declared, generic where `(var A)` says so —
+  inferred where they are not declared, generic where `(? A)` says so —
   and *rigid* inside the definition that promised it, so a body cannot
   discharge `∀A. A → A` by picking `Number` — named where `(_ Name TYPE)`
   says so, and enforced once opted into. Argument counts are checked, and a
   malformed declaration is refused rather than silently dropped. The standard library and the loki collection are both fully
   declared and checked. `rebis typecheck` prints every solved signature and
   cost; `rebis mandala` draws them onto the circuit.
-- [Standard library](docs/STD.md), [API index](docs/STD_API.md), and
+- [Standard library](docs/STD.md), [API index](docs/STD_API.md), [context applications](docs/STD_CONTEXT.md), and
   [host contract](docs/HOSTS.md).
 
 ```text
 program := expr+ EOF
 expr := primary
-primary := prompt | symbol | numeral | '<>' | '\'' primary | ',' primary
+primary := context | prompt | symbol | numeral | '<>' | '\'' primary | ',' primary
          | '(' form ')' | '{' expr+ '}' | '|' expr+ '|'
+context := '?<' expr context-branch* '>'
+context-branch := '<' expr context-branch* '>'
 form := '~' symbol '(' symbol* ')' expr
       | '#' module | '[' expr ']' expr+
       | '$' expr+
       | '?' expr+
+      | '?~' expr
       | '*' expr expr+
       | '@' expr expr+
       | '!' expr
@@ -208,7 +227,7 @@ calls:
 ```
 
 Application substitutes argument expressions structurally. It never changes
-text inside quoted prompts. Only quoted prompts fire agents.
+text inside quoted prompts. Quoted prompts fire agents when executed; strings inside context selectors are data.
 
 ## Composition and variables
 

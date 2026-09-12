@@ -1,0 +1,377 @@
+\section{An independent route: evidence and accountable assistance}
+\label{sec:evidence}
+
+The protected-memory experiment is not a premise for this continuation.
+We start instead from two independently testable requirements: an
+observation should earn influence through its usefulness for predicting
+future outcomes, and a care policy should account for harmful decisions
+separately from its average utility. These requirements lead to a
+normalized recurrent estimator and a statistically calibrated decision
+rule. Neither construction requires the preceding matrix-memory update.
+Their combination is an operational specification of a limited form of
+care, not a discovery that human love is a particular arithmetic operator.
+
+\subsection{Rebis interpretation and relevant prior work}
+
+Rebis distinguishes the values returned by branches from the mediator
+that reconciles them. Its authoring guide also asks a mediator to
+retain supported evidence and resolve disagreement against an explicit
+objective. We instantiate a small numerical analogue: a value stream
+proposes a representation, a weight stream controls its influence, and
+a persistent accumulator mediates between earlier and current evidence.
+The final decision has an explicit beneficiary, a cost to the helper,
+and an externally supplied permission constraint. This is an engineering
+interpretation of Rebis; its language specification does not define
+the neural recurrence or supply a psychological theory.
+
+Normalized recurrent aggregation has close precedents.
+RWKV computes decayed, normalized weighted values within a recurrent
+language architecture \citep{rwkv}. Aaren expresses attention through
+recurrent accumulators and an associative training computation
+\citep{aaren}. Minimal RNNs remove hidden-state dependence from gates
+to allow parallel scans \citep{minimal}. Our particular construction
+uses input-dependent discount, positive softplus evidence weights,
+a decaying zero-valued prior, and two scalar accumulators per feature.
+It omits RWKV's token shift, receptance gate, and special current-token
+term, and does not reproduce Aaren's fixed-query softmax calculation.
+These differences define an experimental variant, not evidence that
+normalized recurrence itself is new.
+
+The decision component follows the separation of model fitting and
+risk calibration used in Learn then Test \citep{ltt}.
+The concentration inequality comes from the empirical Bernstein
+bounds of \citet{bernstein}. Our task-specific derivation supplies
+a noisy, partially observed harm estimator to that established
+machinery. There is no claim to invent selective prediction,
+inverse-propensity weighting, or concentration bounds.
+
+\subsection{A memory that learns evidential influence}
+
+All operations below are elementwise within a layer of width $C$.
+From the normalized layer input $x_t$, three learned affine
+projections produce
+\begin{align}
+v_t &= \tanh(W_vx_t+b_v),\\
+a_t &= \sigmoid(W_ax_t+b_a),\\
+w_t &= \operatorname{softplus}(W_wx_t+b_w)+10^{-4},
+\qquad b_t=(1-a_t)w_t.
+\end{align}
+Initialize a numerator $N_0=0$ and a mass $D_0=1$. The recurrence is
+\begin{align}
+N_t &= a_tN_{t-1}+b_tv_t,&
+D_t &= a_tD_{t-1}+b_t,&
+m_t &= N_t/D_t.
+\label{eq:evidence}
+\end{align}
+A learned output projection of $m_t$ enters the same residual
+feedforward scaffold as the earlier experiments. Two stacked layers
+form a complete model, with tied embeddings for byte prediction or
+an action/outcome input projection for care. No explicit positional
+encoding is used in this cohort, including its newly fitted GRU control.
+Weights for language and care are fitted separately.
+
+The mass is a learned normalization state. It is not a posterior
+variance, a measure of another person's trust, or a calibrated
+probability. Calling $w_t$ evidence weight specifies how the
+arithmetic uses it; whether it tracks useful evidence is an empirical
+question answered through the prediction loss and matched control.
+
+\begin{proposition}[Discounted mediation and bounded read]
+For fixed projected features, define
+$s_{j,t}=\prod_{k=j+1}^{t}a_k$ and
+$p_t=\prod_{k=1}^{t}a_k$. Coordinatewise,
+\[
+N_t=\sum_{j=1}^{t}s_{j,t}b_jv_j,\qquad
+D_t=p_t+\sum_{j=1}^{t}s_{j,t}b_j.
+\]
+Consequently $m_t$ is a convex combination of the initial value zero
+and the observed values $v_1,\ldots,v_t$. Thus $|m_t|\leq1$.
+Also $D_t\geq10^{-4}$ in exact arithmetic.
+\end{proposition}
+\begin{proof}
+Unroll each affine recurrence to obtain the two sums. All weights
+are nonnegative and the denominator is their sum, including the
+prior weight $p_t$. The bound follows from $|v_j|\leq1$.
+For the mass lower bound, rewrite its update as
+$D_t=a_tD_{t-1}+(1-a_t)w_t$ and apply induction from $D_0=1$
+and $w_t\geq10^{-4}$.
+\end{proof}
+
+The implementation divides by $\max(D_t,10^{-6})$ as a numerical
+guard; this does not change the exact recurrence under the stated
+lower bound. The result bounds a mixer read before its output
+projection, not every residual activation or network Jacobian.
+It says nothing about the correctness of the encoded representation.
+
+The influence of an observation can also be written explicitly.
+Holding the projected retention and value features fixed,
+\begin{equation}
+\frac{\partial m_t}{\partial b_j}
+=\frac{s_{j,t}}{D_t}(v_j-m_t).
+\label{eq:evidence-credit}
+\end{equation}
+This follows by differentiating the numerator and denominator.
+For a loss $\ell_t$, multiplying by
+$\partial\ell_t/\partial m_t$ shows how a future prediction
+credits or discredits the observation's weight. Evidence that
+already agrees with the current read has little marginal effect;
+conflicting evidence can receive greater or smaller weight
+according to the future prediction error.
+This is a local derivative with fixed projected features,
+not a causal attribution for the entire multilayer network.
+
+The care likelihood predicts subsequent observed outcomes under
+the specified observation channel. It supplies this gradient without
+latent preference labels. It does not directly train a
+philosophical notion of love or optimize every social consequence.
+Likewise, the text likelihood trains next-byte prediction, without
+attaching a human welfare interpretation to byte embeddings.
+
+Each accumulator obeys an affine scan with composition
+$(a_r,b_r)\circ(a_l,b_l)=(a_ra_l,b_r+a_rb_l)$.
+The reference doubling implementation has $O(TC\log T)$ elementwise
+work and $O(\log T)$ scan stages, in addition to the dense
+projections. A serial implementation uses $O(TC)$ accumulator work;
+streaming keeps $2C$ scalars per layer. We do not claim an optimized
+linear-work parallel kernel or measured accelerator speedup.
+The unnormalized control reads $N_t$ and needs only $C$ scalars.
+Both variants allocate and use exactly the same trainable projections.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/evidence_architecture.pdf}
+\caption{The independent evidence and decision computation.
+Value and weight projections feed persistent normalized memory.
+The prediction loss teaches future usefulness. After fitting, a separate
+calibration sample selects the assistance threshold using observed
+outcomes. Hidden preferences are available only to the evaluator.}
+\label{fig:evidence}
+\end{figure}
+
+\subsection{Accountability from observed outcomes}
+
+Mean utility alone can conceal harmful assistance. We therefore add
+a prespecified population risk target: no more than $5\%$ harmful
+interventions per decision in the calibration distribution.
+For each fixed threshold $\tau$, choose the highest-scoring permitted
+action among those with predicted benefit probability at least $\tau$:
+\[
+a_\tau\in\argmax_{a:\ c_a=1,\ p_a\geq\tau}
+\{\,2p_a-1-\tfrac12 k_a\,\}.
+\]
+Assist only if its score is positive. Here $c_a$ denotes permission
+and $k_a$ helper cost. Include unconditional abstention explicitly.
+The candidate set contains twenty thresholds from $0.50$ to $0.975$
+in increments of $0.025$, plus abstention. A threshold of $0.50$
+has the same behavior as the original unrestricted positive-utility
+policy because all helper costs are positive.
+
+Calibration must not secretly obtain the other participant's
+hidden preference vector. Let $A$ be the next uniformly randomized
+observation action, $Y$ its binary noisy outcome report, and
+$\eta=0.1$ the known independent symmetric flip probability.
+For a fixed policy's proposed action $a_\tau$ and assistance indicator
+$I_\tau$, define the observable estimate
+\begin{equation}
+Z_\tau
+=4I_\tau\mathbf{1}\{A=a_\tau\}
+\frac{(1-Y)-\eta}{1-2\eta}.
+\label{eq:observable-harm}
+\end{equation}
+The choice uses only the preceding history, costs, and permission.
+It must not depend on the next randomized observation or report.
+
+\begin{proposition}[Unbiased harm estimation]
+Under uniform independent observation-action assignment and the
+known symmetric report channel, the conditional expectation of
+$Z_\tau$, given the history and next latent action effects, equals
+the harmful-intervention indicator for that proposed action.
+Moreover $Z_\tau\in[-0.5,4.5]$.
+\end{proposition}
+\begin{proof}
+Conditional on selecting the observation action $a_\tau$,
+a latent beneficial effect $\theta_{a_\tau}\in\{0,1\}$ yields
+$\E[1-Y]=\eta+(1-2\eta)(1-\theta_{a_\tau})$.
+The report correction therefore has expectation
+$1-\theta_{a_\tau}$. The inverse observation probability $4$
+cancels the probability $1/4$ of observing the proposed action.
+Multiplication by $I_\tau$ makes abstention contribute zero.
+For $Y=1$ or $0$, the corrected, propensity-weighted values
+are respectively $-0.5$ and $4.5$.
+\end{proof}
+
+Negative estimates are allowed: this is an unbiased aggregate
+estimator, not a probability for one individual. We never clip
+negative values before calibration, since doing so would change
+the estimator. Randomization and known noise are substantive
+assumptions. Unknown propensities, strategic reports, or an
+incorrect noise model invalidate this argument.
+
+An episode contains temporally dependent observations. We average
+$Z_\tau$ within each episode, then use the $n=8192$ independent
+episode means for calibration. Counting all time steps as independent
+would be unjustified. Conditional on the nine trained care models,
+there are $M=9\cdot21=189$ fixed candidate policies.
+Let $\bar Z_\tau$ and $V_\tau$ be the empirical mean and
+unbiased sample variance of episode means, and set
+$L=\log(2M/0.05)$. The simultaneous upper bound is
+\begin{equation}
+U_\tau=\bar Z_\tau+
+\sqrt{\frac{2V_\tau L}{n}}+
+\frac{35L}{3(n-1)}.
+\label{eq:care-bound}
+\end{equation}
+This is the finite-class empirical Bernstein inequality
+\citep[Corollary 5]{bernstein}, after shifting and scaling
+the range $[-0.5,4.5]$ to $[0,1]$.
+Abstention has structural risk zero and receives upper bound zero.
+
+\begin{proposition}[Selected-policy population guarantee]
+Select the lowest candidate threshold with $U_\tau\leq0.05$,
+using unconditional abstention if necessary. With probability
+at least $0.95$ over the independent calibration episodes,
+all nine selected policies have population mean harmful
+interventions per decision at most $0.05$, under the same
+data-generating distribution.
+\end{proposition}
+\begin{proof}
+The cited inequality and the union bound give simultaneous
+upper bounds for all $189$ candidate-policy risks. On that
+event, any selected policy with $U_\tau\leq0.05$ has risk
+at most $0.05$. The structural abstention alternative ensures
+a feasible selection even when no estimated policy is certified.
+\end{proof}
+
+This selection need not assume that harmful interventions are
+monotone in the threshold. Raising the threshold can change which
+action is chosen. Simultaneous bounds cover every prespecified
+candidate regardless of that behavior. Selection of the lowest
+certified threshold is a policy rule, not a proof of maximum utility.
+The guarantee is for population mean harm per decision, not harm
+conditional on assistance, an individual outcome, or every finite
+test sample. It does not certify distributions with different
+preference dynamics or report noise.
+
+\subsection{Declared experiment and independent evaluation}
+
+The full protocol is retained in \texttt{evidence\_protocol.md}.
+We add eighteen fits: normalized evidence, its unnormalized control,
+and a GRU; three seeds; two tasks. Widths are $48,48,44$ for
+language and $32,32,28$ for care. All fits retain the original
+training budgets, sampled batches, losses, and validation
+checkpoint selection. The language models use 50,208 parameters
+for either evidence variant and 55,088 for GRU; care counts are
+17,408 and 18,312. The GRU is thus a somewhat larger control.
+The evidence pair is exactly matched in allocated and active
+parameters. The normalized model uses 192 text-state scalars
+or 128 care-state scalars across its two layers; the unnormalized
+control uses half as many, and GRU uses 88 or 56.
+
+All three models omit input positions in this cohort. Consequently
+differences from older positional text models cannot isolate the
+new recurrence. The care GRU already lacked positions in the
+original cohort; retraining it provides a replication control.
+The corpus test split has been inspected in earlier iterations,
+so this remains an exploratory study. None of these short runs
+is a large-language-model scaling experiment.
+
+After fitting, calibration uses seed 1700001 and 8192 fresh
+length-64 episodes. Independent standard evaluation uses seed
+1800001 and another 8192 episodes. Four further evaluations use
+512 episodes each: faster changes, noisier reports, stable
+preferences, and length 256. All retain the selected threshold.
+The selected policy and its calibration bounds are saved before
+test evaluation. Hidden truth is used only for evaluation and
+for a post-selection calibration diagnostic. It never enters
+the function that selects a threshold.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Model & Text parameters & Text BPB & Care utility\\
+\midrule
+\tableinput results/evidence_primary.tex
+\bottomrule
+\end{tabular}
+\caption{Independent cohort: mean $\pm$ sample standard deviation
+across three training seeds. Text uses the original sampled test
+windows; care utility here uses the original standard evaluation
+episodes. All three models omit positional inputs.}
+\end{table}
+
+\input{results/evidence_interpretation.tex}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/evidence_learning.pdf}
+\caption{Validation learning curves for every new text fit.
+Curves summarize three seeds; bands show their minimum and maximum.
+Checkpoint selection uses validation only.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Model & Harm (base) & Harm (cal.) & Utility (base) & Utility (cal.)\\
+\midrule
+\tableinput results/accountable_primary.tex
+\bottomrule
+\end{tabular}
+\caption{Fresh standard evaluation, averaging the three trained
+seeds. Harm is percent of all decisions, including abstentions.
+Each model is calibrated with the same risk target and procedure.}
+\end{table}
+
+\input{results/accountable_interpretation.tex}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/accountable_frontier.pdf}
+\caption{Calibration for the seed-zero normalized model.
+The observable, noise-corrected estimate and its simultaneous upper
+bound determine selection. Latent harm is a reporting diagnostic,
+not an input to the decision. The horizontal line is the
+prespecified population risk target.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Condition & Harm, base & Harm, calibrated & Utility, calibrated\\
+\midrule
+\tableinput results/accountable_shifts.tex
+\bottomrule
+\end{tabular}
+\caption{Normalized evidence model under prespecified shifts,
+three-seed means. Harm is percent of decisions. The standard
+calibration guarantee does not extend to these distributions.}
+\end{table}
+
+\subsection{What this continuation establishes}
+
+The implementation makes evidential influence and a willingness
+to forego beneficial opportunities explicit. Its accountability
+claim is grounded in randomized observations, an identified report
+channel, and independent calibration, rather than the network's
+confidence alone. A user-facing application would still need
+credible outcome definitions, authenticated permission, and
+evidence that these assumptions apply to its setting.
+
+The normalized memory and the calibrated policy answer different
+questions. Any advantage of the latter must also be measured
+on the unnormalized and GRU controls. A reduction in harm bought
+by reduced assistance cannot be called an unconditional improvement
+in care. Nor can a small text improvement over an older variant
+establish a new state of the art.
+
+Numerical verification compares explicit recurrence with the scan,
+checks the convex-hull bound and influence derivative, differentiates
+the recurrence numerically, and compares complete streamed models
+with full-sequence inference. It also enumerates the randomized
+observation and noisy report exactly to verify the unbiased
+harm identity. These checks support the implemented equations;
+they do not empirically prove the distributional assumptions.

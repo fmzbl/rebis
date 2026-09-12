@@ -1,0 +1,234 @@
+{
+  "method": "product",
+  "seed": 1,
+  "steps": 800,
+  "parameters": 69036,
+  "training_targets": 921600,
+  "training_seconds": 225.7498504909454,
+  "history": [
+    {
+      "step": 1,
+      "nll": 5.713321208953857,
+      "gradient_norm": 0.7949411273002625,
+      "seconds": 0.3330108430236578
+    },
+    {
+      "step": 100,
+      "nll": 2.211470365524292,
+      "gradient_norm": 0.32058900594711304,
+      "seconds": 29.177469611982815
+    },
+    {
+      "step": 200,
+      "nll": 2.1386775970458984,
+      "gradient_norm": 0.48305729031562805,
+      "seconds": 55.612911424948834
+    },
+    {
+      "step": 300,
+      "nll": 1.6155389547348022,
+      "gradient_norm": 0.5415024161338806,
+      "seconds": 83.20340054295957
+    },
+    {
+      "step": 400,
+      "nll": 1.7160714864730835,
+      "gradient_norm": 0.6295602917671204,
+      "seconds": 110.22664698702283
+    },
+    {
+      "step": 500,
+      "nll": 1.7506637573242188,
+      "gradient_norm": 0.6519966721534729,
+      "seconds": 136.54853434395045
+    },
+    {
+      "step": 600,
+      "nll": 1.7318265438079834,
+      "gradient_norm": 0.760326087474823,
+      "seconds": 164.34793564502615
+    },
+    {
+      "step": 700,
+      "nll": 1.4509557485580444,
+      "gradient_norm": 0.675925076007843,
+      "seconds": 194.1968450199347
+    },
+    {
+      "step": 800,
+      "nll": 1.5056424140930176,
+      "gradient_norm": 0.6392934322357178,
+      "seconds": 225.7497409079224
+    }
+  ],
+  "validation": {
+    "nll": 1.6627788363128757,
+    "bits_per_byte": 2.3988827812437075,
+    "accuracy": 0.5353918978423602,
+    "tokens": 72672,
+    "files": [
+      {
+        "path": "examples/best-of.rebis",
+        "nll": 1.9892779032389323,
+        "tokens": 480
+      },
+      {
+        "path": "examples/compose.rebis",
+        "nll": 2.2115012804667153,
+        "tokens": 768
+      },
+      {
+        "path": "examples/god.rebis",
+        "nll": 1.457405136570786,
+        "tokens": 5280
+      },
+      {
+        "path": "examples/linear.rebis",
+        "nll": 1.5741168035977129,
+        "tokens": 4416
+      },
+      {
+        "path": "examples/quantity.rebis",
+        "nll": 1.7151271275111608,
+        "tokens": 1344
+      },
+      {
+        "path": "examples/typed-review.rebis",
+        "nll": 2.17266076650375,
+        "tokens": 2496
+      },
+      {
+        "path": "src/std/control.rebis",
+        "nll": 1.702356685291637,
+        "tokens": 4224
+      },
+      {
+        "path": "src/std/debate.rebis",
+        "nll": 1.6740903261691162,
+        "tokens": 5664
+      },
+      {
+        "path": "src/std/escalate.rebis",
+        "nll": 1.6829274853630245,
+        "tokens": 6816
+      },
+      {
+        "path": "src/std/evolve.rebis",
+        "nll": 1.6524606280856662,
+        "tokens": 3456
+      },
+      {
+        "path": "src/std/geometry.rebis",
+        "nll": 1.7306556701660156,
+        "tokens": 7200
+      },
+      {
+        "path": "src/std/loops.rebis",
+        "nll": 1.614114867316352,
+        "tokens": 3456
+      },
+      {
+        "path": "src/std/parallel.rebis",
+        "nll": 1.7367481420069566,
+        "tokens": 10368
+      },
+      {
+        "path": "src/std/spiral.rebis",
+        "nll": 1.6350891919640023,
+        "tokens": 7872
+      },
+      {
+        "path": "src/std/thought.rebis",
+        "nll": 1.4762248163637908,
+        "tokens": 8832
+      }
+    ]
+  },
+  "test": {
+    "nll": 1.678544655336556,
+    "bits_per_byte": 2.4216280501647236,
+    "accuracy": 0.5285627216312057,
+    "tokens": 72192,
+    "files": [
+      {
+        "path": "examples/incident.rebis",
+        "nll": 2.1894801457722983,
+        "tokens": 96
+      },
+      {
+        "path": "examples/magic.rebis",
+        "nll": 1.8123286320612981,
+        "tokens": 1248
+      },
+      {
+        "path": "examples/panel.rebis",
+        "nll": 1.6838295618693033,
+        "tokens": 3840
+      },
+      {
+        "path": "examples/review.rebis",
+        "nll": 1.8651878039042156,
+        "tokens": 768
+      },
+      {
+        "path": "src/std/canon.rebis",
+        "nll": 1.6769932580372644,
+        "tokens": 10080
+      },
+      {
+        "path": "src/std/category.rebis",
+        "nll": 1.9591481383417693,
+        "tokens": 6816
+      },
+      {
+        "path": "src/std/committee.rebis",
+        "nll": 1.7238714430067275,
+        "tokens": 4608
+      },
+      {
+        "path": "src/std/flow.rebis",
+        "nll": 1.6111204279293805,
+        "tokens": 5088
+      },
+      {
+        "path": "src/std/gate.rebis",
+        "nll": 1.7409299214680989,
+        "tokens": 3840
+      },
+      {
+        "path": "src/std/harness.rebis",
+        "nll": 1.6639630619065586,
+        "tokens": 7392
+      },
+      {
+        "path": "src/std/meta.rebis",
+        "nll": 1.592750182933053,
+        "tokens": 5664
+      },
+      {
+        "path": "src/std/sample.rebis",
+        "nll": 1.532491663882607,
+        "tokens": 9120
+      },
+      {
+        "path": "src/std/seam.rebis",
+        "nll": 1.678615491576646,
+        "tokens": 7776
+      },
+      {
+        "path": "src/std/shape.rebis",
+        "nll": 1.5800996645532472,
+        "tokens": 3168
+      },
+      {
+        "path": "src/std/spread.rebis",
+        "nll": 1.6246305874415807,
+        "tokens": 2688
+      }
+    ]
+  },
+  "causality_error": 0.0,
+  "chunk_error": 4.291534423828125e-06,
+  "scan_error": 3.814697265625e-06,
+  "sample": "(~ std-worker act ackectons ackidatal (clad is this drapes, rester-added, and and nothing not to comporter a proment of than the searned are one design per bouch it proze \u2500\u2500\u2500\u2500"
+}

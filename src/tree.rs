@@ -18,11 +18,12 @@ use std::fmt::Write;
 /// never guesses at a shape it cannot read, the same conservatism the
 /// checker itself applies.
 fn declaration_label(args: &[Expr]) -> Option<String> {
-    /// A budget operand: a bare unsigned integer, or `any` for "no ceiling
+    /// A budget operand: a bare unsigned integer, or `*` for "no ceiling
     /// here" — the same reading `parse_budget` gives it in the checker.
+    #[allow(clippy::option_option)] // Invalid operand, unbounded, or finite bound.
     fn budget(expr: &Expr) -> Option<Option<usize>> {
         match expr {
-            Expr::Symbol(word) if word == "any" => Some(None),
+            Expr::Symbol(word) if word == "*" => Some(None),
             Expr::Symbol(word) => word.parse::<usize>().ok().map(Some),
             _ => None,
         }
@@ -35,8 +36,13 @@ fn declaration_label(args: &[Expr]) -> Option<String> {
             let mut next_var = 0u32;
             let mut expanding = std::collections::BTreeSet::new();
             let aliases = crate::category::Aliases::new();
-            let named =
-                crate::category::parse_object(body, &mut var_scope, &mut next_var, &aliases, &mut expanding)?;
+            let named = crate::category::parse_object(
+                body,
+                &mut var_scope,
+                &mut next_var,
+                &aliases,
+                &mut expanding,
+            )?;
             return Some(format!("{alias} := {named}"));
         }
         [Expr::Symbol(target), domain, codomain] => (target, domain, codomain, None, None),
@@ -55,8 +61,20 @@ fn declaration_label(args: &[Expr]) -> Option<String> {
     let mut next_var = 0u32;
     let mut expanding = std::collections::BTreeSet::new();
     let aliases = crate::category::Aliases::new();
-    let domain = crate::category::parse_object(domain_expr, &mut var_scope, &mut next_var, &aliases, &mut expanding)?;
-    let codomain = crate::category::parse_object(codomain_expr, &mut var_scope, &mut next_var, &aliases, &mut expanding)?;
+    let domain = crate::category::parse_object(
+        domain_expr,
+        &mut var_scope,
+        &mut next_var,
+        &aliases,
+        &mut expanding,
+    )?;
+    let codomain = crate::category::parse_object(
+        codomain_expr,
+        &mut var_scope,
+        &mut next_var,
+        &aliases,
+        &mut expanding,
+    )?;
     let mut budgets = Vec::new();
     if let Some(chars) = max_chars {
         budgets.push(format!("≤ {chars} chars"));
@@ -67,10 +85,7 @@ fn declaration_label(args: &[Expr]) -> Option<String> {
     Some(if budgets.is_empty() {
         format!("{target} : {domain} → {codomain}")
     } else {
-        format!(
-            "{target} : {domain} → {codomain}  ({})",
-            budgets.join(", ")
-        )
+        format!("{target} : {domain} → {codomain}  ({})", budgets.join(", "))
     })
 }
 
@@ -93,6 +108,8 @@ fn glyph(expr: &Expr) -> (&'static str, String) {
         Expr::Imaginary(_) => ("{}", "imaginary".to_string()),
         Expr::Concat(_) => ("$", "composition".to_string()),
         Expr::Flashback(_) => ("?", "flashback".to_string()),
+        Expr::ContextSearch(_) => ("?~", "context search".to_string()),
+        Expr::ContextSelect(_) => ("?<>", "context selection".to_string()),
         Expr::Dream(_) => ("!", "dream".to_string()),
         Expr::Thought(_) => ("<->", "thought kept apart".to_string()),
         Expr::Unthought(_) => (">-<", "no deliberation".to_string()),
@@ -146,6 +163,8 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         | Expr::Numeric(items)
         | Expr::Concat(items)
         | Expr::Meta(items)
+        | Expr::ContextSelect(items)
+        | Expr::ContextSearch(items)
         | Expr::Flashback(items) => items.iter().collect(),
         Expr::Square { mediator, branches } => {
             let mut out = Vec::with_capacity(branches.len() + 1);
@@ -184,9 +203,7 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         // `_` call (bad shape) still falls through to the generic arm
         // below and shows its operands plainly, since there is no label
         // to have folded them into.
-        Expr::Call { name, args } if name == "_" && declaration_label(args).is_some() => {
-            Vec::new()
-        }
+        Expr::Call { name, args } if name == "_" && declaration_label(args).is_some() => Vec::new(),
         Expr::Call { args, .. } => args.iter().collect(),
     }
 }
@@ -315,6 +332,8 @@ fn draw(expr: &Expr, types: Option<&crate::category::Solved>) -> String {
             Expr::Imaginary(_) => "{} imaginary".to_string(),
             Expr::Concat(_) => "$ composition".to_string(),
             Expr::Flashback(_) => "? flashback".to_string(),
+            Expr::ContextSearch(_) => "?~ context search".to_string(),
+            Expr::ContextSelect(_) => "?<> context selection".to_string(),
             Expr::Dream(_) => "! dream".to_string(),
             Expr::Thought(_) => "<-> thought kept apart".to_string(),
             Expr::Unthought(_) => ">-< no deliberation".to_string(),
@@ -359,6 +378,8 @@ fn draw(expr: &Expr, types: Option<&crate::category::Solved>) -> String {
             | Expr::Numeric(items)
             | Expr::Concat(items)
             | Expr::Meta(items)
+            | Expr::ContextSelect(items)
+            | Expr::ContextSearch(items)
             | Expr::Flashback(items) => {
                 let mut out = vec![inline(types, expr)];
                 for (i, item) in items.iter().enumerate() {

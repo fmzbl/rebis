@@ -7,8 +7,8 @@ For a concise visual introduction, use the
 [25-slide presentation](../presentation/rebis-philosophy.pdf).
 
 To see the language used rather than described, read
-[Rebis by Example](rebis-by-example.pdf): 181 pages, twenty-five full-page
-figures, and fifteen complete systems from a single model call to a 3,778-line
+[Rebis by Example](rebis-by-example.pdf): illustrated systems and a
+retained-context investigation, ranging from a single model call to a 3,778-line
 architecture search that designs AI inference accelerators from the physics up.
 Every listing is parser-checked as part of the build, and the three largest are
 also in `examples/` under the run-time checks that cover every shipped example.
@@ -30,6 +30,7 @@ From the repository root:
 ./paper/build.sh
 ./paper/build-examples-paper.sh
 ./paper/build-systems-paper.sh
+./paper/build-category-paper.sh
 ```
 
 The default output is `paper/paper.pdf`. To write elsewhere:
@@ -84,17 +85,37 @@ WEASYPRINT=/path/to/weasyprint ./paper/build.sh
 - `assets/34_roofline.svg` — three ceilings, and which one binds.
 - `assets/35_gate_stack.svg` — fourteen gates in ascending order of cost.
 - `assets/36_silicon_system.svg` — the whole accelerator search.
-- `examples-paper.md` — twelve systems, escalating, with their explanations.
+- `examples-paper.md` — escalating systems and a structural-context case study.
 - `examples-paper.css` — the same page design without appendix rules.
 - `build-examples-paper.py` — assembles the examples paper.
 - `mdpaper.py` — the markdown subset both papers are written in.
-- `rebis-by-example.pdf` — generated 181-page examples paper.
+- `rebis-by-example.pdf` — generated examples paper.
 - `systems-paper.md` — technical monograph source with executable listings.
 - `systems-paper.css` — full-page A4 diagrams and monograph typography.
 - `build-systems-paper.py` — assembles the paper and normative appendices.
-- `check-listings.py` — checks every fenced Rebis listing in both papers.
-- `rebis-systems-paper.pdf` — generated 81-page technical monograph.
+- `check-listings.py` — checks every fenced Rebis listing in the three Markdown papers, standalone or bundled in a Cargo workspace.
+- `rebis-systems-paper.pdf` — generated technical monograph.
+- `category-paper.md` / `category-paper.pdf` — cost-enriched composition, including the typed context carrier and its zero-call floor.
+- `assets/58_structural_context.svg` — Fibonacci regions, navigation and the rendering boundary.
 - `paper.pdf` — derived print artifact; regenerate after source changes.
+
+The Kaos bundle carries these sources and generated papers under
+`vendor/rebis-lang/paper/`. Its compiled-in model reference includes the updated
+systems and category text; large example listings and PDF/HTML assets remain
+local documentation rather than being attached to every model prompt.
+
+## Structural-context coverage
+
+All four papers describe `?< ... >`, distinguish retained context from accepted
+evidence, and separate zero model calls from bounded local traversal. The
+systems and examples papers share the executable incident investigation in
+`examples/context-investigation.rebis`. Normative selectors, diagnostics and
+limits are in [SPEC](../docs/SPEC.md); host APIs and transport are in
+[HOSTS](../docs/HOSTS.md). Changes to either appendix require rebuilding the
+systems paper. The systems paper also includes the complete standard-library
+context application guide as Appendix F: 44 modules, 376 macros and the executable
+`examples/std-context-investigation.rebis` example. Its two guide listings are
+included in the paper listing check.
 
 ## Claim discipline
 

@@ -31,6 +31,8 @@
 ; amount, which is a translation, not an arbitrary function. Centring a sample
 ; is expressible; squaring each deviation is not. Write it out for a known
 ; sample size or wait for lists; no macro here pretends to cover it.
+; Context integration: std-context-mean-charge.
+; See docs/STD_CONTEXT.md for tree lifetime, provenance and numeric crossings.
 (
   (# std/measure)
 
@@ -197,6 +199,22 @@
   ; answers match, judged. This one counts.)
   ;
   ; Cost: exactly one branch.
-  (_ std-enough-agreed ([Agreed] Number Number (var A) (var A)) (var A))
+  (_ std-enough-agreed ([Agreed] Number Number (? A) (? A)) (? A))
   (~ std-enough-agreed (size floor known unknown)
-    '(% (std-at-least ,size ,floor) ,known ,unknown)))
+    '(% (std-at-least ,size ,floor) ,known ,unknown))
+  ; (std-context-mean-charge scope) — Mean total charge per selected node. Empty scope is an explicit division-by-zero diagnostic.
+  ;
+  ;   scope   bound tree, pure selection expression, or pure selection macro.
+  ;
+  ; Example:
+  ;   (std-context-mean-charge scope)
+  ; Cost: nothing; zero model calls.
+  (_ std-context-mean-charge ContextTree Number * 0)
+  (~ std-context-mean-charge (scope)
+    '|([product]
+      ([context-charge]
+        ,scope)
+      ([reciprocal]
+        ([context-count]
+          ,scope)))|)
+)

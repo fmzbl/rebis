@@ -11,7 +11,7 @@ paper = root / "paper"
 text = (paper / "category-paper.md").read_text()
 body = markdown(text)
 document = f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>Rebis as a Category</title>
+<title>Categorical Types and Cost Contracts in Rebis</title>
 <link rel="stylesheet" href="category-paper.css"></head><body><article>{body}</article></body></html>'''
 output = Path(sys.argv[1]) if len(sys.argv) > 1 else paper / "category-paper.html"
 output.write_text(document)

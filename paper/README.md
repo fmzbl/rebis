@@ -95,7 +95,7 @@ WEASYPRINT=/path/to/weasyprint ./paper/build.sh
 - `build-systems-paper.py` — assembles the paper and normative appendices.
 - `check-listings.py` — checks every fenced Rebis listing in the three Markdown papers, standalone or bundled in a Cargo workspace.
 - `rebis-systems-paper.pdf` — generated technical monograph.
-- `category-paper.md` / `category-paper.pdf` — cost-enriched composition, including the typed context carrier and its zero-call floor.
+- `category-paper.md` / `category-paper.pdf` — pure categorical terms and equations, effectful contracts, cost floors and offline import validation.
 - `assets/58_structural_context.svg` — Fibonacci regions, navigation and the rendering boundary.
 - `paper.pdf` — derived print artifact; regenerate after source changes.
 
@@ -145,3 +145,20 @@ PY
 
 HTML and CSS are the source of truth even when renderer metadata makes two PDF
 files differ byte-for-byte.
+
+## Type-system coverage
+
+The category paper separates the executable `__` calculus from effectful
+contracts and cost analysis, with runnable pure examples and explicit inference,
+proof-work and module limits. `docs/CATEGORY.md` is the current rule reference.
+The systems paper's normative appendices carry the same syntax and host checks.
+
+`check-listings.py` validates syntax; it does not establish type correctness of
+all illustrative or deliberately invalid programs. Use `kaos rebis check FILE`
+for strict imported-contract validation. The standalone `rebis check` is a
+parser check, and `rebis typecheck` prints types using best-effort imports.
+
+`src/reference.rs` embeds these Markdown sources in the linked library.
+Synchronize the edited sources and generated papers into Kaos's vendored copy,
+then rebuild Kaos to refresh the optional `KAOS_REBIS_KNOWLEDGE` attachment.
+An existing executable retains its old reference until rebuilt.

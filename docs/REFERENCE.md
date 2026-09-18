@@ -1428,9 +1428,11 @@ read by `typecheck` (`rebis_lang::typecheck`, or `kaos rebis check` /
 `[]` product `f` appears in and reports a diagnostic wherever the declared
 objects do not line up — and it is **enforced**: `orchestrate` calls
 `typecheck` before running anything, and a program whose own declarations
-disagree is refused outright, before a single model call is made. A program
-with no `_` declarations is unaffected — `typecheck` reports nothing for
-one, and the refusal check costs nothing to run.
+disagree is refused before model execution. Undeclared macros are inferred,
+and `__` terms are checked even without `_` declarations. Static checking
+uses bounded local work and makes no model call. For strict import validation,
+use `kaos rebis check`; `rebis check` only parses, and standalone
+`rebis typecheck` uses best-effort import resolution (see [HOSTS](HOSTS.md#offline-type-checking)).
 
 ```rebis
 (_ classify Incident Severity)
@@ -1451,7 +1453,8 @@ Rebis expressions, read recursively:
 | `([Tag] A B)` | a tagged product — `[]`'s own shape, reused: a mediator declared this way is checked branch-by-branch against `A`, `B` |
 | `(* Tag A)` | `A`, marked by `Tag` — `*`'s reading, reused for "this object, qualified" |
 | `(.. (* X A) (* Y B))` | an n-ary tagged sum with distinct, order-independent tags; `%` checks branch agreement, not tag coverage |
-| `(? A)` | a generic variable, scoped to this one declaration and instantiated fresh at every use |
+| `(? A)` | a generic variable, scoped to this declaration, fresh at uses and rigid in its definition |
+| `0` / `1` | empty sum / unit product |
 
 These nest freely — `(_ route (-> Incident ([Escalation] Severity Owner))
 Plan)` is one declaration, checked in full. `.` is polymorphic: `(-> a .)`

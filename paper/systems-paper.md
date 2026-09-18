@@ -202,8 +202,8 @@ wording whichever case holds.
 Rebis has one structural abstraction mechanism: macros. A definition binds
 parameters to unevaluated syntax, and a call performs hygienic substitution.
 Quoted templates with unquote can construct new syntax while retaining the
-same grammar. Modules contain definitions and imports, not arbitrary startup
-effects. This makes library expansion inspectable and keeps the core language
+same grammar. Modules contain definitions, type declarations and imports, not arbitrary
+startup effects. This makes library expansion inspectable and keeps the core language
 small.
 
 Expansion is not merely textual convenience. A macro can accept another macro,
@@ -242,6 +242,28 @@ the firing was not told about, and a name the table does not recognise is
 skipped rather than treated as an error. `:minimal` is one fixed selection
 from this same table, kept as a name because it is reached for often enough
 to be worth not writing out.
+
+### Structural contracts and the pure categorical core
+
+`_` declares type aliases and macro contracts using ASCII symbolic operators.
+`(? A)` is a parametric variable; `(.. (* Tag A) ...)` is a tagged sum; `0` and
+`1` are the empty and unit types. Undeclared macros are inferred in recursive
+dependency groups. `=` carries the inferred type of its bound value.
+
+`(__ T term)` checks a closed pure term; `(__ T left right certificate)` checks
+an equation. Products, sums and functions have explicit introduction and
+elimination forms, with bounded normalization and proof checking. These
+bicartesian closed equations do not apply to arbitrary effectful squares,
+predicate gates, model calls or active invariants. Named model-output contracts
+express assumed meaning, not proof of semantic correctness.
+
+For offline acceptance, use `kaos rebis check FILE`: it resolves imports and
+rejects missing, malformed, cyclic or excessive module graphs before checking
+types. Advisory budget and guard checks remain source-local. `rebis check`
+only parses; `rebis typecheck` prints inferred contracts with best-effort
+imports. Loki's `loki check` also verifies host compatibility and is shared by
+repairs and diagnostics. See [CATEGORY](../docs/CATEGORY.md) and
+[the category paper](category-paper.md) for equations, limits and examples.
 
 ## 5. Memory and temporal systems
 

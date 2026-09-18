@@ -202,6 +202,28 @@ cases, compare quality and cost, then let an independent gate adopt it. Keep
 parsing, budgets, checkpoint integrity, authority, and adoption in an immutable
 or independently supervised trust base.
 
+## Type contracts and pure terms
+
+Use only ASCII operators in types: `(_ Name TYPE)` aliases a type;
+`(_ f DOMAIN CODOMAIN [MAX [FIRES]])` declares a macro contract; `(? A)` is a
+parametric variable, `(.. (* Tag A) ...)` a tagged sum, `0` the empty type and
+`1` unit. Budgets are unsigned integers or `*` for no declared ceiling.
+Names and tags are identifiers, not type keywords. `=` binds a value and its
+inferred type; `!` retains a result and is not a type-variable constructor.
+
+`(__ T term)` checks a closed pure term; `(__ T left right certificate)`
+checks an equation. Use `.:` for functions, `.::` for application, `[]` for
+products, `.<` for projection, `.>` for sum injection and `..` for exhaustive
+cases. Host calls and effects cannot occur inside this core. `%` outside it
+is a predicate gate, not exhaustive matching. `(? A)` is rigid in definitions;
+use a concrete interface such as `Topic` when a callee requires one.
+
+Check with `kaos rebis check FILE` before adopting a program, or `loki check`
+for Loki's full source tree. Imports participate in the check, and missing
+modules fail it. Undeclared macros are inferred. Contracts on model prose
+remain assumptions about its meaning; the pure kernel's equations do not
+justify rearranging effectful calls or bypassing runtime limits.
+
 ## Final review
 
 1. Parse with `rebis check FILE` or the host parser and format the source.
@@ -219,7 +241,8 @@ or independently supervised trust base.
 10. Read the graph. If its purpose is not visible, the program is not finished.
 11. If several macros must compose a specific way and getting it wrong would
     be expensive to discover at run time, declare it: `(_ f A B)` for each,
-    then run `rebis typecheck FILE` (or `kaos rebis check`). A violated
+    then run `kaos rebis check FILE` (use `rebis typecheck FILE` to inspect
+    inferred signatures with best-effort imports). A violated
     declaration refuses the whole run before anything fires — see
     `docs/CATEGORY.md`. Skip this for anything smaller; declaring a type for
     every macro in a short program adds ceremony a reviewer has to read

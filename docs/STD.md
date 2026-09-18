@@ -86,7 +86,7 @@ and the module-by-module integration map.
 | Tier | Module | Macros | For |
 |---|---|---|---|
 | kernel | `std/flow` | `std-apply` `std-compose` `std-flip` `std-twice` `std-fan` `std-fan-three`  `std-context-apply` | application, composition, heterogeneous fan-out |
-| kernel | `std/category` | `std-dagger` `std-opposite` `std-gather-two` `std-gather-three`  `std-context-join` | naming Rebis's own proven category (`->`/`.`/`^`, `docs/CATEGORY.md`) and the free `[(.)]` product gather |
+| kernel | `std/category` | `std-dagger` `std-opposite` `std-gather-two` `std-gather-three`  `std-context-join` | composition, identity, syntax inversion and the free `[(.)]` gather; pure equations use `__` |
 | kernel | `std/spread` | `std-best-of-two` `std-best-of-three` `std-best-of-five`  `std-best-context` | verified best-of-k; promptless with a symbol judge |
 | kernel | `std/map` | `std-map-two` `std-map-three` `std-zip`  `std-map-context` | static decomposition: one worker over many inputs, many workers over one |
 | kernel | `std/gate` | `std-gate` `std-or-else` `std-audit`  `std-gate-context` | the holonomy triangle as control flow: on-topic guard, tie-break fallback, independent re-derivation |

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
   <title id="title">The product and the coproduct, side by side</title>
-  <desc id="desc">[] as a product with independent branches converging through a mediator, beside % as a coproduct with two mutually exclusive cases injecting into one shared object.</desc>
+  <desc id="desc">Product-shaped mediator input and Boolean branch agreement; these do not prove pure universal properties.</desc>
   <defs>
     <marker id="arrc" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#087e99"/></marker>
     <marker id="arrg" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#9b6a00"/></marker>
@@ -19,14 +19,14 @@
     </style>
   </defs>
   <rect width="1440" height="900" class="bg"/>
-  <text x="720" y="68" text-anchor="middle" class="title">[] and % — exact duals</text>
-  <text x="720" y="100" text-anchor="middle" class="subtitle">A product's branches are independent and both run; a coproduct's cases are mutually exclusive and only one does.</text>
+  <text x="720" y="68" text-anchor="middle" class="title">[] and % — fan-out and choice</text>
+  <text x="720" y="100" text-anchor="middle" class="subtitle">Squares run every branch; gates choose one. Pure product and sum laws belong to __.</text>
 
   <!-- Product -->
   <g transform="translate(80 150)" filter="url(#shadow)">
     <rect width="600" height="580" rx="18" class="card"/>
-    <text x="30" y="46" class="tag">[] AS A PRODUCT</text>
-    <text x="30" y="80" class="copy" font-family="ui-monospace,monospace" font-size="15">([m] a b) : (A × B) → C</text>
+    <text x="30" y="46" class="tag">[] · PRODUCT-SHAPED INPUT</text>
+    <text x="30" y="80" class="copy" font-family="ui-monospace,monospace" font-size="15">a : X → A, b : X → B; square : X → C</text>
 
     <circle cx="300" cy="180" r="48" class="node"/><text x="300" y="190" text-anchor="middle" class="obj">A×B</text>
     <circle cx="150" cy="340" r="42" class="node"/><text x="150" y="349" text-anchor="middle" class="obj">A</text>
@@ -52,8 +52,8 @@
   <!-- Coproduct -->
   <g transform="translate(760 150)" filter="url(#shadow)">
     <rect width="600" height="580" rx="18" class="card"/>
-    <text x="30" y="46" class="tag">% AS A COPRODUCT</text>
-    <text x="30" y="80" class="copy" font-family="ui-monospace,monospace" font-size="15">(% condition yes no) : A + B → C</text>
+    <text x="30" y="46" class="tag">% · CONDITIONAL AGREEMENT</text>
+    <text x="30" y="80" class="copy" font-family="ui-monospace,monospace" font-size="15">yes : X → C, no : X → C; gate : X → C</text>
 
     <circle cx="150" cy="230" r="42" class="node"/><text x="150" y="239" text-anchor="middle" class="obj" font-size="20">yes</text>
     <circle cx="450" cy="230" r="42" class="node"/><text x="450" y="239" text-anchor="middle" class="obj" font-size="20">no</text>
@@ -61,7 +61,7 @@
 
     <line x1="175" y1="265" x2="278" y2="365" stroke="#087e99" stroke-width="3" marker-end="url(#arrc)"/>
     <line x1="425" y1="265" x2="322" y2="365" stroke="#087e99" stroke-width="3" marker-end="url(#arrc)"/>
-    <text x="140" y="330" class="lbl">i₁</text><text x="415" y="330" class="lbl">i₂</text>
+    <text x="140" y="330" class="lbl">1</text><text x="415" y="330" class="lbl">0</text>
 
     <text x="30" y="500" class="copy">Exactly one case runs — chosen only at evaluation time — so BOTH</text>
     <text x="30" y="523" class="copy">codomains must agree, and both domains must agree, since a caller</text>
@@ -69,8 +69,8 @@
     <text x="30" y="569" class="copy">checks the two branches against EACH OTHER, not against a mediator —</text>
     <text x="30" y="592" class="copy">there is no product to declare a domain against here.</text>
     <rect x="30" y="618" width="540" height="98" rx="10" fill="#e4eef1" stroke="#087e99"/>
-    <text x="46" y="648" class="copy" font-weight="600">identity in either branch passes the other's type through unchanged.</text>
-    <text x="46" y="672" class="copy" font-weight="600">an undeclared branch makes the WHOLE conditional unknown — never</text>
-    <text x="46" y="696" class="copy" font-weight="600">silently adopting the declared branch's type as agreement.</text>
+    <text x="46" y="648" class="copy" font-weight="600">An identity branch preserves its input; it must agree with the other branch.</text>
+    <text x="46" y="672" class="copy" font-weight="600">Undeclared macros are inferred; branch types are unified rather than</text>
+    <text x="46" y="696" class="copy" font-weight="600">assuming agreement or proving tag coverage from the number of leaves.</text>
   </g>
 </svg>

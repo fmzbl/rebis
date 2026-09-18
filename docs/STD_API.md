@@ -109,7 +109,7 @@ evaluation of each branch.
 
 ### std/category
 
-Names for Rebis's own proven categorical structure (docs/CATEGORY.md) — `->`
+Names for effectful composition and syntax transformations (docs/CATEGORY.md) — `->`
 and `<-` are already a category, `^` already a dagger; this module adds
 vocabulary, not new runtime behavior, plus one new combinator.
 

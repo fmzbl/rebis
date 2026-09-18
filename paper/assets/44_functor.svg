@@ -67,7 +67,7 @@
     <text x="30" y="316" class="copy">F(g ∘ f) = F(f) ∘ F(g)</text>
     <text x="30" y="360" class="copy">Direction REVERSED: f : A → B becomes</text>
     <text x="30" y="382" class="copy">F(f) : F(B) → F(A), opposite orientation.</text>
-    <text x="30" y="420" class="copy">Rebis's own ^ is exactly this shape:</text>
-    <text x="30" y="442" class="copy">involutive, and contravariant (§9).</text>
+    <text x="30" y="420" class="copy">Rebis ^ reverses syntax only;</text>
+    <text x="30" y="442" class="copy">these typed laws are not established.</text>
   </g>
 </svg>

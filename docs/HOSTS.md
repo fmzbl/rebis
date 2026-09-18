@@ -130,16 +130,45 @@ struct Modules;
 
 impl ModuleResolver for Modules {
     fn resolve(&self, name: &ModuleName) -> Result<Option<String>, String> {
-        // Route `std/...` to an embedded future standard library and other
+        // The embedded std fallback handles `std/...`; route other
         // names to an approved user hypersigil store.
         todo!("resolve {name}")
     }
 }
 ```
 
-The core accepts only definition/import module bodies, caches compiled exports,
+The core accepts only definition/declaration/import module bodies, caches compiled exports,
 detects cycles, and limits a run to 64 distinct loads. A resolver must still
 confine names to its intended storage root and treat module source as untrusted.
+
+## Offline type checking
+
+For an acceptance gate, call `resolve_modules_checked(&expr, &modules)` and
+reject its diagnostics before passing the merged expression to `typecheck`.
+It resolves top-level imports and their transitive dependencies without
+executing terms, includes declarations and embedded `std/*` fallbacks, caches
+loads, and rejects missing, unreadable, malformed, cyclic or excessive modules.
+The default limit is 64 distinct loads. Modules contain definitions, `_`
+declarations and imports; executable startup forms are invalid.
+
+`resolve_modules` is a separate, best-effort inspection API: failures can omit
+modules, so its output alone is not evidence that the complete graph checked.
+Standalone `rebis typecheck FILE` currently uses that inspection API and prints
+inferred signatures. `rebis check FILE` only parses syntax. Kaos's
+`rebis check FILE` uses strict resolution, then type checking, with nonzero
+exit status for errors. Budget/guard advisory passes remain source-local.
+
+A type check can reject undeclared macros or invalid pure `__` terms; `_`
+is optional syntax, not a switch that enables checking. Callers needing
+structural values or equality proofs should use the pure kernel. Named model
+answer contracts do not validate the meaning of generated prose.
+
+The model reference is compiled from `src/reference.rs`'s document list,
+including CATEGORY, HOSTS and both technical papers. Sync those sources into
+Kaos's `vendor/rebis-lang` and rebuild the host to refresh
+`KAOS_REBIS_KNOWLEDGE`; editing a checkout does not update an existing binary.
+The knowledge toggle and its per-conversation override control attachment;
+this documentation update does not enable it automatically.
 
 ## Obtaining, and files
 

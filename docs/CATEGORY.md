@@ -138,6 +138,34 @@ example, regrouping three stages changes whether an outer invariant sees
 the first stage's answer or the second stage's answer. Pure categorical
 certificates therefore cannot be used to reorder or regroup such effects.
 
+## Offline checking and imports
+
+| Interface | Scope |
+|---|---|
+| `rebis check FILE` | Parse syntax only. |
+| `rebis typecheck FILE` | Infer and print signatures/costs with best-effort imports. |
+| `kaos rebis check FILE` | Resolve top-level imports and their dependencies, then check types; fail on missing, unreadable, malformed, cyclic or excessive imports. |
+| `loki check` | Verify the selected Kaos host and check every Loki Rebis source, including imported contracts. |
+
+`resolve_modules_checked` returns either the merged type-checking input or
+module diagnostics, with a fresh cache and at most 64 distinct loads. Hosts
+must check those diagnostics before calling `typecheck`; the latter accepts an
+AST and does not itself fetch modules. `resolve_modules` remains the
+best-effort inspection API and may omit unresolved modules.
+
+Kaos's type pass reads the merged graph. Its optional context-budget and
+advisory generation-guard passes inspect the submitted source: imported macro
+templates may depend on their caller's guard. `check` exits nonzero for parsing,
+resolution, type or enabled advisory-check failures, without executing terms.
+This differs from `run --dry`, which interprets the program with model work disabled.
+
+Loki uses `LOKI_KAOS`, then its adjacent Kaos release build, then PATH. Its
+check rejects hosts that accept an invalid pure term or ignore an imported
+contract. Repair adoption and diagnostics use the same check; validation uses
+temporary host state. In Loki's contracts, conversation and recurrence subjects
+are `Topic`; scheduled branches that skip with `nothing` preserve their input
+and are inferred accordingly. See [Loki's usage guide](../../loki/README.md#type-checking).
+
 ## Context values and cost
 
 The runtime also carries syntax and `Value::Context`; an answer need not come
@@ -412,35 +440,18 @@ See `a_squares_declared_codomain_is_checked_against_the_next_stage`.
 
 **Design constraints, deliberately narrow:**
 
-- **Opt-in, but enforced once opted into.** A program with no `_`
-  declarations is checked (cheaply — `typecheck` is a pure read of `expr`,
-  no model calls of its own), finds nothing, and runs exactly as it always
-  did; this costs an untyped program nothing. A program that *does* declare
-  types is held to them: `run_orchestration` — the single choke point every
-  public `orchestrate*` entry point funnels through — calls `typecheck`
-  first, and a non-empty result refuses the run outright rather than
-  reporting the mismatch alongside a partial answer. This is the same
-  "measure before you spend" discipline `RuntimeLimits` already gives
-  budgets, extended to types, and it is still additive in the sense
-  `docs/SPEC.md`'s "Scope discipline" asks for: nothing is restricted for a
-  shape a program did not opt into by declaring it.
-- **No grammar change.** `(_ f A B)` is an ordinary `Expr::Call` —
-  `typecheck` reads it directly out of the same parsed tree `orchestrate`
-  already builds. `_` is reserved the same way `operate` and `.` already
-  are (`parse_function`/`parse_bind` refuse to define or bind it), and
-  `expand_call` expands a literal `(_ ...)` left inside a program that
-  *does* pass its check to the free identity — costing, firing, and
-  reporting nothing on the way to the answer that already checked out — so
-  a declaration left in place is genuinely inert at run time, never a
-  second source of behavior beyond the refusal check itself.
-- **Objects are checked by unification, not raw equality — but generics
-  stay opt-in and let-bound.** Two concrete objects still have to agree
-  exactly, structurally, the same as always; `(? Name)` and inference for
-  undeclared macros (see "## Generics," below) add unification variables
-  underneath that equality, not a general type language on top of it. There
-  is still no subtyping, no higher-kinded polymorphism, and no dependent
-  typing — a variable is generalized only where a caller wrote `_` or
-  `(? ...)` by hand, never inferred as a sweeping default.
+- **Inference is automatic; declarations add contracts.** Undeclared macros,
+  argument counts and closed `__` terms still participate in checking. Removing
+  `_` does not disable the checker. Rejected programs stop before model calls;
+  the check itself performs bounded local computation.
+- **Declarations are parsed as ordinary calls.** `_` is reserved; a
+  declaration performs no model call. Its metadata remains significant:
+  aliases expand in types and pure terms, and character ceilings are enforced
+  after results exist. Deleting declarations can change program behavior.
+- **Structural unification with rank-one polymorphism.** Concrete shapes
+  must agree. Inferred macros are generalized by dependency group; explicit
+  `(? A)` parameters remain rigid while checking their definition. There is
+  no subtyping, higher-kinded or dependent polymorphism, or polymorphic recursion.
 - **Products, for `[]`.** `(_ merge ([Pair] A B) C)` declares `merge : (A ×
   B) -> C`, tagged `Pair`; a `[]` square whose mediator is declared this way
   is checked branch-by-branch, in source order, against the corresponding
@@ -892,114 +903,6 @@ exactly as written, and a rigid variable prints as `!A` so a mismatch
 reads as a broken promise rather than as two objects that happen to
 differ.
 
-## Typing a macro's parameters
-
-A macro's parameters are bound to its own declared type, so using a
-parameter inside the body says something about the macro rather than being
-opaque. Two rules, by arity.
-
-**One parameter** is bound to the whole domain. This is the same
-identification the call check already makes from the other side — `(f arg)`
-checks `arg` against `f`'s domain — and it is what lets a domain be
-*inferred* rather than left as an unconstrained variable:
-
-```rebis
-(_ g Verdict Report)
-(~ g (x) '(-> ,x "g"))
-(~ f (x) '(g ,x))        ; f is never declared
-```
-
-`f`'s parameter flows straight into `g`, so `f` solves to `Verdict →
-Report` — both halves, with no `_` line for `f` at all.
-
-**Several parameters** are bound positionally against a product domain of
-matching arity. A parameter list is an ordered tuple of what a macro is
-handed, which is exactly what `[]`'s product shape already describes:
-
-```rebis
-(_ std-gate ([Gate] Topic (? A)) (? A))
-(~ std-gate (topic work) '([,topic] ,work))
-```
-
-The first parameter is a `Topic`, the second is a working answering `A`,
-and the macro answers that same `A`. Call sites are checked the same way,
-naming the position that disagrees:
-
-```
-type mismatch in call: `std-gate` is declared to consume `Topic` at
-position 1 (counting from 1), but this argument answers `Finding`
-```
-
-Without this, every multi-parameter macro is untypeable — which is most of
-a structural standard library.
-
-### Two channels, and which one a domain describes
-
-Rebis feeds a macro two ways, and they are not the same channel:
-
-- **arguments** — `(f a b)` substitutes them into the body;
-- **routed input** — `(-> p (f))` hands `f` whatever `p` answered.
-
-Most macros use one or the other and the distinction never comes up. Some
-use both differently, and for those one domain cannot describe both. An
-effort rung is the clearest case:
-
-```rebis
-(~ l-considered (work) '(: high ,work))
-```
-
-It answers whatever `work` answers and ignores what an arrow routes in.
-Declared `(_ l-considered (? A) (? A))` it claims the *routed* value is
-the answer, so `(-> shape (l-considered ...))` is refused for producing
-something other than a shape — and the macros downstream get blamed for a
-promise the rung's own declaration was misdescribing.
-
-So the **shape** of a domain says which channel it describes, and a caller
-chooses:
-
-| Written | Describes | Arrow into it |
-|---|---|---|
-| `(_ f A B)` — a plain domain | what f consumes, by whichever channel | checked against A |
-| `(_ f ([Tag] A) B)` — a product of f's own arity | f's parameter list | free |
-
-The product reading applies at arity one as much as at arity three, which
-is what makes a rung expressible: `(_ l-considered ([Rung] (? A)) (?
-A))` says exactly what it does. Checking an arrow against a parameter
-product would demand a caller route in the whole tuple, which is never what
-such a macro means.
-
-An **inferred** domain is read as describing the parameter too, because
-that is what the solver solved it from — it had nothing else to go on. Only
-a domain written by hand, plainly, is a statement about what an arrow may
-deliver. Codomains are unaffected either way, so an inferred macro's answer
-is still checked wherever it composes.
-
-This is also why arrows used purely for *sequencing* are not refused:
-
-```rebis
-(~ c-remember (outcome)
-  '(-> (r-ledger ,outcome) (a-learn ,outcome) (l-checkpoint "keep")))
-```
-
-Three stages, each naming its own subject by argument, chained to run in
-order. Nothing here claims the ledger's answer is what the lesson consumes.
-
-**A mediator macro is unaffected.** It takes one parameter (the gathered
-reports) while declaring a product domain over its *branches*, so the
-arities do not match and the whole-domain rule applies instead. Anything
-else gets fresh variables, which commit to nothing.
-
-**Declared parameters must satisfy every use.** A parameter declared `A`
-cannot be passed to a consumer of `B`; a universal `(? A)` cannot be
-specialized by the body. Undeclared syntax parameters retain gradual
-inference because their eventual expansion depends on their caller.
-Zero-parameter definitions are checked against both their routed input
-and their output: an identity cannot implement a declaration `A -> B`.
-
-**One tag, one shape.** Because a tag is part of the type, the same tag may
-not name products of different arities — `([Sieve] a b c)` and `([Sieve] a
-b c d)` are a kind mismatch, reported as one. Give each shape its own name.
-
 ## `=` binds a type, and the checker enters its scope
 
 `(= name value body)` runs `value` once and names its answer for `body`,
@@ -1113,10 +1016,8 @@ alarm.
 
 **Only ever additive.** A `(_ f A B)` declaration — three operands, no
 budget — is never budget-checked; nothing about existing programs changes.
-A budget operand that is neither a bare unsigned integer nor `*` leaves
-the whole declaration unrecorded, the same conservatism `check_square`
-already applies to a mediator declared over a non-product domain: an
-unrecognized shape is never guessed at, only skipped.
+A budget operand that is neither a bare unsigned integer nor `*` produces
+a diagnostic. Invalid contracts are never silently dropped.
 
 `crate::category::signatures(program)` exposes every declared `Signature`
 (including `max_chars`) to a host that wants to enforce or inspect the
@@ -1229,19 +1130,11 @@ list of diagnostics, called or not, entirely outside `orchestrate`'s own
 path. A program that never calls either behaves exactly as it did before
 they existed.
 
-`typecheck` (`src/category.rs`) is different, and deliberately so: it is
-wired into `run_orchestration` itself, the one function every public
-`orchestrate*` entry point funnels through, and gates whether the program
-runs at all. The change this required was small and singular — one call to
-`typecheck` at the top of `run_orchestration`, one new
-`RuntimeDiagnostic::TypeMismatch` variant, one early return that never
-constructs an `Engine` — but it is a real change to `orchestrate`'s
-behavior, not merely an addition beside it. What did **not** change:
-`run_flow`, `run_square`, and every other function an engine actually runs
-with are untouched, and a program with no `_` declarations takes the exact
-same path through `run_orchestration` it always did, since `typecheck`
-reports nothing for one. `docs/ALGEBRA.md`'s properties themselves are
-still proven against that same, unmodified interpreter core.
+`typecheck` (`src/category.rs`) gates orchestration and also checks inferred
+macros and pure `__` terms. Runtime checking uses the resolved declarations;
+closed categorical terms and certificates are checked at execution too,
+including after expansion. Static diagnostics are not proofs of the semantic
+content of model output. See the pure-core scope at the start of this document.
 
 `(_ f A B MAX)`'s runtime half touches one more place, deliberately
 small: `Engine::run_node` reads `f`'s declared `max_chars` (if any) off

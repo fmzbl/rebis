@@ -5,6 +5,22 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### Symbolic categorical types and offline validation
+
+- Replace word type operators with `(? A)` and `(.. (* Tag A) ...)`; use
+  `0`/`1` for empty/unit types and `*` for unlimited declared budgets.
+- Check closed `__` products, sums, functions, normalization and equality
+  certificates with bounded work. Keep pure equations separate from effectful
+  model contracts and predicate gates.
+- Solve recursive inference groups; validate aliases and distinct sum tags;
+  preserve macro binding hygiene and closed core scopes; charge expanded aliases
+  and labels against resource limits. Compare cost components independently.
+- Add `resolve_modules_checked` and strict import-aware `kaos rebis check`.
+  Loki validates host compatibility, all entry points and modules through
+  `loki check`, shared with repair adoption and diagnostics.
+- Refresh the type reference, papers, authoring guidance and compiled model
+  knowledge. Runtime cost limits and semantic assumptions remain explicit.
+
 ### Standard-library context applications and audit
 
 - Expand std to 44 embedded modules and 376 exports. Add `std/archive`,

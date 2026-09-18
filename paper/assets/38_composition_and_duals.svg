@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
   <title id="title">Composition, associativity, and the two duals</title>
-  <desc id="desc">A three-stage chain, both groupings landing on the same morphism, with backflow and the dagger shown as the same structure read differently.</desc>
+  <desc id="desc">Tested flow behavior and syntax reversal; pure categorical equations are checked separately inside __.</desc>
   <defs>
     <marker id="arrc" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#087e99"/></marker>
     <marker id="arrm" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#a92a68"/></marker>
@@ -20,8 +20,8 @@
     </style>
   </defs>
   <rect width="1440" height="900" class="bg"/>
-  <text x="720" y="70" text-anchor="middle" class="title">Associative composition, and both duals</text>
-  <text x="720" y="102" text-anchor="middle" class="subtitle">Neither grouping of (-&gt; a b c) can see further back than the stage immediately before it.</text>
+  <text x="720" y="70" text-anchor="middle" class="title">Composition and syntax reversal</text>
+  <text x="720" y="102" text-anchor="middle" class="subtitle">Ordinary flow results; active invariants and routing traces can distinguish regroupings.</text>
 
   <g transform="translate(120 150)" filter="url(#shadow)">
     <rect width="1200" height="230" rx="18" class="card"/>
@@ -50,19 +50,19 @@
 
   <g transform="translate(740 420)" filter="url(#shadow)">
     <rect width="580" height="230" rx="18" class="card"/>
-    <text x="28" y="42" class="tag">^ · THE DAGGER, †</text>
+    <text x="28" y="42" class="tag">^ · SYNTAX INVOLUTION</text>
     <text x="28" y="90" class="law">^(^(E)) = E</text>
     <circle cx="150" cy="160" r="38" class="node"/><text x="150" y="168" text-anchor="middle" class="obj" font-size="24">A</text>
     <circle cx="440" cy="160" r="38" class="node"/><text x="440" y="168" text-anchor="middle" class="obj" font-size="24">B</text>
     <path d="M192 148 Q 296 118 398 148" fill="none" stroke="#087e99" stroke-width="3" marker-end="url(#arrc)"/>
     <path d="M398 172 Q 296 202 192 172" fill="none" stroke="#a92a68" stroke-width="3" marker-end="url(#arrm)"/>
-    <text x="28" y="212" class="copy">a proven involution: exchanges every arrow's orientation, fixes everything without one.</text>
+    <text x="28" y="212" class="copy">Exchanges arrow orientation twice to restore syntax; does not invert a typed function.</text>
   </g>
 
   <g transform="translate(120 690)" filter="url(#shadow)">
     <rect width="1200" height="160" rx="18" class="card" stroke="#087e99" stroke-width="3"/>
     <text x="30" y="42" class="tag" fill="#087e99">THE IDENTITY, (.)</text>
-    <text x="30" y="88" class="law">(-&gt; a .) ≡ a          (-&gt; . a) ≡ a          for every a, declared or not</text>
+    <text x="30" y="88" class="law">(-&gt; a .) ≡ a          (-&gt; . a) ≡ a          under the stated flow conditions</text>
     <text x="30" y="128" class="copy">run_identity fires nothing and answers with exactly its input — None included, never coerced to an empty string.</text>
   </g>
 </svg>

@@ -1711,14 +1711,15 @@ have an identity, is `<-` really `->` with its operands swapped — is answered
 precisely, and proven against the real interpreter, in
 `docs/ALGEBRA.md`.
 
-`->`'s proven associativity and identity are exactly a category's axioms,
-and `docs/CATEGORY.md` names that structure and builds an opt-in, enforced
-type system on it: `(_ f A B)` declares a macro's signature — `A`/`B`
-themselves ordinary, recursively nested Rebis expressions built from
-`->`/`[]`/`*`, not a second type grammar — and `orchestrate` refuses to run
-a program whose own declarations disagree, before anything fires. A program
-that declares no signatures is unaffected. See `docs/REFERENCE.md`'s `_`
-entry and `paper/category-paper.md` for the full account.
+`_` declares structural contracts and aliases using ASCII type operators;
+undeclared macros are inferred. `orchestrate` checks types before model work.
+The pure `(__ TYPE term)` and `(__ TYPE left right certificate)` forms check
+bicartesian closed terms and equations independently of effectful model calls.
+Model-mediated `[]` and predicate `%` are outside that pure equality theory;
+`^` reverses syntax and is not a typed dagger. Cost floors are lower bounds,
+while runtime limits constrain actual expenditure. See
+[the type reference](CATEGORY.md), [operator reference](REFERENCE.md) and
+[type-system paper](../paper/category-paper.md) for scope and examples.
 
 ## Scope discipline
 

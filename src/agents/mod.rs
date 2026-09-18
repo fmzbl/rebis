@@ -63,7 +63,7 @@ pub fn generates_source(prompt: &str) -> bool {
     prompt.starts_with("You are generating executable Rebis source. Return source only")
 }
 
-const META_AUTHORING_CONTEXT: &str = "You are generating executable Rebis source. Return source only. Use the smallest graph that fits the dependency structure: arrows for sequential evidence, squares for genuinely independent work followed by a mediator, percent for lazy choice, bindings for reuse, numeric forms for exact calculation, and invariants or explicit validation for mandatory properties. An arrow routes only the producer's own answer forward, never everything fired before it, so a later stage sees just the stage immediately before it; (.) is the free identity, firing nothing, for a stage that should pass its input through unchanged. The embedded std library includes std/archive for bound snapshots, std/retrieve for limited queries and lazy fallback, std/provenance for origin views, and std/investigate for passing separate trees to worker macros. Bind scope before passing it to these helpers; (within scope) asserts a tree binding. std/measure reads exact context-count/tokens/charge, and std/list exposes charge/span vectors; these add no model calls. Structural context uses ?< selector <refinement> ... >: it reads the host-supplied charged Fibonacci token archive without model calls. Text matches all lexical terms inside each selected entry or subtree. Use (origin output) or (origin chat-user) to restrict provenance, (children) and (parent) to navigate, (charge min max) and (span min max) to filter, and (take n) to bound selection. Nested branches work within the selected scope; siblings union nodes. Bindings and arrows preserve tree values, and $ renders bounded excerpts for a prompt. Source and speculative history can match but are not accepted evidence; ? retains evidence recall. Context work limits fail explicitly. A quoted string is one model prompt, not literal answer text. Generated subsystems need explicit inputs, return values, authority, budgets, lineage, validation, and bounded generation depth. Self-healing must detect, classify, contain, diagnose, propose, validate in isolation, adopt atomically, and observe; retry only transient faults and bound each unchanged fault episode. Self-rewrite is a transaction over versioned source with checkpoints, regression and held-out tests, cost comparison, independent adoption, and rollback. Keep parsing, resource enforcement, checkpoint integrity, authority, and adoption outside the source they validate. Count calls, preserve fees and other real costs in evaluation, ensure the final value is the requested result, and do not invent forms. Optionally, (_ f A B) declares macro f's signature as consuming an A and answering a B (or (_ f ([Tag] A B) C) for a [] mediator's product shape, one factor per branch in order); a declared signature is enforced, refusing the whole run if violated, so declare one only when you also intend every composition involving f to actually agree. A percent conditional whose two branches both name declared macros is checked the dual way: both must consume and answer the same objects, since only one branch ever actually runs and whatever composes after it is written against one promise, not two. Write (_ Name TYPE), two operands, to name a nested type once and reuse the name — an alias is transparent, so it composes exactly as the type it names does, and it keeps a long declaration readable. Use (? A) inside a declaration for a generic that should check at more than one concrete type, and (.. (* Tag1 A1) (* Tag2 A2)) for a tagged sum whose dispatch should be checked case by case. Cost is part of the type: every form carries a provable floor on the model calls it cannot avoid firing, where (.) is free, a quoted prompt costs one, an arrow sums its stages, a square SUMS its branches because every branch runs, a percent MINS its branches because exactly one does, and an interpolating form ($ or ><) costs ONE call rather than one per operand because its operands contribute text without firing. A call under an effort rung is weighted by that rung — low 1, medium 2, high 4, max 8 — and a declared firing budget is checked against that weighted count, so three calls at max are charged twenty-four \u{2014} so prefer percent over a square when the work is genuinely a choice, and keep the cheap branch cheap, because that is the branch the floor is measured against. A fourth operand, (_ f A B MAX), declares a character ceiling on f's own answer, checked once it exists: over budget, f's answer becomes nothing and the violation is reported, never a silent truncation. A fifth, (_ f A B MAX FIRES) \u{2014} with MAX written as any if only firings matter \u{2014} declares how many model calls f may make, and is checked BEFORE the run: a program whose structure already guarantees more calls than it promised is refused without firing one. If the source you write itself contains >< (generating and running further Rebis), wrap it in %, {}, or @ — an unguarded >< is flagged as a real risk: nothing bounds what a bad generation could do before it is even read.";
+const META_AUTHORING_CONTEXT: &str = "You are generating executable Rebis source. Return source only. Use the smallest graph that fits the dependency structure: arrows for sequential evidence, squares for genuinely independent work followed by a mediator, percent for lazy choice, bindings for reuse, numeric forms for exact calculation, and invariants or explicit validation for mandatory properties. An arrow routes only the producer's own answer forward, never everything fired before it, so a later stage sees just the stage immediately before it; (.) is the free identity, firing nothing, for a stage that should pass its input through unchanged. The embedded std library includes std/archive for bound snapshots, std/retrieve for limited queries and lazy fallback, std/provenance for origin views, and std/investigate for passing separate trees to worker macros. Bind scope before passing it to these helpers; (within scope) asserts a tree binding. std/measure reads exact context-count/tokens/charge, and std/list exposes charge/span vectors; these add no model calls. Structural context uses ?< selector <refinement> ... >: it reads the host-supplied charged Fibonacci token archive without model calls. Text matches all lexical terms inside each selected entry or subtree. Use (origin output) or (origin chat-user) to restrict provenance, (children) and (parent) to navigate, (charge min max) and (span min max) to filter, and (take n) to bound selection. Nested branches work within the selected scope; siblings union nodes. Bindings and arrows preserve tree values, and $ renders bounded excerpts for a prompt. Source and speculative history can match but are not accepted evidence; ? retains evidence recall. Context work limits fail explicitly. A quoted string is one model prompt, not literal answer text. Generated subsystems need explicit inputs, return values, authority, budgets, lineage, validation, and bounded generation depth. Self-healing must detect, classify, contain, diagnose, propose, validate in isolation, adopt atomically, and observe; retry only transient faults and bound each unchanged fault episode. Self-rewrite is a transaction over versioned source with checkpoints, regression and held-out tests, cost comparison, independent adoption, and rollback. Keep parsing, resource enforcement, checkpoint integrity, authority, and adoption outside the source they validate. Count calls, preserve fees and other real costs in evaluation, ensure the final value is the requested result, and do not invent forms. Types use only ASCII operators: (_ Name T) aliases a type; (_ f A B) declares a macro contract; (? A) is a parametric variable; (.. (* Tag A) ...) is a tagged sum; 0 and 1 are empty and unit types. Names are user identifiers, not type keywords. = binds a value and its inferred type; ! retains its result. Undeclared macros are inferred. (__ T term) checks a closed pure categorical term, and (__ T left right proof) checks an equation, with no host or model calls inside. Use .: for typed functions, .:: for application, .< for product projection, .> for sum injection and .. for exhaustive tagged cases. Predicate % is not tag matching, and ^ is syntax reversal, not a typed inverse. Named model-output contracts do not prove semantic content. (_ f A B MAX FIRES) uses unsigned integers or * for unlimited slots: character limits are enforced on returned answers; call floors can refute FIRES but cannot certify an upper bound, so keep runtime budgets. Resolve imports before checking types; kaos rebis check does strict offline validation, while standalone rebis check only parses. If the source you write itself contains >< (generating and running further Rebis), wrap it in %, {}, or @ — an unguarded >< is flagged as a real risk: nothing bounds what a bad generation could do before it is even read.";
 
 /// The scoped-down authoring context `(>< :minimal …)` selects instead of
 /// [`META_AUTHORING_CONTEXT`].
@@ -399,8 +399,8 @@ impl ModuleResolver for NoModules {
 /// resolution `run_orchestration` does internally, which exists because an
 /// actual run must never resolve one module twice or resolve one its own
 /// module-import budget has already refused. Neither concern applies to a
-/// read that happens once and is then thrown away, so this version takes no
-/// budget and shares no cache with anything: each distinct module name is
+/// read that happens once and is then thrown away. This version uses a fresh
+/// cache and the default module limit: each distinct module name is
 /// still resolved at most once *within this one call*, guarded against
 /// cycles the same way, but nothing here is meant to be reused afterward.
 ///
@@ -420,8 +420,35 @@ impl ModuleResolver for NoModules {
 /// import comes back unresolvable, losing every declaration and definition
 /// in it, not merely the missing piece.
 #[must_use]
-#[allow(clippy::too_many_lines)] // The complete module-resolution walk.
 pub fn resolve_modules(program: &Expr, modules: &dyn ModuleResolver) -> Expr {
+    resolve_module_graph(program, modules).0
+}
+
+/// Resolve imports for an offline whole-program check, without executing terms.
+///
+/// Uses the runtime's module shapes and embedded standard library, with at most
+/// `MAX_MODULE_IMPORTS` distinct loads. No model, inlet or host tool is invoked.
+///
+/// # Errors
+/// Reports missing, unreadable, malformed, cyclic or excessive imports instead
+/// of accepting a partial program with missing declarations.
+pub fn resolve_modules_checked(
+    program: &Expr,
+    modules: &dyn ModuleResolver,
+) -> Result<Expr, Vec<RuntimeDiagnostic>> {
+    let (merged, errors) = resolve_module_graph(program, modules);
+    if errors.is_empty() {
+        Ok(merged)
+    } else {
+        Err(errors)
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn resolve_module_graph(
+    program: &Expr,
+    modules: &dyn ModuleResolver,
+) -> (Expr, Vec<RuntimeDiagnostic>) {
     // Peels through `(: rung body)`/`(/ model body)` wrapping the WHOLE
     // program — `main.rebis`'s own top form is exactly this, one `(: low
     // ...)` around everything, per `loki/metabolism`'s convention — to reach
@@ -467,23 +494,45 @@ pub fn resolve_modules(program: &Expr, modules: &dyn ModuleResolver) -> Expr {
     // given, so one that is resolved here and then dropped would resolve
     // successfully and still never be seen: exactly the gap that made every
     // declaration in an imported module invisible before this existed.
+    type ResolvedModule = Result<(Functions, Vec<Expr>), RuntimeDiagnostic>;
+
     fn resolve_one(
         module: &ModuleName,
         modules: &dyn ModuleResolver,
-        seen: &mut BTreeMap<ModuleName, Option<(Functions, Vec<Expr>)>>,
+        seen: &mut BTreeMap<ModuleName, ResolvedModule>,
         stack: &mut Vec<ModuleName>,
-    ) -> Option<(Functions, Vec<Expr>)> {
+    ) -> ResolvedModule {
         if let Some(cached) = seen.get(module) {
             return cached.clone();
         }
         if stack.contains(module) {
-            return None;
+            let mut cycle = stack.clone();
+            cycle.push(module.clone());
+            return Err(RuntimeDiagnostic::ImportCycle { modules: cycle });
+        }
+        if seen.len() + stack.len() >= MAX_MODULE_IMPORTS {
+            return Err(RuntimeDiagnostic::ModuleLimit {
+                limit: MAX_MODULE_IMPORTS,
+            });
         }
         stack.push(module.clone());
         let resolved = (|| {
-            let source = modules.resolve(module).ok().flatten()?;
-            let parsed = parse(&source).ok()?;
-            let items = module_items(&parsed)?;
+            let invalid = |message: String| RuntimeDiagnostic::InvalidModule {
+                module: module.clone(),
+                message,
+            };
+            let source = modules
+                .resolve(module)
+                .map_err(|message| RuntimeDiagnostic::ModuleLoadFailure {
+                    module: module.clone(),
+                    message,
+                })?
+                .ok_or_else(|| RuntimeDiagnostic::ModuleNotFound {
+                    module: module.clone(),
+                })?;
+            let parsed = parse(&source).map_err(|error| invalid(error.to_string()))?;
+            let items = module_items(&parsed)
+                .ok_or_else(|| invalid("expected definitions, declarations or imports".into()))?;
             let mut exports = Functions::new();
             let mut declarations = Vec::new();
             for item in items {
@@ -514,13 +563,22 @@ pub fn resolve_modules(program: &Expr, modules: &dyn ModuleResolver) -> Expr {
                             exports.extend(nested);
                             declarations.extend(nested_decls);
                         }
-                        _ => return None,
+                        _ => {
+                            return Err(invalid(
+                                "modules may contain only definitions, declarations or imports"
+                                    .into(),
+                            ))
+                        }
                     },
                     item if is_type_declaration(&item) => declarations.push(item),
-                    _ => return None,
+                    _ => {
+                        return Err(invalid(
+                            "modules may contain only definitions, declarations or imports".into(),
+                        ))
+                    }
                 }
             }
-            Some((exports, declarations))
+            Ok((exports, declarations))
         })();
         stack.pop();
         seen.insert(module.clone(), resolved.clone());
@@ -532,27 +590,33 @@ pub fn resolve_modules(program: &Expr, modules: &dyn ModuleResolver) -> Expr {
     let mut seen = BTreeMap::new();
     let mut stack = Vec::new();
     let mut all_declarations = Vec::new();
+    let mut errors = Vec::new();
     let mut merged = Vec::new();
     for item in items_of(program) {
         if let Some(module) = import_module(&item) {
-            if let Some((functions, declarations)) =
-                resolve_one(module, modules, &mut seen, &mut stack)
-            {
-                for (name, (params, body)) in functions {
-                    merged.push(Expr::Function {
-                        name,
-                        params,
-                        body: Box::new(body),
-                    });
+            match resolve_one(module, modules, &mut seen, &mut stack) {
+                Ok((functions, declarations)) => {
+                    for (name, (params, body)) in functions {
+                        merged.push(Expr::Function {
+                            name,
+                            params,
+                            body: Box::new(body),
+                        });
+                    }
+                    all_declarations.extend(declarations);
                 }
-                all_declarations.extend(declarations);
+                Err(error) => {
+                    if !errors.contains(&error) {
+                        errors.push(error);
+                    }
+                }
             }
         } else {
             merged.push(item);
         }
     }
     merged.extend(all_declarations);
-    Expr::Program(merged)
+    (Expr::Program(merged), errors)
 }
 
 /// The default input seam: every port is unavailable. Hosts that never receive

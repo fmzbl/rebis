@@ -16,6 +16,16 @@ mediator scoring — using the same `ScriptedOracle` test infrastructure
 "proven" produced the asserted behavior from an actual orchestrated run, not
 from reading the code and assuming.
 
+## Scope of the runtime examples
+
+The traces and tests below describe specific evaluator paths. They do not
+establish unrestricted equations for effectful programs. Active `@` invariants
+observe written arrow boundaries, regrouping can change those observations,
+and traces retain routing events. `^` is a syntax involution, not a typed
+inverse from `B` to `A` for every `A` to `B` program. For checked categorical
+beta/eta and universal-property equations, use the closed `__` core described
+in [CATEGORY](CATEGORY.md#executable-bicartesian-closed-core).
+
 ## `$` — a monoid
 
 `(agents::mod.rs`'s own comment on `Expr::Concat`): "`$` is the monoid

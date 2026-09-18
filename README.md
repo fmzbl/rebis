@@ -45,28 +45,17 @@ See the [selection contract](docs/SPEC.md#structural-context-selection) and
 - [Algebraic structure](docs/ALGEBRA.md) — which rewrites are provably safe:
   associativity, identities, and dualities, each proven against the real
   interpreter rather than asserted from reading it.
-- [A category enriched over cost](docs/CATEGORY.md), and its
-  [paper](paper/category-paper.md) — the type system. Most type systems ask
-  "what shape is this value?"; Rebis carries model answers, syntax, and context trees, so
-  the question worth asking is *what does this morphism promise, and what
-  does it spend to keep that promise?* A type is therefore a pair — an
-  object and a cost — and the cost operations are forced by semantics
-  `docs/ALGEBRA.md` already proved: `(.)` is free, a prompt costs one, `->`
-  sums, a `[]` product **sums** its branches because every branch runs, and
-  a `%` coproduct **mins** them because exactly one does. A macro call
-  costs whatever its *expansion* costs, because Rebis substitutes rather
-  than evaluates — so an argument has no price of its own, and where its
-  parameter sits decides it. Cost is a provable *floor*, never an estimate,
-  and is weighted by the effort rung each call asks for — so
-  `(_ f A B * 3)` refuses a program whose own structure already
-  guarantees more than it promised, before a single call is made. Types are
-  inferred where they are not declared, generic where `(? A)` says so —
-  and *rigid* inside the definition that promised it, so a body cannot
-  discharge `∀A. A → A` by picking `Number` — named where `(_ Name TYPE)`
-  says so, and enforced once opted into. Argument counts are checked, and a
-  malformed declaration is refused rather than silently dropped. The standard library and the loki collection are both fully
-  declared and checked. `rebis typecheck` prints every solved signature and
-  cost; `rebis mandala` draws them onto the circuit.
+- [Categorical types and effectful contracts](docs/CATEGORY.md), and the
+  [type-system paper](paper/category-paper.md). The pure `__` kernel checks
+  finite products, tagged sums, functions and equality certificates. Effectful
+  macros have structural contracts and rank-one inference; named model answers
+  remain assumed contracts, not proofs about generated prose. Type operators
+  are keyword-free ASCII: `(? A)`, `(.. (* Tag A) ...)`, `0`, `1`, `->`, `[]`,
+  `*` and `_`. `=` binds a runtime value and carries its inferred type.
+  Cost analysis gives componentwise lower bounds on calls and weighted work;
+  runtime limits enforce actual spending. Use `rebis typecheck FILE` to inspect
+  solved signatures, or `kaos rebis check FILE` for strict import-aware offline
+  validation. A program can fail type checking even without `_` declarations.
 - [Standard library](docs/STD.md), [API index](docs/STD_API.md), [context applications](docs/STD_CONTEXT.md), and
   [host contract](docs/HOSTS.md).
 

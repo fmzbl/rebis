@@ -383,3 +383,77 @@ fn a_module_edited_between_two_rounds_is_recompiled_on_the_next_ones_import() {
         ["first", "second"]
     );
 }
+
+#[test]
+fn checked_resolution_reports_missing_unreadable_and_malformed_modules() {
+    use rebis_lang::resolve_modules_checked;
+    let modules = MemoryModules::default()
+        .failing("unreadable", "permission denied")
+        .with("broken", "(~ f (x) x")
+        .with("executable", "((~ f (x) x) |1|)");
+    for name in ["absent", "unreadable", "broken", "executable"] {
+        let expr = parse(&format!("(# {name})")).unwrap();
+        let errors = resolve_modules_checked(&expr, &modules).unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        match (&errors[0], name) {
+            (RuntimeDiagnostic::ModuleNotFound { module }, "absent")
+            | (RuntimeDiagnostic::ModuleLoadFailure { module, .. }, "unreadable")
+            | (RuntimeDiagnostic::InvalidModule { module, .. }, "broken" | "executable") => {
+                assert_eq!(module.as_str(), name);
+            }
+            _ => panic!("unexpected diagnostics: {errors:?}"),
+        }
+    }
+}
+
+#[test]
+fn checked_resolution_bounds_cycles_and_distinct_loads() {
+    use rebis_lang::{resolve_modules_checked, MAX_MODULE_IMPORTS};
+    let modules = MemoryModules::default()
+        .with("a", "(# b)")
+        .with("b", "(# a)");
+    let errors = resolve_modules_checked(&parse("(# a)").unwrap(), &modules).unwrap_err();
+    assert!(
+        matches!(&errors[..], [RuntimeDiagnostic::ImportCycle { modules }]
+        if modules.iter().map(ModuleName::as_str).collect::<Vec<_>>() == ["a", "b", "a"])
+    );
+
+    for length in [MAX_MODULE_IMPORTS, MAX_MODULE_IMPORTS + 1] {
+        let mut modules = MemoryModules::default();
+        for index in 0..length {
+            let source = if index + 1 == length {
+                "(~ identity (x) x)".to_string()
+            } else {
+                format!("(# m{})", index + 1)
+            };
+            modules = modules.with(&format!("m{index}"), &source);
+        }
+        let result = resolve_modules_checked(&parse("(# m0)").unwrap(), &modules);
+        assert_eq!(result.is_ok(), length == MAX_MODULE_IMPORTS);
+        if let Err(errors) = result {
+            assert_eq!(
+                errors,
+                [RuntimeDiagnostic::ModuleLimit {
+                    limit: MAX_MODULE_IMPORTS
+                }]
+            );
+        }
+        assert_eq!(modules.requests().len(), MAX_MODULE_IMPORTS);
+    }
+}
+
+#[test]
+fn checked_resolution_exposes_transitive_contracts_and_embedded_std() {
+    use rebis_lang::{resolve_modules_checked, typecheck};
+    let modules = MemoryModules::default()
+        .with(
+            "types",
+            "(_ UnitAlias 1) (_ typed UnitAlias UnitAlias) (~ typed (x) x)",
+        )
+        .with("bridge", "(# types)");
+    for (argument, valid) in [("(__ 1 (.))", true), ("(__ $ \"wrong\")", false)] {
+        let source = format!("(# std/control) (# bridge) (typed {argument})");
+        let resolved = resolve_modules_checked(&parse(&source).unwrap(), &modules).unwrap();
+        assert_eq!(typecheck(&resolved).is_empty(), valid);
+    }
+}

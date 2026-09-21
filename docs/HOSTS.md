@@ -117,6 +117,25 @@ archive before provider calls. Provider history limits therefore do not bound
 what a later selection can read. `KAOS_REBIS_MAX_CONTEXT_VISITS` configures
 explicit runs and chat harnesses through the same host setting.
 
+## Symbolic context projection
+
+Before implementing a provider adapter, see
+[symbolic memory](SYMBOLIC_MEMORY.md) for optional context projection. The
+evaluator enters `Oracle::try_fire_call(OracleCall)` with the original prompt
+and an optional byte span identifying runtime-delivered input. Its default
+forwards the existing effort/routing/attachment ladder unchanged. A projecting
+host preserves the authored prompt, framing and all call metadata, and sends
+only a smaller view of the designated data to its provider. Do not infer an
+input span by parsing literal `INPUT:` text.
+
+`memory::SymbolicMemory` provides immutable sources, typed definitions,
+dependency closures, pins, corrections and exact caller-supplied cost
+measurement. It performs no model calls or I/O. Hosts own extraction, recall,
+archive persistence and tokenizer choice. Keep `Checkpointed` outside a
+projecting host: replay keys and journal entries use the full original prompt,
+while the inner host receives the typed call. No checkpoint format change or
+Rebis syntax change is required.
+
 ## Modules
 
 `(# name)` is resolved through the separate `ModuleResolver` capability. The

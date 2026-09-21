@@ -58,6 +58,12 @@ See the [selection contract](docs/SPEC.md#structural-context-selection) and
   validation. A program can fail type checking even without `_` declarations.
 - [Standard library](docs/STD.md), [API index](docs/STD_API.md), [context applications](docs/STD_CONTEXT.md), and
   [host contract](docs/HOSTS.md).
+- [Symbolic memory](docs/SYMBOLIC_MEMORY.md) — host-neutral ASCII dictionaries,
+  dependency-aware compaction, recoverable archives and typed model-call input
+  projection; backend integration with no new language keywords.
+- [Kaos/Rebis compressor paper](../../docs/papers/symbolic-context/paper.pdf) —
+  illustrated architecture, algorithms, integration and measured evaluation
+  ([HTML and sources](../../docs/papers/symbolic-context/README.md), in the Kaos bundle).
 
 ```text
 program := expr+ EOF

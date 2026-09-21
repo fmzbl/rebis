@@ -423,14 +423,55 @@ pub enum Mediation {
     },
 }
 
-/// The model seam used by orchestration. One method: fire a prompt, get
-/// text. Hosts adapt their model client to this; tests script it. The
-/// calculus in this module never fires it — every prompt a model receives
-/// is program source (plus the documented `INPUT:`/`RESULT n:` transport
-/// labels); the runtime authors no prompt text of its own.
+/// One structurally assembled model call. The optional input span identifies
+/// only data delivered by an arrow/mediator; literal prompt text cannot forge
+/// it. Hosts may project that data for a provider while retaining the original
+/// prompt for archives, diagnostics and checkpoint identity.
+#[derive(Clone, Copy, Debug)]
+pub struct OracleCall<'a> {
+    /// Complete original prompt, including framing and delivered data.
+    pub prompt: &'a str,
+    /// Exclusive UTF-8 byte span of the delivered data, if present.
+    pub input: Option<(usize, usize)>,
+    /// Files supplied by the enclosing input scopes.
+    pub attached: &'a [Attachment],
+    /// Effective lexical model route, or the host default.
+    pub model: Option<&'a str>,
+    /// Scoped thought modality.
+    pub thinking: Thinking,
+    /// Scoped reasoning effort, or the provider default.
+    pub effort: Option<crate::syntax::Effort>,
+    /// Structural branch identity.
+    pub scope: &'a ExecutionScope,
+    /// Zero-based call position within this branch.
+    pub call: usize,
+}
+
+/// The model seam used by orchestration: fire a prompt and receive text.
+/// Hosts adapt their model client to this; tests script it. Default methods
+/// preserve the program's prompt and `INPUT:`/`RESULT n:` transport labels.
+/// A provider host can project input data through [`Oracle::try_fire_call`].
 pub trait Oracle {
     /// Answer one prompt, or decline.
     fn fire(&self, prompt: &str) -> Option<String>;
+
+    /// Backend context boundary. By default, preserve the complete prompt and
+    /// the existing routing/attachment/effort ladder. No language syntax is
+    /// added and deterministic hosts need not enable lossy projection.
+    ///
+    /// # Errors
+    /// Returns the host's projection or provider failure.
+    fn try_fire_call(&self, request: OracleCall<'_>) -> Result<Option<String>, String> {
+        self.try_fire_effort(
+            request.prompt,
+            request.attached,
+            request.model,
+            request.thinking,
+            request.effort,
+            request.scope,
+            request.call,
+        )
+    }
 
     /// Answer one prompt while preserving host/provider failures.
     ///

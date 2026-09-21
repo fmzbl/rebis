@@ -5,6 +5,25 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### Symbolic context memory
+
+- Add the host-neutral `memory::SymbolicMemory` API: immutable sources, exact
+  interning, typed meanings, dependency closures, pins, explicit corrections,
+  recoverable collection and caller-supplied context cost measurement.
+- Keep symbolic compaction in the backend, with ASCII symbol handles and
+  self-contained definitions. Add no language keywords or operators; existing
+  `?`, `?~` and context selections retain their semantics.
+- Share the engine with Kaos conversation excerpts and both agent protocols.
+  Preserve provenance and complete native call/result pairs; measure escaped
+  native receipts before sending them. Symbols include definitions rather than
+  relying on a model to know arbitrary aliases.
+- Add the backwards-compatible `Oracle::try_fire_call(OracleCall)` boundary,
+  identifying runtime-delivered input by byte span. Hosts can project data
+  without parsing prompt markers or changing authored instructions. Forward
+  metadata through `Checkpointed` and retain full original replay keys.
+- Document the complete backend API, cost semantics and host responsibilities
+  in [Symbolic memory](docs/SYMBOLIC_MEMORY.md), with executable Rust examples.
+
 ### Symbolic categorical types and offline validation
 
 - Replace word type operators with `(? A)` and `(.. (* Tag A) ...)`; use

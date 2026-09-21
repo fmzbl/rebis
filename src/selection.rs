@@ -248,6 +248,20 @@ impl ContextSelection {
         &self.nodes
     }
 
+    /// Select one node by its position, retaining its exact subtree identity.
+    /// Hosts use this to navigate individual children in a context browser.
+    ///
+    /// # Errors
+    /// Reports an absent child or exhausted traversal budget.
+    pub fn at(&self, index: usize, budget: &mut ContextBudget) -> Result<Self, String> {
+        budget.claim(1)?;
+        let node = self
+            .nodes
+            .get(index)
+            .ok_or("context child does not exist")?;
+        Self::checked(vec![node.clone()])
+    }
+
     /// Whether the selection has no matches. This is a valid typed value.
     #[must_use]
     pub fn is_empty(&self) -> bool {

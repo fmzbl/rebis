@@ -3,7 +3,7 @@
 //!
 //! The addressing this needs already exists: [`ExecutionScope`] is the
 //! stable structural position of every prompt an orchestration fires, and
-//! [`Oracle::try_fire_effort`] is the one seam every fired prompt passes
+//! [`Oracle::try_fire_call`] is the one seam every fired prompt passes
 //! through, `(scope, call)` in hand. A host that remembers the answer at
 //! each `(scope, call)` can re-enter the same program from its own source and
 //! skip straight past every prompt that already has one — that is the whole
@@ -394,13 +394,11 @@ fn hex_decode(encoded: &str) -> Result<Vec<u8>, String> {
 /// An [`Oracle`] that checkpoints every call through `journal` around
 /// whatever `inner` actually does.
 ///
-/// One override carries the checkpoint logic: the orchestration engine fires
-/// every prompt through [`Oracle::try_fire_effort`] — the deepest rung of the
-/// ladder — and nothing else, so intercepting there sees every call
-/// regardless of which shallower methods `inner` itself overrides. A host
-/// adopts checkpointing by wrapping its own `Oracle` in one of these, rather
-/// than writing the replay-then-record dance inline the way every host had
-/// to before this existed.
+/// Orchestration enters through [`Oracle::try_fire_call`]. Replay and recording
+/// use the original prompt; the inner host receives the typed input span and
+/// may project that data only for its provider. The legacy effort entry point
+/// remains checkpointed for callers using it directly. A host adopts this
+/// behavior by wrapping its oracle and retaining the journal.
 ///
 /// Every other method — the shallower `try_fire_*` rungs, `permits_model`,
 /// `mediate`, `begin_parallel`, `finish_parallel` — forwards to `inner`
@@ -425,6 +423,23 @@ impl<'a, O: Oracle> Checkpointed<'a, O> {
 }
 
 impl<O: Oracle> Oracle for Checkpointed<'_, O> {
+    fn try_fire_call(&self, request: crate::OracleCall<'_>) -> Result<Option<String>, String> {
+        if let Replay::Hit(answer) =
+            self.journal
+                .replay(request.scope, request.call, request.prompt)
+        {
+            return Ok(answer);
+        }
+        let answer = self.inner.try_fire_call(request)?;
+        self.journal.record(
+            request.scope,
+            request.call,
+            request.prompt,
+            answer.as_deref(),
+        )?;
+        Ok(answer)
+    }
+
     fn fire(&self, prompt: &str) -> Option<String> {
         self.inner.fire(prompt)
     }

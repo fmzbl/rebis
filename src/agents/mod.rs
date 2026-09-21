@@ -2904,15 +2904,16 @@ impl Engine<'_> {
         });
         let call = self.next_prompt;
         self.next_prompt += 1;
-        let answer = match self.oracle.as_dyn().try_fire_effort(
-            &prompt,
-            &self.attached,
-            self.model.as_ref().map(ModelSelector::as_str),
-            self.thinking,
-            self.effort,
-            &self.scope,
+        let answer = match self.oracle.as_dyn().try_fire_call(crate::OracleCall {
+            prompt: &prompt,
+            input: input.map(|value| (prompt.len() - value.len(), prompt.len())),
+            attached: &self.attached,
+            model: self.model.as_ref().map(ModelSelector::as_str),
+            thinking: self.thinking,
+            effort: self.effort,
+            scope: &self.scope,
             call,
-        ) {
+        }) {
             Ok(answer) => answer,
             Err(message) => {
                 self.diagnose(RuntimeDiagnostic::OracleFailure { message });

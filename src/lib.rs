@@ -78,6 +78,8 @@ mod context;
 mod eval;
 mod extent;
 mod guard;
+#[doc = include_str!("../docs/SYMBOLIC_MEMORY.md")]
+pub mod memory;
 mod number;
 mod record;
 pub mod reference;
@@ -106,8 +108,8 @@ pub use context::{
 };
 pub use eval::{
     eval, gate_answer, holonomy, holonomy_reflected, parse_embedded, reflect, run, Attachment,
-    ExecutionScope, GateAnswer, Inlet, Mediation, Oracle, Received, Thinking, FLASHBACK_CHARS,
-    FLASHBACK_LINES,
+    ExecutionScope, GateAnswer, Inlet, Mediation, Oracle, OracleCall, Received, Thinking,
+    FLASHBACK_CHARS, FLASHBACK_LINES,
 };
 pub use extent::{Extent, LARGEST_IDENTITY};
 pub use guard::{check_generation_guards, GuardDiagnostic};

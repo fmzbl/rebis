@@ -11,6 +11,8 @@ use std::sync::Arc;
 
 use crate::{ContextBudget, ContextSelection, MAX_CONTEXT_SELECTIONS};
 
+pub mod evidence;
+
 /// A stable handle within one memory instance (including its cloned snapshots).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SymbolId(usize);

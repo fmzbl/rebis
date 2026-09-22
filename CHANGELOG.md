@@ -847,3 +847,8 @@ What ships in this release:
   calls, and concurrency.
 - **Zero dependencies.** The crate is std-only and builds offline; hosts
   supply the model behind the one-method `Oracle` trait.
+# Working evidence backend
+
+- Add immutable versioned evidence, dependency traversal, bounded projections,
+  and exact paginated recovery as a host API. No language syntax changes and no
+  inference calls; original sources remain available after projection.

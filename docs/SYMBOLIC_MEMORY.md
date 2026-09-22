@@ -287,3 +287,27 @@ an experiment with a different projection policy.
 Run `cargo test --test symbolic_memory`, `cargo test --doc`, and
 `cargo run --example symbolic_context` from the Rebis crate to exercise the
 contracts without credentials or network calls.
+# Versioned working evidence (host API)
+
+`rebis_lang::memory::evidence` provides `EvidenceStore`, `Evidence`, and
+`EvidenceKind` for tool-using hosts. This is a Rust backend API; it adds no Rebis
+keywords or implicit model calls. Records contain an immutable ASCII handle,
+subject, observation generation, complete original text, kind, and dependency
+handles. A conflicting reuse of a handle is rejected. `reachable` follows host
+declared roots and dependencies, rejecting missing records.
+
+`Evidence::project` emits a bounded quotation with a version label and explicit
+recall handle. Exact source and requested-action records do not use log line
+deduplication. Other outputs may collapse consecutive identical lines with an
+explicit repetition count. Oversized projections select exact lines around
+diagnostics, query terms, and boundaries, marking gaps. Selection is heuristic;
+it does not establish the truth of a diagnostic or completeness of a program.
+
+`EvidenceStore::recall` returns exact UTF-8-aligned pages of the retained
+original, with byte ranges, total length, and a next-page offset. Projection
+never deletes originals. Handles are local to the owning run/store, not global
+identities. Generation boundaries and which records matter are host policy.
+Version digests are inexpensive noncryptographic labels; hosts must compare
+full text and provenance when deduplicating. A historical passing test is not
+proof about a later checkout. Storage lifetime, authorization and durable
+transcript persistence remain the host's responsibility.

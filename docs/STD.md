@@ -1,6 +1,6 @@
 # The Rebis standard library
 
-The sources are the authority: forty-four
+The sources are the authority: forty-seven
 definition-only modules at [`src/std/`](../src/std), embedded in the crate via
 `include_str!`, each documented inline with `;` comments — purpose, a contract
 for every parameter, a cost note, and an example per macro. The last two are
@@ -50,7 +50,7 @@ and the module-by-module integration map.
 - **The language stays closed.** No new syntax, no evaluator hooks. Each
   module is an ordinary definition-only module; `std/tournament` importing
   `std/spread` uses the same nested-import re-export as any hypersigil.
-- **Folder import.** `(# std)` imports all forty-four modules in stable inventory
+- **Folder import.** `(# std)` imports all forty-seven modules in stable inventory
  order. It is ordinary nested-import expansion, so the usual cache, cycle,
  event, definition-shadowing, and module-budget rules still apply.
 
@@ -81,7 +81,7 @@ and the module-by-module integration map.
    often it fires. Enforced by test:
    `every_macro_documents_each_of_its_parameters`.
 
-## 3. The inventory — 44 modules, 376 macros
+## 3. The inventory — 47 modules, 400 macros
 
 | Tier | Module | Macros | For |
 |---|---|---|---|
@@ -91,7 +91,10 @@ and the module-by-module integration map.
 | kernel | `std/map` | `std-map-two` `std-map-three` `std-zip`  `std-map-context` | static decomposition: one worker over many inputs, many workers over one |
 | kernel | `std/gate` | `std-gate` `std-or-else` `std-audit`  `std-gate-context` | the holonomy triangle as control flow: on-topic guard, tie-break fallback, independent re-derivation |
 | kernel | `std/loops` | `std-loop` `std-stabilize`  `std-context-loop` | judged iteration; convergence when refinement stops changing the answer |
-| kernel | `std/control` | `std-if` `std-when` `std-unless` `std-guard`  `std-if-context` | lazy flow-control vocabulary built on `%`; exact 0/1 protocol via `std/canon` |
+| kernel | `std/control` | `std-if` `std-when` `std-unless` `std-guard` `std-return` `std-return-if` `std-exit-if`  `std-if-context` | lazy flow-control vocabulary built on `%` and `</>`; exact 0/1 protocol via `std/canon` |
+| kernel | `std/rescue` | `std-rescued` `std-quietly` `std-failure-of` `std-retry-once` `std-first-answer` `std-first-of` `std-carried`  `std-rescue-context` | the `%?` operator: attempts, repairs that read the failure, ladders, and the state cell of a self-loop |
+| kernel | `std/items` | `std-items` `std-item-count` `std-each-item` `std-map-items` `std-best-item`  `std-items-context` | the `?#` operator: a model's list as a list — fan out, count and choose over what the model found |
+| kernel | `std/capture` | `std-curried` `std-kept` `std-briefed-worker` `std-composed-captured`  `std-capture-context` | the backtick: workers that carry what they were built with, visibly |
 | kernel | `std/context` | `std-performed` `std-obtained` `std-forgotten` `std-once` `std-briefed` `std-compacted` `std-compacted-by` `std-narrowed` `std-narrowed-two`  `std-context-briefed` | the record as a budget: receipts kept out of evidence, exact values obtained rather than paraphrased, and accumulated memory compacted — isolated to one or two specific subjects when a step needs less than the whole |
 | strategy | `std/evolve` | `std-evolve` `std-ascend`  `std-evolve-context` | judged hill-climbing — the self-improvement kernel, pure |
 | strategy | `std/debate` | `std-debate` `std-panel-three` `std-cross-examine` `std-red-team`  `std-debate-context` | adversarial structures |
@@ -120,8 +123,8 @@ and the module-by-module integration map.
 | restart | `std/sample` | `std-mean` `std-midpoint` `std-spread` `std-deviation` `std-typical-gap` `std-portion` `std-scaled` `std-percent` `std-within` `std-nearer` `std-enough-agreed`  `std-context-mean-charge` | statistics over a set of quantities — the fold is written at the call site, so nothing here is arity-locked |
 | restart | `std/memory` | `std-recall` `std-informed` `std-grounded` `std-recalled` `std-continuity` `std-arc`  `std-context-informed` | the `?` flashback: reading what the run already learned, at no cost |
 | restart | `std/amend` | `std-corrected` `std-corrected-if` `std-holding` `std-holding-mechanically` `std-amended`  `std-corrected-from-context` | the `*` and `@` operators: correcting the record, and holding a rule across a chain |
-| restart | `std/meta` | `std-drafted` `std-tried-out` `std-vetted` `std-rewritten`  `std-drafted-context` | the `><` operator: a program that writes and runs a program |
-| restart | `std/source` | `std-reflected` `std-self-framed` `std-self-recall` `std-until` `std-unless-self`  `std-source-context` | the `<>` operator: a program that reads, recalls on, or re-enters itself |
+| restart | `std/meta` | `std-drafted` `std-drafted-or` `std-tried-out` `std-vetted` `std-rewritten`  `std-drafted-context` | the `><` operator: a program that writes and runs a program |
+| restart | `std/source` | `std-reflected` `std-self-framed` `std-self-recall` `std-until` `std-self-loop` `std-first-pass`  `std-source-context` | the `<>` operator: a program that reads, recalls on, or re-enters itself |
 | restart | `std/grimoire` | `std-wish` `std-lore` `std-keep-spell` `std-draft` `std-revise` `std-approve` `std-settle` `std-cast` `std-scribe` `std-spell` `std-session`  `std-draft-context` | **phrasal** — a wish becomes a macro you keep: drafted with its price, approved before it runs, kept whole for the next wish of its kind |
 | restart | `std/imaginary` | `std-imagined` `std-weighed` `std-surveyed` `std-rehearsed` `std-ablated` `std-noted` `std-retried` `std-explored` `std-considered-privately` `std-settled-privately`  `std-reconsidered` | the `{ }` space: exploring without remembering the exploration |
 | archive | `std/archive` | `std-archive` `std-select` `std-context-children` `std-context-parent` `std-context-origin` `std-context-span` `std-context-charged` `std-context-take` `std-context-union` `std-context-intersection` | Charged context snapshots and structural set operations. All scope, left and right arguments are already-bound tree values; capture a snapshot before narrowing flow when the entire archive is needed. |

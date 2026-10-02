@@ -94,6 +94,56 @@
   (~ std-guard (condition success failure)
     '(% (std-binary ,condition) ,success ,failure))
 
+  ; (std-return value) — answer `value` and close the enclosing space or run.
+  ;
+  ;   value   complete expression. Its answer is what the boundary answers.
+  ;
+  ; `</>` by name. Nothing written after it inside the same `{ }` — or the same
+  ; run — executes. A macro expands in place, so this closes the CALLER's
+  ; boundary: wrap the region it should end in `{ }`.
+  ;
+  ; Cost: the value. Everything after it is not paid for.
+  ;
+  ; Example:
+  ;   {(std-return (cached-answer key)) (expensive-derivation key)}
+  (_ std-return (? A) (? A))
+  (~ std-return (value) '(</> ,value))
+
+  ; (std-return-if condition value) — close with `value` when the condition
+  ; answers 1; otherwise carry on.
+  ;
+  ;   condition   any working, routed through std-binary.
+  ;   value       complete expression, run and returned only for 1.
+  ;
+  ; An early exit written where the reason for it is. The 0 path answers
+  ; nothing and the program continues past it.
+  ;
+  ; Cost: one condition call, plus `value` only when it closes.
+  ;
+  ; Example:
+  ;   (std-return-if (already-answered question) (the-known-answer question))
+  (_ std-return-if ([Early] (? C) (? A)) (? A))
+  (~ std-return-if (condition value)
+    '(% (std-binary ,condition) (</> ,value) nothing))
+
+  ; (std-exit-if gate) — a pipeline stage: close with the flowing value when
+  ; the gate accepts it, else pass it on.
+  ;
+  ;   gate   a one-argument 0/1 judge over the value flowing in.
+  ;
+  ; Written as a stage of an arrow, it reads what the stage before answered
+  ; through `(.)`: `(-> draft (std-exit-if good) improve (std-exit-if good)
+  ; polish)` stops at the first stage the gate is satisfied with, and never
+  ; pays for the rest.
+  ;
+  ; Cost: one gate call per stage it guards; everything after an accepted gate
+  ; is not paid for.
+  ;
+  ; Example:
+  ;   {(-> first-draft (std-exit-if good-enough) tighten (std-exit-if good-enough) polish)}
+  (~ std-exit-if (gate)
+    '(= flowing (.) (% (,gate flowing) (</> flowing) flowing)))
+
   ; (std-if-context scope query present absent) — Choose present or absent from exact selection cardinality, without asking a model.
   ;
   ;   scope   already-bound context tree; bind a selection before passing it here.

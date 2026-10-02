@@ -711,7 +711,10 @@ and **currying and partial application sit behind it rather than beside it**.
 `docs/GUIDE.md` lists all three as absent today; only anonymous abstraction is
 addressed by the parse change alone.
 
-**Decided: dynamic scope, documented as such.** See `SPEC.md`, "Scope
+**Decided, then superseded by written capture.** Dynamic scope stays the
+reading of a plain `(~ (v) …)`. Capture arrived as the backtick: `` `(~ (v)
+($ ,k v)) `` fills `k` where it runs, so a lambda carries exactly what the page
+marks with `,` and nothing invisible — see `SPEC.md`, "Quasiquote" and "Scope
 discipline". Closures stay a separate proposal, and the evidence they need is a
 program that wants capture and cannot be written with `=`.
 

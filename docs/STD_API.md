@@ -166,6 +166,9 @@ one value and mediates their results.
 
     (std-zip std-reconciled inspect operate task)
 
+When the inputs are ones a model listed rather than ones the caller wrote, use
+`std/items`: `std-map-items` fans one worker out per item.
+
 ### std/gate
 
 std-gate(topic, work) accepts one work result only when its content round-trips
@@ -206,6 +209,18 @@ std-guard(condition, success, failure) names the same two-continuation seam
 when the gate is part of a larger policy.
 
     (std-guard (valid input) (accept input) (reject input))
+
+The close half of control flow, on `</>`. std-return(value) answers value and
+closes the enclosing `{ }` or run — nothing after it there executes; a macro
+expands in place, so wrap the region it should end in `{ }`.
+std-return-if(condition, value) closes with value only when the condition
+(routed through std-binary) answers 1, and otherwise continues. std-exit-if(gate)
+is a pipeline stage: it reads the flowing value through `(.)` and closes with it
+when gate accepts, else passes it on. Cost: one gate per guarded stage; nothing
+after an accepted gate is paid for.
+
+    {(std-return (cached-answer key)) (expensive-derivation key)}
+    {(-> first-draft (std-exit-if good-enough) tighten (std-exit-if good-enough) polish)}
 
 ### std/loops
 
@@ -761,6 +776,13 @@ toward one has a say in what runs.
 
     (std-rewritten it-worked (a-program-for the-task))
 
+std-drafted-or(writing, fallback) is std-drafted with a `%?` rescue: when the
+written program answered nothing — it did not parse, or it ran and declined —
+the fallback runs with those diagnostics as INPUT. Cost: one call to write, the
+written program's own, and the fallback only on failure.
+
+    (std-drafted-or (a-program-for the-task) (do-the-task-by-hand the-task))
+
 `><` is an ordinary expression, so it may also sit in a mediator's bracket:
 `[(>< writing)]`. See `std/escalate` for the harness-shaped conveniences
 built on that composition — a panel judged by a mediator that may
@@ -870,6 +892,57 @@ knows something that changes the answer, which is when a long body of work has
 earned its memory. This is holonomy applied to a layer rather than a loop.
 Cost: two firings.
 
+### std/rescue
+
+The `%?` operator by name. An attempt runs; only when it answers nothing does
+its repair run, reading the attempt's diagnostics as INPUT — or, when the
+attempt declined without one, the attempt's own input. Caught failures are
+handled: they move from the run's diagnostics to a Rescued event.
+
+std-rescued(attempt, repair) is `%?` itself. std-quietly(attempt) answers the
+attempt or nothing, handling its failure. std-failure-of(attempt) answers the
+attempt or the failure text, through the identity. std-retry-once(attempt) runs
+the attempt again, reading why it failed. std-first-answer(a, b, c) and the
+variadic std-first-of(first, ,rest) are ladders: each rung runs only when every
+rung above it answered nothing. std-carried(seed) is `(%? (.) seed)` — the value
+this form was handed, or a seed — the state cell of a self-re-entering loop.
+Cost: the attempt, plus each repair only when everything before it failed.
+
+    (std-first-of (from-cache key) (from-index key) (from-source key))
+    (= draft (std-carried write-the-first-draft) (refine draft))
+
+### std/items
+
+The `?#` operator: a model's list, read as a list of held text that answers its
+own words and never fires. Each macro fires its answer once and then only the
+caller's workers and judges.
+
+std-items(answer) is the list; std-item-count(answer) counts it in the numeric
+plane. std-each-item(worker, answer) applies the worker to every item — framing
+the list with `+` makes each item a call — and gathers the results free through
+`[(.)]`. std-map-items(merge, worker, answer) mediates them instead.
+std-best-item(judge, answer) lets a judge choose among the items themselves,
+costing exactly the judge. Cost: the answer, the worker once per item, and the
+merge or judge when it is a prompt.
+
+    (std-map-items merge-the-reviews review-module list-the-touched-modules)
+    (std-best-item pick-the-safest-plan list-three-plans)
+
+### std/capture
+
+The backtick: `` `(…) `` fills its `,name` holes where it runs, so a lambda built
+with one carries exactly what the page marks. Each macro runs what it captures
+once and answers a lambda; applications cost their worker and the captured
+value is free every time.
+
+std-curried(worker, first) captures a two-argument worker's first argument.
+std-kept(value) is a thunk answering a captured answer. std-briefed-worker(brief,
+worker) frames every application with a brief read once. std-composed-captured(
+first, second) builds `second ∘ first` once, at expansion, as a value.
+
+    (= check (std-curried compare-against the-spec) (check draft))
+    (= auditor (std-briefed-worker read-the-policy audit) (auditor change-one))
+
 ## Composition rules
 
 Choose a square when independent readings should be preserved for one
@@ -926,7 +999,7 @@ discarding it is the expensive way to learn nothing.
 
 ## Context application APIs
 
-These additions bring the inventory to **44 modules and 376 macros**.
+These additions bring the inventory to **47 modules and 400 macros**.
 `scope` is an already-bound tree unless an exact observer explicitly accepts
 a pure selection. A worker name is a macro symbol; a complete expression is
 required wherever the entry says branch or continuation. The structural helpers

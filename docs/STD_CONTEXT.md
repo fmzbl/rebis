@@ -1,6 +1,6 @@
 # Context applications in the standard library
 
-The library contains 44 embedded modules and 376 macros. All 40 existing
+The library contains 47 embedded modules and 400 macros. All 40 existing
 modules expose a context API, and four new modules provide reusable archive,
 retrieval, provenance and investigation operations. Imports only define macros;
 they neither search nor call a model. [STD_API](STD_API.md#context-application-apis)

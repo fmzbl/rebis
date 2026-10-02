@@ -68,7 +68,7 @@ See the [selection contract](docs/SPEC.md#structural-context-selection) and
 ```text
 program := expr+ EOF
 expr := primary
-primary := context | prompt | symbol | numeral | '<>' | '\'' primary | ',' primary
+primary := context | prompt | symbol | numeral | '<>' | '\'' primary | '`' primary | ',' primary
          | '(' form ')' | '{' expr+ '}' | '|' expr+ '|'
 context := '?<' expr context-branch* '>'
 context-branch := '<' expr context-branch* '>'
@@ -86,6 +86,9 @@ form := '~' symbol '(' symbol* ')' expr
       | '/' model expr+
       | '^' expr
       | '%' expr expr expr
+      | '%?' expr expr
+      | '</>' expr*
+      | '?#' expr+
       | '><' expr+
       | '->' expr expr+ | '<-' expr expr+
       | symbol expr* | expr+
@@ -136,6 +139,24 @@ authoring context — the core forms only, nothing about generated subsystems
 or self-rewrite — for a firing that only needs to write something small.
 `(>< '("->" "%") A …)` names exactly which forms instead, a context assembled
 from only those forms' own explanations.
+
+Four forms close the gaps a program kept handing to a model. `(</> A)` is the
+closing tag of `<>`: it answers `A` and ends the enclosing `{ }` space or the
+run, so a loop leaves the moment its gate says done and nothing after it is paid
+for. `(%? A B)` runs `A`, and only when `A` answered nothing runs `B` with the
+failure as its input — a repair that reads what it is repairing. `(?# A)` reads
+a model's numbered or bulleted answer as a list of held text `'"…"`, items that
+answer their own words and never fire, so the program can spread, frame, count
+and fan out over what the model found. And `` `(…) `` is a quote whose `,name`
+holes fill where it runs: a lambda built with one captures its surroundings,
+and every captured name is marked on the page.
+
+```rebis
+(= draft (%? (.) "Write the first draft")
+   (% (-> draft "Is this finished? 1 or 0")
+      (</> draft)
+      (-> draft "Improve it once" <>)))
+```
 
 The central form is `([M] A B ...)`. Branches run first; their actual answers
 become `RESULT 1`, `RESULT 2`, and so on in source order, then enter mediator

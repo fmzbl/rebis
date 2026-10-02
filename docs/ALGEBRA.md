@@ -195,6 +195,27 @@ carrier; converting to text is an explicit rendering boundary. These operations
 have zero model-call cost but consume bounded traversal work. See the
 [selection tests](../tests/context_select.rs) and normative [SPEC](SPEC.md).
 
+## `</>`, `%?`, `?#` and `` ` `` — laws the runtime pins
+
+Each law below is exercised by `tests/close_rescue_items_quasi.rs` against the
+real interpreter.
+
+- **A close is a right zero within its boundary.** `(A (</> B) C)` ≡
+  `(A (</> B))`: nothing after a close runs, so anything appended after one is
+  unobservable. Inside a space the zero stops at the brace:
+  `(-> {(</> B) C} D)` ≡ `(-> B D)`.
+- **A space catches exactly one level.** `{(</> B)}` answers what `B`
+  answers; `{…}` is the close's unit.
+- **Rescue is left-biased choice.** `(%? A B)` ≡ `A` whenever `A` answers; so
+  `(%? A (%? B C))` and `(%? (%? A B) C)` run the same attempts in the same
+  order and answer the same, and `%?` is associative up to what the repair of
+  a repair reads as its input. `(%? A (.))` answers `A` or `A`'s failure.
+- **Items are idempotent on their own rendering.** Interpolating `(?# t)`
+  renumbers its items one per line, and reading that text again yields the
+  same items.
+- **A backtick with no holes is a quote.** `` `A `` ≡ `'A` when `A` contains no
+  `,name` bound in scope; the dual passes through both: `(^ (^ `A))` ≡ `` `A ``.
+
 ## What this changes going forward
 
 Most of this document states properties the interpreter already had. One

@@ -63,7 +63,7 @@ pub fn generates_source(prompt: &str) -> bool {
     prompt.starts_with("You are generating executable Rebis source. Return source only")
 }
 
-const META_AUTHORING_CONTEXT: &str = "You are generating executable Rebis source. Return source only. Use the smallest graph that fits the dependency structure: arrows for sequential evidence, squares for genuinely independent work followed by a mediator, percent for lazy choice, bindings for reuse, numeric forms for exact calculation, and invariants or explicit validation for mandatory properties. An arrow routes only the producer's own answer forward, never everything fired before it, so a later stage sees just the stage immediately before it; (.) is the free identity, firing nothing, for a stage that should pass its input through unchanged. The embedded std library includes std/archive for bound snapshots, std/retrieve for limited queries and lazy fallback, std/provenance for origin views, and std/investigate for passing separate trees to worker macros. Bind scope before passing it to these helpers; (within scope) asserts a tree binding. std/measure reads exact context-count/tokens/charge, and std/list exposes charge/span vectors; these add no model calls. Structural context uses ?< selector <refinement> ... >: it reads the host-supplied charged Fibonacci token archive without model calls. Text matches all lexical terms inside each selected entry or subtree. Use (origin output) or (origin chat-user) to restrict provenance, (children) and (parent) to navigate, (charge min max) and (span min max) to filter, and (take n) to bound selection. Nested branches work within the selected scope; siblings union nodes. Bindings and arrows preserve tree values, and $ renders bounded excerpts for a prompt. Source and speculative history can match but are not accepted evidence; ? retains evidence recall. Context work limits fail explicitly. A quoted string is one model prompt, not literal answer text. Generated subsystems need explicit inputs, return values, authority, budgets, lineage, validation, and bounded generation depth. Self-healing must detect, classify, contain, diagnose, propose, validate in isolation, adopt atomically, and observe; retry only transient faults and bound each unchanged fault episode. Self-rewrite is a transaction over versioned source with checkpoints, regression and held-out tests, cost comparison, independent adoption, and rollback. Keep parsing, resource enforcement, checkpoint integrity, authority, and adoption outside the source they validate. Count calls, preserve fees and other real costs in evaluation, ensure the final value is the requested result, and do not invent forms. Types use only ASCII operators: (_ Name T) aliases a type; (_ f A B) declares a macro contract; (? A) is a parametric variable; (.. (* Tag A) ...) is a tagged sum; 0 and 1 are empty and unit types. Names are user identifiers, not type keywords. = binds a value and its inferred type; ! retains its result. Undeclared macros are inferred. (__ T term) checks a closed pure categorical term, and (__ T left right proof) checks an equation, with no host or model calls inside. Use .: for typed functions, .:: for application, .< for product projection, .> for sum injection and .. for exhaustive tagged cases. Predicate % is not tag matching, and ^ is syntax reversal, not a typed inverse. Named model-output contracts do not prove semantic content. (_ f A B MAX FIRES) uses unsigned integers or * for unlimited slots: character limits are enforced on returned answers; call floors can refute FIRES but cannot certify an upper bound, so keep runtime budgets. Resolve imports before checking types; kaos rebis check does strict offline validation, while standalone rebis check only parses. If the source you write itself contains >< (generating and running further Rebis), wrap it in %, {}, or @ — an unguarded >< is flagged as a real risk: nothing bounds what a bad generation could do before it is even read.";
+const META_AUTHORING_CONTEXT: &str = "You are generating executable Rebis source. Return source only. Use the smallest graph that fits the dependency structure: arrows for sequential evidence, squares for genuinely independent work followed by a mediator, percent for lazy choice, (%? attempt repair) where an attempt may fail and a repair should read why, (</> answer) to stop as soon as the answer is known, (?# text) to turn a model's list into a free list of held text items to spread with ,, backtick `(...) to build a lambda that captures ,names from its scope, bindings for reuse, numeric forms for exact calculation, and invariants or explicit validation for mandatory properties. An arrow routes only the producer's own answer forward, never everything fired before it, so a later stage sees just the stage immediately before it; (.) is the free identity, firing nothing, for a stage that should pass its input through unchanged. The embedded std library includes std/archive for bound snapshots, std/retrieve for limited queries and lazy fallback, std/provenance for origin views, and std/investigate for passing separate trees to worker macros. Bind scope before passing it to these helpers; (within scope) asserts a tree binding. std/measure reads exact context-count/tokens/charge, and std/list exposes charge/span vectors; these add no model calls. Structural context uses ?< selector <refinement> ... >: it reads the host-supplied charged Fibonacci token archive without model calls. Text matches all lexical terms inside each selected entry or subtree. Use (origin output) or (origin chat-user) to restrict provenance, (children) and (parent) to navigate, (charge min max) and (span min max) to filter, and (take n) to bound selection. Nested branches work within the selected scope; siblings union nodes. Bindings and arrows preserve tree values, and $ renders bounded excerpts for a prompt. Source and speculative history can match but are not accepted evidence; ? retains evidence recall. Context work limits fail explicitly. A quoted string is one model prompt, not literal answer text. Generated subsystems need explicit inputs, return values, authority, budgets, lineage, validation, and bounded generation depth. Self-healing must detect, classify, contain, diagnose, propose, validate in isolation, adopt atomically, and observe; retry only transient faults and bound each unchanged fault episode. Self-rewrite is a transaction over versioned source with checkpoints, regression and held-out tests, cost comparison, independent adoption, and rollback. Keep parsing, resource enforcement, checkpoint integrity, authority, and adoption outside the source they validate. Count calls, preserve fees and other real costs in evaluation, ensure the final value is the requested result, and do not invent forms. Types use only ASCII operators: (_ Name T) aliases a type; (_ f A B) declares a macro contract; (? A) is a parametric variable; (.. (* Tag A) ...) is a tagged sum; 0 and 1 are empty and unit types. Names are user identifiers, not type keywords. = binds a value and its inferred type; ! retains its result. Undeclared macros are inferred. (__ T term) checks a closed pure categorical term, and (__ T left right proof) checks an equation, with no host or model calls inside. Use .: for typed functions, .:: for application, .< for product projection, .> for sum injection and .. for exhaustive tagged cases. Predicate % is not tag matching, and ^ is syntax reversal, not a typed inverse. Named model-output contracts do not prove semantic content. (_ f A B MAX FIRES) uses unsigned integers or * for unlimited slots: character limits are enforced on returned answers; call floors can refute FIRES but cannot certify an upper bound, so keep runtime budgets. Resolve imports before checking types; kaos rebis check does strict offline validation, while standalone rebis check only parses. If the source you write itself contains >< (generating and running further Rebis), wrap it in %, {}, or @ — an unguarded >< is flagged as a real risk: nothing bounds what a bad generation could do before it is even read.";
 
 /// The scoped-down authoring context `(>< :minimal …)` selects instead of
 /// [`META_AUTHORING_CONTEXT`].
@@ -75,7 +75,7 @@ const META_AUTHORING_CONTEXT: &str = "You are generating executable Rebis source
 /// one asked can reach for it unprompted. This names only the forms a small,
 /// single-purpose generation needs, and nothing about what a generated
 /// program might become.
-const META_AUTHORING_CONTEXT_MINIMAL: &str = "You are generating executable Rebis source. Return source only \u{2014} no fence, no prose, no explanation. The forms available: a quoted string fires one model call; ($ a b) joins operands into one prompt and fires it; (-> a b) runs a then b, with b receiving a's answer as input; (<- a b) runs b then a on b's answer; ([m] a b) runs a and b independently, then m over both; (% c yes no) runs c, which must answer exactly 0 or 1, then runs the chosen branch. Do not invent forms, and do not write anything beyond what the request below actually asks for.";
+const META_AUTHORING_CONTEXT_MINIMAL: &str = "You are generating executable Rebis source. Return source only \u{2014} no fence, no prose, no explanation. The forms available: a quoted string fires one model call; ($ a b) joins operands into one prompt and fires it; (-> a b) runs a then b, with b receiving a's answer as input; (<- a b) runs b then a on b's answer; ([m] a b) runs a and b independently, then m over both; (% c yes no) runs c, which must answer exactly 0 or 1, then runs the chosen branch; (%? a b) runs a, and runs b on a's failure only when a answered nothing; (</> a) answers a and stops. Do not invent forms, and do not write anything beyond what the request below actually asks for.";
 
 /// What `(>< '("a" "b" …) …)` selects instead of a named preset: a knowledge
 /// graph over the forms themselves, one node per form, so a caller names
@@ -96,13 +96,17 @@ const META_AUTHORING_CONTEXT_MINIMAL: &str = "You are generating executable Rebi
 /// are binding/definitional forms a flat operand list cannot express — see
 /// `apply_operator`'s and `dispatch_operator`'s own docs for the reasoning.
 const OPERATOR_NAMES: &[&str] = &[
-    "->", "<-", "%", "$", "><", "?", "?~", "?<>", "!", "*", "@", "^", ".",
+    "->", "<-", "%", "$", "><", "?", "?~", "?<>", "!", "*", "@", "^", ".", "</>", "%?", "?#",
 ];
 
 const FORM_KNOWLEDGE: &[(&str, &str)] = &[
     ("?<>", "?< selector <refinement> ... > returns charged Fibonacci subtree values from the whole context archive without model calls. Text matches all lexical terms within an entry; nested selectors refine that scope, siblings union results. Selectors include (within tree) for an explicit bound scope, (children), (parent), (origin input), (span min max), (charge min max), (take count), and identity (.). Numeric crossings [context-count], [context-tokens], [context-charge], [context-charges] and [context-spans] read tree metadata without firing. std/archive, std/retrieve, std/provenance and std/investigate compose these operations. Bindings and arrows retain trees; interpolation renders bounded excerpts. Source and speculative history remain separate from accepted evidence."),
     ("?~", "(?~ query) searches the charged context archive locally and returns bounded excerpts with provenance. It takes one interpolated query and fires no model."),
     ("\"\"", "A quoted string fires one model call; the quoted text is the prompt."),
+    ("</>", "`(</> a …)` runs its operands as a group, then CLOSES: that answer becomes the answer of the innermost enclosing `{}` imaginary space, or of the whole run, and nothing after it inside that boundary runs. `(</>)` stops with nothing. It fires nothing of its own, so it only ever lowers what a program spends. The dual of `<>`: `<>` re-enters, `</>` exits."),
+    ("%?", "`(%? attempt repair)` runs attempt; if it answered, that is the answer and repair never runs. If it answered nothing, repair runs with the diagnostics attempt raised as its INPUT, and those diagnostics count as handled. Both must answer the same kind of thing. `(%? a (.))` answers the failure itself."),
+    ("?#", "`(?# text …)` reads text — interpolated like `$`, nothing fires — for its items: numbered or bulleted lines if any, else every non-blank line. It answers a LIST of held text items `'\"…\"`, which never fire: spread it with `,` into a macro or a square, count it with `([count] …)`. Bind a model's answer with `=` first, then `(?# name)`."),
+    ("`", "`` `A `` is a quote whose `,name` holes are filled where it runs, from the names bound there: syntax splices, text arrives as held text `'\"…\"`. Use it to build an anonymous `(~ (x) …)` that captures values from its surroundings: `` (= k (draft) `(~ (x) ($ ,k x))) ``. Unbound `,names` stay holes. `'` fills nothing."),
     ("<>", "`<>` is the program's own source, not the run archive. Interpolated it contributes source text; in an executable position it re-enters the whole program and can repeat its work. Use ?< (origin source) > to select charged source nodes locally; use other origins for run output or chat history."),
     ("><", "`(>< a b …)` joins its operands into one prompt exactly as `$` does, fires it once, and parses the answer as Rebis, which then runs."),
     ("$", "`($ a b …)` joins the operands into one string and fires it as a single prompt."),
@@ -736,6 +740,18 @@ fn freshen(body: &Expr, params: &[String], tag: u64) -> Expr {
             Expr::Quote(inner) => {
                 Expr::Quote(Box::new(walk(inner, renames, params, tag, depth + 1)))
             }
+            // A backtick's holes follow the body's renames exactly as a
+            // template's do, so `,k` over a name this body bound captures that
+            // binding and not a stranger's.
+            Expr::Quasi(inner) => {
+                Expr::Quasi(Box::new(walk(inner, renames, params, tag, depth + 1)))
+            }
+            Expr::Close(items) => Expr::Close(list(items)),
+            Expr::Items(items) => Expr::Items(list(items)),
+            Expr::Rescue { body, fallback } => Expr::Rescue {
+                body: boxed(body),
+                fallback: boxed(fallback),
+            },
             Expr::Symbol(name) => match renames.get(name) {
                 Some(fresh) => Expr::Symbol(fresh.clone()),
                 None => expr.clone(),
@@ -847,6 +863,81 @@ fn freshen(body: &Expr, params: &[String], tag: u64) -> Expr {
 
 mod numeric;
 
+/// Text held as a value: `'"…"`, which answers and interpolates as its
+/// characters and never fires.
+fn held(text: String) -> Expr {
+    Expr::Quote(Box::new(Expr::Prompt(text)))
+}
+
+/// The enumerated items of an answer, as `?#` reads them.
+///
+/// Deterministic and documented, because a program's cost and meaning both
+/// depend on it:
+///
+/// 1. When any line opens with an item marker — `-`, `*`, `+` or `•` and a
+///    space; `1.` `1)` or `(1)` and a space — the items are those lines, the
+///    marker removed. An unmarked line after a marked one continues it; an
+///    unmarked line before the first marker is a preamble and is dropped.
+/// 2. Otherwise every non-blank line is an item.
+///
+/// Surrounding whitespace is trimmed and empty items are dropped, so an empty
+/// answer reads as `'()`.
+pub(crate) fn read_items(text: &str) -> Vec<String> {
+    fn marker(line: &str) -> Option<&str> {
+        for bullet in ["- ", "* ", "+ ", "• "] {
+            if let Some(rest) = line.strip_prefix(bullet) {
+                return Some(rest);
+            }
+        }
+        let digits = line.chars().take_while(char::is_ascii_digit).count();
+        if digits > 0 && digits < 4 {
+            let rest = &line[digits..];
+            for close in [". ", ") "] {
+                if let Some(item) = rest.strip_prefix(close) {
+                    return Some(item);
+                }
+            }
+        }
+        if let Some(inner) = line.strip_prefix('(') {
+            let digits = inner.chars().take_while(char::is_ascii_digit).count();
+            if digits > 0 && digits < 4 {
+                if let Some(item) = inner[digits..].strip_prefix(") ") {
+                    return Some(item);
+                }
+            }
+        }
+        None
+    }
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let marked = lines.iter().any(|line| marker(line).is_some());
+    let mut items: Vec<String> = Vec::new();
+    if marked {
+        let mut open = false;
+        for line in lines {
+            if let Some(item) = marker(line) {
+                items.push(item.trim().to_string());
+                open = true;
+            } else if line.is_empty() {
+                // A blank line ends an item; the next unmarked line is prose.
+                open = false;
+            } else if open {
+                if let Some(last) = items.last_mut() {
+                    last.push(' ');
+                    last.push_str(line);
+                }
+            }
+        }
+    } else {
+        items = lines
+            .into_iter()
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect();
+    }
+    items.retain(|item| !item.is_empty());
+    items
+}
+
 /// Resolve a `,name` selector against a macro's arguments, if it names one.
 ///
 /// A `,name` selector has two readings and they layer rather than compete: at
@@ -918,6 +1009,15 @@ pub(crate) fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr
         // A quote is an expansion boundary. Only explicit unquotes inside it
         // may see the macro's bindings.
         Expr::Prompt(_) | Expr::Quote(_) | Expr::Import { .. } | Expr::Ask => expr.clone(),
+        // A backtick is not a boundary to a macro's own parameters: its `,`
+        // holes that name one are filled now, and the rest wait for the run.
+        Expr::Quasi(inner) => Expr::Quasi(Box::new(fill_holes(inner, bindings))),
+        Expr::Close(items) => Expr::Close(items.iter().map(|e| substitute(e, bindings)).collect()),
+        Expr::Items(items) => Expr::Items(items.iter().map(|e| substitute(e, bindings)).collect()),
+        Expr::Rescue { body, fallback } => Expr::Rescue {
+            body: Box::new(substitute(body, bindings)),
+            fallback: Box::new(substitute(fallback, bindings)),
+        },
         Expr::Model { selector, body } => Expr::Model {
             selector: routed_selector(selector, bindings),
             body: Box::new(substitute(body, bindings)),
@@ -1053,6 +1153,25 @@ pub(crate) fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr
 /// quotes remain syntax and require a corresponding nested unquote.
 #[allow(clippy::too_many_lines)]
 fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -> Expr {
+    expand_quoted_with(expr, bindings, depth, false)
+}
+
+/// Fill a backtick's holes: every `,name` at its own level whose name is in
+/// `bindings` is replaced, and every other `,name` is KEPT, for a macro or a
+/// lambda's own parameters to fill later. Unlike a macro template, a
+/// backtick reaches through nested `'` quotes — capture is the point of it —
+/// and stops only at a nested backtick, which owns its own holes.
+pub(crate) fn fill_holes(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
+    expand_quoted_with(expr, bindings, 0, true)
+}
+
+#[allow(clippy::too_many_lines)]
+fn expand_quoted_with(
+    expr: &Expr,
+    bindings: &BTreeMap<String, Expr>,
+    depth: usize,
+    keep: bool,
+) -> Expr {
     if crate::category::is_categorical_template(expr) {
         return expr.clone();
     }
@@ -1061,36 +1180,82 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
         Expr::Numeric(items) => Expr::Numeric(
             items
                 .iter()
-                .map(|item| expand_quoted(item, bindings, depth))
+                .map(|item| expand_quoted_with(item, bindings, depth, keep))
                 .collect(),
         ),
         Expr::Meta(items) => Expr::Meta(
             items
                 .iter()
-                .map(|item| expand_quoted(item, bindings, depth))
+                .map(|item| expand_quoted_with(item, bindings, depth, keep))
                 .collect(),
         ),
         Expr::Supersede { topic, body } => Expr::Supersede {
-            topic: Box::new(expand_quoted(topic, bindings, depth)),
-            body: Box::new(expand_quoted(body, bindings, depth)),
+            topic: Box::new(expand_quoted_with(topic, bindings, depth, keep)),
+            body: Box::new(expand_quoted_with(body, bindings, depth, keep)),
         },
         Expr::Invariant { check, body } => Expr::Invariant {
-            check: Box::new(expand_quoted(check, bindings, depth)),
-            body: Box::new(expand_quoted(body, bindings, depth)),
+            check: Box::new(expand_quoted_with(check, bindings, depth, keep)),
+            body: Box::new(expand_quoted_with(body, bindings, depth, keep)),
         },
         Expr::Program(forms) => Expr::Program(
             forms
                 .iter()
-                .map(|form| expand_quoted(form, bindings, depth))
+                .map(|form| expand_quoted_with(form, bindings, depth, keep))
                 .collect(),
         ),
-        Expr::Unquote(inner) if depth == 0 => substitute(inner, bindings),
-        Expr::Unquote(inner) => Expr::Unquote(Box::new(expand_quoted(inner, bindings, depth - 1))),
-        Expr::Quote(inner) => Expr::Quote(Box::new(expand_quoted(inner, bindings, depth + 1))),
-        Expr::Invert(inner) => Expr::Invert(Box::new(expand_quoted(inner, bindings, depth))),
-        Expr::Dream(inner) => Expr::Dream(Box::new(expand_quoted(inner, bindings, depth))),
-        Expr::Thought(inner) => Expr::Thought(Box::new(expand_quoted(inner, bindings, depth))),
-        Expr::Unthought(inner) => Expr::Unthought(Box::new(expand_quoted(inner, bindings, depth))),
+        Expr::Unquote(inner) if depth == 0 => match inner.as_ref() {
+            // A hole nothing fills yet stays a hole.
+            Expr::Symbol(name) if keep && !bindings.contains_key(name) => expr.clone(),
+            _ => substitute(inner, bindings),
+        },
+        Expr::Unquote(inner) => Expr::Unquote(Box::new(expand_quoted_with(
+            inner,
+            bindings,
+            depth - 1,
+            keep,
+        ))),
+        // Under a backtick a nested `'` is data the backtick still reaches
+        // into; under a template it is a level of its own.
+        Expr::Quote(inner) => Expr::Quote(Box::new(expand_quoted_with(
+            inner,
+            bindings,
+            if keep { depth } else { depth + 1 },
+            keep,
+        ))),
+        Expr::Quasi(inner) => Expr::Quasi(Box::new(expand_quoted_with(
+            inner,
+            bindings,
+            depth + 1,
+            keep,
+        ))),
+        Expr::Close(items) => Expr::Close(
+            items
+                .iter()
+                .map(|item| expand_quoted_with(item, bindings, depth, keep))
+                .collect(),
+        ),
+        Expr::Items(items) => Expr::Items(
+            items
+                .iter()
+                .map(|item| expand_quoted_with(item, bindings, depth, keep))
+                .collect(),
+        ),
+        Expr::Rescue { body, fallback } => Expr::Rescue {
+            body: Box::new(expand_quoted_with(body, bindings, depth, keep)),
+            fallback: Box::new(expand_quoted_with(fallback, bindings, depth, keep)),
+        },
+        Expr::Invert(inner) => {
+            Expr::Invert(Box::new(expand_quoted_with(inner, bindings, depth, keep)))
+        }
+        Expr::Dream(inner) => {
+            Expr::Dream(Box::new(expand_quoted_with(inner, bindings, depth, keep)))
+        }
+        Expr::Thought(inner) => {
+            Expr::Thought(Box::new(expand_quoted_with(inner, bindings, depth, keep)))
+        }
+        Expr::Unthought(inner) => {
+            Expr::Unthought(Box::new(expand_quoted_with(inner, bindings, depth, keep)))
+        }
         Expr::Effort { level, body } => Expr::Effort {
             // Only at depth zero, as with a selector: a rung inside a nested
             // quote belongs to the template being produced, not to this
@@ -1100,12 +1265,12 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
             } else {
                 level.clone()
             },
-            body: Box::new(expand_quoted(body, bindings, depth)),
+            body: Box::new(expand_quoted_with(body, bindings, depth, keep)),
         },
         Expr::Bind { name, value, body } => Expr::Bind {
             name: name.clone(),
-            value: Box::new(expand_quoted(value, bindings, depth)),
-            body: Box::new(expand_quoted(body, bindings, depth)),
+            value: Box::new(expand_quoted_with(value, bindings, depth, keep)),
+            body: Box::new(expand_quoted_with(body, bindings, depth, keep)),
         },
         Expr::Prompt(_) | Expr::Symbol(_) | Expr::Import { .. } | Expr::Ask => expr.clone(),
         Expr::Model { selector, body } => Expr::Model {
@@ -1116,49 +1281,49 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
             } else {
                 selector.clone()
             },
-            body: Box::new(expand_quoted(body, bindings, depth)),
+            body: Box::new(expand_quoted_with(body, bindings, depth, keep)),
         },
         Expr::Compose(items) => Expr::Compose(
             items
                 .iter()
-                .map(|item| expand_quoted(item, bindings, depth))
+                .map(|item| expand_quoted_with(item, bindings, depth, keep))
                 .collect(),
         ),
         Expr::Imaginary(items) => Expr::Imaginary(
             items
                 .iter()
-                .map(|item| expand_quoted(item, bindings, depth))
+                .map(|item| expand_quoted_with(item, bindings, depth, keep))
                 .collect(),
         ),
         Expr::Concat(items) => Expr::Concat(
             items
                 .iter()
-                .map(|item| expand_quoted(item, bindings, depth))
+                .map(|item| expand_quoted_with(item, bindings, depth, keep))
                 .collect(),
         ),
         Expr::Flashback(items) => Expr::Flashback(
             items
                 .iter()
-                .map(|item| expand_quoted(item, bindings, depth))
+                .map(|item| expand_quoted_with(item, bindings, depth, keep))
                 .collect(),
         ),
         Expr::ContextSearch(items) => Expr::ContextSearch(
             items
                 .iter()
-                .map(|item| expand_quoted(item, bindings, depth))
+                .map(|item| expand_quoted_with(item, bindings, depth, keep))
                 .collect(),
         ),
         Expr::ContextSelect(items) => Expr::ContextSelect(
             items
                 .iter()
-                .map(|item| expand_quoted(item, bindings, depth))
+                .map(|item| expand_quoted_with(item, bindings, depth, keep))
                 .collect(),
         ),
         Expr::Square { mediator, branches } => Expr::Square {
-            mediator: Box::new(expand_quoted(mediator, bindings, depth)),
+            mediator: Box::new(expand_quoted_with(mediator, bindings, depth, keep)),
             branches: branches
                 .iter()
-                .map(|branch| expand_quoted(branch, bindings, depth))
+                .map(|branch| expand_quoted_with(branch, bindings, depth, keep))
                 .collect(),
         },
         Expr::Conditional {
@@ -1166,34 +1331,34 @@ fn expand_quoted(expr: &Expr, bindings: &BTreeMap<String, Expr>, depth: usize) -
             when_yes,
             when_no,
         } => Expr::Conditional {
-            condition: Box::new(expand_quoted(condition, bindings, depth)),
-            when_yes: Box::new(expand_quoted(when_yes, bindings, depth)),
-            when_no: Box::new(expand_quoted(when_no, bindings, depth)),
+            condition: Box::new(expand_quoted_with(condition, bindings, depth, keep)),
+            when_yes: Box::new(expand_quoted_with(when_yes, bindings, depth, keep)),
+            when_no: Box::new(expand_quoted_with(when_no, bindings, depth, keep)),
         },
         Expr::Forward(a, b) => Expr::Forward(
-            Box::new(expand_quoted(a, bindings, depth)),
-            Box::new(expand_quoted(b, bindings, depth)),
+            Box::new(expand_quoted_with(a, bindings, depth, keep)),
+            Box::new(expand_quoted_with(b, bindings, depth, keep)),
         ),
         Expr::Backflow(a, b) => Expr::Backflow(
-            Box::new(expand_quoted(a, bindings, depth)),
-            Box::new(expand_quoted(b, bindings, depth)),
+            Box::new(expand_quoted_with(a, bindings, depth, keep)),
+            Box::new(expand_quoted_with(b, bindings, depth, keep)),
         ),
         Expr::Identity => Expr::Identity,
         Expr::Function { name, params, body } => Expr::Function {
             name: name.clone(),
             params: params.clone(),
-            body: Box::new(expand_quoted(body, bindings, depth)),
+            body: Box::new(expand_quoted_with(body, bindings, depth, keep)),
         },
-        Expr::Load(path) => Expr::Load(Box::new(expand_quoted(path, bindings, depth))),
+        Expr::Load(path) => Expr::Load(Box::new(expand_quoted_with(path, bindings, depth, keep))),
         Expr::Context { context, body } => Expr::Context {
-            context: Box::new(expand_quoted(context, bindings, depth)),
-            body: Box::new(expand_quoted(body, bindings, depth)),
+            context: Box::new(expand_quoted_with(context, bindings, depth, keep)),
+            body: Box::new(expand_quoted_with(body, bindings, depth, keep)),
         },
         Expr::Call { name, args } => Expr::Call {
             name: name.clone(),
             args: args
                 .iter()
-                .map(|arg| expand_quoted(arg, bindings, depth))
+                .map(|arg| expand_quoted_with(arg, bindings, depth, keep))
                 .collect(),
         },
     }
@@ -1268,7 +1433,13 @@ pub(crate) fn normalize(expr: Expr) -> Expr {
         // already stripped the body's own quote before normalizing, so what
         // is left here is a list a program will hold — and normalizing it
         // would turn `'(1 2 3)` back into a call to `1`.
-        quoted @ Expr::Quote(_) => quoted,
+        quoted @ (Expr::Quote(_) | Expr::Quasi(_)) => quoted,
+        Expr::Close(items) => Expr::Close(items.into_iter().map(normalize).collect()),
+        Expr::Items(items) => Expr::Items(items.into_iter().map(normalize).collect()),
+        Expr::Rescue { body, fallback } => Expr::Rescue {
+            body: Box::new(normalize(*body)),
+            fallback: Box::new(normalize(*fallback)),
+        },
         Expr::Unquote(inner) => Expr::Unquote(Box::new(normalize(*inner))),
         Expr::Invert(inner) => Expr::Invert(Box::new(normalize(*inner))),
         Expr::Dream(inner) => Expr::Dream(Box::new(normalize(*inner))),
@@ -1731,6 +1902,30 @@ pub enum ExecutionEvent {
     },
     /// A typed runtime problem occurred.
     Diagnostic(RuntimeDiagnostic),
+    /// A `(</> A)` closed its boundary.
+    Closed {
+        /// What it closed with, rendered, or `None` for a bare `(</>)` stop.
+        answer: Option<String>,
+    },
+    /// A `(%? A B)` is about to run its attempt.
+    ///
+    /// Paired with exactly one [`ExecutionEvent::AttemptKept`] or
+    /// [`ExecutionEvent::Rescued`], and nested the way the forms nest — so a
+    /// host whose oracle keeps state (a planner, a transaction) can take a
+    /// snapshot here and restore it when the attempt is rescued, making the
+    /// failed attempt leave nothing behind.
+    AttemptStarted,
+    /// The attempt answered — or closed, or was refused by an invariant — and
+    /// its answer stands; the repair did not run.
+    AttemptKept,
+    /// A `(%? A B)` caught its attempt's failure and ran the repair.
+    ///
+    /// The caught diagnostics leave the run's diagnostics — they were handled —
+    /// and are carried here instead, so the trace still shows every one.
+    Rescued {
+        /// Each caught diagnostic, rendered, in the order it was raised.
+        diagnostics: Vec<String>,
+    },
 }
 
 #[cfg(test)]
@@ -2711,6 +2906,11 @@ struct BranchOutcome {
     /// Marks a branch made inside an imaginary space, already committed.
     imagined: Vec<String>,
     module_cache: BTreeMap<ModuleName, (u64, Functions)>,
+    /// A close the branch made that no space inside it caught.
+    // Outer: whether a close happened. Inner: what it closed with — a bare
+    // `(</>)` closes with nothing, which is not the same as not closing.
+    #[allow(clippy::option_option)]
+    closing: Option<Option<Value>>,
 }
 
 struct Engine<'a> {
@@ -2794,6 +2994,17 @@ struct Engine<'a> {
     /// TRACE rather than from its producer's value — so a refused inner arrow
     /// still fed the stage after it. Nothing short of a flag reaches that.
     broken: bool,
+    /// Set when a `(</> A)` has closed, holding what it closed with, and taken
+    /// by the boundary it closes: the innermost imaginary space, or the run.
+    ///
+    /// A flag for the same reason `broken` is one: a close has to stop every
+    /// form between it and its boundary, and the forms that would run next are
+    /// scattered over the Rust stack rather than lined up in one loop.
+    ///
+    /// Two levels on purpose: whether a close happened, and what it closed
+    /// with — a bare `(</>)` closes with nothing, which is not not closing.
+    #[allow(clippy::option_option)]
+    closing: Option<Option<Value>>,
     /// The invariants holding over the form being run, outermost first.
     ///
     /// Emptied while a check itself runs: an invariant that applied inside its
@@ -2850,6 +3061,12 @@ impl Engine<'_> {
     }
 
     fn diagnose(&mut self, diagnostic: RuntimeDiagnostic) {
+        // Once a close is unwinding, a form that finds its operand silent is
+        // not a problem: it is being skipped. Reporting it would blame the
+        // close's own mechanism on the program.
+        if self.closing.is_some() {
+            return;
+        }
         self.record
             .context_mut()
             .append(crate::ContextOrigin::Diagnostic, &diagnostic.to_string());
@@ -3479,6 +3696,7 @@ impl Engine<'_> {
                                 signatures: branch_signatures,
                                 categorical_aliases: branch_aliases,
                                 broken: false,
+                                closing: None,
                                 invariants: branch_invariants,
                                 // A branch inside a space is still inside it,
                                 // and reads the plane its square could read.
@@ -3514,6 +3732,7 @@ impl Engine<'_> {
                                 kept: engine.kept,
                                 imagined: engine.imagined,
                                 module_cache: engine.module_cache,
+                                closing: engine.closing,
                             }
                         })
                     })
@@ -3545,6 +3764,12 @@ impl Engine<'_> {
             self.kept.extend(outcome.kept);
             self.absorb_plane(outcome.imagined);
             self.module_cache.extend(outcome.module_cache);
+            // Siblings already in flight finish, but the first close in source
+            // order is the one that closes — the same order everything else
+            // here merges in, so the answer does not depend on which thread won.
+            if self.closing.is_none() {
+                self.closing = outcome.closing;
+            }
         }
     }
 
@@ -4054,6 +4279,28 @@ impl Engine<'_> {
                     }
                 }
             }
+            "</>" => Expr::Close(operands),
+            "%?" => {
+                if operands.len() != 2 {
+                    self.diagnose(arity_error(format!(
+                        "`%?` needs exactly two operands, received {}",
+                        operands.len()
+                    )));
+                    return None;
+                }
+                let mut items = operands.into_iter();
+                Expr::Rescue {
+                    body: Box::new(items.next().expect("length checked")),
+                    fallback: Box::new(items.next().expect("length checked")),
+                }
+            }
+            "?#" => {
+                if operands.is_empty() {
+                    self.diagnose(arity_error("`?#` needs the text to read".to_string()));
+                    return None;
+                }
+                Expr::Items(operands)
+            }
             "." => {
                 if !operands.is_empty() {
                     self.diagnose(arity_error(format!(
@@ -4231,10 +4478,21 @@ impl Engine<'_> {
             // A quote contributes the text of what it quotes, by the same rule,
             // and `'<>` contributes the program. Nothing fires: quoting says
             // "this is syntax, not work", and reading syntax is not work.
+            // Held text contributes its characters, as its value is them.
             Expr::Quote(inner) => match inner.as_ref() {
                 Expr::Source => crate::syntax::format(self.root),
+                Expr::Prompt(text) => text.clone(),
                 other => crate::syntax::format(other),
             },
+            // A backtick contributes the text of what it fills to.
+            Expr::Quasi(inner) => match inner.as_ref() {
+                Expr::Source => crate::syntax::format(self.root),
+                Expr::Prompt(text) => text.clone(),
+                other => crate::syntax::format(&self.fill_from_scope(other)),
+            },
+            // Items read and renumber: the list a prompt sees is the list a
+            // program would spread, one item to a line.
+            Expr::Items(items) => self.items_text(items, functions),
             Expr::Concat(items) => items
                 .iter()
                 .map(|item| self.interpolate(item, functions))
@@ -4653,7 +4911,12 @@ impl Engine<'_> {
                 other => other,
             };
             match self.list_operand(inner) {
-                Some(items) => out.extend(items),
+                // A spread element stands where it would have been written, so
+                // it reads as written there: `(worker x)` in branch position is
+                // a call. A list is stored unapplied — `'(1 2 3)` must not call
+                // `1` — and this is the one place its elements become branches,
+                // so this is where the application reading is restored.
+                Some(items) => out.extend(items.into_iter().map(normalize)),
                 None => out.push(operand.clone()),
             }
         }
@@ -4677,6 +4940,29 @@ impl Engine<'_> {
                 Expr::Source => self.root.clone(),
                 other => other.clone(),
             },
+            Expr::Quasi(inner) => self.fill_from_scope(inner),
+            // `?#` denotes a list without running anything, so it can be
+            // spread where it is written — when what it reads is plain text or
+            // a name. Anything that would have to be interpolated through a
+            // macro is bound with `=` first, which runs it once.
+            Expr::Items(items) => {
+                let mut text = String::new();
+                for item in items {
+                    match item {
+                        Expr::Prompt(part) => text.push_str(part),
+                        Expr::Quote(inner) => match inner.as_ref() {
+                            Expr::Prompt(part) => text.push_str(part),
+                            _ => return None,
+                        },
+                        Expr::Symbol(name) => match self.ports.get(name) {
+                            Some(value) => text.push_str(&value.render()),
+                            None => text.push_str(name),
+                        },
+                        _ => return None,
+                    }
+                }
+                return Some(read_items(&text).into_iter().map(held).collect());
+            }
             Expr::Symbol(name) => match self.ports.get(name)? {
                 Value::Syntax(program) => program.as_ref().clone(),
                 Value::Text(_) | Value::Context(_) => return None,
@@ -4689,6 +4975,296 @@ impl Engine<'_> {
             Expr::Compose(items) => Some(items),
             _ => None,
         }
+    }
+
+    // The four forms below are written as methods of their own, and kept out
+    // of line, for the reason `Value` is boxed: every form that recurses does
+    // so through `run_form`, so each byte its frame holds is multiplied by the
+    // nesting depth, and `(-> <> "…")` recursing to the expansion budget has
+    // to fit on the smallest stack a host is likely to give.
+
+    /// `{ … }` — an imaginary space. Out of line for the same reason as
+    /// `run_closing_forms`: it holds a snapshot of the record, and `run_form`'s
+    /// frame is paid once per level of nesting.
+    #[inline(never)]
+    fn run_imaginary(
+        &mut self,
+        expr: &Expr,
+        items: &[Expr],
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &Functions,
+    ) -> NodeResult {
+        let snapshot = self.record.clone();
+        let dreams = self.kept.len();
+        // What earlier spaces marked is readable here, and only here.
+        // This is what keeps a space from being amnesiac: without it,
+        // three explorations of one subject explore the same dead
+        // ends three times, because the record that would have told
+        // the second one is exactly the record a space discards.
+        //
+        // Injected into the working copy, which is thrown away on the
+        // way out, so the plane never becomes real evidence. Lines
+        // already present are skipped: a nested space inherits its
+        // parent's working record, which may already hold them.
+        for line in &self.imagined {
+            if !self.record.holds(line) {
+                self.record.append_evidence(line);
+            }
+        }
+        let marks = self.staged.len();
+        self.imaginary += 1;
+        let result = self.run_compose(expr, items, abstraction, input, functions);
+        self.imaginary -= 1;
+        // A space is the boundary a `</>` inside it closes: what it
+        // closed with is the space's answer, and the space's own
+        // continuation runs as usual.
+        let result = match self.closing.take() {
+            Some(closed) => NodeResult {
+                concept: result.concept,
+                output: closed,
+            },
+            None => result,
+        };
+        // Archive every observed output, with imaginary provenance, while
+        // restoring the calculus's accepted evidence exactly as before.
+        let context = std::mem::take(self.record.context_mut());
+        *self.record = snapshot;
+        *self.record.context_mut() = context;
+        // A dream inside a space cannot reach the run: a mark made in
+        // something that did not happen must not outlive the run it
+        // did not happen in. It reaches the PLANE instead, committed
+        // here rather than when it was made, so the space that made it
+        // cannot read it back and double it — its own record already
+        // holds that answer.
+        self.kept.truncate(dreams);
+        let committed: Vec<String> = self.staged.drain(marks..).collect();
+        // An enclosing space is still open, and it read the plane when
+        // IT opened — before this space existed. Without this it would
+        // be the one place unable to see its own child's finding,
+        // while a later sibling saw it. Injecting here makes the rule
+        // uniform: a mark is readable by everything imaginary that
+        // runs after the space that made it closed.
+        if self.imaginary > 0 {
+            for line in &committed {
+                if !self.record.holds(line) {
+                    self.record.append_evidence(line);
+                }
+            }
+        }
+        self.imagined.extend(committed);
+        if let Some(answer) = result.text() {
+            if !answer.trim().eq_ignore_ascii_case("nothing") {
+                self.record.append_evidence(&answer);
+                let origin = if self.imaginary == 0 {
+                    crate::ContextOrigin::Output
+                } else {
+                    crate::ContextOrigin::ImaginedOutput
+                };
+                self.record.context_mut().append(origin, &answer);
+            }
+        }
+        result
+    }
+
+    /// Dispatch for held text and the four forms that close the language's
+    /// control and data gaps.
+    ///
+    /// One call site in `run_form` rather than five, and never inlined: every
+    /// form that recurses does so through `run_form`, an unoptimised build
+    /// gives each arm's temporaries a stack slot of their own, and each byte
+    /// of that frame is multiplied by the nesting depth — `(-> <> "…")` has to
+    /// reach the nesting limit on the smallest stack a host is likely to give.
+    #[inline(never)]
+    fn run_closing_forms(
+        &mut self,
+        expr: &Expr,
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &mut Functions,
+    ) -> NodeResult {
+        match expr {
+            Expr::Quote(inner) => match inner.as_ref() {
+                Expr::Prompt(text) => self.run_held(expr, text, abstraction),
+                _ => silent(eval(expr, self.record)),
+            },
+            Expr::Quasi(inner) => self.run_quasi(expr, inner),
+            Expr::Close(items) => self.run_close(expr, items, abstraction, input, functions),
+            Expr::Rescue { body, fallback } => {
+                self.run_rescue(body, fallback, abstraction, input, functions)
+            }
+            Expr::Items(items) => self.run_items(expr, items, abstraction, functions),
+            _ => silent(eval(expr, self.record)),
+        }
+    }
+
+    /// `(?# A …)` interpolated: the items renumbered one per line, so the list a
+    /// prompt sees is the list a program would spread.
+    #[inline(never)]
+    fn items_text(&mut self, items: &[Expr], functions: &Functions) -> String {
+        let text: String = items
+            .iter()
+            .map(|item| self.interpolate(item, functions))
+            .collect();
+        read_items(&text)
+            .iter()
+            .enumerate()
+            .map(|(index, item)| format!("{}. {item}", index + 1))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// `'"…"` executed: held text answers its characters, traced like a bound
+    /// name so a mediator over held items reads them as `RESULT` blocks.
+    #[inline(never)]
+    fn run_held(&mut self, expr: &Expr, text: &str, abstraction: usize) -> NodeResult {
+        self.trace.push(Firing {
+            agent: format!("' held text · abstraction {abstraction}"),
+            prompt: String::new(),
+            answer: Some(text.to_string()),
+            abstraction,
+        });
+        NodeResult::spoke(eval(expr, self.record), text)
+    }
+
+    /// `` `A `` executed: syntax with its holes filled from the names in scope.
+    #[inline(never)]
+    fn run_quasi(&mut self, expr: &Expr, inner: &Expr) -> NodeResult {
+        let filled = match inner {
+            Expr::Source => self.root.clone(),
+            other => self.fill_from_scope(other),
+        };
+        NodeResult {
+            concept: eval(expr, self.record),
+            output: Some(Value::syntax(filled)),
+        }
+    }
+
+    /// `(</> A …)`: run the operands as a group would, then close the boundary
+    /// with their answer. The boundary takes the value; this form's own answer
+    /// is only what a caller mid-unwind would see, and nothing reads it.
+    #[inline(never)]
+    fn run_close(
+        &mut self,
+        expr: &Expr,
+        items: &[Expr],
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &Functions,
+    ) -> NodeResult {
+        let result = if items.is_empty() {
+            silent(eval(expr, self.record))
+        } else {
+            self.run_compose(expr, items, abstraction, input, functions)
+        };
+        // An inner close already won; this one never ran to its end.
+        if self.closing.is_none() {
+            self.emit(ExecutionEvent::Closed {
+                answer: result.output.as_ref().map(Value::render),
+            });
+            self.closing = Some(result.output.clone());
+        }
+        result
+    }
+
+    /// `(%? A B)`: A, or B given A's failure.
+    #[inline(never)]
+    fn run_rescue(
+        &mut self,
+        body: &Expr,
+        fallback: &Expr,
+        abstraction: usize,
+        input: Option<&str>,
+        functions: &mut Functions,
+    ) -> NodeResult {
+        let mark = self.diagnostics.len();
+        self.emit(ExecutionEvent::AttemptStarted);
+        let attempt = self.run_node(body, abstraction, input, functions);
+        // A close or a refused invariant is not a failure to repair: both are
+        // the program meaning to stop.
+        if self.closing.is_some() || self.broken {
+            self.emit(ExecutionEvent::AttemptKept);
+            return attempt;
+        }
+        let answered = attempt.output.as_ref().is_some_and(|value| match value {
+            Value::Text(text) => {
+                let text = text.trim();
+                !text.is_empty() && !text.eq_ignore_ascii_case("nothing")
+            }
+            Value::Syntax(_) | Value::Context(_) => true,
+        });
+        if answered {
+            self.emit(ExecutionEvent::AttemptKept);
+            return attempt;
+        }
+        let caught: Vec<String> = self
+            .diagnostics
+            .drain(mark..)
+            .map(|diagnostic| diagnostic.to_string())
+            .collect();
+        self.emit(ExecutionEvent::Rescued {
+            diagnostics: caught.clone(),
+        });
+        // With a diagnostic, the repair reads what went wrong. Without one the
+        // attempt simply declined, and the repair receives what the attempt was
+        // given — so `(%? (.) seed)` reads "the value I was handed, or the seed"
+        // with no text of the runtime's own appended to the seed's prompt.
+        if caught.is_empty() {
+            return self.run_node(fallback, abstraction, input, functions);
+        }
+        let failure = caught.join("\n");
+        self.run_node(fallback, abstraction, Some(&failure), functions)
+    }
+
+    /// `(?# A …)`: the items of an answer, as a list of held text. Traced like
+    /// a flashback — a read, with no prompt and no cost.
+    #[inline(never)]
+    fn run_items(
+        &mut self,
+        expr: &Expr,
+        items: &[Expr],
+        abstraction: usize,
+        functions: &Functions,
+    ) -> NodeResult {
+        let text: String = items
+            .iter()
+            .map(|item| self.interpolate(item, functions))
+            .collect();
+        let found = read_items(&text);
+        let value = Value::syntax(Expr::Compose(found.into_iter().map(held).collect()));
+        let firing = Firing {
+            agent: format!("?# items · abstraction {abstraction}"),
+            prompt: String::new(),
+            answer: Some(value.render()),
+            abstraction,
+        };
+        self.emit(ExecutionEvent::PromptFinished(firing.clone()));
+        self.trace.push(firing);
+        NodeResult {
+            concept: eval(expr, self.record),
+            output: Some(value),
+        }
+    }
+
+    /// Fill a backtick's holes from the names in scope.
+    ///
+    /// Syntax splices as itself. Text arrives as held text `'"…"` — it may
+    /// fill a hole, and it never becomes structure. A name bound to nothing
+    /// stays a hole.
+    fn fill_from_scope(&self, expr: &Expr) -> Expr {
+        let bindings: BTreeMap<String, Expr> = self
+            .ports
+            .iter()
+            .map(|(name, value)| {
+                let hole = match value {
+                    Value::Syntax(program) => program.as_ref().clone(),
+                    Value::Text(text) => held(text.clone()),
+                    Value::Context(selection) => held(selection.render(crate::FLASHBACK_CHARS)),
+                };
+                (name.clone(), hole)
+            })
+            .collect();
+        fill_holes(expr, &bindings)
     }
 
     /// The model a `,name` route resolves to.
@@ -4865,7 +5441,7 @@ impl Engine<'_> {
         // Once a rule has refused an edge, the rest of its scope does not run.
         // Checked here rather than at each form: this is the one door every
         // form goes through.
-        if self.broken {
+        if self.broken || self.closing.is_some() {
             return silent(eval(expr, self.record));
         }
         let mut here;
@@ -5209,6 +5785,10 @@ impl Engine<'_> {
             // `'A`. Otherwise every use would have to unwrap a wrapper the
             // program can already see, and `(= p '(…) (p))` would run a quote
             // instead of a program.
+            // Held text, `'"…"`: see `run_held`.
+            Expr::Quote(inner) if matches!(inner.as_ref(), Expr::Prompt(_)) => {
+                self.run_closing_forms(expr, abstraction, input, functions)
+            }
             Expr::Quote(inner) => {
                 // `'<>` is the program as DATA. `<>` alone runs — that is the
                 // sight half of the God Agent and what makes a self-driving
@@ -5216,12 +5796,26 @@ impl Engine<'_> {
                 // which is exactly the distinction `'` already draws.
                 let quoted = match inner.as_ref() {
                     Expr::Source => self.root.clone(),
+                    // `'"…"` is HELD TEXT: a prompt that is not asked. A
+                    // prompt's syntax is its characters — there is nothing
+                    // structural in it to hold — so the quote answers them,
+                    // and they can flow, interpolate and be judged without
+                    // ever firing. This is the element `?#` builds its lists
+                    // from and what a backtick fills a text hole with.
+                    // It is traced like a bound name is, with no prompt and no
+                    // cost, because it is an answer: a mediator over held items
+                    // reads them as its RESULT blocks.
                     other => other.clone(),
                 };
                 NodeResult {
                     concept: eval(expr, self.record),
                     output: Some(Value::syntax(quoted)),
                 }
+            }
+            // `` `A ``, `(</> …)`, `(%? A B)`, `(?# …)` and held text `'"…"`:
+            // one call site, out of line — see `run_closing_forms`.
+            Expr::Quasi(_) | Expr::Close(_) | Expr::Rescue { .. } | Expr::Items(_) => {
+                self.run_closing_forms(expr, abstraction, input, functions)
             }
             // A NUMERAL answers with its own figures. Every other bare symbol
             // stays silent, as it always has.
@@ -5415,68 +6009,7 @@ impl Engine<'_> {
             // The work still happened. Every firing inside is in the trace,
             // because a run must show what it speculated as plainly as what it
             // concluded — a space suppresses evidence, never observability.
-            Expr::Imaginary(items) => {
-                let snapshot = self.record.clone();
-                let dreams = self.kept.len();
-                // What earlier spaces marked is readable here, and only here.
-                // This is what keeps a space from being amnesiac: without it,
-                // three explorations of one subject explore the same dead
-                // ends three times, because the record that would have told
-                // the second one is exactly the record a space discards.
-                //
-                // Injected into the working copy, which is thrown away on the
-                // way out, so the plane never becomes real evidence. Lines
-                // already present are skipped: a nested space inherits its
-                // parent's working record, which may already hold them.
-                for line in &self.imagined {
-                    if !self.record.holds(line) {
-                        self.record.append_evidence(line);
-                    }
-                }
-                let marks = self.staged.len();
-                self.imaginary += 1;
-                let result = self.run_compose(expr, items, abstraction, input, functions);
-                self.imaginary -= 1;
-                // Archive every observed output, with imaginary provenance, while
-                // restoring the calculus's accepted evidence exactly as before.
-                let context = std::mem::take(self.record.context_mut());
-                *self.record = snapshot;
-                *self.record.context_mut() = context;
-                // A dream inside a space cannot reach the run: a mark made in
-                // something that did not happen must not outlive the run it
-                // did not happen in. It reaches the PLANE instead, committed
-                // here rather than when it was made, so the space that made it
-                // cannot read it back and double it — its own record already
-                // holds that answer.
-                self.kept.truncate(dreams);
-                let committed: Vec<String> = self.staged.drain(marks..).collect();
-                // An enclosing space is still open, and it read the plane when
-                // IT opened — before this space existed. Without this it would
-                // be the one place unable to see its own child's finding,
-                // while a later sibling saw it. Injecting here makes the rule
-                // uniform: a mark is readable by everything imaginary that
-                // runs after the space that made it closed.
-                if self.imaginary > 0 {
-                    for line in &committed {
-                        if !self.record.holds(line) {
-                            self.record.append_evidence(line);
-                        }
-                    }
-                }
-                self.imagined.extend(committed);
-                if let Some(answer) = result.text() {
-                    if !answer.trim().eq_ignore_ascii_case("nothing") {
-                        self.record.append_evidence(&answer);
-                        let origin = if self.imaginary == 0 {
-                            crate::ContextOrigin::Output
-                        } else {
-                            crate::ContextOrigin::ImaginedOutput
-                        };
-                        self.record.context_mut().append(origin, &answer);
-                    }
-                }
-                result
-            }
+            Expr::Imaginary(items) => self.run_imaginary(expr, items, abstraction, input, functions),
             Expr::Concat(items) => {
                 // `$` is the monoid operation of whatever it is given. Over text
                 // it concatenates; over quantity it adds; over LISTS it appends,
@@ -6097,6 +6630,7 @@ fn run_orchestration(
         signatures: &signatures,
         categorical_aliases: &categorical_aliases,
         broken: false,
+        closing: None,
         invariants: Vec::new(),
         scope: ExecutionScope::root(),
         model: None,
@@ -6125,7 +6659,12 @@ fn run_orchestration(
         module_cache,
         module_stack: Vec::new(),
     };
-    let result = engine.run_node(expr, 0, None, &mut Functions::new());
+    let mut result = engine.run_node(expr, 0, None, &mut Functions::new());
+    // The run is the outermost boundary: a close no space caught ends it, and
+    // what it closed with is the run's answer.
+    if let Some(closed) = engine.closing.take() {
+        result.output = closed;
+    }
     Orchestration {
         concept: result.concept,
         // The public surface stays textual. A host consumes an answer, and

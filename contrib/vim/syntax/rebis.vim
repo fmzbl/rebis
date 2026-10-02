@@ -2,8 +2,8 @@ if exists("b:current_syntax")
   finish
 endif
 
-syntax match rebisAtom /[^][(){}<>";[:space:]]\+/
-syntax match rebisOperator /\[\]\|<->\|>-<\|->\|<-\|<>\|><\|?\~\|\^/
+syntax match rebisAtom /[^][(){}<>";`[:space:]]\+/
+syntax match rebisOperator /\[\]\|<\/>\|<->\|>-<\|->\|<-\|<>\|><\|?\~\|?#\|%?\|`\|\^/
 syntax region rebisGroup transparent matchgroup=rebisParen start=/(/ end=/)/ contains=rebisAtom,rebisOperator,rebisPrompt,rebisComment,rebisGroup,rebisContext
 syntax match rebisParen /[][]\|[{}]/
 

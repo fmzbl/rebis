@@ -439,10 +439,15 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         | Expr::Imaginary(items)
         | Expr::Concat(items)
         | Expr::Meta(items)
+        | Expr::Close(items)
+        | Expr::Items(items)
         | Expr::ContextSelect(items)
         | Expr::ContextSearch(items)
         | Expr::Flashback(items) => items.iter().collect(),
-        Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => vec![inner],
+        Expr::Quote(inner) | Expr::Quasi(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => {
+            vec![inner]
+        }
+        Expr::Rescue { body, fallback } => vec![body.as_ref(), fallback.as_ref()],
         Expr::Square { mediator, branches } => {
             let mut out = Vec::with_capacity(branches.len() + 1);
             out.push(mediator.as_ref());
@@ -1375,7 +1380,9 @@ fn cost_of(expr: &Expr, ctx: &Ctx) -> Cost {
 /// each states WHY that particular form is free, and the reasons are not
 /// the same reason. Collapsing them would delete the argument and leave a
 /// list of names.
-#[allow(clippy::match_same_arms)]
+// One arm per form, like every exhaustive walk here: the length tracks the
+// language.
+#[allow(clippy::match_same_arms, clippy::too_many_lines)]
 fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32, depth: u32, expanding: &BTreeSet<String>) -> Cost {
     if kernel::is_categorical(expr) {
         return Cost::FREE;
@@ -1394,7 +1401,14 @@ fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32, depth: u32, expanding: &BTreeSet
         | Expr::Load(_) => Cost::FREE,
         // Quoted syntax is inert until it is expanded and run somewhere
         // else; charging it here would double-count the site that does.
-        Expr::Quote(_) => Cost::FREE,
+        // A quasiquote only fills holes, which is not work either.
+        Expr::Quote(_) | Expr::Quasi(_) => Cost::FREE,
+        // `?#` reads an answer's items by `$`'s interpolation rules and
+        // fires nothing, like every other reading form.
+        Expr::Items(_) => Cost::FREE,
+        // A rescue's repair runs only when its attempt answered nothing,
+        // which is not knowable here: the attempt is the floor.
+        Expr::Rescue { body, .. } => cost_at(body, ctx, weight, depth, expanding),
         // `?` recalls from the record and `+` only prefixes context —
         // neither fires on its own (`docs/SPEC.md`).
         Expr::Flashback(_) | Expr::ContextSearch(_) | Expr::ContextSelect(_) => Cost::FREE,
@@ -1438,9 +1452,17 @@ fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32, depth: u32, expanding: &BTreeSet
         // fires is not something this module should assume, and
         // under-counting is sound where over-counting is not.
         Expr::Invariant { body, .. } => cost_at(body, ctx, weight, depth, expanding),
-        // Composition: both stages run, so both are paid for.
-        Expr::Forward(a, b) | Expr::Backflow(a, b) => cost_at(a, ctx, weight, depth, expanding)
-            .then(cost_at(b, ctx, weight, depth, expanding)),
+        // Composition: both stages run, so both are paid for — unless the
+        // stage that runs first may close its boundary, in which case the
+        // second may never run and a floor must not charge for it.
+        Expr::Forward(a, b) | Expr::Backflow(b, a) => {
+            let first = cost_at(a, ctx, weight, depth, expanding);
+            if may_close(a, ctx, &mut BTreeSet::new()) {
+                first
+            } else {
+                first.then(cost_at(b, ctx, weight, depth, expanding))
+            }
+        }
         // A product runs EVERY branch — `run_square`'s proven isolation
         // means all of them, independently — so their costs sum.
         Expr::Square { mediator, branches } => {
@@ -1456,9 +1478,16 @@ fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32, depth: u32, expanding: &BTreeSet
                 }
                 other => cost_at(other, ctx, weight, depth, expanding),
             };
-            branches.iter().fold(mediation, |total, branch| {
-                total.then(cost_at(branch, ctx, weight, depth, expanding))
-            })
+            // A branch that may close ends the square before the mediator —
+            // and, run sequentially, before the branches after it.
+            let mut total = Cost::FREE;
+            for branch in branches {
+                total = total.then(cost_at(branch, ctx, weight, depth, expanding));
+                if may_close(branch, ctx, &mut BTreeSet::new()) {
+                    return total;
+                }
+            }
+            total.then(mediation)
         }
         // A coproduct runs EXACTLY ONE branch, lazily: the floor is
         // whichever branch spends least, plus the condition that chooses.
@@ -1466,10 +1495,16 @@ fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32, depth: u32, expanding: &BTreeSet
             condition,
             when_yes,
             when_no,
-        } => cost_at(condition, ctx, weight, depth, expanding).then(
-            cost_at(when_yes, ctx, weight, depth, expanding)
-                .choose(cost_at(when_no, ctx, weight, depth, expanding)),
-        ),
+        } => {
+            let deciding = cost_at(condition, ctx, weight, depth, expanding);
+            if may_close(condition, ctx, &mut BTreeSet::new()) {
+                return deciding;
+            }
+            deciding.then(
+                cost_at(when_yes, ctx, weight, depth, expanding)
+                    .choose(cost_at(when_no, ctx, weight, depth, expanding)),
+            )
+        }
         // A call costs whatever the callee's own body provably costs. A
         // self- or mutually-recursive reference contributes nothing, which
         // keeps the floor sound (a floor may under-count; it may never
@@ -1541,9 +1576,56 @@ fn cost_at(expr: &Expr, ctx: &Ctx, weight: u32, depth: u32, expanding: &BTreeSet
             };
             cost_at(body, ctx, inner, depth, expanding)
         }
-        _ => children(expr).into_iter().fold(Cost::FREE, |total, child| {
-            total.then(cost_at(child, ctx, weight, depth, expanding))
-        }),
+        // Everything else runs its children in order. A child that may
+        // close its boundary may be the last thing that runs, so nothing
+        // after it is charged: a floor may under-count, never over-count.
+        _ => {
+            let mut total = Cost::FREE;
+            for child in children(expr) {
+                total = total.then(cost_at(child, ctx, weight, depth, expanding));
+                if may_close(child, ctx, &mut BTreeSet::new()) {
+                    break;
+                }
+            }
+            total
+        }
+    }
+}
+
+/// Could running `expr` close the boundary it sits in with `</>`?
+///
+/// An over-approximation, because it only ever REMOVES cost from a floor:
+/// saying yes when the answer is no under-counts, which is sound. So a
+/// `><` answers yes — what it writes may close — and a call answers yes
+/// when its arguments or its body might. An imaginary space answers no: it
+/// catches every close inside it, so its own continuation always runs.
+/// Quoted syntax and definitions answer no, because they do not run here.
+fn may_close(expr: &Expr, ctx: &Ctx, seen: &mut BTreeSet<String>) -> bool {
+    match expr {
+        Expr::Close(_) | Expr::Meta(_) => true,
+        Expr::Imaginary(_) | Expr::Quote(_) | Expr::Quasi(_) | Expr::Function { .. } => false,
+        Expr::Call { name, args } => {
+            if args.iter().any(|arg| may_close(arg, ctx, seen)) {
+                return true;
+            }
+            // The one operator name a flat operand list can build a close
+            // from, written as a value.
+            if name == "</>"
+                || (name == "operate"
+                    && matches!(args.first(), Some(Expr::Prompt(op)) if op == "</>"))
+            {
+                return true;
+            }
+            if !seen.insert(name.clone()) {
+                return false;
+            }
+            ctx.bodies
+                .get(name)
+                .is_some_and(|(_, body)| may_close(body, ctx, seen))
+        }
+        other => children(other)
+            .into_iter()
+            .any(|child| may_close(child, ctx, seen)),
     }
 }
 
@@ -1732,7 +1814,28 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
         | Expr::Thought(body)
         | Expr::Unthought(body)
         | Expr::Quote(body)
+        | Expr::Quasi(body)
         | Expr::Unquote(body) => infer(body, ctx),
+        // `%?` answers either what its attempt answered or what its repair
+        // did, so whatever composes after it is owed one object from both —
+        // the coproduct's promise, with the failure as the case analysis.
+        // The repair's domain is the failure it reads, not the attempt's.
+        Expr::Rescue { body, fallback } => {
+            let (domain, answered) = infer(body, ctx);
+            let (_, repaired) = infer(fallback, ctx);
+            let answered_shown = ctx.show(&answered);
+            let repaired_shown = ctx.show(&repaired);
+            if !unify(&mut ctx.subst, &answered, &repaired) {
+                let error = ctx.fail(format!(
+                    "type mismatch in `%?`: the attempt answers `{answered_shown}` but the \
+                     repair answers `{repaired_shown}` — hint: a rescue answers with one or the \
+                     other, so both must honor the same promise to whatever composes after it \
+                     (docs/CATEGORY.md)"
+                ));
+                return (domain, error);
+            }
+            (domain, answered)
+        }
         // A READ is not a wrapper. `(&: path)` answers what the source
         // CONTAINS, which is a different object from the path naming it —
         // grouping it with the pass-through wrappers typed a read as its
@@ -2772,6 +2875,7 @@ fn walk_top_level(expr: &Expr, ctx: &mut Ctx) {
         | Expr::Backflow(..)
         | Expr::Square { .. }
         | Expr::Conditional { .. }
+        | Expr::Rescue { .. }
         | Expr::Bind { .. }
         | Expr::Call { .. } => {
             infer(expr, ctx);

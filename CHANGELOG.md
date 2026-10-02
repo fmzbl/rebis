@@ -5,6 +5,30 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### Close, rescue, items and quasiquote
+
+- Add `(</> A …)`, the closing tag of `<>`: answer `A` and end the innermost
+  enclosing `{ }` space, or the run. Nothing after it inside that boundary runs;
+  it fires nothing, a close inside a macro closes the caller's boundary, and the
+  first close in source order wins a square. The cost floor stops at any form
+  that may close. Emits `ExecutionEvent::Closed`.
+- Add `(%? A B)`, rescue: when `A` answers nothing, run `B` with `A`'s
+  diagnostics as its `INPUT:`. Caught diagnostics are handled — they move from
+  the run's diagnostics to `ExecutionEvent::Rescued`. Typed as a coproduct and
+  priced at the attempt.
+- Add `(?# A …)`, items: read an answer's numbered or bulleted lines (or every
+  line) as a list of held text, firing nothing. Spreads, frames and counts like
+  any list; interpolates renumbered.
+- Add `` `A ``, quasiquote: a quote whose `,name` holes fill where it runs —
+  syntax splices, text arrives held. Written, visible lexical capture for
+  anonymous `~`. A macro parameter fills it at expansion; `'` still fills
+  nothing.
+- `'"…"` is held text: it answers and interpolates its characters and never
+  fires, and is traced so a mediator reads held items as `RESULT` blocks.
+- New `TokenKind`s `Close`, `Rescue`, `Items`, `Quasi`; `</>`, `%?` and `?#`
+  are operator values and `operate` names. The `><` authoring contexts teach
+  the four forms.
+
 ### Symbolic context memory
 
 - Add the host-neutral `memory::SymbolicMemory` API: immutable sources, exact

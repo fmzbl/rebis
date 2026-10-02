@@ -3,12 +3,11 @@
 ; One worker across caller-enumerated inputs, or several workers across one
 ; input, merged by a judge.
 ;
-; The parts are static syntax by design, and the limit is worth stating plainly
-; rather than working around: the language cannot destructure a model answer
-; into branches, so there is no macro here that splits a result into pieces. A
-; caller who wants ten inputs writes ten operands or drives the loop from the
-; host. Dynamic decomposition is honestly a host pattern, and pretending
-; otherwise would mean a combinator that lies about what it can do.
+; The parts here are static syntax: the inputs are the ones a caller wrote.
+; When the inputs are the ones a MODEL wrote — list the modules this touches —
+; reach for std/items: `?#` reads an answer's items as a list of held text, and
+; std-map-items fans one worker out per item, as wide as the list turned out to
+; be. Dynamic decomposition used to be a host pattern; it is a language one now.
 ;
 ; Structural module: no prompt text — workers, inputs, and the merge are caller
 ; parameters.

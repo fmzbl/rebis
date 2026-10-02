@@ -16,8 +16,8 @@ kaos rebis run <file-or-program>   # live, with the bound model
 Complete programs below run as-is; snippets that reference undefined names
 (`draft`, `branch-a`, …) illustrate shape and want surrounding definitions.
 
-The full token set: `(` `)` `[` `]` `{` `}` `|` `~` `#` `'` `,` `$` `?` `?~` `?<` `>` `!` `*` `=` `&` `&:`
-`+` `@` `^` `%` `/` `<>` `><` `->` `<-` `;` and the double quote. `;` starts a line comment (whitespace to the language; literal
+The full token set: `(` `)` `[` `]` `{` `}` `|` `~` `#` `'` `` ` `` `,` `$` `?` `?~` `?<` `?#` `>` `!` `*` `=` `&` `&:`
+`+` `@` `^` `%` `%?` `/` `<>` `</>` `><` `->` `<-` `;` and the double quote. `;` starts a line comment (whitespace to the language; literal
 inside quoted prompts). There are no infix operators; `/` heads a routing form, like every
 annotation on a complete expression.
 
@@ -366,6 +366,35 @@ conditional; it always runs all branches before its mediator. The embedded
 `std/control` module builds `std-if`, `std-when`, `std-unless`, and `std-guard`
 on `%`, while `std-binary` uses `$` to compose its exact-answer instruction.
 
+### `(%? attempt repair)` — rescue
+
+`%` chooses on a verdict; `%?` chooses on whether there was an answer at all.
+The attempt runs. If it answered, that is the answer and the repair never runs.
+If it answered nothing — a refused gate, an unbound value, a generator that
+wrote nonsense, a model that declined — the repair runs with the diagnostics
+the attempt raised as its `INPUT:`, so it reads the failure it is repairing.
+When the attempt declined without a diagnostic, the repair receives the input
+the attempt was given, which makes `(%? (.) seed)` the idiom for *what I was
+handed, or a seed*.
+
+```rebis
+(%? (>< "Write the migration")
+    (-> "That program failed. Write a safer one." (.)))
+(%? (% "Is this safe? 0 or 1" (ship) (hold))
+    "The safety check could not decide. Say why, then hold.")
+(%? (fragile) (.))        ; answers the failure itself, firing nothing more
+```
+
+Caught diagnostics are **handled**: they leave the run's diagnostics and are
+reported as a `Rescued` event, so the trace still shows every one and a host
+no longer counts them against the run. A `</>` or a refused `@` inside the
+attempt is not a failure — both mean *stop* — and passes straight through.
+
+Cost is readable: the attempt, plus the repair at most. The checker prices the
+floor at the attempt alone and requires both halves to answer the same object,
+since whatever composes after the rescue receives one or the other. Renders as
+`%?`.
+
 ### `~` — macro definition
 
 `(~ name (parameter …) body)` defines a named abstraction by **structural
@@ -485,8 +514,9 @@ runs it, and it applies directly in operator position like a Lisp lambda.
 |((~ (n) |([product] ,n ,n)|) 5)|      25
 ```
 
-There are **no closures**: a lambda is inert syntax carrying no environment, so
-substitute anything it needs before handing it on.
+A plain lambda carries no environment — its free names resolve where it is
+applied. To **capture**, build it with a backtick: `` `(~ (v) ($ ,k v)) ``
+fills `k` where the backtick runs, visibly.
 
 **`[same]`, `[less]` and `[more]` compare text, free.** Previously
 `([same] "a" "a")` fired both branches and answered `InvalidCondition`.
@@ -499,14 +529,55 @@ Quoted, it is data, and it is the base case a list recursion ends at.
 **Text may fill a hole in syntax; text may never become structure.** A name
 bound to text and called is an undefined macro, however much that text looks
 like a program — and a model's answer is text. That is what keeps cost readable
-with `eval` in the language: `Value::Syntax` has exactly two written
-constructors, `'` and `<>`, plus one earned one, `><`, which fires. So the
+with `eval` in the language: `Value::Syntax` has exactly three written
+constructors, `'`, `` ` `` and `<>`, plus one earned one, `><`, which fires. A
+backtick fills text holes with held text, never with operators. So the
 prompts a run can produce stay bounded by what was written plus what was paid
 for. The guarantee is enforced by which constructors exist, not by a rule you
 have to remember.
 
 Macros are looked up before bound names, so nothing written before this existed
 changes meaning.
+
+### `` ` `` — quasiquote (capture, visibly)
+
+A backtick is a quote whose `,name` holes are filled **where it runs**, from
+what those names are bound to there. Everything else about it is `'`: it fires
+nothing, answers syntax, and `` `() `` is the empty list.
+
+```rebis
+(= k "Name the subsystem"
+   (= probe `(~ (x) ($ "Investigate " ,k " for " x))
+      (probe "timeouts")))
+```
+
+`probe` is a lambda that carries `k` with it — lexical capture — and the page
+says so: every captured name is marked `,` exactly where it is used. There is no
+hidden environment, which is why Rebis can have capture without giving up cost
+readability.
+
+- A hole bound to **syntax** splices as itself.
+- A hole bound to **text** arrives as held text `'"…"` — text may fill a hole,
+  and it never becomes structure.
+- A hole that names nothing bound stays a hole, for a macro or the lambda's own
+  parameters to fill later.
+- A macro parameter fills a backtick at expansion:
+  `` (~ asker (topic) `(~ (x) ($ ,topic ": " x))) `` answers a lambda.
+
+`'` fills nothing, ever, so every program written before the backtick means what
+it meant. Renders as `` ` ``.
+
+### `'"…"` — held text
+
+A quoted prompt is **held text**: a prompt that is not asked. Executed it
+answers its characters; interpolated it contributes them without quotes; it
+never fires. It is the element `?#` builds lists from and what a backtick fills
+a text hole with, and it is how to write a literal string where a prompt would
+otherwise fire:
+
+```rebis
+(-> '"the retry queue drops on restart" "Explain why this matters")
+```
 
 ### `,` — unquote
 
@@ -622,6 +693,27 @@ on it, and `std/canon`'s `std-preface` and `std-substantive` for the two
 phrasings they use.
 
 Renders as `? flashback`.
+
+### `?#` — items (a model's list, as a list)
+
+`(?# A …)` interpolates its operands exactly as `$` does — nothing fires — and
+reads the text for its **items**: the numbered or bulleted lines when it has any
+(`1.` `1)` `(1)` `-` `*` `+` `•`), every non-blank line when it has none. An
+unmarked line after an item continues it; prose before the first item is
+dropped. It answers a **list of held text**:
+
+```rebis
+(= found "List the five likeliest causes, one per line"
+   (= causes (?# found)
+      (["Rank these by likelihood"] ,causes)))   ; one branch per cause
+|([count] (?# found))|                           ; how many, for free
+($ "Check each of: " (?# found))                 ; renumbered 1. 2. 3.
+```
+
+Each item answers its own text and never fires, so spreading causes into a
+square costs exactly its mediator. `,(?# name)` spreads where it is written
+when it reads a name or text; bind anything else with `=` first. Renders as
+`?#`.
 
 ### `=` — binding (naming one answer)
 
@@ -783,6 +875,39 @@ inside every imaginary space, so a form that read it would turn speculation
 into evidence and breach the one wall `{ }` exists to hold.
 
 Renders as its own glyph, `<>`.
+
+### `</>` — close (the program's exit)
+
+`<>` opens the program again; `</>` closes it. `(</> A …)` runs its operands as a
+group, and their answer becomes the answer of the **innermost enclosing `{ }`
+space**, or of **the whole run** when there is none. Nothing written after it
+inside that boundary runs.
+
+```rebis
+(= draft (%? (.) "Write the first draft")      ; what re-entry handed in, or a start
+   (% (-> draft "Is this finished? 1 or 0")
+      (</> draft)                              ; done: leave with it
+      (-> draft "Improve it once" <>)))        ; not done: go round, carrying it
+```
+
+`(.)` answers the input the program was re-entered with; on the first pass
+there is none, so `%?` supplies the draft. Every later pass carries the last
+improvement in and the close carries the finished one out — a loop with state
+and an exit, and no recursive macro.
+
+- `(</>)` closes with nothing — a stop, not an answer.
+- A close inside a macro closes the **caller's** boundary; macros expand in
+  place, so a library can offer an early exit.
+- A close inside a square branch ends the square: siblings already in flight
+  finish, their answers are discarded, and the first close in source order wins.
+- A `{ }` catches every close inside it and its own continuation runs, so
+  `{… (</> found) …}` is an early return from an exploration.
+
+It fires nothing of its own, so it can only **lower** what a program spends:
+the checker's cost floor stops counting at a form that may close, and cost read
+off the page stays an upper bound. It is not authority — a run finishing itself
+directs nothing outside itself. Renders as `</>`, and the canvas draws a circle
+wearing it.
 
 ### `>< ` — meta (a prompt whose answer is a program)
 
@@ -1698,6 +1823,39 @@ whose unselected branch never expands:
 model's own answer is the termination condition; the 256-expansion budget is
 the hard bound behind it.
 
+The same loop without a recursive macro, as a program that re-enters itself and
+closes when it is done:
+
+```rebis
+(= current (%? (.) "The original implementation")
+   (% (-> current "Is it finished? Answer exactly 0 or 1.")
+      (</> current)
+      (-> current "Improve this implementation once." <>)))
+```
+
+### The rescue ladder — try, then repair from the failure
+
+```rebis
+(%? (>< "Write the migration")
+    (%? (-> "The migration failed; write a smaller one." (.))
+        "Both attempts failed. Report what is known and stop."))
+```
+
+Each rung reads why the rung above it failed. `std/rescue` names the shapes.
+
+### Fan over a model's own list
+
+```rebis
+(= found "List the modules this change touches, one per line"
+   (= each (?# found)
+      (["Merge the per-module reviews"]
+        ,(+ '"Review this module for the change: " each))))
+```
+
+`?#` turns the answer into items, `+` frames every item, and the square fans
+out one branch per module — the width decided by the model, the cost still the
+squares' own.
+
 ### Self-similar growth — the graph decides its own depth
 
 Combine the loop with a structure-producing macro and the *whole structure*
@@ -1796,6 +1954,10 @@ silent return.
 | `<->` | `<->` | thought kept apart |
 | `>-<` | `>-<` | thought closed |
 | `:` | `(: level body)` | effort — how hard to think |
+| `</>` | `</> close` | close the enclosing space or run |
+| `%?` | `%? attempt, or repair its failure` | rescue |
+| `?#` | `?# items` | an answer's items as a list |
+| `` ` `` | `` ` quasiquoted syntax `` | quasiquote |
 
 `/tree` shows the structural AST; `/mandala` the whiteboard projection; the
 firing trace shows prompts, routed values, expansions, branch selections, and
@@ -1826,6 +1988,13 @@ diagnostics as they happen.
   source code cannot reference them.
 - **Quoted templates need `,`.** In a `'` body a bare parameter name stays a
   literal symbol; only `,name` splices the argument.
+- **`'` never captures; `` ` `` does.** A `,k` inside `'(…)` outside a macro
+  stays `,k`. Write a backtick when the lambda should carry `k` with it.
+- **A `'"…"` does not fire.** It is held text. Drop the quote to ask.
+- **`</>` closes the nearest `{ }`, not the nearest `( )`.** To return early
+  from part of a program, put that part in a space.
+- **`%?` rescues nothing that answered.** An attempt that answered badly is
+  a judgement for `%` or `@`, not a failure.
 - **Budget the blast radius.** `(spread …)` does not exist in Rebis — but a
   repeated parameter is a quiet multiplier, and recursion compounds it; set
   the `KAOS_REBIS_MAX_*` limits in production.

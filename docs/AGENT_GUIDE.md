@@ -31,6 +31,9 @@ Choose the smallest graph that makes those facts visible.
 (<- a b)              reverse written flow: exactly (-> b a)
 ([m] a b ...)         run independent branches; mediate labeled results
 (% c yes no)          lazy binary branch; c yields one 0-or-1 token
+(%? try repair)       try; if it answered nothing, repair reads why as INPUT
+(</> a)               answer a and end the enclosing {} or the run, now
+(?# text)             a model's numbered/bulleted list as a free list of items
 ($ a b ...)           compose one prompt from inert text/values; fire once
 (= x a body...)       compute once, bind the answer, continue
 (+ context body...)   frame every prompt below; context does not fire
@@ -42,6 +45,8 @@ Choose the smallest graph that makes those facts visible.
 (~ f (x...) body)     define a structural macro
 (# module)            import definitions
 'expr and ,name       quote a macro template and splice caller syntax
+`expr                 quote with ,name holes filled here: capture, visibly
+'"text"               held text: answers its words, never fires
 &                     receive host input; bind it with `(= port (&) body)`
 <>                    the current program as canonical syntax
 (>< prompt...)        generate Rebis, parse it, and execute it
@@ -138,6 +143,17 @@ points, testing whether a system has an answer at all — these are free, and a
 model asked to do them instead will be approximately right and confidently so.
 `(# std/linear)` is the vocabulary. Sizes are usually irrational and the plane
 refuses them rather than rounding: compare `[norm]`, not `[abs]`.
+
+Let the language hold the control flow a model would otherwise be asked to
+narrate. A loop that improves until a gate says done is
+`(= d (%? (.) "Draft") (% (-> d "Done? 1 or 0") (</> d) (-> d "Improve" <>)))`
+— the state rides the re-entry, `</>` leaves the moment the verdict lands, and
+nothing after it is paid for. Wrap anything that may fail — a `><`, a strict
+gate, a load — in `(%? attempt repair)` so the repair reads the failure instead
+of the run ending on it. When a model returns a list, `(?# answer)` makes it a
+list: spread it into a square to fan out one branch per item, frame every item
+with `+`, count it in `| |`. When a worker should remember what it was built
+for, build it with a backtick: `` `(~ (x) ($ ,finding x)) ``.
 
 For long-lived work, use `&` for external input, `!` for knowledge that should
 survive, `?` for evidence already learned, and `*` when later evidence corrects

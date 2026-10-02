@@ -4,7 +4,7 @@
 program := expr+ EOF
 expr    := primary
 primary := context | prompt | symbol | numeral | '<>' | '|' expr+ '|'
-         | '\'' primary | ',' primary | '(' form ')' | '{' expr+ '}'
+         | '\'' primary | '`' primary | ',' primary | '(' form ')' | '{' expr+ '}'
 prompt  := '"' characters '"'
 context := '?<' expr context-branch* '>'
 context-branch := '<' expr context-branch* '>'
@@ -26,6 +26,9 @@ form    := '~' symbol '(' symbol* ')' expr
          | '<->' expr | '>-<' expr
          | ':' effort expr+
          | '%' expr expr expr
+         | '%?' expr expr
+         | '</>' expr*
+         | '?#' expr+
          | '><' expr+
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
@@ -820,6 +823,51 @@ more. `std/escalate` builds the harness-shaped conveniences on this
 composition — the same attempt-and-judge shapes `std/harness` builds on a
 fixed judge.
 
+## Close
+
+`(</> A …)` is the program's exit. `<>` opens the program again; `</>` closes
+it. The operands run in source order exactly as a group's do, and their answer
+becomes the answer of the **boundary** the close sits in: the innermost
+enclosing imaginary space, or the run itself when there is none.
+
+```rebis
+(= draft (%? (.) "Write the first draft")
+   (% (-> draft "Is this finished? 1 or 0")
+      (</> draft)
+      (-> draft "Improve it once" <>)))
+```
+
+Seven properties are normative:
+
+1. **Nothing after the close runs inside its boundary.** Every form between the
+   close and its boundary is skipped — groups, arrows, gates, bindings, squares,
+   and re-entries through `<>` or a self-calling macro alike. Skipping is not a
+   failure, so it raises no diagnostic.
+2. **A space is the boundary.** `{… (</> A) …}` answers `A`, the space's usual
+   crossing rules apply to it, and the space's own continuation runs as it
+   would have.
+3. **The run is the outermost boundary.** A close no space catches ends the run
+   with its answer.
+4. **Dynamic extent.** A macro expands in place, so a close in a macro body
+   closes the caller's boundary. This is what lets a library offer an early
+   exit.
+5. **Squares.** A close inside a branch ends the square before its mediator.
+   Branches evaluating concurrently finish, their answers are discarded, and the
+   first close in source order is the one that closes — the order everything
+   else in a square merges in, so the answer does not depend on scheduling.
+6. **`(</>)` closes with nothing.** A stop, distinct from not closing.
+7. **It fires nothing and only lowers cost.** The checker's cost floor stops
+   counting at any form that may close — a close, a call whose body may, a
+   `><` whose program might — so a floor never charges for work a close can
+   skip. A `{ }` catches, so what follows one is still charged.
+
+A close passes through a `%?` rescue: it is the program meaning to stop, not
+a failure to repair.
+
+`</>` is **not authority**, and does not breach what `<>` draws: a run that ends
+itself directs nothing outside itself. Pause, resume and revision remain the
+supervisor's.
+
 ## Values
 
 A Rebis expression answers with **text** or with **syntax**. Four properties are
@@ -835,8 +883,9 @@ normative:
    `eval`, and it requires no operator. Macros resolve first, so nothing
    written before this existed can change meaning.
 4. **Text may fill a hole in syntax. Text may never become structure.** Syntax
-   has exactly two written constructors, `'` and `<>`, and one earned
-   constructor, `><`, which fires. No path turns text into operators.
+   has exactly three written constructors, `'`, `` ` `` and `<>`, and one
+   earned constructor, `><`, which fires. No path turns text into operators: a
+   backtick fills a text hole with held text, which is a leaf.
 
 (4) is what keeps (3) compatible with cost readability. The set of prompts a run
 can produce is bounded by what was written plus what was paid for — the
@@ -892,18 +941,58 @@ properties are normative:
 `car` and `cdr` are not operators and never needed to be: a parameter list
 already destructures, so a head and a tail are what `(a ,more)` gives.
 
+### Held text
+
+`'"…"` — a quoted prompt — is **held text**: a prompt that is not asked. Three
+properties are normative:
+
+1. **Executed, it answers its characters** and fires nothing. It is traced like
+   a bound name, with no prompt and no cost, so a mediator over held items reads
+   them as its `RESULT` blocks.
+2. **Interpolated, it contributes its characters**, without quotes.
+3. **It is a leaf.** It is the one quote that answers text rather than syntax,
+   because a prompt's syntax *is* its characters; there is nothing structural
+   in it to hold.
+
+It is the element `?#` builds its lists from and what a backtick fills a text
+hole with, and it is how a literal string is written where a prompt would fire.
+
+### Quasiquote
+
+`` `A `` is a quote whose `,name` holes are filled **when the backtick runs**,
+from what those names are bound to at that moment. Six properties are
+normative:
+
+1. **Otherwise it is `'`.** It fires nothing, answers syntax, and `` `() `` is
+   the empty list. `` `<> `` is the program.
+2. **Syntax splices as itself.** A hole bound to a syntax value is replaced by
+   that syntax.
+3. **Text arrives held.** A hole bound to text — or to a context selection,
+   rendered — is replaced by `'"…"`. Property 4 above is preserved.
+4. **An unbound hole stays a hole**, for a macro or a lambda's own parameters
+   to fill later. `` `(~ (x) ($ ,k ,x)) `` fills `k` and leaves `,x` to the
+   lambda.
+5. **It reaches through nested `'` quotes** — capture is its purpose — and stops
+   at a nested backtick, which owns its own holes one level down.
+6. **A macro parameter fills it at expansion**, like a template's; hygiene
+   renames follow into it, so `,k` over a name the macro body bound captures
+   that binding and not a caller's.
+
+`'` fills nothing, ever. That is what keeps every program written before the
+backtick meaning what it meant.
+
 ### Anonymous abstraction
 
 `~` may omit its name — a list after it opens a parameter list, a word names
 the macro — and what it produces is a **value**, not a definition. `=` names
 one and a call site runs it, which is the path a quoted program already takes.
 
-Rebis has **no closures**. An anonymous `~` is inert syntax carrying no
-environment, so a free name in its body resolves where it is applied rather
-than where it was written. Anything from the surrounding scope must be
-substituted into it before it travels. This is stated rather than fixed:
-capture would make the environment a run carries into a firing invisible on the
-page, which is in tension with cost readability.
+An anonymous `~` is inert syntax carrying no environment, so a free name in its
+body resolves where it is applied rather than where it was written. **Capture is
+written, with a backtick**: `` `(~ (x) ($ ,k x)) `` fills `k` where the backtick
+runs, so the lambda carries it — and every captured name is marked on the page
+where it is used. That is lexical capture without a hidden environment, which
+is the one form of it compatible with cost readability.
 
 Quantities are deliberately **not** a third kind. A quantity crossing out of the
 numeric plane is its decimal text and a numeral crossing back in reads as
@@ -1561,6 +1650,54 @@ this reading is what makes the ordinary case cost nothing.
 The same reading governs an invariant's verdict, which is a binary gate under
 another name.
 
+## Rescue
+
+`(%? A B)` runs `A`. When `A` answers, that is the form's answer and `B` never
+runs. When `A` answers nothing — `None`, blank text, or `nothing` — `B` runs
+with the diagnostics `A` raised, rendered one per line, as its `INPUT:`. When
+`A` declined without raising any, `B` receives exactly the input `A` was given —
+so `(%? (.) seed)` reads *the value this form was handed, or the seed*, and the
+runtime authors no text of its own.
+
+Five properties are normative:
+
+1. **Caught diagnostics are handled.** They leave the run's diagnostics and are
+   carried by a `Rescued` event instead, so the trace still shows every one and
+   a host does not count them against the run.
+2. **Syntax and context answers are answers.** Only absent or declining text is
+   a failure.
+3. **A close or a refused invariant passes through.** Both mean the program
+   stopped on purpose.
+4. **Cost is readable.** The attempt, plus the repair at most. The checker
+   prices the floor at the attempt.
+5. **It is a coproduct.** The attempt and the repair must answer the same
+   object, since whatever composes after the rescue receives one of them. The
+   repair's domain is the failure it reads.
+
+`(%? A (.))` answers the failure itself: the identity passes its input through.
+
+## Items
+
+`(?# A …)` interpolates its operands exactly as `$` does — nothing fires — and
+reads the text for its items. It answers a list of held text. The reading is
+deterministic:
+
+1. When any line, trimmed, opens with an item marker — `-`, `*`, `+` or `•`
+   followed by a space; one to three digits then `.` or `)` and a space; or
+   `(`, digits, `)` and a space — the items are those lines with the marker
+   removed. An unmarked line after an item continues it, joined by a space; a
+   blank line ends it; unmarked lines before the first marker are dropped.
+2. Otherwise every non-blank line is an item.
+3. Items are trimmed; empty items are dropped. Text with none reads as `'()`.
+
+Interpolated, `?#` contributes its items renumbered one per line (`1. …`). As a
+spread operand, `,(?# name)` denotes its list without running anything when its
+operands are names or text; any other operand is bound with `=` first.
+
+This is the path by which a model's list becomes a list the program can spread,
+count and fold over — free, and without text ever becoming structure: every
+item is held text, which answers itself and never fires.
+
 ## Thought
 
 `(<-> A)` and `(>-< A)` are wrappers that set a **thought modality** over their
@@ -1742,10 +1879,13 @@ the text a prompt is assembled from may come from a scope the reader cannot see
 from where the call is written. That is a real tension, not a stylistic
 preference, and it deserves evidence rather than a default.
 
-So: **dynamic scope, documented, until something real wants capture.** Closures
-are a separate proposal with their own evidence, and the evidence needed is a
-program that wants capture and cannot be written with `=` — which names one
-value once, in a scope a reader can see.
+So capture is **written, not implicit**. A backtick fills its `,name` holes
+where it runs — see "Quasiquote" — so a lambda built with one carries exactly
+the values marked on the page, and nothing it carries is invisible. The
+evidence the earlier position asked for is the generated-probe pattern: a
+program that builds a worker per finding, each worker needing the finding it
+was built for, which `=` alone cannot hand to a lambda that travels. A plain
+`(~ (x) …)` keeps dynamic scope, documented as such.
 
 ## The empty list
 

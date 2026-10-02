@@ -151,8 +151,12 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         // but its body would make the score depend on which machine read it.
         // Framing is text and contributes no claim of its own, so a framed
         // body is its body — the same reading quote, unquote and a dream get.
+        // A rescue's claim is its attempt's: the repair runs only when the
+        // attempt said nothing, which a reading of the source cannot know.
         Expr::Quote(inner)
+        | Expr::Quasi(inner)
         | Expr::Unquote(inner)
+        | Expr::Rescue { body: inner, .. }
         | Expr::Dream(inner)
         | Expr::Thought(inner)
         | Expr::Unthought(inner)
@@ -171,8 +175,10 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         // An identity answers with whatever `input` was, decided by whoever
         // called it — the same "external, not a reading of the source"
         // reasoning as `Ask`.
+        // Items read an answer's shape rather than asserting anything.
         Expr::Source
         | Expr::Meta(_)
+        | Expr::Items(_)
         | Expr::Numeric(_)
         | Expr::Ask
         | Expr::Load(_)
@@ -213,9 +219,11 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
                 score: body.score,
             }
         }
+        // What a close answers with is a group like any other.
         Expr::Program(items)
         | Expr::Compose(items)
         | Expr::Imaginary(items)
+        | Expr::Close(items)
         | Expr::Concat(items) => {
             let mut terms = BTreeSet::new();
             let mut evidence = BTreeSet::new();

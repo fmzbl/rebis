@@ -46,10 +46,15 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         | Expr::Imaginary(items)
         | Expr::Concat(items)
         | Expr::Meta(items)
+        | Expr::Close(items)
+        | Expr::Items(items)
         | Expr::ContextSelect(items)
         | Expr::ContextSearch(items)
         | Expr::Flashback(items) => items.iter().collect(),
-        Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => vec![inner],
+        Expr::Quote(inner) | Expr::Quasi(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => {
+            vec![inner]
+        }
+        Expr::Rescue { body, fallback } => vec![body.as_ref(), fallback.as_ref()],
         Expr::Square { mediator, branches } => {
             let mut out = Vec::with_capacity(branches.len() + 1);
             out.push(mediator.as_ref());

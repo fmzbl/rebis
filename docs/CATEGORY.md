@@ -477,6 +477,9 @@ they do not make effectful programs interchangeable by pure equations:
 | `($ a b …)` | `0` or `1` | A list concatenation is free; an unknown bound list has a zero floor. Otherwise, `$` assembles its operands into ONE string — nothing inside it fires — and that string fires once. |
 | `(>< a b …)` | `1` | `><` interpolates the same way and fires once to generate; what it generates does not exist yet to be counted. |
 | `(? …)`, `(+ ctx …)`, `(* topic …)`'s topic | `0` | Recall answers from the record; a context prefix frames; a supersede topic interpolates. None of them fire. |
+| `(%? a r)` | `cost(a)` | The repair runs only when the attempt answered nothing, which is not knowable before the run. Typed as a coproduct: `a` and `r` must answer the same object. |
+| `(</> a …)` | `Σ cost(a …)`, and nothing after it | A close ends its boundary, so the floor of every sequence stops at a form that **may** close — a close, a call whose body may, a `><` whose program might. A `{ }` catches every close inside it, so what follows a space is still charged. |
+| `(?# …)`, `` `x ``, `'"…"` | `0` | Reading items, filling holes and holding text fire nothing. |
 | `(f a b …)` | `cost(expansion)` | A macro call is priced by *expanding* it — substituting the arguments into `f`'s body — because that is what the evaluator does with it. See below: an argument has no price of its own. |
 
 An interpolating form costs **one**, not one per operand. Summing them would

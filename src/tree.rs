@@ -98,6 +98,10 @@ fn glyph(expr: &Expr) -> (&'static str, String) {
         Expr::Supersede { .. } => ("*", "supersede".to_string()),
         Expr::Invariant { .. } => ("@", "invariant".to_string()),
         Expr::Meta(_) => ("><", "meta".to_string()),
+        Expr::Close(_) => ("</>", "close".to_string()),
+        Expr::Rescue { .. } => ("%?", "rescue".to_string()),
+        Expr::Items(_) => ("?#", "items".to_string()),
+        Expr::Quasi(_) => ("`", "quasiquoted syntax".to_string()),
         Expr::Prompt(w) => ("○", format!("{w:?}")),
         Expr::Symbol(w) => ("◇", w.clone()),
         Expr::Model { selector, .. } => ("/", format!("model {selector}")),
@@ -156,12 +160,17 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         | Expr::Import { .. }
         | Expr::Ask
         | Expr::Identity => Vec::new(),
-        Expr::Quote(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => vec![inner],
+        Expr::Quote(inner) | Expr::Quasi(inner) | Expr::Unquote(inner) | Expr::Invert(inner) => {
+            vec![inner]
+        }
+        Expr::Rescue { body, fallback } => vec![body.as_ref(), fallback.as_ref()],
         Expr::Program(items)
         | Expr::Compose(items)
         | Expr::Imaginary(items)
         | Expr::Numeric(items)
         | Expr::Concat(items)
+        | Expr::Close(items)
+        | Expr::Items(items)
         | Expr::Meta(items)
         | Expr::ContextSelect(items)
         | Expr::ContextSearch(items)
@@ -304,6 +313,10 @@ fn draw(expr: &Expr, types: Option<&crate::category::Solved>) -> String {
             Expr::Symbol(word) => format!("◇ {word}"),
             Expr::Model { selector, .. } => format!("/{selector}"),
             Expr::Quote(_) => "' quoted syntax".to_string(),
+            Expr::Quasi(_) => "` quasiquoted syntax".to_string(),
+            Expr::Close(_) => "</> close".to_string(),
+            Expr::Rescue { .. } => "%?[rescue]─o".to_string(),
+            Expr::Items(_) => "?# items".to_string(),
             Expr::Unquote(_) => ", unquote".to_string(),
             Expr::Invert(_) => "^ syntax inverter".to_string(),
             Expr::Function { name, params, .. } => {
@@ -358,6 +371,7 @@ fn draw(expr: &Expr, types: Option<&crate::category::Solved>) -> String {
                 vec![inline(types, expr)]
             }
             Expr::Quote(inner)
+            | Expr::Quasi(inner)
             | Expr::Unquote(inner)
             | Expr::Invert(inner)
             | Expr::Dream(inner)
@@ -378,6 +392,8 @@ fn draw(expr: &Expr, types: Option<&crate::category::Solved>) -> String {
             | Expr::Numeric(items)
             | Expr::Concat(items)
             | Expr::Meta(items)
+            | Expr::Close(items)
+            | Expr::Items(items)
             | Expr::ContextSelect(items)
             | Expr::ContextSearch(items)
             | Expr::Flashback(items) => {
@@ -439,6 +455,17 @@ fn draw(expr: &Expr, types: Option<&crate::category::Solved>) -> String {
                 out.extend(indented(block(types, when_yes), "├─ 1: ", "│     "));
                 out.extend(indented(block(types, when_no), "└─ 0: ", "      "));
                 out.push("   └─o selected result".to_string());
+                out
+            }
+            Expr::Rescue { body, fallback } => {
+                let mut out = vec!["%? attempt, or repair its failure".to_string()];
+                out.extend(indented(block(types, body), "├─ ", "│  "));
+                out.extend(indented(
+                    block(types, fallback),
+                    "└─ failed: ",
+                    "           ",
+                ));
+                out.push("   └─o answered result".to_string());
                 out
             }
             Expr::Function { name, params, body } => {

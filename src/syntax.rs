@@ -352,6 +352,61 @@ pub enum Expr {
     /// Charged to the macro-expansion budget, like `<>` and a recursive macro,
     /// because it is the same thing: structure that was not written down.
     Meta(Vec<Expr>),
+    /// `(</> A B ...)`: close — end the enclosing boundary with this answer.
+    ///
+    /// The other half of [`Expr::Source`]. `<>` opens the program again; `</>`
+    /// closes it. The operands run in order exactly as a group's do, and their
+    /// answer becomes the answer of the innermost enclosing imaginary space,
+    /// or of the whole run when there is none. Nothing written after the close
+    /// inside that boundary runs.
+    ///
+    /// It fires nothing of its own, so it can only lower what a program
+    /// spends: cost read off the page stays an upper bound. `(</>)` with no
+    /// operand closes with nothing — a stop, not an answer.
+    ///
+    /// It is not authority. A run that finishes itself directs nothing outside
+    /// itself, which is the line `<>` already draws between sight and command.
+    Close(Vec<Expr>),
+    /// `(%? A B)`: rescue — `A`, or `B` when `A` failed.
+    ///
+    /// `%` chooses on a verdict; `%?` chooses on whether there was an answer
+    /// at all. `A` runs. When it answers, that is the answer and `B` never
+    /// runs. When it answers nothing, `B` runs with what went wrong — the
+    /// diagnostics `A` raised, rendered — as its `INPUT:`, so a repair stage
+    /// reads the failure it is repairing.
+    ///
+    /// Caught diagnostics are handled: they leave the run's diagnostics and
+    /// are reported as a [`crate::agents::ExecutionEvent::Rescued`] instead, so
+    /// the trace still shows them and a host no longer counts them as the
+    /// run's failure. Cost stays readable: `A`, plus `B` at most.
+    Rescue {
+        /// The attempt.
+        body: Box<Expr>,
+        /// What runs, given the failure as input, when the attempt answered
+        /// nothing.
+        fallback: Box<Expr>,
+    },
+    /// `(?# A B ...)`: items — an answer's enumerated items, as a list.
+    ///
+    /// One of the reading forms, beside `?`, `?~` and `?<`: the operands
+    /// interpolate to text exactly as under `$`, nothing fires, and the text is
+    /// read for its items — numbered or bulleted lines when it has any, every
+    /// non-blank line when it has none. Each item is **held text**, `'"…"`:
+    /// executed it answers its characters, interpolated it contributes them,
+    /// and it never fires. So a model's list becomes a list a program can
+    /// spread, count and fold over for free, and text still never becomes
+    /// structure.
+    Items(Vec<Expr>),
+    /// `` `A ``: quasiquote — syntax with its holes filled where it is written.
+    ///
+    /// Everything `'` is, except that each `,name` inside is replaced by what
+    /// `name` is bound to at the moment the backtick runs: syntax splices as
+    /// itself, text arrives as held text `'"…"`. This is lexical capture made
+    /// visible — every captured name is marked on the page where it is used —
+    /// so an anonymous `~` can carry its surroundings without a hidden
+    /// environment. A `,name` that names nothing bound stays as written, for a
+    /// macro or a lambda's own parameters to fill later.
+    Quasi(Box<Expr>),
     /// `(* topic A)`: supersede — correct what the record believes.
     ///
     /// The topic interpolates by the rules `$` uses and never fires; `A` runs
@@ -635,8 +690,10 @@ pub fn invert_syntax(expr: &Expr) -> Expr {
         // has a name, an import, or an obtain.
         // An identity is a leaf with no sub-expression to recurse into and,
         // like `Ask`, no orientation of its own — a fixed point trivially.
+        // Reading an answer's items and holding syntax have no orientation.
         Expr::Source
         | Expr::Meta(_)
+        | Expr::Items(_)
         | Expr::Prompt(_)
         | Expr::Symbol(_)
         | Expr::Ask
@@ -678,7 +735,14 @@ pub fn invert_syntax(expr: &Expr) -> Expr {
             body: Box::new(invert_syntax(body)),
         },
         Expr::Quote(inner) => Expr::Quote(Box::new(invert_syntax(inner))),
+        Expr::Quasi(inner) => Expr::Quasi(Box::new(invert_syntax(inner))),
         Expr::Unquote(inner) => Expr::Unquote(Box::new(invert_syntax(inner))),
+        // A close ends a boundary; what it closes with dualizes like any group.
+        Expr::Close(items) => Expr::Close(items.iter().map(invert_syntax).collect()),
+        Expr::Rescue { body, fallback } => Expr::Rescue {
+            body: Box::new(invert_syntax(body)),
+            fallback: Box::new(invert_syntax(fallback)),
+        },
         Expr::Invert(inner) => inner.as_ref().clone(),
         Expr::Compose(items) => Expr::Compose(items.iter().map(invert_syntax).collect()),
         Expr::Supersede { topic, body } => Expr::Supersede {
@@ -756,6 +820,14 @@ enum Tok {
     CloseBrace,
     Source,
     Meta,
+    /// `</>` — close.
+    Finish,
+    /// `%?` — rescue.
+    Rescue,
+    /// `?#` — items.
+    Items,
+    /// `` ` `` — quasiquote.
+    Quasi,
     Thought,
     Unthought,
     Star,
@@ -809,6 +881,14 @@ pub enum TokenKind {
     Source,
     /// `><` — meta: a prompt whose answer is Rebis.
     Meta,
+    /// `</>` — close: end the enclosing boundary with an answer.
+    Close,
+    /// `%?` — rescue: an attempt, or a repair given its failure.
+    Rescue,
+    /// `?#` — items: an answer's enumerated items as a list.
+    Items,
+    /// `` ` `` — quasiquote: syntax with `,name` holes filled where it runs.
+    Quasi,
     /// `<->` — thought kept, in its own context.
     Thought,
     /// `>-<` — thought closed: answer without deliberating.
@@ -941,6 +1021,7 @@ fn breaks_word(ch: char) -> bool {
                 | '|'
                 | '"'
                 | ';'
+                | '`'
         )
 }
 
@@ -964,6 +1045,7 @@ fn single_kind(c: char) -> Option<TokenKind> {
         '&' => Some(TokenKind::Amp),
         '^' => Some(TokenKind::Invert),
         '%' => Some(TokenKind::Percent),
+        '`' => Some(TokenKind::Quasi),
         _ => None,
     }
 }
@@ -1004,6 +1086,7 @@ fn scan_word(chars: &[(usize, char)], start: usize, context: bool) -> usize {
                 && chars.get(i + 2).map(|x| x.1) == Some('<'))
             || (ch == '<' && next == Some('-'))
             || (ch == '<' && next == Some('>'))
+            || (ch == '<' && next == Some('/') && chars.get(i + 2).map(|x| x.1) == Some('>'))
             || (ch == '>' && next == Some('<'))
         {
             break;
@@ -1059,6 +1142,14 @@ pub fn tokens(src: &str) -> Vec<Token> {
             (TokenKind::ContextAngle, i + 1)
         } else if arrow_at(i, '?', '~') {
             (TokenKind::ContextSearch, i + 2)
+        // Two characters over glyphs that already mean something, checked
+        // before the one-character arm for the same reason `?~` is: `%?` is
+        // `%` choosing on whether there was an answer, and `?#` is the reading
+        // family counting items. Neither pair meant anything unspaced.
+        } else if arrow_at(i, '?', '#') {
+            (TokenKind::Items, i + 2)
+        } else if arrow_at(i, '%', '?') {
+            (TokenKind::Rescue, i + 2)
         } else if let Some(kind) = single_kind(c) {
             (kind, i + 1)
         } else if c.is_whitespace() {
@@ -1093,6 +1184,9 @@ pub fn tokens(src: &str) -> Vec<Token> {
         // stray `>`, which is the arrow it is deliberately built out of.
         } else if angle3_at(i, '<', '-', '>') {
             (TokenKind::Thought, i + 3)
+        // The closing tag of `<>`: the same pair, with the slash that closes.
+        } else if angle3_at(i, '<', '/', '>') {
+            (TokenKind::Close, i + 3)
         } else if angle3_at(i, '>', '-', '<') {
             (TokenKind::Unthought, i + 3)
         } else if arrow_at(i, '-', '>') {
@@ -1155,6 +1249,10 @@ fn lex(src: &str) -> Result<Vec<Spanned>, Error> {
             TokenKind::Brace => Tok::CloseBrace,
             TokenKind::Source => Tok::Source,
             TokenKind::Meta => Tok::Meta,
+            TokenKind::Close => Tok::Finish,
+            TokenKind::Rescue => Tok::Rescue,
+            TokenKind::Items => Tok::Items,
+            TokenKind::Quasi => Tok::Quasi,
             TokenKind::Thought => Tok::Thought,
             TokenKind::Unthought => Tok::Unthought,
             TokenKind::Star => Tok::Star,
@@ -1223,7 +1321,7 @@ fn validate_limits(toks: &[Spanned]) -> Result<(), Error> {
                 structural_depth = structural_depth.saturating_sub(1);
                 prefix_depth = 0;
             }
-            Tok::Quote | Tok::Unquote => {
+            Tok::Quote | Tok::Quasi | Tok::Unquote => {
                 prefix_depth += 1;
                 if prefix_depth > MAX_SYNTAX_DEPTH {
                     return Err(Error::at("maximum syntax depth exceeded", token.offset));
@@ -1326,6 +1424,9 @@ const fn operator_symbol(tok: &Tok) -> Option<&'static str> {
         Tok::Percent => Some("%"),
         Tok::Dollar => Some("$"),
         Tok::Meta => Some("><"),
+        Tok::Finish => Some("</>"),
+        Tok::Rescue => Some("%?"),
+        Tok::Items => Some("?#"),
         Tok::Question => Some("?"),
         Tok::ContextSearch => Some("?~"),
         Tok::Bang => Some("!"),
@@ -1353,6 +1454,7 @@ fn items_until(
                     Tok::Word(_)
                     | Tok::Prompt(_)
                     | Tok::Quote
+                    | Tok::Quasi
                     | Tok::Unquote
                     | Tok::Open
                     | Tok::OpenBrace
@@ -1849,6 +1951,39 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
         *pos += 1;
         return Ok(Expr::Meta(operands));
     }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Finish)) {
+        *pos += 1;
+        // Zero operands is legal: `(</>)` closes with nothing, a stop rather
+        // than an answer. Several are one group, as under `{ }`.
+        let operands = items_until(toks, pos, end, Closer::Paren)?;
+        *pos += 1;
+        return Ok(Expr::Close(operands));
+    }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Rescue)) {
+        *pos += 1;
+        let operands = items_until(toks, pos, end, Closer::Paren)?;
+        if operands.len() != 2 {
+            return Err(Error::at(
+                "a `%?` rescue needs exactly two operands — `(%? attempt repair)`",
+                at,
+            ));
+        }
+        *pos += 1;
+        let mut operands = operands.into_iter();
+        return Ok(Expr::Rescue {
+            body: Box::new(operands.next().expect("length checked")),
+            fallback: Box::new(operands.next().expect("length checked")),
+        });
+    }
+    if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Items)) {
+        *pos += 1;
+        let operands = items_until(toks, pos, end, Closer::Paren)?;
+        if operands.is_empty() {
+            return Err(Error::at("a `?#` needs the text to read items from", at));
+        }
+        *pos += 1;
+        return Ok(Expr::Items(operands));
+    }
     if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Dollar)) {
         *pos += 1;
         let operands = items_until(toks, pos, end, Closer::Paren)?;
@@ -2054,6 +2189,12 @@ fn unapply(expr: Expr) -> Expr {
         Expr::Numeric(items) => Expr::Numeric(items.into_iter().map(unapply).collect()),
         Expr::Imaginary(items) => Expr::Imaginary(items.into_iter().map(unapply).collect()),
         Expr::Meta(items) => Expr::Meta(items.into_iter().map(unapply).collect()),
+        Expr::Close(items) => Expr::Close(items.into_iter().map(unapply).collect()),
+        Expr::Items(items) => Expr::Items(items.into_iter().map(unapply).collect()),
+        Expr::Rescue { body, fallback } => Expr::Rescue {
+            body: Box::new(unapply(*body)),
+            fallback: Box::new(unapply(*fallback)),
+        },
         Expr::Square { mediator, branches } => Expr::Square {
             mediator: Box::new(unapply(*mediator)),
             branches: branches.into_iter().map(unapply).collect(),
@@ -2097,6 +2238,7 @@ fn unapply(expr: Expr) -> Expr {
         Expr::Backflow(a, b) => Expr::Backflow(Box::new(unapply(*a)), Box::new(unapply(*b))),
         Expr::Identity => Expr::Identity,
         Expr::Quote(inner) => Expr::Quote(Box::new(unapply(*inner))),
+        Expr::Quasi(inner) => Expr::Quasi(Box::new(unapply(*inner))),
         Expr::Unquote(inner) => Expr::Unquote(Box::new(unapply(*inner))),
         Expr::Invert(inner) => Expr::Invert(Box::new(unapply(*inner))),
         Expr::Dream(inner) => Expr::Dream(Box::new(unapply(*inner))),
@@ -2166,6 +2308,8 @@ fn parse_context_selection(toks: &[Spanned], pos: &mut usize, end: usize) -> Res
     Ok(Expr::ContextSelect(items))
 }
 
+// One arm per primary; the two quote heads are each a short arm of their own.
+#[allow(clippy::too_many_lines)]
 fn parse_primary(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, Error> {
     match toks.get(*pos) {
         Some(Spanned {
@@ -2197,6 +2341,25 @@ fn parse_primary(toks: &[Spanned], pos: &mut usize, end: usize) -> Result<Expr, 
                 return Ok(Expr::Quote(Box::new(Expr::Compose(Vec::new()))));
             }
             Ok(Expr::Quote(Box::new(unapply(parse_primary(
+                toks, pos, end,
+            )?))))
+        }
+        // A quasiquote parses exactly as a quote does, `'()` included; what
+        // differs is only when its `,` holes are filled.
+        Some(Spanned {
+            tok: Tok::Quasi,
+            offset,
+        }) => {
+            let at = *offset;
+            *pos += 1;
+            if *pos == toks.len() {
+                return Err(Error::at("quasiquote needs an expression", at));
+            }
+            if empty_group_at(toks, *pos) {
+                *pos += 2;
+                return Ok(Expr::Quasi(Box::new(Expr::Compose(Vec::new()))));
+            }
+            Ok(Expr::Quasi(Box::new(unapply(parse_primary(
                 toks, pos, end,
             )?))))
         }
@@ -2376,6 +2539,33 @@ pub fn format(expr: &Expr) -> String {
             Expr::Quote(inner) => {
                 out.push('\'');
                 write(inner, out);
+            }
+            Expr::Quasi(inner) => {
+                out.push('`');
+                write(inner, out);
+            }
+            Expr::Close(items) => {
+                out.push_str("(</>");
+                for item in items {
+                    out.push(' ');
+                    write(item, out);
+                }
+                out.push(')');
+            }
+            Expr::Items(items) => {
+                out.push_str("(?#");
+                for item in items {
+                    out.push(' ');
+                    write(item, out);
+                }
+                out.push(')');
+            }
+            Expr::Rescue { body, fallback } => {
+                out.push_str("(%? ");
+                write(body, out);
+                out.push(' ');
+                write(fallback, out);
+                out.push(')');
             }
             Expr::Unquote(inner) => {
                 out.push(',');
@@ -2618,9 +2808,36 @@ pub fn pretty_format(expr: &Expr) -> String {
                 out.push('\'');
                 write(inner, out, depth);
             }
+            Expr::Quasi(inner) => {
+                out.push('`');
+                write(inner, out, depth);
+            }
             Expr::Unquote(inner) => {
                 out.push(',');
                 write(inner, out, depth);
+            }
+            // A close holds sub-programs, so it spreads over rows like a group.
+            Expr::Close(items) => {
+                out.push_str("(</>");
+                for item in items {
+                    child(item, out, depth + 1);
+                }
+                out.push(')');
+            }
+            // Its operands are text to read, so they stay on one line like `?`.
+            Expr::Items(items) => {
+                out.push_str("(?#");
+                for item in items {
+                    out.push(' ');
+                    write(item, out, depth);
+                }
+                out.push(')');
+            }
+            Expr::Rescue { body, fallback } => {
+                out.push_str("(%?");
+                child(body, out, depth + 1);
+                child(fallback, out, depth + 1);
+                out.push(')');
             }
             Expr::Invert(inner) => {
                 out.push_str("(^");

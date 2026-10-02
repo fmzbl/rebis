@@ -63,10 +63,10 @@ usage:
 the language:
   program := expr+ EOF
   expr := primary
-  primary := context | prompt | symbol | '\\'' primary | ',' primary | '(' form ')'
+  primary := context | prompt | symbol | '\\'' primary | '`' primary | ',' primary | '(' form ')'
   context := '?<' expr branch* '>'
   branch := '<' expr branch* '>'
-  form := '~' symbol '(' symbol* ')' expr | '#' module | '[' expr ']' expr+ | '$' expr+ | '&' symbol expr+ | '^' expr | '/' model expr+ | ':' effort expr+ | op expr expr+ | symbol expr* | expr+
+  form := '~' symbol '(' symbol* ')' expr | '#' module | '[' expr ']' expr+ | '$' expr+ | '&' symbol expr+ | '^' expr | '</>' expr* | '%?' expr expr | '?#' expr+ | '/' model expr+ | ':' effort expr+ | op expr expr+ | symbol expr* | expr+
   op   := '->' | '<-'
   effort := 'low' | 'medium' | 'high' | 'max' | ',' symbol
 
@@ -80,6 +80,10 @@ the language:
   (& p body) receive external input as p, then run body; a host may block until it arrives
   ?< q <r>> select charged context trees; nested r refines q without model calls
   (?~ q)     render legacy context-search excerpts without model calls
+  (</> a)    close: answer a and end the enclosing {} space, or the run; nothing after it runs
+  (%? a b)   rescue: a, or b given a's failure as INPUT when a answered nothing
+  (?# t)     items: the numbered/bulleted lines of t as a list of held text; fires nothing
+  `(f ,n)    quasiquote: syntax whose ,n holes are filled where it runs; '\"text\" is held text
   (^ expr)   invert syntax orientation: recursively exchange -> and <-
   (-> a b)   flow a into b: the part of b that a explains
   (<- a b)   refine a by b: the part of a that b explains

@@ -25,7 +25,7 @@ Its central ideas are:
 ```text
 program := expr+ EOF
 expr    := primary
-primary := context | prompt | symbol | numeral | '<>' | '\'' primary | ',' primary
+primary := context | prompt | symbol | numeral | '<>' | '\'' primary | '`' primary | ',' primary
          | '(' form ')' | '{' expr+ '}' | '|' expr+ '|'
 prompt  := quoted string
 context := '?<' expr context-branch* '>'
@@ -47,6 +47,9 @@ form    := '~' symbol '(' symbol* ')' expr
          | '<->' expr | '>-<' expr
          | ':' effort expr+
          | '%' expr expr expr
+         | '%?' expr expr
+         | '</>' expr*
+         | '?#' expr+
          | '><' expr+
          | '->' expr expr+ | '<-' expr expr+
          | symbol expr* | expr+
@@ -63,8 +66,9 @@ prompt text. Comments are not part of the syntax tree, so the formatter's
 canonical output omits them. Rebis has no infix operators; `/model` is a
 a form like any other, so a drawing can show which
 part of a program runs on which model. Its structural
-tokens include `(`, `)`, `[`, `]`, `{`, `}`, `~`, `#`, `'`, `,`, `$`, `?`, `!`,
-`=`, `&`, `&:`, `+`, `^`, `->`, `<-`, `/`, `;`, and the double quote.
+tokens include `(`, `)`, `[`, `]`, `{`, `}`, `~`, `#`, `'`, `` ` ``, `,`, `$`,
+`?`, `?#`, `!`, `=`, `&`, `&:`, `+`, `^`, `%`, `%?`, `<>`, `</>`, `->`, `<-`,
+`/`, `;`, and the double quote.
 
 ## 2. Prompts and symbols
 
@@ -562,6 +566,42 @@ branches and then mediates them. The embedded `std/control` module provides
 their condition through `std-binary`, whose `$`-composed instruction asks for
 one exact `0`/`1` token before the core gate validates the answer.
 
+### Rescue: an attempt, or a repair that reads its failure
+
+`%` chooses on a verdict. `(%? attempt repair)` chooses on whether the attempt
+answered at all. When it did, the repair never runs. When it answered nothing —
+a gate that could not decide, a generator that wrote nonsense, a value that
+declined — the repair runs with the failure as its `INPUT:`:
+
+```rebis
+(%? (>< "Write a Rebis program that triages this incident")
+    (-> "The generated triage failed. Triage it by hand, briefly." (.)))
+```
+
+Caught failures are handled: they leave the run's diagnostics and appear in the
+trace as a `Rescued` event. `(%? A (.))` answers the failure itself, for a
+program that wants to report it. The attempt and the repair must answer the
+same kind of thing, and the checker says so if they do not.
+
+### Close: leave as soon as the answer is known
+
+`<>` re-enters the program; `</>` leaves it. `(</> A)` answers `A` and ends the
+innermost enclosing `{ }` space — or the whole run — without running anything
+after it. Together with `(.)`, which answers whatever the program was re-entered
+with, they make a loop that carries its state and exits on its own verdict, with
+no recursive macro:
+
+```rebis
+(= draft (%? (.) "Write the first draft")
+   (% (-> draft "Is this finished? 1 or 0")
+      (</> draft)
+      (-> draft "Improve it once" <>)))
+```
+
+The first pass has no input, so `%?` supplies the draft; each later pass
+carries the last improvement in. A close fires nothing, so it can only make a
+program cheaper than its page says.
+
 ## 7. Named macro abstractions
 
 Define a macro abstraction with `(~ name (parameter ...) body)`:
@@ -844,6 +884,43 @@ executes. This is what
 prevents the recursive call from expanding before it is needed.
 The reference runtime caps each run at 256 macro expansions. Exhausting that
 budget produces an `ExpansionLimit` diagnostic instead of silently returning.
+
+### A model's list, as a list
+
+A model asked for "one per line" answers text. `(?# text)` reads that text for
+its items — numbered or bulleted lines when there are any, every line when not —
+and answers a list of **held text** `'"…"`: items that answer their own words
+and never fire. So a list the model wrote can be spread, framed, counted and
+fanned out over for free:
+
+```rebis
+(= found "List the modules this change touches, one per line"
+   (= modules (?# found)
+      (["Merge the per-module reviews into one"]
+        ,(+ '"Review this module for the change: " modules))))
+```
+
+`+` frames every item, `,` spreads the framed list into the square, and the
+square's width is whatever the model found. `|([count] (?# found))|` counts them
+without a call.
+
+### Capture with a backtick
+
+A lambda `(~ (x) …)` carries no environment. When it should carry a value from
+where it was built, build it with a backtick: `` `(…) `` is a quote whose
+`,name` holes are filled where it runs.
+
+```rebis
+(= subsystem "Name the subsystem most likely at fault"
+   (= probe `(~ (symptom) ($ "Investigate " ,subsystem " for " symptom))
+      (["Summarize what the probes found"]
+        (probe "timeouts") (probe "memory growth"))))
+```
+
+Each probe says which subsystem it was built for, and so does the page: the one
+`,subsystem` is the whole capture. Text fills a hole as held text, so a captured
+answer is never asked again and never becomes structure. `'` fills nothing, so
+nothing written with it changes meaning.
 
 ## 8. Refusal and result transport
 

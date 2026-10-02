@@ -43,6 +43,26 @@
   ; boundary is free; the second half is not readable off the page.
   (~ std-drafted (writing) '{(>< ,writing)})
 
+  ; (std-drafted-or writing fallback) — std-drafted, and a fallback that reads
+  ; why the generation failed.
+  ;
+  ;   writing    the generation prompt, as in std-drafted.
+  ;   fallback   complete expression, run only when the generated program
+  ;              answered nothing — it did not parse (GeneratedSyntax), or it
+  ;              ran and declined. It receives those diagnostics as INPUT.
+  ;
+  ; A generator that wrote nonsense is a diagnostic and never a silent skip;
+  ; `%?` is what lets a program act on that instead of ending on it. The
+  ; generated program still runs inside a space.
+  ;
+  ; Example:
+  ;   (std-drafted-or (a-program-for the-task) (do-the-task-by-hand the-task))
+  ;
+  ; Cost: one call to write plus what the written program costs; the fallback
+  ; only when that answered nothing.
+  (_ std-drafted-or ([Drafted-Or] (? W) (? A)) (? A))
+  (~ std-drafted-or (writing fallback) '(%? {(>< ,writing)} ,fallback))
+
   ; (std-tried-out writing) — write a program, run it, keep only the lesson.
   ;
   ;   writing   the generation prompt, as above.

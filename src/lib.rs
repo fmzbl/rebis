@@ -6,12 +6,15 @@
 //! ```text
 //! program := expr+ EOF
 //! expr := primary ('/' model)?
-//! primary := prompt | symbol | '\'' primary | ',' primary | '(' form ')'
+//! primary := prompt | symbol | '\'' primary | '`' primary | ',' primary | '(' form ')'
 //! form := '~' symbol '(' symbol* ')' expr
 //!       | '#' module | '[' expr ']' expr+
 //!       | '$' expr+
 //!       | '^' expr
 //!       | '%' expr expr expr
+//!       | '%?' expr expr
+//!       | '</>' expr*
+//!       | '?#' expr+
 //!       | op expr expr+ | symbol expr* | expr+
 //! op   := '->' | '<-'
 //! model := host-defined provider/model selector

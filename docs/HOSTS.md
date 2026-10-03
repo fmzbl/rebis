@@ -160,6 +160,57 @@ The core accepts only definition/declaration/import module bodies, caches compil
 detects cycles, and limits a run to 64 distinct loads. A resolver must still
 confine names to its intended storage root and treat module source as untrusted.
 
+## Live images
+
+A host that runs many short programs — an event handler per fact, a planner per
+request — should run them through one `Image`. It keeps what every run would
+otherwise rebuild: compiled modules (keyed by `ModuleResolver::fingerprint`),
+the categorical check of each distinct program, and the image's own global
+definitions. Answers and firings are exactly those of a plain run.
+
+```rust
+use rebis_lang::{parse, Image, Record};
+
+let image = Image::new();
+let program = parse("((# std/flow) (std-twice \"Review API changes\"))")?;
+for _ in 0..1000 {
+    let mut record = Record::from_texts::<&str>(&[]);
+    // Compiles the framework once; every later run reuses it.
+    let result = image.run(&program, &mut record, &oracle, &modules);
+}
+```
+
+**Change while running.** `image.define(source)` installs every named `~` in
+`source` as a global. A running program looks up a name it neither defines nor
+imports at the moment of the call, so a redefinition reaches the next call in
+every run, including runs already in progress — the Common Lisp model, with no
+new syntax. A program's own definitions and imports shadow the image. Return a
+real `fingerprint` (a modification time, a content hash) from your resolver and
+an edited module and any modules importing its exports are recompiled at its next reference, mid-run included;
+`forget_module` forces it. `generation()` changes with every accepted change.
+
+`define` accepts named `~` definitions only and installs nothing when any item
+is something else: an image takes definitions, never effects. The image is
+`Sync`; concurrent runs and parallel branches may share one.
+
+Two record-level differences from plain runs: a module's source is archived
+only by the run that compiles it (start a record from `image.record()` to have
+every module's source for `?<` selection), and the expanded program — the entry
+with its imports folded in — is not archived beside the entry's own text.
+
+Modules already compiled in the image do not count against a run's
+`RuntimeLimits::module_imports` limit. Modules compiled by that run do, including
+recompilation after an edit. Use a separate image for each resolver namespace:
+a module's name and fingerprint must identify the same source across its runs.
+
+The interpreter, REPL, tests and benchmark are maintained in the Rebis
+repository. Kaos owns its per-universe images, framework, policies and rites.
+From a Rebis checkout, sync the host bundle with
+`python3 contrib/vendor_rebis.py /path/to/kaos`; append `--check` to verify that
+source, tests, examples, documentation and crate metadata match byte-for-byte.
+The script also works with a Kaos worktree. Cargo uses the host workspace's
+release profile when the unchanged crate manifest is vendored.
+
 ## Offline type checking
 
 For an acceptance gate, call `resolve_modules_checked(&expr, &modules)` and

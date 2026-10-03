@@ -508,8 +508,16 @@ fn a_silent_decline_hands_the_repair_the_attempts_own_input() {
 fn every_attempt_is_bracketed_by_a_start_and_exactly_one_end() {
     for (src, answers, rescued) in [
         (r#"(%? "a" "b")"#, vec![Some("x")], false),
-        (r#"(%? (% "g" "y" "n") "b")"#, vec![Some("?"), Some("r")], true),
-        (r#"(%? (%? (% "g" "y" "n") "inner") "outer")"#, vec![Some("?"), Some("r")], false),
+        (
+            r#"(%? (% "g" "y" "n") "b")"#,
+            vec![Some("?"), Some("r")],
+            true,
+        ),
+        (
+            r#"(%? (%? (% "g" "y" "n") "inner") "outer")"#,
+            vec![Some("?"), Some("r")],
+            false,
+        ),
     ] {
         let (result, _) = run(src, &answers);
         let marks: Vec<&str> = result

@@ -159,3 +159,54 @@ fn check_fmt_and_unknown_file_fail_cleanly() {
             .contains("could not read"));
     }
 }
+
+#[test]
+fn repl_redefines_and_shows_a_live_definition() {
+    let output = run_with_stdin(
+        &["repl"],
+        concat!(
+            ":echo on\n",
+            "(~ greet (who) ($ \"hello \" who))\n",
+            "(greet \"Ana\")\n",
+            "(~ greet (who) ($ \"good evening \" who))\n",
+            "(greet \"Ana\")\n",
+            ":show greet\n:quit\n",
+        ),
+    );
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    for expected in [
+        "defined greet",
+        "? hello Ana",
+        "= hello Ana",
+        "redefined greet",
+        "= good evening Ana",
+        "(~ greet (who) ($ \"good evening \" who))",
+    ] {
+        assert!(stdout.contains(expected), "{stdout}");
+    }
+    assert!(!stdout.contains("error:"), "{stdout}");
+}
+
+#[test]
+fn repl_load_keeps_imports_in_scope_and_installs_routed_definitions() {
+    let path = temp_source(concat!(
+        "(/ local:model (~ greet (x) ($ \"hello \" x)))\n",
+        "(# std/flow)\n",
+        "(std-apply greet \"Ana\")\n",
+    ));
+    let output = run_with_stdin(
+        &["repl"],
+        &format!(
+            ":echo on\n:load {}\n:show greet\n(greet \"Bo\")\n:quit\n",
+            path.display()
+        ),
+    );
+    fs::remove_file(path).unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("= hello Ana"), "{stdout}");
+    assert!(stdout.contains("= hello Bo"), "{stdout}");
+    assert!(stdout.contains("(/ local:model"), "{stdout}");
+    assert!(!stdout.contains("undefined macro"), "{stdout}");
+}

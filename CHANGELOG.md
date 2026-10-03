@@ -5,6 +5,34 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### Live images and the REPL
+
+- Add `Image`, a long-lived Rebis that keeps compiled modules (by resolver
+  fingerprint), checked programs (by entry text, module versions and image
+  definitions) and global definitions across runs, and accepts changes while
+  programs run. `Image::define` installs `~` definitions that every run sees
+  at its next call of the name, including runs in progress (late binding);
+  `undefine`, `definitions`, `source_of`, `forget_module`, `generation`,
+  `stats` and `record` complete the surface. A program's own definitions and
+  imports still shadow the image. No new forms or glyphs.
+- `Image::run_with_inlet` answers and fires exactly what a plain run does. On
+  a host benchmark (`examples/image_bench.rs`, release build), one measured
+  Kaos one-rite workload took about 66-90 us warm against about 25 ms plain.
+  The example defaults to Rebis's standard library and also accepts a directory
+  of host modules; it reports cold and warm image costs separately. In an image a module's source is archived only by the run that
+  compiles it (`Image::record` returns them all), and the expanded program is
+  not archived a second time.
+- Macro tables are shared and copy-on-write: entering a scope no longer
+  deep-copies every definition in scope.
+- Inside the numeric plane, `[same]` compares two texts exactly when either is
+  not a quantity, answering 0 or 1 with no call (`'|([same] ,a ,b)|`).
+  Quantities compare as before. First half of the Lisp plan's phase 4.
+- Add `rebis repl`: a live image at the terminal. `~` forms define or
+  redefine; other forms run with the person answering each prompt (or
+  `:echo` for dry runs); `:defs`, `:show`, `:undef`, `:load`, `:stats`.
+  Collection modules are fingerprinted by modification time, so an edited
+  module is recompiled on its next reference.
+
 ### Close, rescue, items and quasiquote
 
 - Add `(</> A …)`, the closing tag of `<>`: answer `A` and end the innermost

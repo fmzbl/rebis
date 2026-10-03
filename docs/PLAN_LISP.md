@@ -666,6 +666,13 @@ budget cannot bound it — verify explicitly).
 
 ### Phase 4 — free predicates over text
 
+> **Status (2026-10):** partly done. Inside the numeric plane, `[same]` now
+> compares two texts exactly when either is not a quantity:
+> `'|([same] ,a ,b)|` gates `%` with no call, and quantities still compare as
+> quantities. Kaos's `pleroma/policy` is built on it. Still open: the
+> text-plane spelling `([same] "a" "a")` without `| |`, which fires its
+> branches, and text readings for `[less]`/`[more]`.
+
 `[same]`, `[less]`, `[more]` gain text readings. Today `([same] "a" "a")` in the
 text plane fires **two calls** and returns `InvalidCondition`, which is the
 worst of both outcomes.

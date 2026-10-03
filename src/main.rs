@@ -47,6 +47,21 @@ impl ModuleResolver for CollectionResolver {
             Err(error) => Err(format!("{}: {error}", path.display())),
         }
     }
+
+    /// A module's modification time, so an image recompiles a file that was
+    /// edited while it was running (`rebis repl`).
+    fn fingerprint(&self, module: &ModuleName) -> u64 {
+        let Some(root) = &self.root else {
+            return 0;
+        };
+        let mut path = root.join(module.to_string());
+        path.set_extension("rebis");
+        std::fs::metadata(&path)
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |at| (at.as_secs() << 30) ^ u64::from(at.subsec_nanos()))
+    }
 }
 
 const USAGE: &str = "\
@@ -57,6 +72,7 @@ usage:
   rebis tree \"<program>\"     draw the o-[]-o tree (scored when stdin is piped)
   rebis check <file>         parse a .rebis file, report ok or the error
   rebis typecheck <file>     solve every type and cost; report them, or every mismatch
+  rebis repl                 a live image: define, redefine and run forms as you type
   rebis mandala <file>       draw the circuit with each promise and its price on it
   rebis fmt <file>           print the canonical form of a .rebis file
 
@@ -266,6 +282,8 @@ fn fmt_cmd(path: &str) -> ExitCode {
     }
 }
 
+mod repl;
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.as_slice() {
@@ -282,6 +300,7 @@ fn main() -> ExitCode {
         [cmd, path] if cmd == "typecheck" => typecheck_cmd(path),
         [cmd, path] if cmd == "mandala" => mandala_cmd(path),
         [cmd, path] if cmd == "fmt" => fmt_cmd(path),
+        [cmd] if cmd == "repl" => repl::run(),
         rest => eval_cmd(&rest.join(" ")),
     }
 }

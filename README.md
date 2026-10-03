@@ -31,6 +31,20 @@ renders bounded excerpts for a model. Query strings are data and fire nothing.
 See the [selection contract](docs/SPEC.md#structural-context-selection) and
 [complete incident example](examples/context-investigation.rebis).
 
+## A live image
+
+Rebis runs in a long-lived image, like a Lisp. `rebis repl` opens one at the
+terminal: `~` forms define or redefine macros, every other form runs, and a
+redefinition reaches the next call of any program already running. With no
+model attached you answer each prompt yourself, or `:echo` dry-runs them.
+Hosts embed the same thing as `rebis_lang::Image`: compiled modules, checked
+programs and global definitions shared across runs, so a handler that imports a
+large framework reuses compilation and checks after its first run. A host
+benchmark (`examples/image_bench.rs`) runs standalone with `cargo run --release
+--example image_bench`, or takes a directory of `name.rebis` modules as its first
+argument. One measured Kaos workload took about 25 ms plain and 66-90 us warm;
+results depend on the framework and machine. See [hosting](docs/HOSTS.md#live-images).
+
 ## Documentation map
 
 - [Writing excellent Rebis](docs/AGENT_GUIDE.md) — practical, creative,

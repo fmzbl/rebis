@@ -21,8 +21,104 @@ use crate::value::Value;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
 
-type Functions = BTreeMap<String, (Vec<String>, Expr)>;
+/// Every macro in scope: name to parameters and body.
+///
+/// Shared and copy-on-write. A run enters scopes constantly (every composition,
+/// square branch and import), and each entry used to deep-copy every body of
+/// every definition in scope, which for a program importing a framework of a
+/// few hundred macros was most of what a short run cost. Now entering a scope
+/// clones one pointer, a local definition copies the table of pointers once,
+/// and a body is shared until something actually replaces it. The same sharing
+/// is what lets a long-lived image hand compiled modules to many runs.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Functions(Arc<BTreeMap<String, Arc<Definition>>>);
+
+/// A macro's parameters and body.
+pub(crate) type Definition = (Vec<String>, Expr);
+/// Compiled module exports, by module, with the fingerprint compiled at.
+pub(crate) type Compiled = BTreeMap<ModuleName, Arc<CompiledModule>>;
+/// A compiled module's type declarations, including imported declarations.
+pub(crate) type Declared = Vec<Expr>;
+
+/// Exports retain the fingerprints of every transitive import. A parent's
+/// source can stay unchanged while one of the definitions it exports changes.
+#[derive(Debug)]
+pub(crate) struct CompiledModule {
+    pub(crate) fingerprint: u64,
+    pub(crate) functions: Functions,
+    pub(crate) declarations: Declared,
+    pub(crate) dependencies: BTreeMap<ModuleName, u64>,
+}
+
+impl CompiledModule {
+    fn current(&self, fingerprint: u64, resolver: &dyn ModuleResolver) -> bool {
+        self.fingerprint == fingerprint
+            && self
+                .dependencies
+                .iter()
+                .all(|(name, version)| resolver.fingerprint(name) == *version)
+    }
+
+    fn include(&mut self, name: &ModuleName, imported: &Self) {
+        self.functions.extend(imported.functions.clone());
+        self.declarations.extend(imported.declarations.clone());
+        self.dependencies.insert(name.clone(), imported.fingerprint);
+        self.dependencies.extend(imported.dependencies.clone());
+    }
+}
+
+impl Functions {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn insert(&mut self, name: String, definition: (Vec<String>, Expr)) {
+        Arc::make_mut(&mut self.0).insert(name, Arc::new(definition));
+    }
+
+    pub(crate) fn get(&self, name: &str) -> Option<&(Vec<String>, Expr)> {
+        self.0.get(name).map(AsRef::as_ref)
+    }
+
+    /// Bring `other`'s definitions into scope, later ones winning, sharing
+    /// every body rather than copying it.
+    pub(crate) fn extend(&mut self, other: Functions) {
+        if self.0.is_empty() {
+            *self = other;
+            return;
+        }
+        if Arc::ptr_eq(&self.0, &other.0) || other.0.is_empty() {
+            return;
+        }
+        let table = Arc::make_mut(&mut self.0);
+        for (name, definition) in other.0.iter() {
+            table.insert(name.clone(), Arc::clone(definition));
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.0.keys().cloned().collect()
+    }
+}
+
+impl IntoIterator for Functions {
+    type Item = (String, (Vec<String>, Expr));
+    type IntoIter = std::vec::IntoIter<Self::Item>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0
+            .iter()
+            .map(|(name, definition)| (name.clone(), definition.as_ref().clone()))
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+}
 
 /// Whether `expr` is a `(_ f A B)`/`(_ f A B MAX)` type declaration — the
 /// literal shape `category::collect_signatures` reads, checked the same way
@@ -626,7 +722,8 @@ fn resolve_module_graph(
 /// The default input seam: every port is unavailable. Hosts that never receive
 /// external input keep this, and `(& port body)` runs its body with the port
 /// unbound.
-struct NoInlet;
+pub(crate) struct NoInlet;
+pub(crate) use NoInlet as NoInletHost;
 
 impl Inlet for NoInlet {
     fn ask(&self, _label: Option<&str>) -> Option<Received> {
@@ -2905,7 +3002,7 @@ struct BranchOutcome {
     kept: Vec<String>,
     /// Marks a branch made inside an imaginary space, already committed.
     imagined: Vec<String>,
-    module_cache: BTreeMap<ModuleName, (u64, Functions)>,
+    module_cache: Compiled,
     /// A close the branch made that no space inside it caught.
     // Outer: whether a close happened. Inner: what it closed with — a bare
     // `(</>)` closes with nothing, which is not the same as not closing.
@@ -3050,8 +3147,13 @@ struct Engine<'a> {
     module_limit: usize,
     model_call_limit: usize,
     max_concurrency: usize,
-    module_cache: BTreeMap<ModuleName, (u64, Functions)>,
+    module_cache: Compiled,
     module_stack: Vec<ModuleName>,
+    /// The live image this run belongs to, if any: where a name the program
+    /// neither defines nor imports is looked up, at the moment of the call.
+    image: Option<&'a crate::image::Image>,
+    /// Module sources this run compiled, handed back to its image.
+    compiled_sources: BTreeMap<ModuleName, String>,
 }
 
 impl Engine<'_> {
@@ -3165,11 +3267,12 @@ impl Engine<'_> {
 
     fn resolve_module(&mut self, module: &ModuleName) -> Result<Functions, RuntimeDiagnostic> {
         let fingerprint = self.modules.as_dyn().fingerprint(module);
-        if let Some((cached_fingerprint, functions)) = self.module_cache.get(module) {
-            if *cached_fingerprint == fingerprint {
-                return Ok(functions.clone());
+        if let Some(cached) = self.module_cache.get(module) {
+            if cached.current(fingerprint, self.modules.as_dyn()) {
+                return Ok(cached.functions.clone());
             }
         }
+        self.module_cache.remove(module);
         if let Some(start) = self
             .module_stack
             .iter()
@@ -3185,16 +3288,20 @@ impl Engine<'_> {
             });
         }
         self.module_stack.push(module.clone());
-        let result = self.compile_module(module);
+        let result = self.compile_module(module, fingerprint);
         self.module_stack.pop();
-        if let Ok(functions) = &result {
-            self.module_cache
-                .insert(module.clone(), (fingerprint, functions.clone()));
-        }
-        result
+        result.map(|compiled| {
+            let functions = compiled.functions.clone();
+            self.module_cache.insert(module.clone(), Arc::new(compiled));
+            functions
+        })
     }
 
-    fn compile_module(&mut self, module: &ModuleName) -> Result<Functions, RuntimeDiagnostic> {
+    fn compile_module(
+        &mut self,
+        module: &ModuleName,
+        fingerprint: u64,
+    ) -> Result<CompiledModule, RuntimeDiagnostic> {
         let source = self
             .modules
             .as_dyn()
@@ -3207,6 +3314,9 @@ impl Engine<'_> {
                 module: module.clone(),
             })?;
         self.record.context_mut().append_source(&source);
+        if self.image.is_some() {
+            self.compiled_sources.insert(module.clone(), source.clone());
+        }
         let expr = parse(&source).map_err(|error| RuntimeDiagnostic::InvalidModule {
             module: module.clone(),
             message: error.to_string(),
@@ -3229,14 +3339,22 @@ impl Engine<'_> {
                 })
             }
         };
-        let mut exports = Functions::new();
+        let mut compiled = CompiledModule {
+            fingerprint,
+            functions: Functions::new(),
+            declarations: Vec::new(),
+            dependencies: BTreeMap::new(),
+        };
         for item in items {
             match item {
                 Expr::Function { name, params, body } => {
-                    exports.insert(name.clone(), (params.clone(), body.as_ref().clone()));
+                    compiled
+                        .functions
+                        .insert(name.clone(), (params.clone(), body.as_ref().clone()));
                 }
                 Expr::Import { module } => {
-                    exports.extend(self.resolve_module(module)?);
+                    self.resolve_module(module)?;
+                    compiled.include(module, &self.module_cache[module]);
                 }
                 // A `(_ f A B)`/`(_ f A B MAX)` type declaration exports
                 // nothing — it names no callable macro — but it is not an
@@ -3244,10 +3362,10 @@ impl Engine<'_> {
                 // fully resolved program by `category::signatures`/
                 // `category::typecheck`, not out of this `Functions` map, so
                 // skipping it here is exactly right rather than a gap.
-                item if is_type_declaration(item) => {}
+                item if is_type_declaration(item) => compiled.declarations.push(item.clone()),
                 Expr::Model { selector, body } => match body.as_ref() {
                     Expr::Function { name, params, body } => {
-                        exports.insert(
+                        compiled.functions.insert(
                             name.clone(),
                             (
                                 params.clone(),
@@ -3259,7 +3377,8 @@ impl Engine<'_> {
                         );
                     }
                     Expr::Import { module } => {
-                        exports.extend(self.resolve_module(module)?);
+                        self.resolve_module(module)?;
+                        compiled.include(module, &self.module_cache[module]);
                     }
                     _ => unreachable!("module item shape checked above"),
                 },
@@ -3273,7 +3392,7 @@ impl Engine<'_> {
                 }
             }
         }
-        Ok(exports)
+        Ok(compiled)
     }
 
     fn import_into_scope(&mut self, module: &ModuleName, functions: &mut Functions) {
@@ -3654,6 +3773,7 @@ impl Engine<'_> {
                         let branch_imaginary = self.imaginary;
                         let branch_imagined = self.imagined.clone();
                         let branch_cache = self.module_cache.clone();
+                        let branch_image = self.image;
                         let branch_stack = self.module_stack.clone();
                         let budgets = self.budgets;
                         let expansion_limit = self.expansion_limit;
@@ -3718,6 +3838,8 @@ impl Engine<'_> {
                                 max_concurrency,
                                 module_cache: branch_cache,
                                 module_stack: branch_stack,
+                                image: branch_image,
+                                compiled_sources: BTreeMap::new(),
                             };
                             engine.run_node(branch, abstraction + 1, input, &mut branch_functions);
                             BranchOutcome {
@@ -4044,7 +4166,13 @@ impl Engine<'_> {
         // operand that answered one of them must not answer the other as well.
         // A list of lists is where that shows: spread twice, a matrix arrives
         // as a run of loose numbers with its rows gone.
-        let Some((params, body)) = functions.get(name).cloned() else {
+        // A name the program neither defines nor imports may live in its image.
+        // Looked up now, at the call, so a redefinition reaches the next call.
+        let found = functions
+            .get(name)
+            .cloned()
+            .or_else(|| self.image.and_then(|image| image.global(name)));
+        let Some((params, body)) = found else {
             // Not a macro. A name bound to SYNTAX runs it — which is `eval`,
             // and it needs no operator: `(= p '(…) (p))` is the whole of it.
             //
@@ -6009,7 +6137,9 @@ impl Engine<'_> {
             // The work still happened. Every firing inside is in the trace,
             // because a run must show what it speculated as plainly as what it
             // concluded — a space suppresses evidence, never observability.
-            Expr::Imaginary(items) => self.run_imaginary(expr, items, abstraction, input, functions),
+            Expr::Imaginary(items) => {
+                self.run_imaginary(expr, items, abstraction, input, functions)
+            }
             Expr::Concat(items) => {
                 // `$` is the monoid operation of whatever it is given. Over text
                 // it concatenates; over quantity it adds; over LISTS it appends,
@@ -6239,6 +6369,7 @@ where
         &budgets,
         limits,
         observer,
+        None,
     )
 }
 
@@ -6274,6 +6405,7 @@ where
         &budgets,
         limits,
         observer,
+        None,
     )
 }
 
@@ -6316,6 +6448,41 @@ where
         &budgets,
         limits,
         observer,
+        None,
+    )
+}
+
+/// Run inside a live [`crate::image::Image`]; see [`crate::image::Image::run_with_inlet`].
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn orchestrate_in_image<O, R, I, F>(
+    image: &crate::image::Image,
+    expr: &Expr,
+    record: &mut Record,
+    oracle: &O,
+    modules: &R,
+    inlet: &I,
+    limits: RuntimeLimits,
+    observer: &mut F,
+) -> Orchestration
+where
+    O: Oracle,
+    R: ModuleResolver,
+    I: Inlet,
+    F: FnMut(&ExecutionEvent),
+{
+    let budgets = Budgets::new(limits);
+    let modules = crate::stdlib::WithStd(modules);
+    run_orchestration(
+        expr,
+        record,
+        OracleRef::Sequential(oracle),
+        ResolverRef::Sequential(&modules),
+        InletRef::Sequential(inlet),
+        1,
+        &budgets,
+        limits,
+        observer,
+        Some(image),
     )
 }
 
@@ -6352,7 +6519,55 @@ where
         &budgets,
         limits,
         observer,
+        None,
     )
+}
+
+// Peels through `(: rung body)`/`(/ model body)` wrapping the WHOLE
+// program — `main.rebis`'s own top form is exactly this, one `(: low
+// ...)` around everything, per `loki/metabolism`'s convention — to reach
+// the flat list of top-level forms underneath. A module's own shape is
+// still validated strictly by `module_items` below; this is only about
+// finding where the entry program's own imports live.
+fn program_items(expr: &Expr) -> Vec<Expr> {
+    match expr {
+        Expr::Program(items) | Expr::Compose(items) => items.clone(),
+        Expr::Effort { body, .. } | Expr::Model { body, .. } => program_items(body),
+        other => vec![other.clone()],
+    }
+}
+
+fn imported_module(item: &Expr) -> Option<&ModuleName> {
+    match item {
+        Expr::Import { module } => Some(module),
+        Expr::Model { body, .. } => imported_module(body),
+        _ => None,
+    }
+}
+
+/// Build the checker input from the exact modules the resolution pass accepted.
+/// This never calls the resolver or spends a second import budget.
+fn merged_program(expr: &Expr, cache: &Compiled) -> Expr {
+    let mut merged = Vec::new();
+    let mut declarations = Vec::new();
+    for item in program_items(expr) {
+        if let Some(module) = imported_module(&item) {
+            if let Some(compiled) = cache.get(module) {
+                for (name, (params, body)) in compiled.functions.clone() {
+                    merged.push(Expr::Function {
+                        name,
+                        params,
+                        body: Box::new(body),
+                    });
+                }
+                declarations.extend(compiled.declarations.clone());
+            }
+        } else {
+            merged.push(item);
+        }
+    }
+    merged.extend(declarations);
+    Expr::Program(merged)
 }
 
 /// Recursively resolve every `(# module)` reachable from `expr` and fold their
@@ -6380,34 +6595,25 @@ where
 /// execution actually reaches it — so this pass never turns a resolution
 /// problem into a spurious type diagnostic, a spurious budget violation, or
 /// a request the budget did not actually authorize.
-#[allow(clippy::too_many_lines)] // Mirrors runtime module resolution for the checker.
+///
+/// What resolving a program's imports produced: the merged program (empty
+/// when not asked for), the compiled modules (with declarations), the sources
+/// compiled now, and every module touched with the fingerprint it had.
+type Resolved = (
+    Expr,
+    Compiled,
+    BTreeMap<ModuleName, String>,
+    Vec<(ModuleName, u64)>,
+);
+
+#[allow(clippy::too_many_lines)]
 fn resolve_for_typecheck(
     expr: &Expr,
     modules: ResolverRef<'_>,
     budgets: &Budgets,
-) -> (Expr, BTreeMap<ModuleName, (u64, Functions)>) {
-    // Peels through `(: rung body)`/`(/ model body)` wrapping the WHOLE
-    // program — `main.rebis`'s own top form is exactly this, one `(: low
-    // ...)` around everything, per `loki/metabolism`'s convention — to reach
-    // the flat list of top-level forms underneath. A module's own shape is
-    // still validated strictly by `module_items` below; this is only about
-    // finding where the entry program's own imports live.
-    fn items_of(expr: &Expr) -> Vec<Expr> {
-        match expr {
-            Expr::Program(items) | Expr::Compose(items) => items.clone(),
-            Expr::Effort { body, .. } | Expr::Model { body, .. } => items_of(body),
-            other => vec![other.clone()],
-        }
-    }
-
-    fn import_module(item: &Expr) -> Option<&ModuleName> {
-        match item {
-            Expr::Import { module } => Some(module),
-            Expr::Model { body, .. } => import_module(body),
-            _ => None,
-        }
-    }
-
+    seed: Option<Compiled>,
+    merge: bool,
+) -> Resolved {
     // A module's top-level shape, validated exactly as `Engine::compile_module`
     // validates it: only a list of items, or a single `~`/`#` (optionally
     // `Model`-wrapped), is a module body at all. Anything else — an
@@ -6430,36 +6636,32 @@ fn resolve_for_typecheck(
         }
     }
 
-    // Exactly `Engine::resolve_module`'s own order: a cache hit never
-    // touches the budget or the resolver, a module already on the stack is a
-    // cycle this pass simply does not follow further, and only then is a
-    // unit claimed and `resolve` actually called. A nested import that fails
-    // — for any reason, including a cycle several levels down — fails the
-    // WHOLE containing module's resolution here, exactly as `compile_module`
-    // propagates that same failure with `?` rather than silently dropping
-    // one import and keeping the rest.
-    // `cache` mirrors exactly what `Engine.module_cache` needs — nothing
-    // more, since it is handed to the real `Engine` unchanged below — so
-    // declarations found along the way are tracked in the separate
-    // `decl_cache`, keyed by the same module name, rather than widening the
-    // shared cache's own value type. A cache hit still needs its module's
-    // declarations (a second `(# same/module)` importing it a different way
-    // must not silently lose the first import's declarations), so
-    // `decl_cache` is consulted on every path, hit or not.
+    // Match runtime cache, cycle and budget rules. Each compiled module keeps
+    // both its declarations and transitive fingerprints, including cache hits.
+    #[allow(clippy::too_many_arguments)]
     fn resolve_one(
         module: &ModuleName,
         modules: ResolverRef<'_>,
         budgets: &Budgets,
-        cache: &mut BTreeMap<ModuleName, (u64, Functions)>,
-        decl_cache: &mut BTreeMap<ModuleName, Vec<Expr>>,
+        cache: &mut Compiled,
+        sources: &mut BTreeMap<ModuleName, String>,
         stack: &mut Vec<ModuleName>,
+        touched: &mut Vec<(ModuleName, u64)>,
     ) -> Option<Functions> {
         let fingerprint = modules.as_dyn().fingerprint(module);
-        if let Some((cached_fingerprint, functions)) = cache.get(module) {
-            if *cached_fingerprint == fingerprint {
-                return Some(functions.clone());
+        touched.push((module.clone(), fingerprint));
+        if let Some(cached) = cache.get(module) {
+            if cached.current(fingerprint, modules.as_dyn()) {
+                touched.extend(
+                    cached
+                        .dependencies
+                        .iter()
+                        .map(|(name, version)| (name.clone(), *version)),
+                );
+                return Some(cached.functions.clone());
             }
         }
+        cache.remove(module);
         if stack.contains(module) {
             return None;
         }
@@ -6468,9 +6670,11 @@ fn resolve_for_typecheck(
         let resolved = (|| {
             let source = modules.as_dyn().resolve(module).ok().flatten()?;
             let parsed = parse(&source).ok()?;
+            sources.insert(module.clone(), source);
             let items = module_items(&parsed)?;
             let mut exports = Functions::new();
             let mut declarations = Vec::new();
+            let mut dependencies = BTreeMap::new();
             for item in items {
                 match item {
                     Expr::Function { name, params, body } => {
@@ -6478,11 +6682,12 @@ fn resolve_for_typecheck(
                     }
                     Expr::Import { module: inner } => {
                         exports.extend(resolve_one(
-                            &inner, modules, budgets, cache, decl_cache, stack,
+                            &inner, modules, budgets, cache, sources, stack, touched,
                         )?);
-                        if let Some(nested) = decl_cache.get(&inner) {
-                            declarations.extend(nested.clone());
-                        }
+                        let nested = &cache[&inner];
+                        declarations.extend(nested.declarations.clone());
+                        dependencies.insert(inner, nested.fingerprint);
+                        dependencies.extend(nested.dependencies.clone());
                     }
                     Expr::Model { selector, body } => match body.as_ref() {
                         Expr::Function { name, params, body } => {
@@ -6499,11 +6704,12 @@ fn resolve_for_typecheck(
                         }
                         Expr::Import { module: inner } => {
                             exports.extend(resolve_one(
-                                inner, modules, budgets, cache, decl_cache, stack,
+                                inner, modules, budgets, cache, sources, stack, touched,
                             )?);
-                            if let Some(nested) = decl_cache.get(inner) {
-                                declarations.extend(nested.clone());
-                            }
+                            let nested = &cache[inner];
+                            declarations.extend(nested.declarations.clone());
+                            dependencies.insert(inner.clone(), nested.fingerprint);
+                            dependencies.extend(nested.dependencies.clone());
                         }
                         _ => return None,
                     },
@@ -6511,54 +6717,49 @@ fn resolve_for_typecheck(
                     _ => return None,
                 }
             }
-            Some((exports, declarations))
+            Some(CompiledModule {
+                fingerprint,
+                functions: exports,
+                declarations,
+                dependencies,
+            })
         })();
         stack.pop();
-        match resolved {
-            Some((functions, declarations)) => {
-                cache.insert(module.clone(), (fingerprint, functions.clone()));
-                decl_cache.insert(module.clone(), declarations);
-                Some(functions)
-            }
-            None => None,
-        }
+        resolved.map(|compiled| {
+            let functions = compiled.functions.clone();
+            cache.insert(module.clone(), Arc::new(compiled));
+            functions
+        })
     }
 
-    let mut cache: BTreeMap<ModuleName, (u64, Functions)> = BTreeMap::new();
-    let mut decl_cache: BTreeMap<ModuleName, Vec<Expr>> = BTreeMap::new();
-    let mut stack: Vec<ModuleName> = Vec::new();
-    let mut all_declarations = Vec::new();
-    let mut merged = Vec::new();
-    for item in items_of(expr) {
-        if let Some(module) = import_module(&item) {
-            if let Some(functions) = resolve_one(
+    let mut cache = seed.unwrap_or_default();
+    let mut sources = BTreeMap::new();
+    let mut touched = Vec::new();
+    let mut stack = Vec::new();
+    for item in program_items(expr) {
+        if let Some(module) = imported_module(&item) {
+            resolve_one(
                 module,
                 modules,
                 budgets,
                 &mut cache,
-                &mut decl_cache,
+                &mut sources,
                 &mut stack,
-            ) {
-                for (name, (params, body)) in functions {
-                    merged.push(Expr::Function {
-                        name,
-                        params,
-                        body: Box::new(body),
-                    });
-                }
-                if let Some(declarations) = decl_cache.get(module) {
-                    all_declarations.extend(declarations.clone());
-                }
-            }
-        } else {
-            merged.push(item);
+                &mut touched,
+            );
         }
     }
-    merged.extend(all_declarations);
-    (Expr::Program(merged), cache)
+    let merged = if merge {
+        merged_program(expr, &cache)
+    } else {
+        Expr::Program(Vec::new())
+    };
+    touched.sort();
+    touched.dedup();
+    (merged, cache, sources, touched)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn run_orchestration(
     expr: &Expr,
     record: &mut Record,
@@ -6569,6 +6770,7 @@ fn run_orchestration(
     budgets: &Budgets,
     limits: RuntimeLimits,
     observer: &mut dyn FnMut(&ExecutionEvent),
+    image: Option<&crate::image::Image>,
 ) -> Orchestration {
     // A program that declared at least one `(_ f A B)` morphism signature
     // is checked before anything else runs: `typecheck` is cheap (a pure
@@ -6585,8 +6787,67 @@ fn run_orchestration(
     // handed to `Engine` below unchanged, so a module resolved here to build
     // the merge is not resolved a second time once real execution reaches
     // its `(# ...)`.
-    let (merged, module_cache) = resolve_for_typecheck(expr, modules, budgets);
-    let type_diagnostics = crate::category::typecheck(&merged);
+    let (merged, module_cache, module_sources, touched) = resolve_for_typecheck(
+        expr,
+        modules,
+        budgets,
+        image.map(crate::image::Image::seed),
+        image.is_none(),
+    );
+    // In an image, a program is checked once per distinct text and module
+    // versions: the key is the entry text and the fingerprint of every module
+    // it touched, so the merged program is only built when a check is due.
+    let checked = match image {
+        Some(image) => {
+            let (definitions_version, globals) = image.globals();
+            let key = crate::image::program_key(&crate::format(expr), &touched)
+                ^ definitions_version.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            image.checked(key).unwrap_or_else(|| {
+                let merged = merged_program(expr, &module_cache);
+                // The image's own definitions are part of what the program
+                // calls, so they are checked with it; the program's own
+                // definitions and imports, later in the list, still win.
+                let merged = match merged {
+                    Expr::Program(items) => {
+                        let mut all: Vec<Expr> = globals
+                            .into_iter()
+                            .map(|(name, (params, body))| Expr::Function {
+                                name,
+                                params,
+                                body: Box::new(body),
+                            })
+                            .collect();
+                        all.extend(items);
+                        Expr::Program(all)
+                    }
+                    other => other,
+                };
+                let checked = std::sync::Arc::new(crate::image::Checked::of(&merged));
+                // A budget-limited or unresolved import must not poison a
+                // later run with a check that omitted some of its definitions.
+                if touched
+                    .iter()
+                    .all(|(name, _)| module_cache.contains_key(name))
+                {
+                    image.remember_check(key, std::sync::Arc::clone(&checked));
+                }
+                checked
+            })
+        }
+        None => std::sync::Arc::new(crate::image::Checked::of(&merged)),
+    };
+    if let Some(image) = image {
+        image.reused(
+            touched
+                .iter()
+                .filter(|(name, _)| {
+                    module_cache.contains_key(name) && !module_sources.contains_key(name)
+                })
+                .count(),
+        );
+        image.absorb(&module_cache, &module_sources);
+    }
+    let type_diagnostics = checked.diagnostics.clone();
     if !type_diagnostics.is_empty() {
         return Orchestration {
             concept: eval(expr, record),
@@ -6608,14 +6869,23 @@ fn run_orchestration(
     // `expr`, for the same reason `type_diagnostics` above is: a `MAX`
     // budget declared in an imported module must be enforced exactly as one
     // declared in the entry file.
-    let signatures = crate::category::signatures(&merged);
-    let mut categorical_aliases = crate::category::Aliases::new();
-    crate::category::collect_aliases(&merged, &mut categorical_aliases);
+    let signatures = checked.signatures.clone();
+    let categorical_aliases = checked.aliases.clone();
     let source = crate::format(expr);
     record.context_mut().append_source(&source);
-    let expanded_source = crate::format(&merged);
-    if !module_cache.is_empty() && expanded_source != source {
-        record.context_mut().append_source(&expanded_source);
+    if image.is_some() {
+        for source in module_sources.values() {
+            record.context_mut().append_source(source);
+        }
+    }
+    // An image archives module sources once, where they are compiled, and
+    // offers them all through `Image::record`; re-tokenising the expanded
+    // program on every run was most of what a short run cost.
+    if image.is_none() {
+        let expanded_source = crate::format(&merged);
+        if !module_cache.is_empty() && expanded_source != source {
+            record.context_mut().append_source(&expanded_source);
+        }
     }
     let mut engine = Engine {
         flow_value: None,
@@ -6658,8 +6928,15 @@ fn run_orchestration(
         max_concurrency,
         module_cache,
         module_stack: Vec::new(),
+        image,
+        compiled_sources: BTreeMap::new(),
     };
     let mut result = engine.run_node(expr, 0, None, &mut Functions::new());
+    if let Some(image) = image {
+        // Modules a running program reached (a `(# name)` inside a macro's
+        // body, an edited module recompiled mid-run) stay compiled.
+        image.absorb(&engine.module_cache, &engine.compiled_sources);
+    }
     // The run is the outermost boundary: a close no space caught ends it, and
     // what it closed with is the run's answer.
     if let Some(closed) = engine.closing.take() {

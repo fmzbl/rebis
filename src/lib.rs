@@ -81,6 +81,7 @@ mod context;
 mod eval;
 mod extent;
 mod guard;
+mod image;
 #[doc = include_str!("../docs/SYMBOLIC_MEMORY.md")]
 pub mod memory;
 mod number;
@@ -116,6 +117,7 @@ pub use eval::{
 };
 pub use extent::{Extent, LARGEST_IDENTITY};
 pub use guard::{check_generation_guards, GuardDiagnostic};
+pub use image::{Defined, Image, ImageStats};
 pub use number::{Number, NumberError};
 pub use record::{
     content_tokens, content_tokens_with, Concept, Record, DEFAULT_STOPWORDS, MIN_TOKEN_CHARS,

@@ -525,10 +525,27 @@ impl Engine<'_> {
                 let [left, right] = branches else {
                     return Err(format!("`{operation}` compares exactly two quantities"));
                 };
-                let (left, right) = (
-                    self.quantity(left, functions)?,
-                    self.quantity(right, functions)?,
+                // `same` over two texts that are not quantities compares them
+                // exactly, character for character: what a host policy needs to
+                // ask "is this reply `nothing`?" without a model or a hash.
+                // Quantities still compare as quantities, so `([same] 1 2/2)`
+                // is 1 as before.
+                let quantities = (
+                    self.quantity(left, functions),
+                    self.quantity(right, functions),
                 );
+                let (left, right) = match quantities {
+                    (Ok(left), Ok(right)) => (left, right),
+                    _ if operation == "same" => {
+                        let (left, right) = (text_of(self, left), text_of(self, right));
+                        return Ok(Extent::One(if left == right {
+                            Number::ONE
+                        } else {
+                            Number::ZERO
+                        }));
+                    }
+                    (left, right) => (left?, right?),
+                };
                 // `same` is structural and needs no line to sit on, so it reads
                 // a turned quantity — and a whole extent — as readily as a flat
                 // number. `less` and `more` do need a line, and refuse when

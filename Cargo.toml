@@ -2,7 +2,7 @@
 name = "rebis-lang"
 version = "0.0.1"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.89"
 description = "o-[]-o — an atomic language to program AI: agents, subagents, and a record calculus"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/fmzbl/rebis"

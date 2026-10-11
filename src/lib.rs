@@ -70,8 +70,10 @@
 //!   fixed, and expands a macro call before inverting its resulting syntax.
 //!
 //! Rebis owns composition and judgment. A host supplies the record and, for
-//! agent programs, an [`Oracle`]. Nothing here chooses a vendor or performs
-//! I/O.
+//! agent programs, an [`Oracle`]. Nothing here chooses a vendor, and the
+//! evaluator performs no I/O. [`memdex`] is the one host-support module that
+//! touches the filesystem — the indexed, content-addressed memory hosts share
+//! across conversations, runs and agents — and the evaluator never calls it.
 
 mod agents;
 mod borrow;
@@ -83,6 +85,7 @@ mod extent;
 mod guard;
 mod image;
 #[doc = include_str!("../docs/SYMBOLIC_MEMORY.md")]
+pub mod memdex;
 pub mod memory;
 mod number;
 mod record;

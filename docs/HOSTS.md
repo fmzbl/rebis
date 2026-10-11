@@ -211,6 +211,32 @@ source, tests, examples, documentation and crate metadata match byte-for-byte.
 The script also works with a Kaos worktree. Cargo uses the host workspace's
 release profile when the unchanged crate manifest is vendored.
 
+## Memdex: indexed memory and memory first
+
+`rebis_lang::memdex` is the memory a host shares across its conversations,
+runs and agents. A `Store` is a directory with two append-only files: `blob`
+holds every distinct text once, `table` one line per entry and per repeat
+sighting. A prompt carries the index — one line per memory, `m:` plus eight or
+more hex digits and a gist — and `resolve` fetches a memory whole by its key
+from any store the process has opened (or the ones a host names, e.g. through
+`REBIS_MEMDEX_STORES` or its own variable via `stores_from_env_var`).
+`Store::sync(source, fetch)` hands the source its cursor so only new items are
+hashed. Keys are FNV-1a over kind and text with a murmur finalizer: the same
+text twice is one entry seen twice.
+
+`memdex::observe` puts the store in front of an agent's looking. Before a host
+runs a shell command or reads a file for an agent, it calls
+`observe::seal(&Action)`; `None` means "just run it". A seal fingerprints
+everything the action reads (file sizes and modification times, whole trees
+for recursive commands up to `WALK_LIMIT` entries, the program binaries, and
+`.git` state for read-only `git` subcommands). `Observations::recall(&seal)`
+answers from memory when an identical action ran under the same fingerprint;
+otherwise run it and `remember` the output. `forced` reports a trailing
+`# fresh`, which bypasses recall. Whole-tree walks skip `.git`, `target` and
+`node_modules`; a path naming something inside them is fingerprinted directly.
+The classifier errs toward running: a stale answer is the one failure it must
+not have.
+
 ## Offline type checking
 
 For an acceptance gate, call `resolve_modules_checked(&expr, &modules)` and

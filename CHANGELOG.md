@@ -5,6 +5,25 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### Memdex: indexed memory and memory-first observation
+
+- Add `memdex`, the indexed, content-addressed memory hosts share across
+  conversations, runs and agents: a store is two append-only files (`blob`,
+  `table`); a prompt shows one `m:` key and a gist per memory and `resolve`
+  fetches a memory whole by key; `Store::sync` indexes only what a source
+  gained since its cursor. Moved from Kaos, where chats, Abraxas, chronicles
+  and agents already used it; Kaos now re-exports it from here. It is the one
+  host-support module that touches the filesystem; the evaluator never calls it.
+- Add `memdex::observe`, memory first for agents: `seal` proves a shell
+  command or file read is a pure observation (a conservative allowlist; any
+  redirect, substitution, expansion, background job or unknown program is not
+  sealed) and fingerprints everything it reads — named files and trees, the
+  programs it runs, the repository state behind a read-only `git` query.
+  `Observations::recall` answers an identical action whose seal still holds
+  with its key and the earlier output; `remember` indexes a fresh run. A
+  command ending in `# fresh` always runs.
+- `rust-version` is 1.89 (`File::lock` keeps cross-process appends ordered).
+
 ### Live images and the REPL
 
 - Add `Image`, a long-lived Rebis that keeps compiled modules (by resolver

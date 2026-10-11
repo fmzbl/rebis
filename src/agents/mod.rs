@@ -14,6 +14,7 @@
 use crate::eval::{eval, Attachment, ExecutionScope, Inlet, Mediation, Oracle, Received};
 use crate::number::Number;
 use crate::record::{Concept, Record};
+use crate::Extent;
 use crate::syntax::{
     invert_syntax, parse, Effort, EffortSelector, Expr, ModelSelector, ModuleName,
 };
@@ -536,7 +537,7 @@ pub fn resolve_modules_checked(
     program: &Expr,
     modules: &dyn ModuleResolver,
 ) -> Result<Expr, Vec<RuntimeDiagnostic>> {
-    let (merged, errors) = resolve_module_graph(program, modules);
+    let (merged, errors) = resolve_module_graph(program, &crate::stdlib::WithStd(modules));
     if errors.is_empty() {
         Ok(merged)
     } else {
@@ -3608,6 +3609,47 @@ impl Engine<'_> {
         ))
     }
 
+    /// The crossing back, shared by both planes: every branch is read as its
+    /// own quantity or extent — never assembled with `$`, whose numeric monoid
+    /// is addition and would fold `[text] 72 101 108` into 281, one wrong
+    /// letter in the shape of a right one. A spread list answers the same as
+    /// bare branches, so `([text] ([ords] …))` round-trips in either plane.
+    fn read_text(
+        &mut self,
+        branches: &[Expr],
+        functions: &mut Functions,
+    ) -> Result<String, String> {
+        let read = |extent: &Extent| -> Result<Vec<u32>, String> {
+            match extent {
+                Extent::One(number) => Ok(vec![number.truncated() as u32]),
+                Extent::Many(items) => items
+                    .iter()
+                    .map(|item| {
+                        item.number("a `[text]` codepoint")
+                            .map(|number| number.truncated() as u32)
+                    })
+                    .collect(),
+            }
+        };
+        let codes = branches
+            .iter()
+            .map(|branch| self.quantity(branch, functions))
+            .collect::<Result<Vec<_>, _>>()
+            .and_then(|extents| {
+                extents.iter().try_fold(Vec::new(), |mut out, extent| {
+                    read(extent).map(|codes| {
+                        out.extend(codes);
+                        out
+                    })
+                })
+            })?;
+        let mut out = String::new();
+        for code in codes {
+            out.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
+        }
+        Ok(out)
+    }
+
     fn run_square(
         &mut self,
         mediator: &Expr,
@@ -3616,6 +3658,23 @@ impl Engine<'_> {
         input: Option<&str>,
         functions: &mut Functions,
     ) -> NodeResult {
+        // The crossing back: codepoints read as text. `[ords]` on the numeric
+        // plane carries a text into a vector of quantities; `[text]` carries
+        // that vector back. Together they are the pair that lets a cipher be
+        // WRITTEN in the language — shift, wrap, re-read — instead of only
+        // being summed, and neither fires a model: both are free, exact, and
+        // deterministic, which is the only kind of seam a secret can survive.
+        if symbol_text(mediator) == "text" {
+            return match self.read_text(branches, functions) {
+                Ok(text) => NodeResult::spoke(eval(mediator, self.record), text),
+                Err(message) => {
+                    self.diagnose(RuntimeDiagnostic::Quantity {
+                        message: message.to_string(),
+                    });
+                    silent(eval(mediator, self.record))
+                }
+            };
+        }
         // The comparisons the numeric plane already owns, read over TEXT.
         //
         // Before this, `([same] "a" "a")` in the text plane fired both branches
@@ -6095,6 +6154,27 @@ impl Engine<'_> {
             // out is the quantity's decimal form, which is why a value bound
             // here is usable as text and a numeral read back in is itself.
             Expr::Numeric(items) => {
+                // The crossing back belongs to the plane boundary, not to the
+                // text plane alone: `|([text] 72 101 108)|` is how a quantity
+                // computed here is read out as text, and refusing it would
+                // leave a cipher that could shift but never re-read. Same
+                // rule, same helper, as the text plane's `[text]`.
+                if items.len() == 1 {
+                    if let Expr::Square { mediator, branches } = &items[0] {
+                        if symbol_text(mediator) == "text" {
+                            return match self.read_text(branches, functions) {
+                                Ok(text) => NodeResult::spoke(eval(expr, self.record), text),
+                                Err(message) => {
+                                    self.diagnose(RuntimeDiagnostic::Quantity { message });
+                                    NodeResult {
+                                        concept: eval(expr, self.record),
+                                        output: None,
+                                    }
+                                }
+                            };
+                        }
+                    }
+                }
                 let sequence = Expr::Compose(items.clone());
                 match self.quantity(&sequence, functions) {
                     // A lone quantity crosses out as its decimal form. Many

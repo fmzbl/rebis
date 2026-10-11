@@ -385,6 +385,24 @@ impl Engine<'_> {
                 values = items;
             }
         }
+        // A vector of one entry is its entry: a degenerate extent folds with a
+        // lone quantity rather than refusing the shape. This is what lets a
+        // cipher shift a single codepoint — `([sum] 3 ([ords] "A"))` is 68 —
+        // without the caller flattening by hand.
+        let values = values
+            .into_iter()
+            .map(|value| match value {
+                // Only a lone scalar unwraps; a one-row matrix stays a matrix,
+                // because `std-as-row` is `Many([Many([...])])` and flattening
+                // it would turn a 1 by n into a vector of n.
+                Extent::Many(items) if items.len() == 1 => match items.into_iter().next().unwrap()
+                {
+                    Extent::One(one) => Extent::One(one),
+                    kept => Extent::Many(std::iter::once(kept).collect()),
+                },
+                other => other,
+            })
+            .collect::<Vec<_>>();
         let mut total: Option<Extent> = None;
         for value in values {
             total = Some(match total {
@@ -432,6 +450,101 @@ impl Engine<'_> {
             "length" => {
                 let text = text_of(self, &first());
                 Ok(Extent::integer(text.chars().count() as i128))
+            }
+            // ── crossings with a shape: text as its codepoints ──
+            //
+            // `[gematria]` sums a whole text, which is a hash of it, and a
+            // hash cannot be undone. The two crossings here carry the SAME
+            // information both ways — every character in, every character
+            // back — which is what makes a cipher expressible in the language
+            // at all: shift, wrap, and re-read, without a model ever seeing
+            // the plaintext.
+            "ords" => {
+                let text = text_of(self, &first());
+                Ok(Extent::Many(
+                    text.chars()
+                        .map(|c| Extent::integer(c as u32 as i128))
+                        .collect(),
+                ))
+            }
+            // ── the Caesar step ──────────────────────────────────────────
+            //
+            // `([shift] n xs)` moves every quantity in `xs` forward by `n`,
+            // wrapping at the Unicode range. It is the one arithmetic step a
+            // cipher needs that the plane's folds cannot give: `[sum]` folds a
+            // list to ONE number, and a cipher must keep one number per
+            // letter. Written beside `[ords]`/`[text]`, it completes the
+            // round trip — ords, shift, text — with nothing above it needing
+            // to know the runtime exists at all. A negative `n` shifts back,
+            // so the same crossing deciphers.
+            "shift" => {
+                let [move_by, values] = branches else {
+                    return Err(format!("`shift` takes a step and the codepoints to move"));
+                };
+                let step = self
+                    .quantity(move_by, functions)?
+                    .number("a `shift` step")?
+                    .truncated();
+                let items: Vec<i128> = match self.quantity(values, functions)? {
+                    Extent::One(number) => vec![number.truncated()],
+                    Extent::Many(items) => items
+                        .into_iter()
+                        .map(|item| {
+                            item.number("a `shift` codepoint")
+                                .map(|number| number.truncated())
+                        })
+                        .collect::<Result<Vec<_>, _>>()?,
+                };
+                const SPAN: i128 = 0x11_0000;
+                Ok(Extent::Many(
+                    items
+                        .into_iter()
+                        .map(|code| {
+                            let moved = (code + step).rem_euclid(SPAN);
+                            Extent::integer(moved)
+                        })
+                        .collect(),
+                ))
+            }
+            // ── the keyed veil ───────────────────────────────────────────
+            //
+            // `([veil] key text-or-codes)` moves every codepoint by the
+            // codepoint of the key character at its position, wrapping — a
+            // Vigenère over the whole Unicode range. The key is read as text
+            // and repeats as long as the message; an empty key is refused,
+            // because a veil with no key is no veil. `([unveil] key codes)`
+            // is the same crossing with the step negated, so the pair is one
+            // operation read two ways and nobody can veil with one and
+            // forget how to unveil. Given a text instead of codepoints, the
+            // veil crosses it itself, so `([veil] "k" "hi")` answers the
+            // veiled text directly.
+            "veil" | "unveil" => {
+                let [key, values] = branches else {
+                    return Err("`veil` takes a key and the text or codepoints to veil".to_string());
+                };
+                let key_text = text_of(self, key);
+                let steps: Vec<i128> = key_text.chars().map(|c| c as u32 as i128).collect();
+                if steps.is_empty() {
+                    return Err("`veil` needs a key with at least one character".to_string());
+                }
+                let turning = if operation == "veil" { 1 } else { -1 };
+                let veiled = |code: i128, step: i128| -> Extent {
+                    const SPAN: i128 = 0x11_0000;
+                    Extent::integer((code + turning * step).rem_euclid(SPAN))
+                };
+                // A text in the second place is crossed first: the veil is
+                // one step, not two spellings of a pipeline.
+                match self.quantity(values, functions)? {
+                    Extent::One(number) => Ok(veiled(number.truncated(), steps[0])),
+                    Extent::Many(items) => {
+                        let mut moved = Vec::with_capacity(items.len());
+                        for (index, item) in items.into_iter().enumerate() {
+                            let code = item.number("a `veil` codepoint")?.truncated();
+                            moved.push(veiled(code, steps[index % steps.len()]));
+                        }
+                        Ok(Extent::Many(moved))
+                    }
+                }
             }
             "lines" => {
                 let topic = text_of(self, &first());

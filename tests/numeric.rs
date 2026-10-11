@@ -541,3 +541,20 @@ fn comparing_numerals_as_text_refuses_rather_than_answering_the_wrong_one() {
     assert_eq!(quantity("|([less] 10 9)|").as_deref(), Some("0"));
     assert_eq!(quantity("|([less] 9 10)|").as_deref(), Some("1"));
 }
+
+#[test]
+fn ords_and_text_round_trip() {
+    // The crossing pair: text into codepoints, codepoints back into text.
+    // Together they make a cipher writable in the language itself.
+    assert_eq!(quantity("|([ords] \"AB\")|").as_deref(), Some("(65 66)"));
+    assert_eq!(quantity("|([text] 72 101 108)|").as_deref(), Some("Hel"));
+    assert_eq!(
+        quantity("|([text] ([ords] \"HELLO\"))|").as_deref(),
+        Some("HELLO")
+    );
+    // A Caesar shift written entirely on the numeric plane: map, wrap, re-read.
+    assert_eq!(
+        quantity("|([text] ([sum] 3 ([ords] \"A\")))|").as_deref(),
+        Some("D")
+    );
+}

@@ -68,6 +68,7 @@ const STD_MODULES: &[(&str, &str)] = &[
     ("std/spread", include_str!("std/spread.rebis")),
     ("std/thought", include_str!("std/thought.rebis")),
     ("std/tournament", include_str!("std/tournament.rebis")),
+    ("std/veil", include_str!("std/veil.rebis")),
 ];
 
 /// The embedded modules as `(name, source)` pairs, for host tooling

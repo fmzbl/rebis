@@ -923,7 +923,7 @@ pub fn gate_answer(answer: &str) -> GateAnswer {
             "1" => true,
             _ => continue,
         };
-        if seen.is_some() {
+        if seen.is_some() && seen != Some(verdict) {
             return GateAnswer::Ambiguous;
         }
         seen = Some(verdict);

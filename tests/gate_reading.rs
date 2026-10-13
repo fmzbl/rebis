@@ -56,6 +56,18 @@ fn an_answer_carrying_two_verdicts_decides_nothing() {
     assert_eq!(gate_answer("1 0"), GateAnswer::Ambiguous);
 }
 
+/// A restated verdict is one verdict twice, not a second opinion. This is
+/// the shape run-2996's strict gate kept aborting on: multi-line answers
+/// like "1.\n\nThe market is blank, so 1" read as One now, and the lane
+/// runs instead of dying.
+#[test]
+fn a_repeated_verdict_counts_once() {
+    assert_eq!(gate_answer("1. The answer is 1."), GateAnswer::One);
+    assert_eq!(gate_answer("1\n\nThe market is blank, so 1"), GateAnswer::One);
+    assert_eq!(gate_answer("0 and so 0"), GateAnswer::Zero);
+    assert_eq!(gate_answer("1. The answer is 1."), gate_answer("1"));
+}
+
 /// Trimming only the ENDS of a word is what keeps these out. A scan for the
 /// characters `0` and `1` would swallow every one of them.
 #[test]

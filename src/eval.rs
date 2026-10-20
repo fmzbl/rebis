@@ -159,6 +159,7 @@ pub fn eval(expr: &Expr, record: &Record) -> Concept {
         | Expr::Rescue { body: inner, .. }
         | Expr::Dream(inner)
         | Expr::Thought(inner)
+        | Expr::Learn(inner)
         | Expr::Unthought(inner)
         | Expr::Effort { body: inner, .. }
         | Expr::Context { body: inner, .. }
@@ -455,6 +456,53 @@ pub struct OracleCall<'a> {
     pub call: usize,
 }
 
+/// One call of a learned function `(' block)`.
+///
+/// The block is the function's definition and its teacher; its canonical source
+/// names the function, and the routed input is its argument. A host keys whatever
+/// it learns by [`LearnCall::function`] and answers or observes through
+/// [`Oracle::try_recall`] and [`Oracle::observe`].
+#[derive(Clone, Copy, Debug)]
+pub struct LearnCall<'a> {
+    /// Stable identity: `lf-` and the FNV-1a 64-bit hash of [`LearnCall::source`].
+    /// The same block written anywhere, in any program, is the same function.
+    pub function: &'a str,
+    /// The block's canonical source, after macro expansion: what defines it.
+    pub source: &'a str,
+    /// The argument: the value an arrow routed into the block, if any.
+    pub input: Option<&'a str>,
+    /// Structural branch identity, as for [`OracleCall::scope`].
+    pub scope: &'a ExecutionScope,
+    /// The block's model graph as s-expressions ([`crate::ModelGraph::to_sexp`]): the
+    /// architecture a learner can build for it, module by module.
+    pub graph: &'a str,
+}
+
+/// What one module of a learned function's model graph answered while the block taught: the
+/// teacher's trace, so a learner can supervise every module and not only the final answer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NodeAnswer {
+    /// The module's path id in the model graph (`"0.1"`).
+    pub node: String,
+    /// The module's name: its prompt text.
+    pub name: String,
+    /// What it answered.
+    pub answer: String,
+}
+
+/// The identity of the learned function whose definition is `source` (canonical
+/// Rebis text): `lf-` and 16 hex digits of its FNV-1a 64-bit hash. Stable across
+/// runs, hosts and machines, so a learner can key what it has learned by it.
+#[must_use]
+pub fn learned_function_id(source: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in source.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("lf-{hash:016x}")
+}
+
 /// The model seam used by orchestration: fire a prompt and receive text.
 /// Hosts adapt their model client to this; tests script it. Default methods
 /// preserve the program's prompt and `INPUT:`/`RESULT n:` transport labels.
@@ -462,6 +510,36 @@ pub struct OracleCall<'a> {
 pub trait Oracle {
     /// Answer one prompt, or decline.
     fn fire(&self, prompt: &str) -> Option<String>;
+
+    /// Answer a learned function `(' block)` from what the host has learned, or
+    /// decline so the block runs as its own teacher.
+    ///
+    /// `Ok(Some(answer))` replaces running the block: the answer enters the
+    /// record exactly as the block's answer would have. `Ok(None)` — the
+    /// default, and what any host that learns nothing returns — runs the block.
+    /// Return an answer only when the host trusts it; how confident is enough is
+    /// host policy, never the language's.
+    ///
+    /// # Errors
+    ///
+    /// Returns a host-defined message when the learner fails; the runtime reports
+    /// it and runs the block, so a broken learner never loses the answer.
+    fn try_recall(&self, _call: LearnCall<'_>) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
+    /// See a learned function's block answer its argument, so the host can learn
+    /// it. Called once per taught call, after the block produced an answer; never
+    /// called for a recalled answer or when the block produced nothing. The
+    /// default ignores it.
+    fn observe(&self, _call: LearnCall<'_>, _answer: &str) {}
+
+    /// [`Oracle::observe`] with the teacher's trace: what each module of the block's model graph
+    /// answered on the way to `answer`, in the order they answered. The default forwards to
+    /// `observe`, so a host that learns only final answers implements that alone.
+    fn observe_trace(&self, call: LearnCall<'_>, answer: &str, _nodes: &[NodeAnswer]) {
+        self.observe(call, answer);
+    }
 
     /// Backend context boundary. By default, preserve the complete prompt and
     /// the existing routing/attachment/effort ladder. No language syntax is

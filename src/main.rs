@@ -4,6 +4,8 @@
 //! Without a record, expressions still parse and evaluate against emptiness
 //! (scores degrade honestly; nothing crashes).
 
+mod run;
+
 use std::io::{IsTerminal, Read};
 use std::process::ExitCode;
 
@@ -73,6 +75,7 @@ usage:
   rebis check <file>         parse a .rebis file, report ok or the error
   rebis typecheck <file>     solve every type and cost; report them, or every mismatch
   rebis repl                 a live image: define, redefine and run forms as you type
+  rebis run <file>           execute a program; (/ train:ISLAND:OP \"…\") reaches a training server
   rebis mandala <file>       draw the circuit with each promise and its price on it
   rebis fmt <file>           print the canonical form of a .rebis file
 
@@ -82,7 +85,7 @@ the language:
   primary := context | prompt | symbol | '\\'' primary | '`' primary | ',' primary | '(' form ')'
   context := '?<' expr branch* '>'
   branch := '<' expr branch* '>'
-  form := '~' symbol '(' symbol* ')' expr | '#' module | '[' expr ']' expr+ | '$' expr+ | '&' symbol expr+ | '^' expr | '</>' expr* | '%?' expr expr | '?#' expr+ | '/' model expr+ | ':' effort expr+ | op expr expr+ | symbol expr* | expr+
+  form := '~' symbol '(' symbol* ')' expr | '#' module | '[' expr ']' expr+ | '$' expr+ | '&' symbol expr+ | '^' expr | '</>' expr* | '\\'' expr+ (quote then space: learned function) | '%?' expr expr | '?#' expr+ | '/' model expr+ | ':' effort expr+ | op expr expr+ | symbol expr* | expr+
   op   := '->' | '<-'
   effort := 'low' | 'medium' | 'high' | 'max' | ',' symbol
 
@@ -301,6 +304,7 @@ fn main() -> ExitCode {
         [cmd, path] if cmd == "mandala" => mandala_cmd(path),
         [cmd, path] if cmd == "fmt" => fmt_cmd(path),
         [cmd] if cmd == "repl" => repl::run(),
+        [cmd, path] if cmd == "run" => run::run_cmd(path),
         rest => eval_cmd(&rest.join(" ")),
     }
 }

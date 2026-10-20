@@ -28,6 +28,7 @@ form    := '~' symbol '(' symbol* ')' expr
          | '%' expr expr expr
          | '%?' expr expr
          | '</>' expr*
+         | '\'' expr+                     (the quote then whitespace: a learned function)
          | '?#' expr+
          | '><' expr+
          | '->' expr expr+ | '<-' expr expr+
@@ -1593,6 +1594,84 @@ Repeated parameters can duplicate model firings, so expanded call count must be
 treated as a host-controlled resource. The reference orchestrator permits at
 most 256 macro expansions per run. The reference parser accepts at most 1 MiB
 of source and 256 levels of structural or prefix nesting.
+
+## Learned functions
+
+`(' E ...)` — an opening parenthesis, a quote, **whitespace**, then one or more
+expressions — makes the block `E` a *learned function*. The whitespace is the
+whole distinction: `('x y)`, with the quote attached, is still a group whose
+first item is the quoted `x`. Several operands are one block, as under `*` and
+`@`; `(' )` with nothing to learn is a syntax error.
+
+The block is the function's **definition and its teacher**:
+
+- Its **identity** is its canonical source after macro expansion (what
+  `rebis fmt` prints), named `lf-` and the 16 hex digits of the FNV-1a 64-bit
+  hash of that text. The same block written in any program, by hand or by a
+  macro, is the same function; a different block is a different one. The
+  identity never depends on the argument and never changes between releases.
+- Its **argument** is the value an arrow routes into it — the same input its
+  prompts would receive — or nothing.
+
+At run time the orchestrator asks the host to **recall** the function's answer
+for that argument (`Oracle::try_recall`). If the host returns an answer, the
+block does not run: the answer enters the record exactly as the block's own
+answer would have (as evidence and output context) and flows on through
+arrows, squares and `?` unchanged. If the host declines, the block runs exactly
+as if it were unwrapped, and when it produces an answer the host is shown the
+argument and the answer (`Oracle::observe`). A block that answers nothing is not
+observed; a recalled answer is never observed.
+
+The language decides *what* is learnable and *what counts as its argument*; the
+host decides what learning means — memorising, training a model, deferring to a
+person — and when an answer is trustworthy enough to recall. A host that learns
+nothing declines every recall, and the wrapper is then the identity: `(' E)`
+fires exactly `E`'s prompts and answers exactly what `E` answers. A failing
+learner is a runtime diagnostic (`OracleFailure`) and the block runs, so a
+broken learner never loses an answer.
+
+Each call emits a typed event: `LearnRecalled { function, input, answer }` when
+the host answered, `LearnObserved { function, input, answer }` when the block
+taught it. Recalls fire no model and claim no model-call budget; a taught call
+fires and claims exactly what its block does. `(^ (' E))` is `(' (^ E))`: the
+dual of a learned function is the learned dual. Static tools treat the wrapper
+as its block: the tree draws `(' ) learned function` around it and type and
+cost checking see the block.
+
+The block's structure is also handed to the host as a **model graph**
+(`LearnCall::graph`, s-expressions): each prompt or macro call is a learnable
+module named by its text, `(-> A B …)` and `(<- B A)` are one chain in data-flow
+order (nested arrows flatten), `([M] A B …)` is a gate whose mediator combines
+the branches, a group is parallel parts, `|…|` is a numeric node, `?<…>` is a
+data node, and any other form is one opaque module named by its source. Thought,
+effort, routes, quotes and nested `(' …)` are transparent. Every node has a path
+id (`"0"`, `"0.1"`, …) that is the same on every run. When the block teaches,
+the host receives with the answer what each module answered on the way
+(`Oracle::observe_trace`), matched to modules by name in source order.
+
+A block also says **how it is trained**, for any trainer and any kind of
+student, in forms it already has; the graph carries it as `:training`
+(`ModelGraph::training`, `Training`):
+
+- the outermost route `(/ S …)` names the **student**, and `key_value` parts of
+  its selector are the trainer's **settings**, kept as text:
+  `(/ lora:qwen4:4b:epochs_3:rank_16 …)` is the student `lora:qwen4:4b` with
+  `epochs` = `3` and `rank` = `16`;
+- the outermost effort rung `(: R …)` is the student's **capacity**;
+- a leading chain stage of data selectors and numeric planes —
+  `(-> (?<"lm"> |(* lm tau)|) …)` — declares the **inputs**.
+
+A block that writes none of these has an empty training section and the
+learner's defaults. The route and effort still run as written when the block
+teaches; what the trainer does with each setting and rung is the trainer's.
+The teacher's trace is the training data for any student: each module's input
+and answer is one supervised example for that stage — a network head, or a
+fine-tuning pair for a language model.
+
+Write the argument as an input, not as text inside the block. `(-> case (' "Classify the case"))`
+is one function applied to many cases; a macro that splices the case into the
+block's own prompt defines a new function per case, which can never be
+recalled for a different one.
 
 ## Runtime diagnostics and events
 

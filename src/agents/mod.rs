@@ -915,6 +915,7 @@ fn freshen(body: &Expr, params: &[String], tag: u64) -> Expr {
             Expr::Invert(inner) => Expr::Invert(boxed(inner)),
             Expr::Dream(inner) => Expr::Dream(boxed(inner)),
             Expr::Thought(inner) => Expr::Thought(boxed(inner)),
+            Expr::Learn(inner) => Expr::Learn(boxed(inner)),
             Expr::Unthought(inner) => Expr::Unthought(boxed(inner)),
             Expr::Effort { level, body } => Expr::Effort {
                 level: level.clone(),
@@ -1124,6 +1125,7 @@ pub(crate) fn substitute(expr: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr
         Expr::Invert(inner) => Expr::Invert(Box::new(substitute(inner, bindings))),
         Expr::Dream(inner) => Expr::Dream(Box::new(substitute(inner, bindings))),
         Expr::Thought(inner) => Expr::Thought(Box::new(substitute(inner, bindings))),
+        Expr::Learn(inner) => Expr::Learn(Box::new(substitute(inner, bindings))),
         Expr::Unthought(inner) => Expr::Unthought(Box::new(substitute(inner, bindings))),
         Expr::Effort { level, body } => Expr::Effort {
             level: effort_level(level, bindings),
@@ -1348,6 +1350,9 @@ fn expand_quoted_with(
         Expr::Dream(inner) => {
             Expr::Dream(Box::new(expand_quoted_with(inner, bindings, depth, keep)))
         }
+        Expr::Learn(inner) => {
+            Expr::Learn(Box::new(expand_quoted_with(inner, bindings, depth, keep)))
+        }
         Expr::Thought(inner) => {
             Expr::Thought(Box::new(expand_quoted_with(inner, bindings, depth, keep)))
         }
@@ -1542,6 +1547,7 @@ pub(crate) fn normalize(expr: Expr) -> Expr {
         Expr::Invert(inner) => Expr::Invert(Box::new(normalize(*inner))),
         Expr::Dream(inner) => Expr::Dream(Box::new(normalize(*inner))),
         Expr::Thought(inner) => Expr::Thought(Box::new(normalize(*inner))),
+        Expr::Learn(inner) => Expr::Learn(Box::new(normalize(*inner))),
         Expr::Unthought(inner) => Expr::Unthought(Box::new(normalize(*inner))),
         Expr::Bind { name, value, body } => Expr::Bind {
             name,
@@ -1585,6 +1591,41 @@ fn expand_macro(body: &Expr, bindings: &BTreeMap<String, Expr>) -> Expr {
         _ => substitute(body, bindings),
     };
     normalize(expanded)
+}
+
+/// The teacher's trace of a learned block: each prompt that fired while it ran, matched to the
+/// first not-yet-matched module of the same name in the model graph's source order. Prompts that
+/// match no module (expanded macros, nested programs) are left out.
+fn node_answers(model: &crate::ModelGraph, fired: &[Firing]) -> Vec<crate::NodeAnswer> {
+    let modules: Vec<(&str, &str)> = model
+        .modules()
+        .into_iter()
+        .filter_map(|n| match n {
+            crate::ModelNode::Module { id, name } => Some((id.as_str(), name.as_str())),
+            _ => None,
+        })
+        .collect();
+    let mut used = vec![false; modules.len()];
+    let mut out = Vec::new();
+    for firing in fired {
+        let (Some(word), Some(answer)) = (prompt_word(&firing.agent), firing.answer.as_ref()) else {
+            continue;
+        };
+        if let Some(k) = (0..modules.len()).find(|&k| !used[k] && modules[k].1 == word) {
+            used[k] = true;
+            out.push(crate::NodeAnswer {
+                node: modules[k].0.to_string(),
+                name: word.to_string(),
+                answer: answer.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// The prompt text of a prompt firing (`"○ prompt WORD · abstraction N"`), or None.
+fn prompt_word(agent: &str) -> Option<&str> {
+    agent.strip_prefix("○ prompt ")?.rsplit_once(" · abstraction ").map(|(word, _)| word)
 }
 
 /// One agent firing in the orchestration trace.
@@ -1915,6 +1956,26 @@ pub enum ExecutionEvent {
         before: String,
         /// What the stage answered.
         after: String,
+    },
+    /// A learned function `(' block)` was answered by the host from what it has
+    /// learned; the block did not run.
+    LearnRecalled {
+        /// The function's identity (`lf-…`).
+        function: String,
+        /// The argument it was called with.
+        input: Option<String>,
+        /// What the host recalled.
+        answer: String,
+    },
+    /// A learned function's block ran as its own teacher and the host was shown
+    /// its argument and answer.
+    LearnObserved {
+        /// The function's identity (`lf-…`).
+        function: String,
+        /// The argument it was called with.
+        input: Option<String>,
+        /// What the block answered.
+        answer: String,
     },
     /// A prompt is about to be handed to the host model.
     PromptStarted {
@@ -5891,6 +5952,63 @@ impl Engine<'_> {
                 let previous = self.model.replace(chosen);
                 let result = self.run_node(body, abstraction, input, functions);
                 self.model = previous;
+                result
+            }
+            // `(' block)`: ask the host to recall, else run the block as its own
+            // teacher and show the host what it answered. The function is named
+            // by the block's canonical source (after expansion), the argument is
+            // the routed input. Nothing here fires a model: a recall is the
+            // host's, and a taught call fires exactly the block's own prompts.
+            Expr::Learn(body) => {
+                let model = crate::ModelGraph::of(body);
+                let graph = model.to_sexp();
+                let (source, function) = (&model.source, &model.function);
+                let scope = self.scope.clone();
+                let call = crate::LearnCall {
+                    function,
+                    source,
+                    input,
+                    scope: &scope,
+                    graph: &graph,
+                };
+                let recalled = match self.oracle.as_dyn().try_recall(call) {
+                    Ok(answer) => answer,
+                    Err(message) => {
+                        self.diagnose(RuntimeDiagnostic::OracleFailure { message });
+                        None
+                    }
+                };
+                if let Some(answer) = recalled {
+                    // Into the record exactly as the block's own answer would go.
+                    self.record.append_evidence(&answer);
+                    let origin = if self.imaginary == 0 {
+                        crate::ContextOrigin::Output
+                    } else {
+                        crate::ContextOrigin::ImaginedOutput
+                    };
+                    self.record.context_mut().append(origin, &answer);
+                    self.emit(ExecutionEvent::LearnRecalled {
+                        function: function.to_string(),
+                        input: input.map(str::to_string),
+                        answer: answer.clone(),
+                    });
+                    return NodeResult {
+                        concept: eval(body, self.record),
+                        output: Some(Value::text(answer)),
+                    };
+                }
+                let fired_before = self.trace.len();
+                let result = self.run_node(body, abstraction, input, functions);
+                if let Some(output) = &result.output {
+                    let answer = output.render();
+                    let nodes = node_answers(&model, &self.trace[fired_before..]);
+                    self.oracle.as_dyn().observe_trace(call, &answer, &nodes);
+                    self.emit(ExecutionEvent::LearnObserved {
+                        function: function.clone(),
+                        input: input.map(str::to_string),
+                        answer,
+                    });
+                }
                 result
             }
             // The same shape as a route, for the same reason: a modality that

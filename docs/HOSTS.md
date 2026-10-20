@@ -65,6 +65,74 @@ been resolved before the call, so the method receives exactly one effective
 selector. Editors should store the binding as metadata on the annotated form,
 not as an extra graph node.
 
+## Learned functions
+
+`(' block)` makes a block learnable, and the host is the learner. Two `Oracle`
+methods carry it, both defaulted so existing hosts are unchanged:
+
+```rust
+use rebis_lang::{LearnCall, Oracle};
+
+impl Oracle for LearningHost {
+    fn fire(&self, prompt: &str) -> Option<String> { /* the model */ None }
+
+    /// Ok(Some(answer)) answers for the block — it does not run. Ok(None) runs it.
+    fn try_recall(&self, call: LearnCall<'_>) -> Result<Option<String>, String> {
+        // call.function: "lf-…", stable across programs, runs and releases
+        // call.source:   the block's canonical source (what defines the function)
+        // call.input:    the argument, the value routed into the block
+        Ok(self.learner.answer_if_confident(call.function, call.input))
+    }
+
+    /// The block ran and answered: learn from it.
+    fn observe(&self, call: LearnCall<'_>, answer: &str) {
+        self.learner.add_example(call.function, call.source, call.input, answer);
+    }
+}
+```
+
+- **Key by `call.function`.** It is the FNV-1a hash of the block's canonical
+  source (`rebis_lang::learned_function_id`); the same block in any program is
+  the same function, and the value never changes between releases.
+- **Recall only what you trust.** How confident is enough is host policy. A
+  declined recall costs one block run and teaches you one more example; a wrong
+  recall flows on as if the block had said it.
+- **Recall errors are not fatal.** `Err(message)` is reported as an
+  `OracleFailure` diagnostic and the block runs.
+- **Outcomes are yours.** `observe` delivers the block's answer, not whether it
+  was right. A host that later learns the truth (a test passed, a trade settled,
+  a person accepted it) should feed that to its learner with the same
+  `function` and input.
+- **Checkpointing.** `Checkpointed` forwards both methods and journals neither:
+  a learner is meant to change between runs, so a resumed run asks again, and a
+  declined recall runs the block, whose prompts are journaled as usual.
+- **Events.** `ExecutionEvent::LearnRecalled` and `LearnObserved` carry the
+  function, input and answer of every call, for traces and dashboards.
+- **The block is an architecture.** `call.graph` is the block's model graph
+  (`rebis_lang::ModelGraph::to_sexp`): prompts and macro calls are modules,
+  `->` chains, squares gates with a learned mediator, groups parallel parts,
+  `|…|` numeric nodes, `?<…>` data nodes, each with a stable path id. A learner
+  can build one network per graph instead of treating the block as a black box.
+- **The teacher's trace.** Override `observe_trace` to receive, with the final
+  answer, what each module answered while the block taught (`NodeAnswer { node,
+  name, answer }`), so every module — not only the output — can be supervised.
+  Its default calls `observe`, so a host that learns final answers only is
+  unaffected.
+- **`rebis run FILE`.** The plain CLI executes a program with a host that
+  answers only training routes. `(/ train:<island>:<op> "…")` is posted to a
+  training server (`REBIS_TRAIN_URL`/`KAOS_TRAIN_URL`, key
+  `REBIS_TRAIN_KEY`/`KAOS_TRAIN_KEY`), and `fool:` student routes run
+  unrouted. Any other prompt is refused with a diagnostic; programs that need
+  models run under Kaos.
+- **The block says how to train it.** `ModelGraph::training` (`:training` in
+  the s-expression, `"training"` in JSON) gives the student (the outermost
+  route's selector without its `key_value` parts), the settings (those parts,
+  as text), the capacity (the outermost effort rung) and the inputs (a leading
+  stage of `?<…>` / `|…|`). Generic on purpose: a numeric learner, a network
+  trainer and an LLM fine-tuner read the same fields and interpret the settings
+  their own way. A host that hands the block to a trainer named by the route
+  (`fool:…`) may run the body unrouted while it teaches.
+
 ## Charged context archive and typed results
 
 Seed `Record::context_mut()` with `ContextOrigin`-labelled entries before

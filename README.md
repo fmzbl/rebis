@@ -45,6 +45,21 @@ benchmark (`examples/image_bench.rs`) runs standalone with `cargo run --release
 argument. One measured Kaos workload took about 25 ms plain and 66-90 us warm;
 results depend on the framework and machine. See [hosting](docs/HOSTS.md#live-images).
 
+## Learned functions
+
+```rebis
+(-> case (' (-> "Classify the case" "Check the classification")))
+```
+
+`(' …)` — a quote, then whitespace — wraps a block so the host can learn it.
+The block is the teacher: until the host trusts what it has learned, the block
+runs as written and the host sees the input and the answer; afterwards the
+host answers for it and the block does not run. A function is named by its
+canonical source, so the same block anywhere is the same function. A host that
+learns nothing makes the wrapper the identity. See
+[learned functions](docs/SPEC.md#learned-functions) and the
+[host contract](docs/HOSTS.md#learned-functions).
+
 ## Documentation map
 
 - [Writing excellent Rebis](docs/AGENT_GUIDE.md) — practical, creative,
@@ -102,6 +117,7 @@ form := '~' symbol '(' symbol* ')' expr
       | '%' expr expr expr
       | '%?' expr expr
       | '</>' expr*
+      | '\'' expr+          ; quote then whitespace: a learned function
       | '?#' expr+
       | '><' expr+
       | '->' expr expr+ | '<-' expr expr+

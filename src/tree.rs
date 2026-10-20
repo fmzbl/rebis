@@ -116,6 +116,7 @@ fn glyph(expr: &Expr) -> (&'static str, String) {
         Expr::ContextSelect(_) => ("?<>", "context selection".to_string()),
         Expr::Dream(_) => ("!", "dream".to_string()),
         Expr::Thought(_) => ("<->", "thought kept apart".to_string()),
+        Expr::Learn(_) => ("(' )", "learned function".to_string()),
         Expr::Unthought(_) => (">-<", "no deliberation".to_string()),
         Expr::Effort { level, .. } => (":", format!("effort {level}")),
         Expr::Bind { name, .. } => ("=", format!("bind {name}")),
@@ -184,6 +185,7 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         Expr::Dream(body)
         | Expr::Load(body)
         | Expr::Thought(body)
+        | Expr::Learn(body)
         | Expr::Unthought(body)
         | Expr::Effort { body, .. } => {
             vec![body.as_ref()]
@@ -349,6 +351,7 @@ fn draw(expr: &Expr, types: Option<&crate::category::Solved>) -> String {
             Expr::ContextSelect(_) => "?<> context selection".to_string(),
             Expr::Dream(_) => "! dream".to_string(),
             Expr::Thought(_) => "<-> thought kept apart".to_string(),
+            Expr::Learn(_) => "(' ) learned function".to_string(),
             Expr::Unthought(_) => ">-< no deliberation".to_string(),
             Expr::Effort { level, .. } => format!(": effort {level}"),
             Expr::Bind { name, .. } => format!("=[{name}]"),
@@ -376,6 +379,7 @@ fn draw(expr: &Expr, types: Option<&crate::category::Solved>) -> String {
             | Expr::Invert(inner)
             | Expr::Dream(inner)
             | Expr::Thought(inner)
+            | Expr::Learn(inner)
             | Expr::Unthought(inner) => {
                 let mut out = vec![inline(types, expr)];
                 out.extend(indented(block(types, inner), "└─ ", "   "));

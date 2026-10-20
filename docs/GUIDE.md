@@ -49,6 +49,7 @@ form    := '~' symbol '(' symbol* ')' expr
          | '%' expr expr expr
          | '%?' expr expr
          | '</>' expr*
+         | '\'' expr+          ; quote then whitespace: a learned function
          | '?#' expr+
          | '><' expr+
          | '->' expr expr+ | '<-' expr expr+
@@ -477,6 +478,49 @@ the run. In Kaos a run that reaches a port with no value yet suspends in an
 stopped. This is what lets one agent feed another, and what lets a program wait
 for a supervisor's direction before continuing — the building block for
 long-lived, self-revising agents.
+
+### Learned functions
+
+An arrow's consumer can be made learnable. Wrap it in `(' …)` — a quote and a
+space:
+
+```rebis
+(-> "Describe the incident" (' (-> "Name the root cause" "Check it against the description")))
+```
+
+The first times this runs, the wrapped block runs exactly as written: two
+prompts, the second checking the first. Each time, the host sees the input (the
+incident description) and the checked answer. A host with a learner trains on
+those pairs; once it trusts its answer for an input, it answers for the block
+and neither prompt fires. The answer then flows on exactly as the block's would.
+
+Two habits make learned functions useful:
+
+- **Pass what varies as the input.** The block's own text is the function's
+  name. `(-> incident (' "Name the root cause"))` is one function over many
+  incidents; splicing the incident into the prompt would make a new function
+  for every incident.
+- **Wrap the checked result, not the draft.** Put verification inside the
+  block, so what the host learns from is the answer the program already trusts.
+
+With no learner attached, `(' X)` is just `X`. And `('x y)` — quote attached —
+is still a group whose first item is a quoted `x`.
+
+A block can also say how its student is trained, with forms you already know:
+
+```rebis
+(' (/ lora:qwen4:4b:epochs_3:rank_16      ; student and trainer settings
+      (: high                             ; capacity
+         (-> "Draft the reply" "Check the facts"))))
+
+(' (/ fool:epochs_8:lr_0.01
+      (: low (-> (?<"lm"> ?<"lf"> |(* lm tau)|) "Up or Down?"))))   ; inputs first
+```
+
+The route names the student and carries `key_value` settings, the effort rung
+is its capacity, and a leading stage of `?<…>` and `|…|` is what it reads. The
+trainer decides what each setting means; every stage's answers in the teacher's
+trace are its training examples.
 
 ## 5. Mediator squares
 

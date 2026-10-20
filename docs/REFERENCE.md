@@ -539,6 +539,25 @@ have to remember.
 Macros are looked up before bound names, so nothing written before this existed
 changes meaning.
 
+### `(' …)` — learned function (a block that learns to answer)
+
+```rebis
+(-> the-trade (' (-> "Judge this trade" "Check the judgement")))
+```
+
+`(' E)` — the quote **then whitespace** — makes the block `E` a function the
+host can learn. While the host has nothing it trusts, `E` runs exactly as
+written and the host is shown the argument (the routed input) and the answer.
+Once it has learned, the host answers directly and `E` does not run at all: no
+prompt fires, and the recalled answer flows on exactly as `E`'s would.
+
+The function is named by `E`'s canonical source (`lf-` + a stable hash), so the
+same block anywhere is the same function. Pass what varies as the **input**, not
+inside the block's text. A host that learns nothing makes `(' E)` behave as `E`.
+Renders as `(' ) learned function`. `('x y)` — quote attached — is unchanged: a
+group whose first item is the quoted `x`. See the specification's *Learned
+functions* and the host contract (`Oracle::try_recall`, `Oracle::observe`).
+
 ### `` ` `` — quasiquote (capture, visibly)
 
 A backtick is a quote whose `,name` holes are filled **where it runs**, from

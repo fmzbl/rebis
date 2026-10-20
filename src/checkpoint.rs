@@ -444,6 +444,21 @@ impl<O: Oracle> Oracle for Checkpointed<'_, O> {
         self.inner.fire(prompt)
     }
 
+    /// Learned functions are forwarded, not journaled: a learner is meant to
+    /// change between runs, so a resumed run asks it again (and a recall it
+    /// declines falls back to the block, whose prompts ARE journaled).
+    fn try_recall(&self, call: crate::LearnCall<'_>) -> Result<Option<String>, String> {
+        self.inner.try_recall(call)
+    }
+
+    fn observe(&self, call: crate::LearnCall<'_>, answer: &str) {
+        self.inner.observe(call, answer);
+    }
+
+    fn observe_trace(&self, call: crate::LearnCall<'_>, answer: &str, nodes: &[crate::NodeAnswer]) {
+        self.inner.observe_trace(call, answer, nodes);
+    }
+
     fn try_fire(&self, prompt: &str) -> Result<Option<String>, String> {
         self.inner.try_fire(prompt)
     }

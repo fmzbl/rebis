@@ -172,6 +172,7 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         }
         Expr::Dream(body)
         | Expr::Thought(body)
+        | Expr::Learn(body)
         | Expr::Unthought(body)
         | Expr::Load(body)
         | Expr::Effort { body, .. }

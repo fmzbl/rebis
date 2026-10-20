@@ -5,6 +5,36 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### Learned functions: `(' block)`
+
+- `rebis run FILE`: execute a program against a training server. `train:`
+  routes reach Fool's autotrain (`POST /host`), `fool:` routes run unrouted,
+  and other prompts are refused with a pointer to Kaos.
+
+- Add `(' E …)` — the quote then whitespace — making the block `E` a learned
+  function: the host is asked to recall its answer for the routed input
+  (`Oracle::try_recall`), and when it declines the block runs as its own teacher
+  and the host observes the input and answer (`Oracle::observe`). Both methods
+  are defaulted, so hosts and programs that learn nothing are unchanged and the
+  wrapper is the identity. `('x y)`, quote attached, keeps its meaning.
+- Functions are named by their canonical source: `learned_function_id` gives
+  `lf-` + the FNV-1a 64-bit hash, stable across programs, runs and releases.
+- `LearnCall`, `ExecutionEvent::LearnRecalled` and `LearnObserved` are public;
+  `Checkpointed` forwards recall and observation without journaling them.
+- `ModelGraph` / `ModelNode`: a learned block compiled to its architecture —
+  modules, chains, gates, parallel parts, numeric and data nodes, with stable
+  path ids — passed to hosts as `LearnCall::graph` (s-expressions; JSON via
+  `to_json`). `Oracle::observe_trace` delivers the teacher's trace, each
+  module's answer (`NodeAnswer`), defaulting to `observe`.
+- `Training` (`ModelGraph::training`): how the block asks to be trained, for any
+  trainer — the outermost route is the student with `key_value` settings
+  (`(/ lora:qwen4:4b:epochs_3 …)`), the outermost effort rung the capacity, a
+  leading stage of `?<…>` / `|…|` the inputs. Emitted as `:training` / `"training"`
+  only when the block says something.
+- Parser, formatter, syntax inversion, macro expansion, hygiene, borrow, guard,
+  category and tree tooling all understand the form; `tests/learned.rs` covers
+  syntax, identity, teach/recall, routing, failures and checkpoint forwarding.
+
 ### Memdex: indexed memory and memory-first observation
 
 - Add `memdex`, the indexed, content-addressed memory hosts share across

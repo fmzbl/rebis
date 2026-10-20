@@ -302,6 +302,20 @@ pub enum Expr {
     },
     /// `'expr`: inert Rebis syntax returned by a macro.
     Quote(Box<Expr>),
+    /// `(' expr)`: a learned function — the block, made learnable.
+    ///
+    /// The quote is followed by whitespace, which is what tells it apart from a
+    /// group whose first item is quoted (`('x y)` is unchanged). The wrapped
+    /// expression — one prompt or a whole block — is the function's definition
+    /// and its teacher: its canonical source is the function's identity, the
+    /// routed input is the argument. At run time the host is asked to *recall*
+    /// an answer for that input ([`crate::Oracle::try_recall`]); when it has
+    /// none it trusts, the block runs exactly as if unwrapped and the host
+    /// *observes* the input and the answer ([`crate::Oracle::observe`]), so a
+    /// learning host can take the block over as it becomes reliable. A host
+    /// that learns nothing sees the block run every time: the wrapper is then
+    /// the identity.
+    Learn(Box<Expr>),
     /// `,expr`: syntax inserted into the surrounding quote.
     Unquote(Box<Expr>),
     /// `(^ expr)`: the pure, involutive orientation dual of `expr`.
@@ -735,6 +749,7 @@ pub fn invert_syntax(expr: &Expr) -> Expr {
             body: Box::new(invert_syntax(body)),
         },
         Expr::Quote(inner) => Expr::Quote(Box::new(invert_syntax(inner))),
+        Expr::Learn(body) => Expr::Learn(Box::new(invert_syntax(body))),
         Expr::Quasi(inner) => Expr::Quasi(Box::new(invert_syntax(inner))),
         Expr::Unquote(inner) => Expr::Unquote(Box::new(invert_syntax(inner))),
         // A close ends a boundary; what it closes with dualizes like any group.
@@ -2064,6 +2079,35 @@ fn parse_group(toks: &[Spanned], pos: &mut usize, end: usize, at: usize) -> Resu
         *pos += 1;
         return parse_effort(toks, pos, end, at);
     }
+    // `(' expr)`: a learned function. The quote must stand alone — whitespace
+    // between it and its operand — so `('x y)`, a group whose first item is a
+    // quoted `x`, keeps meaning what it always meant.
+    if let (
+        Some(Spanned {
+            tok: Tok::Quote,
+            offset,
+        }),
+        Some(next),
+    ) = (toks.get(*pos), toks.get(*pos + 1))
+    {
+        if next.offset > offset + 1 {
+            *pos += 1;
+            let operands = items_until(toks, pos, end, Closer::Paren)?;
+            if operands.is_empty() {
+                return Err(Error::at(
+                    "a learned function `(' …)` needs the block it learns",
+                    at,
+                ));
+            }
+            *pos += 1;
+            let body = if operands.len() == 1 {
+                operands.into_iter().next().expect("length checked")
+            } else {
+                Expr::Compose(operands)
+            };
+            return Ok(Expr::Learn(Box::new(body)));
+        }
+    }
     if matches!(toks.get(*pos).map(|token| &token.tok), Some(Tok::Invert)) {
         *pos += 1;
         let operands = items_until(toks, pos, end, Closer::Paren)?;
@@ -2238,6 +2282,7 @@ fn unapply(expr: Expr) -> Expr {
         Expr::Backflow(a, b) => Expr::Backflow(Box::new(unapply(*a)), Box::new(unapply(*b))),
         Expr::Identity => Expr::Identity,
         Expr::Quote(inner) => Expr::Quote(Box::new(unapply(*inner))),
+        Expr::Learn(body) => Expr::Learn(Box::new(unapply(*body))),
         Expr::Quasi(inner) => Expr::Quasi(Box::new(unapply(*inner))),
         Expr::Unquote(inner) => Expr::Unquote(Box::new(unapply(*inner))),
         Expr::Invert(inner) => Expr::Invert(Box::new(unapply(*inner))),
@@ -2540,6 +2585,11 @@ pub fn format(expr: &Expr) -> String {
                 out.push('\'');
                 write(inner, out);
             }
+            Expr::Learn(body) => {
+                out.push_str("(' ");
+                write(body, out);
+                out.push(')');
+            }
             Expr::Quasi(inner) => {
                 out.push('`');
                 write(inner, out);
@@ -2807,6 +2857,11 @@ pub fn pretty_format(expr: &Expr) -> String {
             Expr::Quote(inner) => {
                 out.push('\'');
                 write(inner, out, depth);
+            }
+            Expr::Learn(body) => {
+                out.push_str("(' ");
+                write(body, out, depth);
+                out.push(')');
             }
             Expr::Quasi(inner) => {
                 out.push('`');

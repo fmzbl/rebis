@@ -84,6 +84,7 @@ mod eval;
 mod extent;
 mod guard;
 mod image;
+mod model;
 #[doc = include_str!("../docs/SYMBOLIC_MEMORY.md")]
 pub mod memdex;
 pub mod memory;
@@ -114,11 +115,12 @@ pub use context::{
     ChargedToken, ContextEntry, ContextHit, ContextNode, ContextOrigin, ContextTree,
 };
 pub use eval::{
-    eval, gate_answer, holonomy, holonomy_reflected, parse_embedded, reflect, run, Attachment,
-    ExecutionScope, GateAnswer, Inlet, Mediation, Oracle, OracleCall, Received, Thinking,
-    FLASHBACK_CHARS, FLASHBACK_LINES,
+    eval, gate_answer, holonomy, holonomy_reflected, learned_function_id, parse_embedded, reflect,
+    run, Attachment, ExecutionScope, GateAnswer, Inlet, LearnCall, Mediation, NodeAnswer, Oracle,
+    OracleCall, Received, Thinking, FLASHBACK_CHARS, FLASHBACK_LINES,
 };
 pub use extent::{Extent, LARGEST_IDENTITY};
+pub use model::{ModelGraph, ModelNode, Training};
 pub use guard::{check_generation_guards, GuardDiagnostic};
 pub use image::{Defined, Image, ImageStats};
 pub use number::{Number, NumberError};

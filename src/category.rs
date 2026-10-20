@@ -456,6 +456,7 @@ fn children(expr: &Expr) -> Vec<&Expr> {
         }
         Expr::Dream(body)
         | Expr::Thought(body)
+        | Expr::Learn(body)
         | Expr::Unthought(body)
         | Expr::Load(body)
         | Expr::Effort { body, .. }
@@ -1812,6 +1813,7 @@ fn infer(expr: &Expr, ctx: &mut Ctx) -> (Object, Object) {
         | Expr::Model { body, .. }
         | Expr::Dream(body)
         | Expr::Thought(body)
+        | Expr::Learn(body)
         | Expr::Unthought(body)
         | Expr::Quote(body)
         | Expr::Quasi(body)

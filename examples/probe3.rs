@@ -1,8 +1,18 @@
 use rebis_lang::*;
 struct Quiet;
-impl Oracle for Quiet { fn fire(&self, _p: &str) -> Option<String> { None } }
+impl Oracle for Quiet {
+    fn fire(&self, _p: &str) -> Option<String> {
+        None
+    }
+}
 fn run(src: &str) {
-    let expr = match parse(src) { Ok(e) => e, Err(e) => { println!("parse err {e}"); return } };
+    let expr = match parse(src) {
+        Ok(e) => e,
+        Err(e) => {
+            println!("parse err {e}");
+            return;
+        }
+    };
     let mut record = Record::from_texts::<&str>(&[]);
     let result = orchestrate(&expr, &mut record, &Quiet);
     println!("{src}\n  => {:?}", result.output);

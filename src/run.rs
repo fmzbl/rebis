@@ -10,6 +10,7 @@
 //! `http://127.0.0.1:8791`), `REBIS_TRAIN_KEY` or `KAOS_TRAIN_KEY`, else the `KAOS_TRAIN_KEY`
 //! line of `~/.config/kaos/credentials`. Plain HTTP over `std::net`, no dependencies.
 
+use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::process::ExitCode;
@@ -32,7 +33,9 @@ fn setting(names: &[&str]) -> Option<String> {
 
 fn credentials_key() -> Option<String> {
     let home = std::env::var_os("HOME")?;
-    let text = std::fs::read_to_string(std::path::Path::new(&home).join(".config/kaos/credentials")).ok()?;
+    let text =
+        std::fs::read_to_string(std::path::Path::new(&home).join(".config/kaos/credentials"))
+            .ok()?;
     text.lines()
         .find_map(|l| l.strip_prefix("KAOS_TRAIN_KEY="))
         .map(|v| v.trim().to_string())
@@ -43,15 +46,27 @@ impl TrainHost {
     fn from_env() -> Self {
         let url = setting(&["REBIS_TRAIN_URL", "KAOS_TRAIN_URL"])
             .unwrap_or_else(|| "http://127.0.0.1:8791".to_string());
-        let address = url.trim_start_matches("http://").trim_end_matches('/').to_string();
-        Self { address, key: setting(&["REBIS_TRAIN_KEY", "KAOS_TRAIN_KEY"]).or_else(credentials_key) }
+        let address = url
+            .trim_start_matches("http://")
+            .trim_end_matches('/')
+            .to_string();
+        Self {
+            address,
+            key: setting(&["REBIS_TRAIN_KEY", "KAOS_TRAIN_KEY"]).or_else(credentials_key),
+        }
     }
 
     fn post(&self, body: &str) -> Result<String, String> {
         let mut stream = TcpStream::connect(&self.address)
             .map_err(|e| format!("training server {}: {e}", self.address))?;
-        stream.set_read_timeout(Some(Duration::from_secs(3600))).ok();
-        let key = self.key.as_ref().map(|k| format!("X-Fool-Key: {k}\r\n")).unwrap_or_default();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3600)))
+            .ok();
+        let key = self
+            .key
+            .as_ref()
+            .map(|k| format!("X-Fool-Key: {k}\r\n"))
+            .unwrap_or_default();
         write!(
             stream,
             "POST /host HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nContent-Type: application/json\r\n{key}Content-Length: {}\r\n\r\n{body}",
@@ -96,7 +111,9 @@ impl TrainHost {
 /// The text a primitive works on: the delivered data when it carries a program, else the prompt.
 fn primitive_text(prompt: &str) -> String {
     match prompt.split_once("\n\nINPUT:\n") {
-        Some((own, data)) if data.contains("(' ") && !own.contains("(' ") => data.trim().to_string(),
+        Some((own, data)) if data.contains("(' ") && !own.contains("(' ") => {
+            data.trim().to_string()
+        }
         Some((own, _)) => own.trim().to_string(),
         None => prompt.trim().to_string(),
     }
@@ -112,7 +129,9 @@ fn quote(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
             c => out.push(c),
         }
     }
@@ -151,12 +170,16 @@ impl Oracle for TrainHost {
     }
 
     fn try_fire_call(&self, request: OracleCall<'_>) -> Result<Option<String>, String> {
-        let model = request.model.filter(|m| *m != "fool" && !m.starts_with("fool:"));
+        let model = request
+            .model
+            .filter(|m| *m != "fool" && !m.starts_with("fool:"));
         let Some(selector) = model else {
             return Err("rebis run has no model: only (/ train:ISLAND:OP …) prompts are answered here — run model prompts under kaos".into());
         };
         let Some(route) = selector.strip_prefix("train:") else {
-            return Err(format!("rebis run cannot reach model `{selector}` — run it under kaos"));
+            return Err(format!(
+                "rebis run cannot reach model `{selector}` — run it under kaos"
+            ));
         };
         let (island, op) = route
             .rsplit_once(':')
@@ -208,7 +231,11 @@ pub fn run_cmd(path: &str) -> ExitCode {
     match &run.output {
         Some(output) => {
             println!("{output}");
-            if run.diagnostics.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+            if run.diagnostics.is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
         }
         None => ExitCode::FAILURE,
     }
@@ -221,7 +248,10 @@ mod tests {
     #[test]
     fn json_round_trips_the_answer() {
         let body = format!(r#"{{"answer":{}}}"#, quote("(' \"a\\b\")\nnext"));
-        assert_eq!(string_field(&body, "answer").as_deref(), Some("(' \"a\\b\")\nnext"));
+        assert_eq!(
+            string_field(&body, "answer").as_deref(),
+            Some("(' \"a\\b\")\nnext")
+        );
     }
 
     #[test]

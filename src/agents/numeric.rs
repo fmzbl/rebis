@@ -395,11 +395,12 @@ impl Engine<'_> {
                 // Only a lone scalar unwraps; a one-row matrix stays a matrix,
                 // because `std-as-row` is `Many([Many([...])])` and flattening
                 // it would turn a 1 by n into a vector of n.
-                Extent::Many(items) if items.len() == 1 => match items.into_iter().next().unwrap()
-                {
-                    Extent::One(one) => Extent::One(one),
-                    kept => Extent::Many(std::iter::once(kept).collect()),
-                },
+                Extent::Many(items) if items.len() == 1 => {
+                    match items.into_iter().next().unwrap() {
+                        Extent::One(one) => Extent::One(one),
+                        kept => Extent::Many(std::iter::once(kept).collect()),
+                    }
+                }
                 other => other,
             })
             .collect::<Vec<_>>();

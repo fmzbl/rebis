@@ -14,11 +14,11 @@
 use crate::eval::{eval, Attachment, ExecutionScope, Inlet, Mediation, Oracle, Received};
 use crate::number::Number;
 use crate::record::{Concept, Record};
-use crate::Extent;
 use crate::syntax::{
     invert_syntax, parse, Effort, EffortSelector, Expr, ModelSelector, ModuleName,
 };
 use crate::value::Value;
+use crate::Extent;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -1608,7 +1608,8 @@ fn node_answers(model: &crate::ModelGraph, fired: &[Firing]) -> Vec<crate::NodeA
     let mut used = vec![false; modules.len()];
     let mut out = Vec::new();
     for firing in fired {
-        let (Some(word), Some(answer)) = (prompt_word(&firing.agent), firing.answer.as_ref()) else {
+        let (Some(word), Some(answer)) = (prompt_word(&firing.agent), firing.answer.as_ref())
+        else {
             continue;
         };
         if let Some(k) = (0..modules.len()).find(|&k| !used[k] && modules[k].1 == word) {
@@ -1625,7 +1626,10 @@ fn node_answers(model: &crate::ModelGraph, fired: &[Firing]) -> Vec<crate::NodeA
 
 /// The prompt text of a prompt firing (`"○ prompt WORD · abstraction N"`), or None.
 fn prompt_word(agent: &str) -> Option<&str> {
-    agent.strip_prefix("○ prompt ")?.rsplit_once(" · abstraction ").map(|(word, _)| word)
+    agent
+        .strip_prefix("○ prompt ")?
+        .rsplit_once(" · abstraction ")
+        .map(|(word, _)| word)
 }
 
 /// One agent firing in the orchestration trace.

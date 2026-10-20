@@ -5,6 +5,14 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### Model graph: think and imagine
+
+- `ModelNode::Think` — `(<-> B)` is no longer transparent in a model graph: it is a `think` node
+  whose body (path id `id.0`) a learner deliberates, running B's model repeatedly on its own state.
+- `ModelNode::Imagine` — `{A B …}` is an `imagine` node: parts that model what the block is not
+  given, trained by a learner to predict. Both serialise as `(:think :id … :body NODE)` and
+  `(:imagine :id … :parts (…))` (JSON `"think"` / `"imagine"`).
+
 ### Learned functions: `(' block)`
 
 - `rebis run FILE`: execute a program against a training server. `train:`

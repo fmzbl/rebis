@@ -11,10 +11,14 @@
 //! | a group `(A B …)`, a program | `parallel`: parts read the same input, outputs side by side |
 //! | `\|…\|` | `numeric`: exact arithmetic, evaluated rather than learned |
 //! | `?<…>` | `data`: the context the block reads — where its training data comes from |
+//! | `(<-> B)` | `think`: B deliberated — the learner runs B's model several times on its own state |
+//! | `{A B …}` | `imagine`: parts that model what is not given — a learner trains them to predict |
 //! | anything else | `opaque`: one learnable unit named by its canonical source |
 //!
-//! Wrappers that change how a block runs but not what it computes — thought, effort, routes,
-//! quotes, nested `(' …)` — are transparent: the graph is their body's graph.
+//! Wrappers that change how a block runs but not what it computes — unthought, effort, routes,
+//! quotes, nested `(' …)` — are transparent: the graph is their body's graph. Thought and
+//! imagination change what a model of the block computes, so they are nodes: how many times a
+//! learner deliberates and what it imagines are the trainer's (its settings).
 //!
 //! A block can also say how it should be **trained** — by any trainer, for any kind of model —
 //! in the language it already has:
@@ -91,6 +95,22 @@ pub enum ModelNode {
         /// The selector's canonical source.
         selector: String,
     },
+    /// `(<-> B)`: B deliberated. A learner may apply B's model repeatedly to its own state
+    /// (shared weights), so the block gets more computation, not more parameters.
+    Think {
+        /// Path id.
+        id: String,
+        /// What is deliberated (path id `id.0`).
+        body: Box<ModelNode>,
+    },
+    /// `{A B …}`: an imaginary space — parts that model what the block is not given. A learner
+    /// trains them to predict (the future, a hidden state), and the rest reads what they imagine.
+    Imagine {
+        /// Path id.
+        id: String,
+        /// The parts, in source order.
+        parts: Vec<ModelNode>,
+    },
     /// Any other form: one learnable unit, named by its canonical source.
     Opaque {
         /// Path id.
@@ -113,6 +133,8 @@ impl ModelNode {
             | Self::Parallel { id, .. }
             | Self::Numeric { id, .. }
             | Self::Data { id, .. }
+            | Self::Think { id, .. }
+            | Self::Imagine { id, .. }
             | Self::Opaque { id, .. } => id,
         }
     }
@@ -122,11 +144,14 @@ impl ModelNode {
     pub fn walk(&self) -> Vec<&ModelNode> {
         let mut out = vec![self];
         match self {
-            Self::Chain { stages: items, .. } | Self::Parallel { parts: items, .. } => {
+            Self::Chain { stages: items, .. }
+            | Self::Parallel { parts: items, .. }
+            | Self::Imagine { parts: items, .. } => {
                 for item in items {
                     out.extend(item.walk());
                 }
             }
+            Self::Think { body, .. } => out.extend(body.walk()),
             Self::Gate {
                 mediator, branches, ..
             } => {
@@ -227,6 +252,7 @@ impl ModelGraph {
     /// node a plist — `(:module :id "0" :name "…")`, `(:chain :id "0" :stages (…))`,
     /// `(:gate :id … :mediator NODE :branches (…))`, `(:parallel :id … :parts (…))`,
     /// `(:numeric :id … :source "…")`, `(:data :id … :selector "…")`,
+    /// `(:think :id … :body NODE)`, `(:imagine :id … :parts (…))`,
     /// `(:opaque :id … :kind "…" :source "…")`. Strings escape only `"` and `\`, as Lisp reads them.
     ///
     /// A block that says how to train it adds, before `:root`,
@@ -388,12 +414,22 @@ fn node(expr: &Expr, id: String) -> ModelNode {
             id,
             selector: format(expr),
         },
+        Expr::Thought(inner) => ModelNode::Think {
+            body: Box::new(node(inner, child(&id, 0))),
+            id,
+        },
+        Expr::Imaginary(items) => ModelNode::Imagine {
+            parts: items
+                .iter()
+                .enumerate()
+                .map(|(i, e)| node(e, child(&id, i)))
+                .collect(),
+            id,
+        },
         // transparent wrappers: how the block runs, not what it computes
-        Expr::Thought(inner)
-        | Expr::Unthought(inner)
-        | Expr::Learn(inner)
-        | Expr::Quote(inner)
-        | Expr::Quasi(inner) => node(inner, id),
+        Expr::Unthought(inner) | Expr::Learn(inner) | Expr::Quote(inner) | Expr::Quasi(inner) => {
+            node(inner, id)
+        }
         Expr::Model { body, .. } | Expr::Effort { body, .. } => node(body, id),
         other => {
             let source = format(other);
@@ -488,6 +524,12 @@ fn sexp(n: &ModelNode) -> String {
                 lisp_string(selector)
             )
         }
+        ModelNode::Think { id, body } => {
+            format!("(:think :id {} :body {})", lisp_string(id), sexp(body))
+        }
+        ModelNode::Imagine { id, parts } => {
+            format!("(:imagine :id {} :parts {})", lisp_string(id), list(parts))
+        }
         ModelNode::Opaque { id, kind, source } => format!(
             "(:opaque :id {} :kind {} :source {})",
             lisp_string(id),
@@ -564,6 +606,18 @@ fn json(n: &ModelNode) -> String {
                 r#"{{"node":"data","id":{},"selector":{}}}"#,
                 json_string(id),
                 json_string(selector)
+            )
+        }
+        ModelNode::Think { id, body } => format!(
+            r#"{{"node":"think","id":{},"body":{}}}"#,
+            json_string(id),
+            json(body)
+        ),
+        ModelNode::Imagine { id, parts } => {
+            format!(
+                r#"{{"node":"imagine","id":{},"parts":{}}}"#,
+                json_string(id),
+                list(parts)
             )
         }
         ModelNode::Opaque { id, kind, source } => format!(

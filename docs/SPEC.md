@@ -1643,8 +1643,12 @@ The block's structure is also handed to the host as a **model graph**
 module named by its text, `(-> A B …)` and `(<- B A)` are one chain in data-flow
 order (nested arrows flatten), `([M] A B …)` is a gate whose mediator combines
 the branches, a group is parallel parts, `|…|` is a numeric node, `?<…>` is a
-data node, and any other form is one opaque module named by its source. Thought,
-effort, routes, quotes and nested `(' …)` are transparent. Every node has a path
+data node, `(<-> B)` is a **think** node (B deliberated: a learner may run B's
+model several times on its own state, with shared weights), `{A B …}` is an
+**imagine** node (parts that model what the block is not given, which a learner
+trains to predict), and any other form is one opaque module named by its source.
+Unthought, effort, routes, quotes and nested `(' …)` are transparent. How many
+times a learner deliberates and what it imagines are its settings. Every node has a path
 id (`"0"`, `"0.1"`, …) that is the same on every run. When the block teaches,
 the host receives with the answer what each module answered on the way
 (`Oracle::observe_trace`), matched to modules by name in source order.

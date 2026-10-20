@@ -63,7 +63,10 @@ fn an_answer_carrying_two_verdicts_decides_nothing() {
 #[test]
 fn a_repeated_verdict_counts_once() {
     assert_eq!(gate_answer("1. The answer is 1."), GateAnswer::One);
-    assert_eq!(gate_answer("1\n\nThe market is blank, so 1"), GateAnswer::One);
+    assert_eq!(
+        gate_answer("1\n\nThe market is blank, so 1"),
+        GateAnswer::One
+    );
     assert_eq!(gate_answer("0 and so 0"), GateAnswer::Zero);
     assert_eq!(gate_answer("1. The answer is 1."), gate_answer("1"));
 }

@@ -84,10 +84,10 @@ mod eval;
 mod extent;
 mod guard;
 mod image;
-mod model;
 #[doc = include_str!("../docs/SYMBOLIC_MEMORY.md")]
 pub mod memdex;
 pub mod memory;
+mod model;
 mod number;
 mod record;
 pub mod reference;
@@ -120,9 +120,9 @@ pub use eval::{
     OracleCall, Received, Thinking, FLASHBACK_CHARS, FLASHBACK_LINES,
 };
 pub use extent::{Extent, LARGEST_IDENTITY};
-pub use model::{ModelGraph, ModelNode, Training};
 pub use guard::{check_generation_guards, GuardDiagnostic};
 pub use image::{Defined, Image, ImageStats};
+pub use model::{ModelGraph, ModelNode, Training};
 pub use number::{Number, NumberError};
 pub use record::{
     content_tokens, content_tokens_with, Concept, Record, DEFAULT_STOPWORDS, MIN_TOKEN_CHARS,

@@ -360,7 +360,7 @@ fn a_block_compiles_to_its_model_graph() {
 fn nested_arrows_flatten_and_wrappers_are_transparent() {
     let a = graph_of(r#"(' (-> (-> "a" "b") "c"))"#);
     let b = graph_of(r#"(' (<- "c" (-> "a" "b")))"#);
-    let c = graph_of(r#"(' (<-> (-> "a" "b" "c")))"#);
+    let c = graph_of(r#"(' (>-< (-> "a" "b" "c")))"#);
     for g in [&a, &b, &c] {
         let ModelNode::Chain { stages, .. } = &g.root else {
             panic!("{:?}", g.root)
@@ -368,7 +368,52 @@ fn nested_arrows_flatten_and_wrappers_are_transparent() {
         assert_eq!(stages.len(), 3, "{:?}", g.root);
     }
     assert_eq!(a.root, b.root, "a backflow is the same data flow");
-    assert_eq!(a.root, c.root, "a thought wrapper changes how, not what");
+    assert_eq!(a.root, c.root, "unthought changes how, not what");
+}
+
+#[test]
+fn thought_is_deliberation_and_imagination_is_its_own_node() {
+    let g =
+        graph_of(r#"(' (-> ?<"x"> (<-> (-> "weigh" "revise")) {"next price" "next flow"} "act"))"#);
+    let ModelNode::Chain { stages, .. } = &g.root else {
+        panic!("{:?}", g.root)
+    };
+    let ModelNode::Think { id, body } = &stages[1] else {
+        panic!("{:?}", stages[1])
+    };
+    assert_eq!(id, "0.1");
+    assert!(
+        matches!(body.as_ref(), ModelNode::Chain { id, stages } if id == "0.1.0" && stages.len() == 2),
+        "{body:?}"
+    );
+    let ModelNode::Imagine { id, parts } = &stages[2] else {
+        panic!("{:?}", stages[2])
+    };
+    assert_eq!(id, "0.2");
+    assert!(
+        matches!(&parts[1], ModelNode::Module { id, name } if id == "0.2.1" && name == "next flow")
+    );
+    let names: Vec<_> = g
+        .modules()
+        .iter()
+        .map(|m| match m {
+            ModelNode::Module { name, .. } => name.clone(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(names, ["weigh", "revise", "next price", "next flow", "act"]);
+    let sexp = g.to_sexp();
+    assert!(
+        sexp.contains(r#"(:think :id "0.1" :body (:chain :id "0.1.0""#),
+        "{sexp}"
+    );
+    assert!(
+        sexp.contains(r#"(:imagine :id "0.2" :parts ((:module :id "0.2.0" :name "next price")"#),
+        "{sexp}"
+    );
+    assert!(
+        g.to_json().contains(r#""node":"think""#) && g.to_json().contains(r#""node":"imagine""#)
+    );
 }
 
 #[test]

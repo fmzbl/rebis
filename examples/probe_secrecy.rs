@@ -1,6 +1,10 @@
 use rebis_lang::*;
 struct Quiet;
-impl Oracle for Quiet { fn fire(&self, _p: &str) -> Option<String> { None } }
+impl Oracle for Quiet {
+    fn fire(&self, _p: &str) -> Option<String> {
+        None
+    }
+}
 fn main() {
     let srcs = [
         "(= xs ,([ords] \"AB\") ([text] ,xs))",
@@ -11,7 +15,13 @@ fn main() {
         "(= xs '(65 66) ([text] ,([flat] xs)))",
     ];
     for src in srcs {
-        let expr = match parse(src) { Ok(e) => e, Err(e) => { println!("parse err {e}"); continue } };
+        let expr = match parse(src) {
+            Ok(e) => e,
+            Err(e) => {
+                println!("parse err {e}");
+                continue;
+            }
+        };
         let mut record = Record::from_texts::<&str>(&[]);
         let result = orchestrate(&expr, &mut record, &Quiet);
         println!("{src}  =>  {:?}", result.output);

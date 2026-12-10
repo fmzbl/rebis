@@ -24,7 +24,7 @@
 //!
 //! # Memory first
 //!
-//! [`observe`] puts the same store in front of the actions an agent takes to
+//! [`observe`](crate::memdex::observe) puts the same store in front of the actions an agent takes to
 //! look at the world. A read-only command or file read is sealed with a
 //! fingerprint of everything it can read; an identical action whose seal still
 //! holds is answered from memory, by key, instead of being run again.
@@ -32,7 +32,7 @@
 //! # Only the changes
 //!
 //! Nothing here re-reads a memory to index it. A source records a *cursor* —
-//! how far it has been indexed — and [`Store::sync`] hands the caller only the
+//! how far it has been indexed — and [`Store::sync`](crate::memdex::Store::sync) hands the caller only the
 //! position it left off at, so only what arrived since is hashed. The table is
 //! held in-process between calls and, when it grows, only its appended bytes
 //! are read: a second window, the background host and a God agent writing the

@@ -2818,7 +2818,7 @@ pub fn format(expr: &Expr) -> String {
 #[allow(clippy::too_many_lines)]
 pub fn pretty_format(expr: &Expr) -> String {
     fn indent(out: &mut String, depth: usize) {
-        out.extend(std::iter::repeat(' ').take(depth * 2));
+        out.extend(std::iter::repeat_n(' ', depth * 2));
     }
 
     fn child(expr: &Expr, out: &mut String, depth: usize) {

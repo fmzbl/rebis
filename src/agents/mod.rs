@@ -310,9 +310,10 @@ pub const MAX_MACRO_EXPANSIONS: usize = 256;
 /// sized for the smallest stack a caller is likely to have: the 2 MiB a spawned
 /// thread gets.
 ///
-/// Measured, in a debug build, on the widest-framed path — `run_node` re-entering
-/// its own root — where 2 MiB survives 128 and dies at 192. Debug frames are
-/// larger than release ones, so the measurement is the conservative direction.
+/// Debug frame sizes vary across compiler versions. Self-application can
+/// overflow a 2 MiB thread stack at 128 nested frames on the current toolchain,
+/// so the default leaves additional headroom. The source self-application
+/// regression tests exercise this bound on the default test thread stack.
 ///
 /// **A host that controls its own threads should give the interpreter a real
 /// stack and raise this** with [`RuntimeLimits::with_nesting`]. Kaos runs it on
@@ -326,7 +327,7 @@ pub const MAX_MACRO_EXPANSIONS: usize = 256;
 /// the host. Tail positions are trampolined and cost no frames at all, so this
 /// binds only genuine operand-position recursion, which is true of every Lisp
 /// and the reason every Lisp runs on a big stack.
-pub const MAX_NESTING: usize = 128;
+pub const MAX_NESTING: usize = 96;
 /// Maximum number of distinct uncached modules loaded by one orchestration.
 pub const MAX_MODULE_IMPORTS: usize = 64;
 /// Maximum model calls made by one default orchestration.
@@ -3601,7 +3602,7 @@ impl Engine<'_> {
         let mut best: Option<(f32, usize)> = None;
         for (index, answer) in answers.iter().enumerate() {
             let h = crate::eval::holonomy_reflected(&task, answer, &record);
-            if h < 1.0 && best.as_ref().map_or(true, |(b, _)| h < *b) {
+            if h < 1.0 && best.as_ref().is_none_or(|(b, _)| h < *b) {
                 best = Some((h, index));
             }
         }
@@ -3679,6 +3680,8 @@ impl Engine<'_> {
     /// is addition and would fold `[text] 72 101 108` into 281, one wrong
     /// letter in the shape of a right one. A spread list answers the same as
     /// bare branches, so `([text] ([ords] …))` round-trips in either plane.
+    // Preserve the numeric-to-text crossing's low-32-bit wrapping semantics.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn read_text(
         &mut self,
         branches: &[Expr],
@@ -3734,7 +3737,7 @@ impl Engine<'_> {
                 Ok(text) => NodeResult::spoke(eval(mediator, self.record), text),
                 Err(message) => {
                     self.diagnose(RuntimeDiagnostic::Quantity {
-                        message: message.to_string(),
+                        message: message.clone(),
                     });
                     silent(eval(mediator, self.record))
                 }
@@ -5992,7 +5995,7 @@ impl Engine<'_> {
                     };
                     self.record.context_mut().append(origin, &answer);
                     self.emit(ExecutionEvent::LearnRecalled {
-                        function: function.to_string(),
+                        function: function.clone(),
                         input: input.map(str::to_string),
                         answer: answer.clone(),
                     });

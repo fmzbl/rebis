@@ -77,7 +77,7 @@ impl Oracle for Host {
                 let mut best: Option<(usize, usize)> = None;
                 for (index, branch) in branches.iter().enumerate() {
                     let count = branches.iter().filter(|other| *other == branch).count();
-                    if best.map_or(true, |(seen, _)| count > seen) {
+                    if best.is_none_or(|(seen, _)| count > seen) {
                         best = Some((count, index));
                     }
                 }

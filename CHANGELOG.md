@@ -5,6 +5,16 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### Runtime and maintenance
+
+- Reduce the default nesting limit to 96 so self-application reports a nesting
+  diagnostic before exhausting a default 2 MiB thread stack on current Rust
+  debug builds. Hosts with larger stacks can still set an explicit limit.
+- Resolve strict Clippy warnings without changing the numeric-to-text
+  crossing's existing low-32-bit wrapping behavior.
+- Fix fully qualified links in the embedded memdex API documentation.
+- Remove three print-only diagnostic probes from the examples directory.
+
 ### Documentation repository
 
 - Move editable documentation, papers, research studies, and presentations to

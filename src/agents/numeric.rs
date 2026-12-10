@@ -398,7 +398,7 @@ impl Engine<'_> {
                 Extent::Many(items) if items.len() == 1 => {
                     match items.into_iter().next().unwrap() {
                         Extent::One(one) => Extent::One(one),
-                        kept => Extent::Many(std::iter::once(kept).collect()),
+                        kept @ Extent::Many(_) => Extent::Many(std::iter::once(kept).collect()),
                     }
                 }
                 other => other,
@@ -464,7 +464,7 @@ impl Engine<'_> {
                 let text = text_of(self, &first());
                 Ok(Extent::Many(
                     text.chars()
-                        .map(|c| Extent::integer(c as u32 as i128))
+                        .map(|c| Extent::integer(i128::from(c as u32)))
                         .collect(),
                 ))
             }
@@ -479,8 +479,9 @@ impl Engine<'_> {
             // to know the runtime exists at all. A negative `n` shifts back,
             // so the same crossing deciphers.
             "shift" => {
+                const SPAN: i128 = 0x11_0000;
                 let [move_by, values] = branches else {
-                    return Err(format!("`shift` takes a step and the codepoints to move"));
+                    return Err("`shift` takes a step and the codepoints to move".to_string());
                 };
                 let step = self
                     .quantity(move_by, functions)?
@@ -496,7 +497,6 @@ impl Engine<'_> {
                         })
                         .collect::<Result<Vec<_>, _>>()?,
                 };
-                const SPAN: i128 = 0x11_0000;
                 Ok(Extent::Many(
                     items
                         .into_iter()
@@ -524,7 +524,7 @@ impl Engine<'_> {
                     return Err("`veil` takes a key and the text or codepoints to veil".to_string());
                 };
                 let key_text = text_of(self, key);
-                let steps: Vec<i128> = key_text.chars().map(|c| c as u32 as i128).collect();
+                let steps: Vec<i128> = key_text.chars().map(|c| i128::from(c as u32)).collect();
                 if steps.is_empty() {
                     return Err("`veil` needs a key with at least one character".to_string());
                 }

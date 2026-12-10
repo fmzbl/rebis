@@ -1,8 +1,0 @@
-protected 0 [{'context': 128, 'bpb': 2.6812018038552714, 'target_bytes': 65536}, {'context': 256, 'bpb': 3.0442062299663424, 'target_bytes': 65536}, {'context': 512, 'bpb': 3.2345358180405444, 'target_bytes': 65536}]
-unprotected 0 [{'context': 128, 'bpb': 2.7155419237183502, 'target_bytes': 65536}, {'context': 256, 'bpb': 3.0255350947091566, 'target_bytes': 65536}, {'context': 512, 'bpb': 3.3777442611913524, 'target_bytes': 65536}]
-reflection 0 [{'context': 128, 'bpb': 2.680424356282046, 'target_bytes': 65536}, {'context': 256, 'bpb': 2.8768285113206264, 'target_bytes': 65536}, {'context': 512, 'bpb': 3.5663263281756796, 'target_bytes': 65536}]
-reflection 1 [{'context': 128, 'bpb': 2.687558951751162, 'target_bytes': 65536}, {'context': 256, 'bpb': 3.059740385548417, 'target_bytes': 65536}, {'context': 512, 'bpb': 3.3117233623231974, 'target_bytes': 65536}]
-reflection 2 [{'context': 128, 'bpb': 2.7014507482599064, 'target_bytes': 65536}, {'context': 256, 'bpb': 2.978268764181687, 'target_bytes': 65536}, {'context': 512, 'bpb': 3.0933254800763765, 'target_bytes': 65536}]
-gru 0 [{'context': 128, 'bpb': 2.581999840701696, 'target_bytes': 65536}, {'context': 256, 'bpb': 2.9611702866541116, 'target_bytes': 65536}, {'context': 512, 'bpb': 3.0822435307429705, 'target_bytes': 65536}]
-gru 1 [{'context': 128, 'bpb': 2.5936831999290244, 'target_bytes': 65536}, {'context': 256, 'bpb': 2.869176640407836, 'target_bytes': 65536}, {'context': 512, 'bpb': 3.7055943478255817, 'target_bytes': 65536}]
-gru 2 [{'context': 128, 'bpb': 2.5968716480996354, 'target_bytes': 65536}, {'context': 256, 'bpb': 2.9358561656480724, 'target_bytes': 65536}, {'context': 512, 'bpb': 2.9690289693917933, 'target_bytes': 65536}]

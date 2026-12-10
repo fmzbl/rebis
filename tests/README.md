@@ -1,7 +1,7 @@
 # Rebis test suites
 
-Normative behavior is described by [SPEC.md](../docs/SPEC.md); practical program
-construction is covered by [AGENT_GUIDE.md](../docs/AGENT_GUIDE.md). When prose
+Normative behavior is described by [SPEC.md](https://github.com/fmzbl/rebis-docs/blob/main/docs/SPEC.md); practical program
+construction is covered by [AGENT_GUIDE.md](https://github.com/fmzbl/rebis-docs/blob/main/docs/AGENT_GUIDE.md). When prose
 and conformance tests disagree, treat the parser and tests as release truth and
 repair the prose in the same change.
 

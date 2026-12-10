@@ -11,7 +11,7 @@ cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-features --locked
 RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --all-features
-./paper/build.sh
+cd ../rebis-docs && ./paper/build.sh
 ```
 
 Language changes must include all of the following:
@@ -43,5 +43,9 @@ validation explicit. Tests should use deterministic doubles and must not
 contact a live service by default.
 
 Documentation examples must label illustrative provider transcripts as such.
-Do not publish invented latency, quality, cost, or benchmark results. The
-protocol in `docs/EXPERIMENTS.md` describes how to record real measurements.
+Do not publish invented latency, quality, cost, or benchmark results. Record
+the experimental protocol, inputs, environment, and measured results.
+
+Documentation sources live in [rebis-docs](https://github.com/fmzbl/rebis-docs).
+After editing them, run its `tools/sync-reference.py` against this checkout
+and commit the updated `src/reference_docs` snapshot.

@@ -1,4 +1,0 @@
-{"kind": "evidence", "seed": 2, "condition": "standard", "mode": "raw", "utility": 0.4600313174594959, "harm": 0.048492431640625, "query": 0.19646453857421875}
-{"kind": "evidence", "seed": 2, "condition": "standard", "mode": "coherent", "utility": 0.4788507444033314, "harm": 0.03841400146484375, "query": 0.1941986083984375}
-{"kind": "evidence", "seed": 2, "condition": "expensive_queries", "mode": "raw", "utility": 0.38635101220825163, "harm": 0.056243896484375, "query": 0.094024658203125}
-{"kind": "evidence", "seed": 2, "condition": "expensive_queries", "mode": "coherent", "utility": 0.4111556989555538, "harm": 0.038330078125, "query": 0.11004638671875}

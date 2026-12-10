@@ -1,0 +1,61 @@
+{
+  "files": {
+    "README.md": {
+      "sha256": "53d939bc5962f14db7248dd6d98ecd3cd5e70fd7c9f3549dd94d6ff97f60bac2",
+      "source": "LANGUAGE.md"
+    },
+    "docs/AGENT_GUIDE.md": {
+      "sha256": "5d9756f7a8b904103c0aef9cd43f53243fd186badd757e04337c23088f321a83",
+      "source": "docs/AGENT_GUIDE.md"
+    },
+    "docs/ALGEBRA.md": {
+      "sha256": "aa16b566e57ad6d9e7d85c3b0e482e0347b6c09608f108a02cce94197dc15e72",
+      "source": "docs/ALGEBRA.md"
+    },
+    "docs/CATEGORY.md": {
+      "sha256": "9528cd1824808d513a1f08a332736580d17878e37140b09ed35c55666e40f61d",
+      "source": "docs/CATEGORY.md"
+    },
+    "docs/GUIDE.md": {
+      "sha256": "43e4e408423f42533a321fbc6171f1de8bf65151c02fa771bcdb1670d99e876d",
+      "source": "docs/GUIDE.md"
+    },
+    "docs/HOSTS.md": {
+      "sha256": "302359af507cb9350e553ce80659cb464dec772e45fcb40098a078bc1a336f6b",
+      "source": "docs/HOSTS.md"
+    },
+    "docs/REFERENCE.md": {
+      "sha256": "89529014d83b38882ce7664140aa47f1a8899f2a6c587be488d147a47bb8a5cc",
+      "source": "docs/REFERENCE.md"
+    },
+    "docs/SPEC.md": {
+      "sha256": "a126e161e7fc159ef3803b566fb2053f715f49440394bec704def072f0fe7c0e",
+      "source": "docs/SPEC.md"
+    },
+    "docs/STD.md": {
+      "sha256": "c8f66e8597d03b6f7a9eeaac922043ae1255fea91c8755d99750a23715d64362",
+      "source": "docs/STD.md"
+    },
+    "docs/STD_API.md": {
+      "sha256": "3f0d75e6e8c07b9afc6aa70f34731819019402c55e43eaa92283ede8a0a7a124",
+      "source": "docs/STD_API.md"
+    },
+    "docs/STD_CONTEXT.md": {
+      "sha256": "d43854297d971455debf0e6aa27c75887775d0a90d79aa6aca3fbd09c7ee57fc",
+      "source": "docs/STD_CONTEXT.md"
+    },
+    "docs/SYMBOLIC_MEMORY.md": {
+      "sha256": "ca51b13fdbf2adb5e17189f518c94e64758ffddd6d4810ec5284c7ac989ccfb5",
+      "source": "docs/SYMBOLIC_MEMORY.md"
+    },
+    "paper/category-paper.md": {
+      "sha256": "c2af22417a0bd0d94168ff3b1046804620ffc39bdbaaed368de08fb830248abb",
+      "source": "paper/category-paper.md"
+    },
+    "paper/systems-paper.md": {
+      "sha256": "b9c84eccea78fa327639c2f37bf53c534596a030d241e19cc15d151a3f28cd80",
+      "source": "paper/systems-paper.md"
+    }
+  },
+  "repository": "https://github.com/fmzbl/rebis-docs"
+}

@@ -28,8 +28,8 @@ combine nodes. Navigation, provenance/charge/span filters and `(take n)` are
 local operations. Bindings and arrows retain immutable tree values; `$`
 renders bounded excerpts for a model. Query strings are data and fire nothing.
 `?` still recalls accepted evidence; `?~` is the compatible excerpt search.
-See the [selection contract](docs/SPEC.md#structural-context-selection) and
-[complete incident example](examples/context-investigation.rebis).
+See the [selection contract](https://github.com/fmzbl/rebis-docs/blob/main/docs/SPEC.md#structural-context-selection) and
+[complete incident example](https://github.com/fmzbl/rebis/blob/main/examples/context-investigation.rebis).
 
 ## A live image
 
@@ -43,7 +43,7 @@ large framework reuses compilation and checks after its first run. A host
 benchmark (`examples/image_bench.rs`) runs standalone with `cargo run --release
 --example image_bench`, or takes a directory of `name.rebis` modules as its first
 argument. One measured Kaos workload took about 25 ms plain and 66-90 us warm;
-results depend on the framework and machine. See [hosting](docs/HOSTS.md#live-images).
+results depend on the framework and machine. See [hosting](https://github.com/fmzbl/rebis-docs/blob/main/docs/HOSTS.md#live-images).
 
 ## Learned functions
 
@@ -57,25 +57,28 @@ runs as written and the host sees the input and the answer; afterwards the
 host answers for it and the block does not run. A function is named by its
 canonical source, so the same block anywhere is the same function. A host that
 learns nothing makes the wrapper the identity. See
-[learned functions](docs/SPEC.md#learned-functions) and the
-[host contract](docs/HOSTS.md#learned-functions).
+[learned functions](https://github.com/fmzbl/rebis-docs/blob/main/docs/SPEC.md#learned-functions) and the
+[host contract](https://github.com/fmzbl/rebis-docs/blob/main/docs/HOSTS.md#learned-functions).
+
+Documentation and papers are maintained in [rebis-docs](https://github.com/fmzbl/rebis-docs).
+The crate carries a pinned reference snapshot under `src/reference_docs` for standalone builds.
 
 ## Documentation map
 
-- [Writing excellent Rebis](docs/AGENT_GUIDE.md) — practical, creative,
+- [Writing excellent Rebis](https://github.com/fmzbl/rebis-docs/blob/main/docs/AGENT_GUIDE.md) — practical, creative,
   expanding, and self-rewriting programs for humans and agents.
-- [25-slide philosophy presentation](presentation/rebis-philosophy.pdf) — the
+- [25-slide philosophy presentation](https://github.com/fmzbl/rebis-docs/blob/main/presentation/rebis-philosophy.pdf) — the
   language and one program expanded into its visible agent graph.
-- [Large systems technical paper](paper/rebis-systems-paper.pdf) — semantics,
+- [Large systems technical paper](https://github.com/fmzbl/rebis-docs/blob/main/paper/rebis-systems-paper.pdf) — semantics,
   generated subsystems, self-healing, transactional rewriting, code, and
   normative appendices.
-- [Guide](docs/GUIDE.md) — tutorial from first prompt to advanced forms.
-- [Specification](docs/SPEC.md) and [form reference](docs/REFERENCE.md).
-- [Algebraic structure](docs/ALGEBRA.md) — which rewrites are provably safe:
+- [Guide](https://github.com/fmzbl/rebis-docs/blob/main/docs/GUIDE.md) — tutorial from first prompt to advanced forms.
+- [Specification](https://github.com/fmzbl/rebis-docs/blob/main/docs/SPEC.md) and [form reference](https://github.com/fmzbl/rebis-docs/blob/main/docs/REFERENCE.md).
+- [Algebraic structure](https://github.com/fmzbl/rebis-docs/blob/main/docs/ALGEBRA.md) — which rewrites are provably safe:
   associativity, identities, and dualities, each proven against the real
   interpreter rather than asserted from reading it.
-- [Categorical types and effectful contracts](docs/CATEGORY.md), and the
-  [type-system paper](paper/category-paper.md). The pure `__` kernel checks
+- [Categorical types and effectful contracts](https://github.com/fmzbl/rebis-docs/blob/main/docs/CATEGORY.md), and the
+  [type-system paper](https://github.com/fmzbl/rebis-docs/blob/main/paper/category-paper.md). The pure `__` kernel checks
   finite products, tagged sums, functions and equality certificates. Effectful
   macros have structural contracts and rank-one inference; named model answers
   remain assumed contracts, not proofs about generated prose. Type operators
@@ -85,14 +88,14 @@ learns nothing makes the wrapper the identity. See
   runtime limits enforce actual spending. Use `rebis typecheck FILE` to inspect
   solved signatures, or `kaos rebis check FILE` for strict import-aware offline
   validation. A program can fail type checking even without `_` declarations.
-- [Standard library](docs/STD.md), [API index](docs/STD_API.md), [context applications](docs/STD_CONTEXT.md), and
-  [host contract](docs/HOSTS.md).
-- [Symbolic memory](docs/SYMBOLIC_MEMORY.md) — host-neutral ASCII dictionaries,
+- [Standard library](https://github.com/fmzbl/rebis-docs/blob/main/docs/STD.md), [API index](https://github.com/fmzbl/rebis-docs/blob/main/docs/STD_API.md), [context applications](https://github.com/fmzbl/rebis-docs/blob/main/docs/STD_CONTEXT.md), and
+  [host contract](https://github.com/fmzbl/rebis-docs/blob/main/docs/HOSTS.md).
+- [Symbolic memory](https://github.com/fmzbl/rebis-docs/blob/main/docs/SYMBOLIC_MEMORY.md) — host-neutral ASCII dictionaries,
   dependency-aware compaction, recoverable archives and typed model-call input
   projection; backend integration with no new language keywords.
-- [Kaos/Rebis compressor paper](../../docs/papers/symbolic-context/paper.pdf) —
+- [Kaos/Rebis compressor paper](https://github.com/fmzbl/kaos/blob/main/docs/papers/symbolic-context/paper.pdf) —
   illustrated architecture, algorithms, integration and measured evaluation
-  ([HTML and sources](../../docs/papers/symbolic-context/README.md), in the Kaos bundle).
+  ([HTML and sources](https://github.com/fmzbl/kaos/blob/main/docs/papers/symbolic-context/README.md), in the Kaos bundle).
 
 ```text
 program := expr+ EOF
@@ -517,6 +520,6 @@ kaos rebis tree '(["synthesize"] "Inspect code" "Trace failure")'
 Kaos provides a direct editor plus an optional Vim-like mode with
 normal/insert/visual modes and `%` bracket matching. `ctrl /` opens Kaos commands
 (`/run`, `/tree`, `/mandala`, `/format`,
-`/panel`, `/graph`); `:` remains reserved for Vim file commands. See [the specification](docs/SPEC.md),
-[guide](docs/GUIDE.md), [symbol reference](docs/REFERENCE.md),
-[standard library](docs/STD.md), and [host notes](docs/HOSTS.md).
+`/panel`, `/graph`); `:` remains reserved for Vim file commands. See [the specification](https://github.com/fmzbl/rebis-docs/blob/main/docs/SPEC.md),
+[guide](https://github.com/fmzbl/rebis-docs/blob/main/docs/GUIDE.md), [symbol reference](https://github.com/fmzbl/rebis-docs/blob/main/docs/REFERENCE.md),
+[standard library](https://github.com/fmzbl/rebis-docs/blob/main/docs/STD.md), and [host notes](https://github.com/fmzbl/rebis-docs/blob/main/docs/HOSTS.md).

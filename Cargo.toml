@@ -9,23 +9,9 @@ repository = "https://github.com/fmzbl/rebis"
 readme = "README.md"
 keywords = ["language", "models", "agents", "graph", "dsl"]
 categories = ["compilers", "command-line-utilities"]
-# Keep the published crate lean. `paper/` cannot be excluded wholesale any more:
-# `src/reference.rs` compiles `paper/systems-paper.md` in with `include_str!`, so
-# excluding it would publish a crate that does not build. The heavy artefacts —
-# rendered HTML, PDFs, the SVG assets, and `examples-paper.md`, which alone is
-# larger than the whole reference — are excluded individually instead.
-exclude = [
-    "contrib/",
-    ".github/",
-    "paper/assets/",
-    "paper/__pycache__/",
-    "paper/examples-paper.md",
-    "paper/*.html",
-    "paper/*.pdf",
-    "paper/*.css",
-    "paper/*.py",
-    "paper/*.sh",
-]
+# Documentation sources and rendered papers live in fmzbl/rebis-docs.
+# src/reference_docs is the pinned build snapshot required by include_str!.
+exclude = ["contrib/", ".github/"]
 
 [lib]
 name = "rebis_lang"

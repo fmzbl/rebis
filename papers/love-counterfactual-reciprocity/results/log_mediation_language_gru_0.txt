@@ -1,7 +1,0 @@
-{"tag": "mediation_language_gru_s0_n1200", "step": 200, "loss": 2.355546236038208, "validation": 3.2423570569304587, "seconds": 77.55582255905028}
-{"tag": "mediation_language_gru_s0_n1200", "step": 400, "loss": 2.017901659011841, "validation": 2.9259700304967184, "seconds": 138.9327334110858}
-{"tag": "mediation_language_gru_s0_n1200", "step": 600, "loss": 1.8902506828308105, "validation": 2.7826902924754413, "seconds": 201.26430595107377}
-{"tag": "mediation_language_gru_s0_n1200", "step": 800, "loss": 1.8521785736083984, "validation": 2.702713178846878, "seconds": 264.6585051980801}
-{"tag": "mediation_language_gru_s0_n1200", "step": 1000, "loss": 1.8335667848587036, "validation": 2.6563726819863525, "seconds": 318.449067270034}
-{"tag": "mediation_language_gru_s0_n1200", "step": 1200, "loss": 1.8602374792099, "validation": 2.6200471809655688, "seconds": 391.30409412109293}
-{"tag": "mediation_language_gru_s0_n1200", "kind": "gru", "task": "language", "seed": 0, "parameters": 55344, "used_parameters": 55344, "best_step": 1200, "validation": 2.6200471809655688, "training_targets": 1843200, "wall_seconds": 391.32616538205184, "checkpoint_sha256": "d107bc2c4b5272968526ad9e95accef6ec85278026ed8d7e6d1039f7d481330f"}

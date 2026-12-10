@@ -84,7 +84,7 @@ mod eval;
 mod extent;
 mod guard;
 mod image;
-#[doc = include_str!("../docs/SYMBOLIC_MEMORY.md")]
+#[doc = include_str!("reference_docs/docs/SYMBOLIC_MEMORY.md")]
 pub mod memdex;
 pub mod memory;
 mod model;

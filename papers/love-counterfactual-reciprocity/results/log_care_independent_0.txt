@@ -1,7 +1,0 @@
-{"tag": "care_independent_w32_s0_n1200", "step": 200, "loss": 0.48341357707977295, "validation": 0.4948303885757923, "seconds": 17.00662962300703}
-{"tag": "care_independent_w32_s0_n1200", "step": 400, "loss": 0.5190876722335815, "validation": 0.4932333640754223, "seconds": 35.02870125102345}
-{"tag": "care_independent_w32_s0_n1200", "step": 600, "loss": 0.5072952508926392, "validation": 0.4911673069000244, "seconds": 64.06156680604909}
-{"tag": "care_independent_w32_s0_n1200", "step": 800, "loss": 0.50654137134552, "validation": 0.4912539981305599, "seconds": 106.12111195304897}
-{"tag": "care_independent_w32_s0_n1200", "step": 1000, "loss": 0.49989786744117737, "validation": 0.4901677258312702, "seconds": 151.0964194709668}
-{"tag": "care_independent_w32_s0_n1200", "step": 1200, "loss": 0.5235206484794617, "validation": 0.4897114187479019, "seconds": 206.46577073202934}
-{"tag": "care_independent_w32_s0_n1200", "args": {"task": "care", "kind": "independent", "width": 32, "seed": 0, "steps": 1200, "batch": 32, "length": 64, "lr": 0.002}, "parameters": 17408, "used_parameters": 15296, "best_step": 1200, "validation": 0.4897114187479019, "training_seconds": 203.12238553713541, "wall_seconds": 206.48229520302266, "checkpoint_sha256": "318673e1f23ab7074fd5260ede1017a6f0e97a64e494dabb0444c468cdfb221e"}

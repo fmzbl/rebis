@@ -1,7 +1,0 @@
-{
-  "bayes_vs_enumeration_error": 4.440892098500626e-16,
-  "reflection_scan_error": 2.220446049250313e-16,
-  "reflection_max_operator_norm": 0.9876550493455998,
-  "oracle_checks": true,
-  "permission_checks": true
-}

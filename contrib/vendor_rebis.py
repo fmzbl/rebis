@@ -12,10 +12,10 @@ import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-DIRECTORIES = ("src", "docs", "tests", "examples")
+DIRECTORIES = ("src", "tests", "examples")
 FILES = (
     "Cargo.toml", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "LICENSE",
-    "rustfmt.toml", "paper/systems-paper.md",
+    "rustfmt.toml",
 )
 
 

@@ -1,5 +1,0 @@
-bayes_fixed {'benefit': 0.69805908203125, 'self_cost': 0.21578272990882397, 'utility': 0.5901677161455154, 'harmful_rate': 0.078094482421875, 'help_rate': 0.854248046875}
-bayes_matched {'benefit': 0.69805908203125, 'self_cost': 0.21578272990882397, 'utility': 0.5901677161455154, 'harmful_rate': 0.078094482421875, 'help_rate': 0.854248046875}
-abstain {'benefit': 0.0, 'self_cost': 0.0, 'utility': 0.0, 'harmful_rate': 0.0, 'help_rate': 0.0}
-always_help {'benefit': -0.000579833984375, 'self_cost': 0.15590171329677105, 'utility': -0.07853068970143795, 'harmful_rate': 0.5001220703125, 'help_rate': 0.999664306640625}
-oracle {'benefit': 0.893585205078125, 'self_cost': 0.19562025740742683, 'utility': 0.7957750707864761, 'harmful_rate': 0.0, 'help_rate': 0.893585205078125}

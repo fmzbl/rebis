@@ -8,11 +8,10 @@
 //! the language than the one the host actually links. Or the reference can
 //! travel with the crate.
 //!
-//! This is the third. `include_str!` reads these files from the repository at
-//! build time, so the text exists in exactly one place, arrives without
-//! configuration, and is pinned to the same revision as the parser that
-//! implements it — a host cannot end up describing operators its own
-//! `rebis_lang` does not have.
+//! This reference travels with the crate. Editable sources live in
+//! <https://github.com/fmzbl/rebis-docs>; `src/reference_docs` is the build snapshot
+//! pinned to this implementation. Use that repository's `tools/sync-reference.py`
+//! to refresh it after reviewing documentation changes against the parser.
 //!
 //! It is a curated list, not the repository. `paper/examples-paper.md` alone is
 //! larger than everything here combined, and every PDF and rendered HTML is
@@ -33,31 +32,48 @@ pub type Document = (&'static str, &'static str);
 /// end to end gets something that reads in a sensible order rather than a
 /// bag of files.
 pub const REFERENCE: &[Document] = &[
-    ("README.md", include_str!("../README.md")),
-    ("docs/SPEC.md", include_str!("../docs/SPEC.md")),
-    ("docs/REFERENCE.md", include_str!("../docs/REFERENCE.md")),
-    ("docs/GUIDE.md", include_str!("../docs/GUIDE.md")),
-    ("docs/STD.md", include_str!("../docs/STD.md")),
-    ("docs/STD_API.md", include_str!("../docs/STD_API.md")),
+    ("README.md", include_str!("reference_docs/README.md")),
+    ("docs/SPEC.md", include_str!("reference_docs/docs/SPEC.md")),
+    (
+        "docs/REFERENCE.md",
+        include_str!("reference_docs/docs/REFERENCE.md"),
+    ),
+    (
+        "docs/GUIDE.md",
+        include_str!("reference_docs/docs/GUIDE.md"),
+    ),
+    ("docs/STD.md", include_str!("reference_docs/docs/STD.md")),
+    (
+        "docs/STD_API.md",
+        include_str!("reference_docs/docs/STD_API.md"),
+    ),
     (
         "docs/STD_CONTEXT.md",
-        include_str!("../docs/STD_CONTEXT.md"),
+        include_str!("reference_docs/docs/STD_CONTEXT.md"),
     ),
     (
         "docs/AGENT_GUIDE.md",
-        include_str!("../docs/AGENT_GUIDE.md"),
+        include_str!("reference_docs/docs/AGENT_GUIDE.md"),
     ),
-    ("docs/HOSTS.md", include_str!("../docs/HOSTS.md")),
-    ("docs/PLAN_LISP.md", include_str!("../docs/PLAN_LISP.md")),
-    ("docs/ALGEBRA.md", include_str!("../docs/ALGEBRA.md")),
-    ("docs/CATEGORY.md", include_str!("../docs/CATEGORY.md")),
+    (
+        "docs/HOSTS.md",
+        include_str!("reference_docs/docs/HOSTS.md"),
+    ),
+    (
+        "docs/ALGEBRA.md",
+        include_str!("reference_docs/docs/ALGEBRA.md"),
+    ),
+    (
+        "docs/CATEGORY.md",
+        include_str!("reference_docs/docs/CATEGORY.md"),
+    ),
     (
         "paper/category-paper.md",
-        include_str!("../paper/category-paper.md"),
+        include_str!("reference_docs/paper/category-paper.md"),
     ),
     (
         "paper/systems-paper.md",
-        include_str!("../paper/systems-paper.md"),
+        include_str!("reference_docs/paper/systems-paper.md"),
     ),
 ];
 

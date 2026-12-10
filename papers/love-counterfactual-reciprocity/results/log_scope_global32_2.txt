@@ -1,7 +1,0 @@
-{"tag": "scope_global32_s2_n1200", "step": 200, "loss": 0.6900733709335327, "validation": 0.6871209411960565, "seconds": 20.370643600006588}
-{"tag": "scope_global32_s2_n1200", "step": 400, "loss": 0.6896214485168457, "validation": 0.6868636002861135, "seconds": 37.56812359194737}
-{"tag": "scope_global32_s2_n1200", "step": 600, "loss": 0.6827055811882019, "validation": 0.6869714852254293, "seconds": 55.2251585109625}
-{"tag": "scope_global32_s2_n1200", "step": 800, "loss": 0.6870346069335938, "validation": 0.6871743330940523, "seconds": 71.12946908699814}
-{"tag": "scope_global32_s2_n1200", "step": 1000, "loss": 0.6855335235595703, "validation": 0.6872071796642841, "seconds": 86.87187604501378}
-{"tag": "scope_global32_s2_n1200", "step": 1200, "loss": 0.6876983046531677, "validation": 0.6867893455993327, "seconds": 102.64707388193347}
-{"tag": "scope_global32_s2_n1200", "kind": "global32", "seed": 2, "parameters": 8737, "best_step": 1200, "validation": 0.6867893455993327, "observed_training_targets": 1372200, "wall_seconds": 102.6495967740193, "checkpoint_sha256": "4664fd7a9378dcd6fe3b54302c71439fe6470d7ee831a7084bc5910f70ac669c"}

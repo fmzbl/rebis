@@ -1,5 +1,0 @@
-{"kind": "transformer", "seed": 0, "condition": "standard", "mode": "transformer", "utility": 0.03236083313822746, "harm": 0.1146392822265625}
-{"kind": "transformer", "seed": 0, "condition": "many_people", "mode": "transformer", "utility": -0.012402351945638657, "harm": 0.165008544921875}
-{"kind": "transformer", "seed": 0, "condition": "long", "mode": "transformer", "utility": 0.022174065932631493, "harm": 0.10198974609375}
-{"kind": "transformer", "seed": 0, "condition": "noisy", "mode": "transformer", "utility": 0.00014952977653592825, "harm": 0.12847900390625}
-{"kind": "transformer", "seed": 0, "condition": "wrong_addresses", "mode": "transformer", "utility": 0.029873650521039963, "harm": 0.123779296875}

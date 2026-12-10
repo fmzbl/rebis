@@ -5,6 +5,15 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### Documentation repository
+
+- Move editable documentation, papers, research studies, and presentations to
+  [fmzbl/rebis-docs](https://github.com/fmzbl/rebis-docs).
+- Keep a pinned reference snapshot under `src/reference_docs` so standalone
+  builds, published crates, and host vendoring retain their embedded reference.
+- Update documentation links and the host bundle script for the new layout.
+- Remove obsolete implementation plans from the current tree.
+
 ### Model graph: think and imagine
 
 - `ModelNode::Think` — `(<-> B)` is no longer transparent in a model graph: it is a `think` node

@@ -1,9 +1,0 @@
-cached evidence 0
-{"kind": "evidence_sum", "seed": 0, "threshold": 0.8999999999999999, "bound": 0.04945035941938768, "base_harm": 0.07803153991699219, "calibrated_harm": 0.03560447692871094, "base_utility": 0.5924401572119677, "calibrated_utility": 0.4784291372543521}
-{"kind": "evidence_gru", "seed": 0, "threshold": 0.8999999999999999, "bound": 0.04951621147298289, "base_harm": 0.08053207397460938, "calibrated_harm": 0.03530120849609375, "base_utility": 0.5930945710711057, "calibrated_utility": 0.48392938890413006}
-{"kind": "evidence", "seed": 1, "threshold": 0.925, "bound": 0.04059953250960311, "base_harm": 0.07972526550292969, "calibrated_harm": 0.026056289672851562, "base_utility": 0.5907252179662237, "calibrated_utility": 0.4023916165722312}
-{"kind": "evidence_sum", "seed": 1, "threshold": 0.8999999999999999, "bound": 0.04868905579531716, "base_harm": 0.07745361328125, "calibrated_harm": 0.03436088562011719, "base_utility": 0.5927368430325259, "calibrated_utility": 0.47368978646647975}
-{"kind": "evidence_gru", "seed": 1, "threshold": 0.8999999999999999, "bound": 0.04954086769099917, "base_harm": 0.07877540588378906, "calibrated_harm": 0.035335540771484375, "base_utility": 0.5935255195141735, "calibrated_utility": 0.4797731020887568}
-{"kind": "evidence", "seed": 2, "threshold": 0.925, "bound": 0.042277281160328514, "base_harm": 0.08270454406738281, "calibrated_harm": 0.028306961059570312, "base_utility": 0.5910322068108371, "calibrated_utility": 0.42407881925760194}
-{"kind": "evidence_sum", "seed": 2, "threshold": 0.925, "bound": 0.04143102427339356, "base_harm": 0.07916259765625, "calibrated_harm": 0.027769088745117188, "base_utility": 0.5910860253001147, "calibrated_utility": 0.41693188610986454}
-{"kind": "evidence_gru", "seed": 2, "threshold": 0.925, "bound": 0.039048314294698454, "base_harm": 0.08257484436035156, "calibrated_harm": 0.024763107299804688, "base_utility": 0.5934536819233927, "calibrated_utility": 0.40554238306697243}

@@ -1410,7 +1410,7 @@ fn every_renderer_handles_all_structural_forms() {
     assert!(syntax_tree.contains("→ forward"));
     assert!(syntax_tree.contains("← backflow"));
     assert!(scored.lines().all(|line| line.contains("line(s)")));
-    assert!(circuit.starts_with("o-[]-o-[]-o\n"));
+    assert!(circuit.starts_with("Rebis\n"));
     assert!(circuit.contains("~[route(x)]"));
     assert!(circuit.contains("⇲[tools]"));
     assert!(circuit.contains("[M:"));

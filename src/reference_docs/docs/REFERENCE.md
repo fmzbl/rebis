@@ -9,7 +9,7 @@ example can be tried directly:
 ```bash
 kaos rebis run --dry '<program>'   # execute without a model (answers are "nothing")
 kaos rebis tree '<program>'        # structural AST
-kaos rebis mandala '<program>'     # whiteboard o-[]-o projection
+kaos rebis mandala '<program>'     # whiteboard Rebis projection
 kaos rebis run <file-or-program>   # live, with the bound model
 ```
 
@@ -1164,7 +1164,7 @@ trace, a cross product, projections, least squares, exact rotations, and the
 predicates a gate reads.
 
 **Text becomes quantity only through a crossing**, and the crossing is a
-mediator because that is what `o-[]-o` says a crossing is:
+mediator because that is what `Rebis` says a crossing is:
 
 ```rebis
 |([gematria] "the parser")|    a numeric reading of text

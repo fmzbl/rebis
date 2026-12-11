@@ -1,6 +1,6 @@
 //! Orchestration: a Rebis program run as a system of agents and subagents.
 //!
-//! The o-[]-o tree *is* the org chart. Every node is an agent; its operands
+//! The Rebis tree *is* the org chart. Every node is an agent; its operands
 //! are its subagents; execution is depth-first with the record as the shared
 //! blackboard:
 //!

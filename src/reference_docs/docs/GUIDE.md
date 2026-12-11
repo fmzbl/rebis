@@ -1076,7 +1076,7 @@ with `kaos rebis edit <file>`. The workspace provides:
 - `/format` for canonical formatting;
 - `/run` for execution through the selected model;
 - `/tree` for the expression hierarchy;
-- `/mandala` for the `o-[]-o-[]-o` circuit;
+- `/mandala` for the `Rebis` circuit;
 - `:w file.rebis` for saving.
 - `:q` to return to Kaos (`:q!` discards unsaved edits).
 

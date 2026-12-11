@@ -623,11 +623,11 @@ ok (2 declared, 1 inferred; this program fires at least 6 calls)
 ```
 
 A `?` marks a type the checker inferred rather than one a caller wrote.
-`rebis mandala` draws the same information onto the o-[]-o circuit itself,
+`rebis mandala` draws the same information onto the Rebis circuit itself,
 each stage carrying its promise and its price:
 
 ```
-o-[]-o-[]-o   ⊢ this program fires at least 6 calls
+Rebis   ⊢ this program fires at least 6 calls
 ◌ group
 ├─ ⊢[classify : Incident → Severity]
 ├─ ⊢[triage : Severity → Plan  (≤ 4 calls)]

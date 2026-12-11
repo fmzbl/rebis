@@ -255,21 +255,18 @@ fn renderers_are_deterministic_over_a_structural_corpus() {
             tree_scored(&expression, &record)
         );
         assert_eq!(mandala(&expression), mandala(&expression));
-        assert!(mandala(&expression).starts_with("o-[]-o-[]-o\n"));
+        assert!(mandala(&expression).starts_with("Rebis\n"));
     }
 }
 
 #[test]
 fn renderers_escape_control_characters_inside_prompt_labels() {
     let expression = Expr::Prompt("line one\nline two\t\"quoted\"\\path".to_string());
-    for rendered in [tree(&expression), mandala(&expression)] {
+    for (rendered, expected_lines) in [(tree(&expression), 1), (mandala(&expression), 2)] {
         assert!(rendered.contains(r"\n"), "{rendered:?}");
         assert!(rendered.contains(r"\t"), "{rendered:?}");
         assert!(rendered.contains(r"\\"), "{rendered:?}");
-        assert_eq!(
-            rendered.matches('\n').count(),
-            if rendered.starts_with("o-") { 2 } else { 1 }
-        );
+        assert_eq!(rendered.matches('\n').count(), expected_lines);
     }
 }
 

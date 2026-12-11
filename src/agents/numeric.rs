@@ -416,10 +416,8 @@ impl Engine<'_> {
 
     /// A mediator in the numeric plane: a fold, a comparison, or a crossing.
     ///
-    /// The crossings are here rather than in a form of their own because the
-    /// emblem says so — `o-[]-o` puts a mediation between the poles, and a
-    /// reading that turns text into quantity is exactly a convergence of one
-    /// plane's value into the other's.
+    /// Crossings are mediations rather than separate forms: turning text into
+    /// quantity converges one plane's value into the other's.
     // Exhaustive over the crossings, for the same reason as the evaluator: a
     // wildcard would silently swallow a mediation added later.
     #[allow(clippy::too_many_lines)]

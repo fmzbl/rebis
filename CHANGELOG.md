@@ -5,6 +5,11 @@ All notable changes to Rebis are documented here. The project follows
 
 ## [Unreleased]
 
+### Branding
+
+- Replace the previous ASCII emblem with the Rebis name in all CLI output,
+  documentation snapshots, examples, and test expectations.
+
 ### Runtime and maintenance
 
 - Reduce the default nesting limit to 96 so self-application reports a nesting
@@ -931,7 +936,7 @@ All notable changes to Rebis are documented here. The project follows
   no model calls. **Variables are macro parameters** — no binding keyword — and a
   text constant is a macro whose body is a prompt, usable in `$` without quoting.
 - **Mediator delimiters are `<` and `>`.** A mediator square is written
-  `([M] A B …)` (was `([M] …)`); the identity sigil is now `o-[]-o`. The arrows
+  `([M] A B …)` (was `([M] …)`); text renderers use the language name. The arrows
   `<-`/`->` are unchanged and coexist with the mediator delimiters.
 
 ## [0.0.1] - 2026-07-16

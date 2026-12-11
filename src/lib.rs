@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Rebis (`o-[]-o`) — an atomic language to program AI.
+//! Rebis — an atomic language to program AI.
 //!
 //! Quoted strings are raw prompts; bare atoms are Lisp-like symbols:
 //!
@@ -139,5 +139,5 @@ pub use syntax::{
 pub use tree::{mandala, mandala_typed, tree, tree_scored};
 pub use value::Value;
 
-/// The visual identity of the language: two circles and the square between.
-pub const REBIS_SIGIL: &str = "o-[]-o";
+/// The display name of the language, shared by its text renderers.
+pub const REBIS_SIGIL: &str = "Rebis";

@@ -1,4 +1,4 @@
-# Rebis `o-[]-o`
+# Rebis
 
 ```rebis
 (~ solve (x) '(-> ,x "Verify the answer"))

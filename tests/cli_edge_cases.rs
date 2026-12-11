@@ -42,7 +42,7 @@ fn help_is_successful_and_documents_the_language_surface() {
         let output = rebis().arg(argument).output().unwrap();
         assert!(output.status.success());
         let stdout = String::from_utf8(output.stdout).unwrap();
-        assert!(stdout.contains("o-[]-o"));
+        assert!(stdout.contains("Rebis"));
         assert!(stdout.contains("'#' module"));
         assert!(stdout.contains("->"));
         assert!(stdout.contains("<-"));
@@ -95,7 +95,7 @@ fn tree_command_draws_the_sigil_and_scored_nodes() {
     );
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).unwrap();
-    assert!(stdout.starts_with("o-[]-o\n"));
+    assert!(stdout.starts_with("Rebis\n"));
     assert!(stdout.contains("□ mediator square"));
     assert!(stdout.contains("line(s)"));
 }

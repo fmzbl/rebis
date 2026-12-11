@@ -67,11 +67,11 @@ impl ModuleResolver for CollectionResolver {
 }
 
 const USAGE: &str = "\
-rebis — an atomic language to program AI  o-[]-o
+rebis — an atomic language to program AI
 
 usage:
   rebis \"<program>\"          evaluate against the record on stdin
-  rebis tree \"<program>\"     draw the o-[]-o tree (scored when stdin is piped)
+  rebis tree \"<program>\"     draw the Rebis tree (scored when stdin is piped)
   rebis check <file>         parse a .rebis file, report ok or the error
   rebis typecheck <file>     solve every type and cost; report them, or every mismatch
   rebis repl                 a live image: define, redefine and run forms as you type
@@ -239,7 +239,7 @@ fn typecheck_cmd(path: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Draw the program as the o-[]-o circuit, annotated with what the type
+/// Draw the program as the Rebis circuit, annotated with what the type
 /// checker solved: each macro's type and the model calls it provably
 /// spends, and the whole program's own floor.
 fn mandala_cmd(path: &str) -> ExitCode {

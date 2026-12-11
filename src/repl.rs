@@ -150,7 +150,7 @@ pub(crate) fn run() -> ExitCode {
         echo: Cell::new(false),
     };
     let modules = super::CollectionResolver::from_env();
-    println!("rebis live image  o-[]-o   :help for commands");
+    println!("Rebis live image · :help for commands");
     let stdin = std::io::stdin();
     let mut pending = String::new();
     loop {

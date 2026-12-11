@@ -1,4 +1,4 @@
-//! The o-[]-o tree: rendering an expression as the symbol it is.
+//! The Rebis tree: rendering an expression as the symbol it is.
 //!
 //! Prompts are circles, mediators and calls are squares, arrows are arrows. With a record,
 //! every node is annotated with its evaluated score and evidence count, so
@@ -257,7 +257,7 @@ fn write_node(
     }
 }
 
-/// Render an expression as its o-[]-o tree.
+/// Render an expression as its Rebis tree.
 #[must_use]
 pub fn tree(expr: &Expr) -> String {
     let mut out = String::new();
@@ -273,7 +273,7 @@ pub fn tree_scored(expr: &Expr, record: &Record) -> String {
     out
 }
 
-/// Render an expression as the horizontal `o-[]-o-[]-o` circuit from the
+/// Render an expression as the horizontal `Rebis` circuit from the
 /// original whiteboard. `o` is a prompt/value terminal, `[M: ...]` is a
 /// mediator, `~[f(...)]` is a function template, and `[f]` is a call box.
 #[must_use]
@@ -528,11 +528,11 @@ fn draw(expr: &Expr, types: Option<&crate::category::Solved>) -> String {
     }
     let header = match types {
         Some(solved) => match solved.program_cost.fires {
-            0 => "o-[]-o-[]-o   ⊢ nothing fires at the top level\n".to_string(),
-            1 => "o-[]-o-[]-o   ⊢ this program fires at least 1 model call\n".to_string(),
-            n => format!("o-[]-o-[]-o   ⊢ this program fires at least {n} model calls\n"),
+            0 => "Rebis   ⊢ nothing fires at the top level\n".to_string(),
+            1 => "Rebis   ⊢ this program fires at least 1 model call\n".to_string(),
+            n => format!("Rebis   ⊢ this program fires at least {n} model calls\n"),
         },
-        None => "o-[]-o-[]-o\n".to_string(),
+        None => "Rebis\n".to_string(),
     };
     format!("{header}{}\n", block(types, expr).join("\n"))
 }
@@ -577,7 +577,7 @@ mod tests {
     fn mandala_draws_the_whiteboard_circuit() {
         let expr = parse("([m] a ([m] b c))").unwrap();
         let drawn = mandala(&expr);
-        assert!(drawn.starts_with("o-[]-o-[]-o\n"));
+        assert!(drawn.starts_with("Rebis\n"));
         assert_eq!(drawn.matches('□').count(), 2);
         assert!(drawn.contains("○ a"));
         assert!(drawn.contains("○ c"));

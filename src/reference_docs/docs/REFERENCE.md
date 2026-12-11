@@ -1163,8 +1163,8 @@ rounding at a precision nobody chose. `std/linear` is the vocabulary on top: a
 trace, a cross product, projections, least squares, exact rotations, and the
 predicates a gate reads.
 
-**Text becomes quantity only through a crossing**, and the crossing is a
-mediator because that is what `Rebis` says a crossing is:
+**Text becomes quantity only through a crossing**, represented by an explicit
+mediator:
 
 ```rebis
 |([gematria] "the parser")|    a numeric reading of text

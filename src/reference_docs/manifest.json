@@ -1,7 +1,7 @@
 {
   "files": {
     "README.md": {
-      "sha256": "53d939bc5962f14db7248dd6d98ecd3cd5e70fd7c9f3549dd94d6ff97f60bac2",
+      "sha256": "d44254668a2a01a0c9cc3c9df2fefa62d1cbe094ee6126b36bf8a50b0f6e96e5",
       "source": "LANGUAGE.md"
     },
     "docs/AGENT_GUIDE.md": {
@@ -13,11 +13,11 @@
       "source": "docs/ALGEBRA.md"
     },
     "docs/CATEGORY.md": {
-      "sha256": "9528cd1824808d513a1f08a332736580d17878e37140b09ed35c55666e40f61d",
+      "sha256": "c9c118dfb8d63582e7c1dc07703d96f1c7dbd05b296d875d392361148fe2369e",
       "source": "docs/CATEGORY.md"
     },
     "docs/GUIDE.md": {
-      "sha256": "43e4e408423f42533a321fbc6171f1de8bf65151c02fa771bcdb1670d99e876d",
+      "sha256": "7365498266bf203299e1c1f7c10d1d0e187b96bc1ad7f8b65e636cc519a6fa4f",
       "source": "docs/GUIDE.md"
     },
     "docs/HOSTS.md": {
@@ -25,7 +25,7 @@
       "source": "docs/HOSTS.md"
     },
     "docs/REFERENCE.md": {
-      "sha256": "89529014d83b38882ce7664140aa47f1a8899f2a6c587be488d147a47bb8a5cc",
+      "sha256": "8774a37b795ad1d2baa9e50b3f8bc60235236cfda272ecb10d28f397372bbf4a",
       "source": "docs/REFERENCE.md"
     },
     "docs/SPEC.md": {
@@ -49,11 +49,11 @@
       "source": "docs/SYMBOLIC_MEMORY.md"
     },
     "paper/category-paper.md": {
-      "sha256": "c2af22417a0bd0d94168ff3b1046804620ffc39bdbaaed368de08fb830248abb",
+      "sha256": "796a81f4b67b3dedd819282a8f79bde69f3f916b79dc6667df65baae818a4fe2",
       "source": "paper/category-paper.md"
     },
     "paper/systems-paper.md": {
-      "sha256": "b9c84eccea78fa327639c2f37bf53c534596a030d241e19cc15d151a3f28cd80",
+      "sha256": "18957cf57fbfedef5ceaf0c20acdcfbc16cf5b86df24a796d95673aed656ff27",
       "source": "paper/systems-paper.md"
     }
   },

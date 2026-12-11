@@ -155,7 +155,8 @@ All notable changes to Rebis are documented here. The project follows
   without parsing prompt markers or changing authored instructions. Forward
   metadata through `Checkpointed` and retain full original replay keys.
 - Document the complete backend API, cost semantics and host responsibilities
-  in [Symbolic memory](docs/SYMBOLIC_MEMORY.md), with executable Rust examples.
+  in [Symbolic memory](https://github.com/fmzbl/rebis-docs/blob/main/docs/SYMBOLIC_MEMORY.md),
+  with executable Rust examples.
 
 ### Symbolic categorical types and offline validation
 

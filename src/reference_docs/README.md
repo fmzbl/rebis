@@ -39,11 +39,11 @@ redefinition reaches the next call of any program already running. With no
 model attached you answer each prompt yourself, or `:echo` dry-runs them.
 Hosts embed the same thing as `rebis_lang::Image`: compiled modules, checked
 programs and global definitions shared across runs, so a handler that imports a
-large framework reuses compilation and checks after its first run. A host
-benchmark (`examples/image_bench.rs`) runs standalone with `cargo run --release
---example image_bench`, or takes a directory of `name.rebis` modules as its first
-argument. One measured Kaos workload took about 25 ms plain and 66-90 us warm;
-results depend on the framework and machine. See [hosting](docs/HOSTS.md#live-images).
+large framework reuses compilation and checks after its first run. The host
+benchmark (`examples/image_bench.rs`) runs with `cargo run --release --example
+image_bench`, optionally taking a directory of `name.rebis` modules. Results
+depend on the framework, module set, and machine. See
+[hosting](docs/HOSTS.md#live-images).
 
 ## Learned functions
 
@@ -64,9 +64,9 @@ learns nothing makes the wrapper the identity. See
 
 - [Writing excellent Rebis](docs/AGENT_GUIDE.md) — practical, creative,
   expanding, and self-rewriting programs for humans and agents.
-- [25-slide philosophy presentation](presentation/rebis-philosophy.pdf) — the
+- [25-slide philosophy presentation](https://github.com/fmzbl/rebis-docs/blob/main/presentation/rebis-philosophy.pdf) — the
   language and one program expanded into its visible agent graph.
-- [Large systems technical paper](paper/rebis-systems-paper.pdf) — semantics,
+- [Large systems technical paper](https://github.com/fmzbl/rebis-docs/blob/main/paper/rebis-systems-paper.pdf) — semantics,
   generated subsystems, self-healing, transactional rewriting, code, and
   normative appendices.
 - [Guide](docs/GUIDE.md) — tutorial from first prompt to advanced forms.
@@ -459,8 +459,8 @@ the reference runtime caps expansion at 256 macro calls.
 
 `(# module)` imports the top-level macro definitions of a host-resolved Rebis
 module. Kaos resolves modules from saved hypersigils in `~/.kaos/sigils`; names
-may be qualified, such as `std/loops`. The crate embeds twenty-six modules under
-that reserved namespace: import one leaf with `(# std/loops)`, or the complete
+may be qualified, such as `std/loops`. The crate embeds standard-library
+modules under that reserved namespace: import one leaf with `(# std/loops)`, or the complete
 folder with `(# std)`. Hosts may apply the same definition-only expansion to
 their own folders; Kaos recursively imports a saved folder such as `(# team)`.
 Module bodies are definition-only and may re-export other modules with `#`.

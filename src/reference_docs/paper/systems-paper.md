@@ -1040,7 +1040,7 @@ itself becoming a reconstruction.
 
 ## Standard-library context applications
 
-The embedded library now has 44 modules and 376 macros. `std/archive` captures
+The embedded library now has 47 modules and 400 macros. `std/archive` captures
 and navigates immutable tree selections; `std/retrieve` supplies bounded queries
 and lazy fallback; `std/provenance` separates roles; `std/investigate` passes
 independent views to caller-defined workers. Every pre-existing module exposes

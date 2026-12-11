@@ -2467,7 +2467,7 @@ checks do not establish factual correctness of any model answer.
 
 Rebuild the HTML and PDFs after changing this paper or the appended reference
 material. Kaos's vendored copy and compiled `KAOS_REBIS_KNOWLEDGE` must be
-refreshed from the same source; build instructions are in [paper/README](README.md).
+refreshed from the same source; build instructions are in the [paper index](https://github.com/fmzbl/rebis-docs/blob/main/paper/README.md).
 
 ## Conclusion
 
